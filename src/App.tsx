@@ -56,9 +56,10 @@ import {
 } from './components/R36SIcons';
 import { R36SControls, type R36SButton } from './components/R36SControls';
 import { VideoScreen, type VideoScreenHandle } from './components/VideoScreen';
-import { Newspaper } from 'lucide-react';
+import { Newspaper, Lightbulb } from 'lucide-react';
 import { PlacarDaBolaScreen, type PlacarDaBolaHandle } from './components/PlacarDaBolaScreen';
 import { NewsScreen, type NewsScreenHandle } from './components/NewsScreen';
+import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScreen';
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
@@ -418,6 +419,7 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const placarRef = useRef<PlacarDaBolaHandle | null>(null);
   const newsRef = useRef<NewsScreenHandle | null>(null);
+  const smartHomeRef = useRef<SmartHomeHandle | null>(null);
   const fileManagerRef = useRef<FileManagerScreenHandle | null>(null);
   const iptvRef = useRef<IptvScreenHandle | null>(null);
   const optionsRef = useRef<OptionsMenuHandle | null>(null);
@@ -1645,7 +1647,7 @@ export default function App() {
       } else if (idx === 4) {
         setScreen('news');
       } else if (idx === 5) {
-        setScreen('football');
+        setScreen('smarthome');
       }
     },
     [openStreamingScreen]
@@ -2237,6 +2239,11 @@ export default function App() {
 
       if (screen === 'weather') {
         weatherRef.current?.handleButton(btn);
+        return;
+      }
+
+      if (screen === 'smarthome') {
+        smartHomeRef.current?.handleButton(btn);
         return;
       }
 
@@ -3527,16 +3534,16 @@ export default function App() {
                         {
                           kind: 'news',
                           spriteCol: -1,
-                          tag: tr('Brasil • Hoje', language),
-                          name: tr('Notícias', language),
-                          desc: tr('Últimas do dia', language),
+                          tag: tr('Brasil · Ao vivo', language),
+                          name: tr('Notícias & Placar', language),
+                          desc: tr('Últimas do dia e jogos', language),
                         },
                         {
-                          kind: 'football',
-                          spriteCol: 5,
-                          tag: tr('Placar ao vivo', language),
-                          name: tr('Placar da Bola', language),
-                          desc: tr('Jogos e estatísticas', language),
+                          kind: 'smarthome',
+                          spriteCol: -2,
+                          tag: 'Tuya Smart IoT',
+                          name: tr('Casa Smart', language),
+                          desc: tr('Luzes, tomadas e sensores', language),
                         },
                       ] as const
                     ).map((cardItem, i) => {
@@ -3576,8 +3583,10 @@ export default function App() {
                               }}
                               className="flex items-center justify-center shrink-0"
                             >
-                              {cardItem.spriteCol < 0 ? (
+                              {cardItem.spriteCol === -1 ? (
                                 <Newspaper style={{ color: theme.accent }} className="w-5 h-5" />
+                              ) : cardItem.spriteCol === -2 ? (
+                                <Lightbulb style={{ color: theme.accent }} className="w-5 h-5" />
                               ) : (
                                 <KpSprite
                                   sheet="categorias"
@@ -4794,7 +4803,7 @@ export default function App() {
               />
             )}
 
-            {/* ==================== NOTÍCIAS (NEWSDATA.IO + RSS BRASIL) ==================== */}
+            {/* ==================== NOTÍCIAS & PLACAR (HUB UNIFICADO) ==================== */}
             {screen === 'news' && (
               <NewsScreen
                 ref={newsRef}
@@ -4804,6 +4813,7 @@ export default function App() {
                 toast={toast}
                 onBack={() => setScreen('home')}
                 onPlayVideo={playNewsVideo}
+                onSwitchToPlacar={() => setScreen('football')}
               />
             )}
 
@@ -4916,7 +4926,7 @@ export default function App() {
               />
             )}
 
-            {/* ==================== PLACAR DA BOLA (SOFASCORE STYLE) ==================== */}
+            {/* ==================== PLACAR DA BOLA (ABA DO HUB NOTÍCIAS & PLACAR) ==================== */}
             {screen === 'football' && (
               <PlacarDaBolaScreen
                 ref={placarRef}
@@ -4927,6 +4937,20 @@ export default function App() {
                 toast={toast}
                 initialMatches={preloadedMatches}
                 onMatchesLoaded={setPreloadedMatches}
+                onBack={() => setScreen('home')}
+                onSwitchToNews={() => setScreen('news')}
+              />
+            )}
+
+            {/* ==================== CASA SMART (TUYA SMART IOT) ==================== */}
+            {screen === 'smarthome' && (
+              <SmartHomeScreen
+                ref={smartHomeRef}
+                theme={theme}
+                language={language}
+                locationLabel={locationLabel}
+                toast={toast}
+                onNotify={notify}
                 onBack={() => setScreen('home')}
               />
             )}

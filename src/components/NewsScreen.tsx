@@ -27,6 +27,7 @@ interface NewsScreenProps {
   toast: string | null;
   onBack: () => void;
   onPlayVideo?: (videoUrl: string, title: string, source: string) => void;
+  onSwitchToPlacar?: () => void;
 }
 
 const NEWS_FILTERS: Array<{ key: NewsCategoryKey; label: string }> = [
@@ -39,7 +40,7 @@ const NEWS_FILTERS: Array<{ key: NewsCategoryKey; label: string }> = [
 ];
 
 export const NewsScreen = forwardRef<NewsScreenHandle, NewsScreenProps>(
-  ({ theme, language, locationLabel, toast, onBack, onPlayVideo }, ref) => {
+  ({ theme, language, locationLabel, toast, onBack, onPlayVideo, onSwitchToPlacar }, ref) => {
     const [filterIdx, setFilterIdx] = useState(0);
     const [articles, setArticles] = useState<NewsArticle[]>([]);
     const [loading, setLoading] = useState(true);
@@ -182,13 +183,17 @@ export const NewsScreen = forwardRef<NewsScreenHandle, NewsScreenProps>(
             onPlayVideo(selectedArticle.videoUrl, selectedArticle.title, selectedArticle.source);
             return;
           }
+          if ((btn === 'L1' || btn === 'R1') && onSwitchToPlacar) {
+            onSwitchToPlacar();
+            return;
+          }
           if (btn === 'B' && visibleArticles.length > 0) {
             setDetailOpen(true);
             if (readerRef.current) readerRef.current.scrollTop = 0;
           }
         },
       }),
-      [detailOpen, visibleArticles.length, activeCategory, loadNews, onBack, onPlayVideo, selectedArticle]
+      [detailOpen, visibleArticles.length, activeCategory, loadNews, onBack, onPlayVideo, onSwitchToPlacar, selectedArticle]
     );
 
     return (
@@ -196,7 +201,7 @@ export const NewsScreen = forwardRef<NewsScreenHandle, NewsScreenProps>(
         <ModernBackdrop theme={theme} />
         <HeaderBar
           theme={theme}
-          section={tr('NOTÍCIAS', language)}
+          section={tr('NOTÍCIAS & PLACAR', language)}
           location={locationLabel}
         />
 
@@ -389,6 +394,31 @@ export const NewsScreen = forwardRef<NewsScreenHandle, NewsScreenProps>(
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
+                {onSwitchToPlacar && (
+                  <div
+                    style={{
+                      backgroundColor: theme.elevated,
+                      border: `1px solid ${themeHairline(theme)}`,
+                    }}
+                    className="inline-flex items-center p-0.5 rounded-lg shrink-0"
+                  >
+                    <button
+                      type="button"
+                      style={{ backgroundColor: theme.accent, color: theme.bg }}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-extrabold whitespace-nowrap cursor-pointer"
+                    >
+                      Notícias
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onSwitchToPlacar}
+                      style={{ color: theme.muted }}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap cursor-pointer hover:opacity-90"
+                    >
+                      Placar da Bola
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => loadNews(activeCategory, true)}
@@ -397,22 +427,10 @@ export const NewsScreen = forwardRef<NewsScreenHandle, NewsScreenProps>(
                     border: `1px solid ${themeHairline(theme)}`,
                     color: loading ? theme.accent : theme.muted,
                   }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-                  <span>Y Atualizar</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onBack}
-                  style={{
-                    backgroundColor: theme.elevated,
-                    border: `1px solid ${themeHairline(theme)}`,
-                    color: theme.muted,
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer shrink-0"
-                >
-                  <span>A Voltar</span>
+                  <span>Atualizar</span>
                 </button>
               </div>
             </div>

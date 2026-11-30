@@ -1109,8 +1109,10 @@ extern char **environ;
 // Online radio uses the same skin primitives and libVLC player.
 #include "radio.h"
 #include "iptv.h"
+static void football_open(void);
 #include "news.h"
 #include "football.h"
+#include "tuya.h"
 #include "file_manager.h"
 #include "bg_miniplayer.h"
 #include "updater.h"
@@ -2613,7 +2615,7 @@ static void key(SDL_Keycode k, bool repeat) {
       } else if (dash_focus == 4)
         news_open();
       else if (dash_focus == 5)
-        football_open();
+        tuya_open();
     } else if (k == SDLK_SPACE && !repeat) {
       /* Button X on Home opens the Open-Meteo Weather App */
       weather_open(3);
@@ -2653,6 +2655,10 @@ static void key(SDL_Keycode k, bool repeat) {
   }
   if (mode == 19) {
     if (!repeat) playlists_picker_key(k);
+    return;
+  }
+  if (mode == 20) {
+    if (!repeat) tuya_key(k);
     return;
   }
   if (mode == 0) {
@@ -3581,6 +3587,8 @@ int main(int argc, char **argv) {
       draw_diagnostics();
     else if (mode == 19)
       draw_playlists_picker();
+    else if (mode == 20)
+      draw_tuya();
     else
       draw_menu();
     kp_pin_draw_modal();

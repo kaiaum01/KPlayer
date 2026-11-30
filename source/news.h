@@ -325,6 +325,10 @@ static void news_key(SDL_Keycode k) {
     mode = 3;
     return;
   }
+  if (k == SDLK_q || k == SDLK_e) {
+    football_open();
+    return;
+  }
   if (k == SDLK_m) {
     news_refresh_cat(news_filter_keys[news_filter]);
   } else if (k == SDLK_LEFT) {
@@ -465,7 +469,7 @@ static void draw_news(void) {
   }
 
   backdrop();
-  draw_header(tr("NOTÍCIAS"));
+  draw_header(tr("NOTÍCIAS & PLACAR"));
 
   int vis[NEWS_MAX_ITEMS];
   int n = news_visible_indices(vis, NEWS_MAX_ITEMS);
@@ -542,7 +546,9 @@ static void draw_news(void) {
   if (busy)
     label("Atualizando notícias e fotos...", 18, 463, 11, accent, 380);
   else if (news_stale && n)
-    label("Notícias em cache • pressione Y para atualizar", 18, 463, 11, accent, 460);
+    label("Notícias em cache • Y atualizar • L1/R1: Placar da Bola", 18, 463, 11, accent, 580);
+  else
+    label("L1/R1: Placar da Bola  •  B: Ler  •  Y: Atualizar", 18, 463, 11, muted, 580);
 
   footer_hints(NULL, 0);
 }

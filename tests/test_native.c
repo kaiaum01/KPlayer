@@ -1166,6 +1166,33 @@ int main(void) {
       kp_pin_open_unlock(mode);
       kp_pin_draw_modal();
       kp_pin_modal_mode = KP_PIN_MODE_NONE;
+
+      /* 6. Unified Notícias & Placar L1/R1 switching + Casa Smart (Tuya IoT) smoke test */
+      mode = 15;
+      news_detail_open = false;
+      news_key(SDLK_e);
+      assert(mode == 9);
+      football_detail_open = false;
+      football_key(SDLK_q);
+      assert(mode == 15);
+
+      tuya_count = 1;
+      memset(&tuya_devices[0], 0, sizeof(tuya_devices[0]));
+      snprintf(tuya_devices[0].id, sizeof(tuya_devices[0].id), "eb92a4c012345678");
+      snprintf(tuya_devices[0].name, sizeof(tuya_devices[0].name), "Luz da Sala");
+      snprintf(tuya_devices[0].room, sizeof(tuya_devices[0].room), "Sala");
+      snprintf(tuya_devices[0].kind, sizeof(tuya_devices[0].kind), "light");
+      snprintf(tuya_devices[0].ip, sizeof(tuya_devices[0].ip), "192.168.1.44");
+      snprintf(tuya_devices[0].power_code, sizeof(tuya_devices[0].power_code), "switch_led");
+      tuya_devices[0].online = true;
+      tuya_devices[0].power_on = true;
+      tuya_devices[0].brightness = 800;
+      tuya_config_open = false;
+      draw_tuya();
+      tuya_config_open = true;
+      draw_tuya();
+      tuya_config_open = false;
+      tuya_count = 0;
     }
 
     unlink(f_txt);

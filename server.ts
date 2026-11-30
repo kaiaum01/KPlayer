@@ -3,7 +3,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomUUID } from 'node:crypto';
+import dgram from 'node:dgram';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { gunzipSync, inflateSync } from 'node:zlib';
@@ -5489,6 +5491,596 @@ async function createServer() {
     } catch {
       if (!res.headersSent) res.status(502).end();
     }
+  });
+
+  // ==================== Tuya Smart IoT (LAN UDP 6666/6667 + TCP 6668 + Cloud OpenAPI v2.0) ====================
+  const TUYA_REGIONS: Record<'us' | 'eu' | 'cn' | 'in', string> = {
+    us: 'https://openapi.tuyaus.com',
+    eu: 'https://openapi.tuyaeu.com',
+    cn: 'https://openapi.tuyacn.com',
+    in: 'https://openapi.tuyain.com',
+  };
+  const TUYA_UDP_KEY = createHash('md5').update('yGAdlopoPVldABfn').digest();
+  const TUYA_ID_RE = /^[a-zA-Z0-9_-]{6,64}$/;
+  const TUYA_CODE_RE = /^[a-zA-Z0-9_-]{1,48}$/;
+  const TUYA_DEVICES_FILE = path.resolve(__dirname, 'ports', 'kplayer', 'tuya_devices.json');
+
+  interface StoredTuyaDevice {
+    id: string;
+    name: string;
+    room: string;
+    category: string;
+    ip: string;
+    version: string;
+    local_key?: string;
+    status?: Array<{ code: string; value: boolean | number | string }>;
+  }
+
+  let tuyaTokenCache: { token: string; expiresAt: number } | null = null;
+
+  function isPrivateLanIpv4(raw: string): boolean {
+    const parts = raw.trim().split('.');
+    if (parts.length !== 4) return false;
+    const nums = parts.map((p) => (/^\d{1,3}$/.test(p) ? Number(p) : -1));
+    if (nums.some((n) => n < 0 || n > 255)) return false;
+    const [a, b] = nums;
+    if (a === 10) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    return false;
+  }
+
+  function classifyTuyaCategory(cat: string): 'light' | 'plug' | 'climate' | 'sensor' | 'other' {
+    const c = (cat || '').toLowerCase();
+    if (['dj', 'dd', 'fwd', 'xdd', 'dc', 'tgq', 'tgkg'].includes(c)) return 'light';
+    if (['cz', 'pc', 'kg', 'tdq', 'dlq'].includes(c)) return 'plug';
+    if (['kt', 'wk', 'fs', 'cs', 'qn', 'kj'].includes(c)) return 'climate';
+    if (['wsdcg', 'pir', 'mcs', 'rqbj', 'ywbj', 'sj', 'ldcg'].includes(c)) return 'sensor';
+    return 'other';
+  }
+
+  function extractTuyaPower(status: Array<{ code: string; value: boolean | number | string }>): {
+    powerCode: string;
+    powerOn: boolean;
+  } {
+    for (const code of ['switch_led', 'switch_1', 'switch', 'Power', 'power']) {
+      const hit = status.find((s) => s.code === code && typeof s.value === 'boolean');
+      if (hit) return { powerCode: hit.code, powerOn: Boolean(hit.value) };
+    }
+    const anySw = status.find((s) => s.code.toLowerCase().includes('switch') && typeof s.value === 'boolean');
+    if (anySw) return { powerCode: anySw.code, powerOn: Boolean(anySw.value) };
+    return { powerCode: 'switch_1', powerOn: false };
+  }
+
+  function getTuyaServerConfig(): {
+    clientId: string;
+    clientSecret: string;
+    region: 'us' | 'eu' | 'cn' | 'in';
+    uid: string;
+  } {
+    const rawRegion = (process.env.TUYA_REGION || 'us').trim().toLowerCase();
+    const region = (rawRegion in TUYA_REGIONS ? rawRegion : 'us') as 'us' | 'eu' | 'cn' | 'in';
+    return {
+      clientId: (process.env.TUYA_CLIENT_ID || '').trim(),
+      clientSecret: (process.env.TUYA_CLIENT_SECRET || '').trim(),
+      region,
+      uid: (process.env.TUYA_UID || '').trim(),
+    };
+  }
+
+  async function readStoredTuyaDevices(): Promise<StoredTuyaDevice[]> {
+    try {
+      const raw = await fs.readFile(TUYA_DEVICES_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((d) => d && typeof d.id === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async function writeStoredTuyaDevices(list: StoredTuyaDevice[]): Promise<void> {
+    const tmp = `${TUYA_DEVICES_FILE}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(list, null, 2), 'utf-8');
+    await fs.rename(tmp, TUYA_DEVICES_FILE);
+  }
+
+  async function tuyaCloudRequest(
+    method: 'GET' | 'POST',
+    pathWithQuery: string,
+    bodyObj?: Record<string, unknown>,
+    accessToken = ''
+  ): Promise<{ success?: boolean; msg?: string; result?: unknown }> {
+    const cfg = getTuyaServerConfig();
+    if (!cfg.clientId || !cfg.clientSecret) {
+      throw new Error('TUYA_CLIENT_ID / TUYA_CLIENT_SECRET não configurados no servidor.');
+    }
+    const baseUrl = TUYA_REGIONS[cfg.region];
+    const bodyStr = bodyObj ? JSON.stringify(bodyObj) : '';
+    const t = String(Date.now());
+    const contentHash = createHash('sha256').update(bodyStr).digest('hex');
+    const stringToSign = `${method}\n${contentHash}\n\n${pathWithQuery}`;
+    const signStr = `${cfg.clientId}${accessToken}${t}${stringToSign}`;
+    const sign = createHmac('sha256', cfg.clientSecret).update(signStr).digest('hex').toUpperCase();
+
+    const headers: Record<string, string> = {
+      client_id: cfg.clientId,
+      sign,
+      t,
+      sign_method: 'HMAC-SHA256',
+      'Content-Type': 'application/json',
+    };
+    if (accessToken) headers.access_token = accessToken;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const resp = await fetch(`${baseUrl}${pathWithQuery}`, {
+        method,
+        headers,
+        body: bodyObj ? bodyStr : undefined,
+        signal: controller.signal,
+      });
+      return (await resp.json()) as { success?: boolean; msg?: string; result?: unknown };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function getTuyaCloudToken(): Promise<string> {
+    if (tuyaTokenCache && Date.now() < tuyaTokenCache.expiresAt) {
+      return tuyaTokenCache.token;
+    }
+    const res = await tuyaCloudRequest('GET', '/v1.0/token?grant_type=1');
+    const result = res.result as { access_token?: string; expire_time?: number } | undefined;
+    if (!res.success || !result?.access_token) {
+      throw new Error(res.msg || 'Falha ao obter token na API Tuya Cloud');
+    }
+    const ttlMs = Math.max(60, (result.expire_time || 7200) - 120) * 1000;
+    tuyaTokenCache = { token: result.access_token, expiresAt: Date.now() + ttlMs };
+    return result.access_token;
+  }
+
+  function decodeTuyaUdpFrame(buf: Buffer): Record<string, unknown> | null {
+    if (buf.length < 28) return null;
+    if (buf.readUInt32BE(0) !== 0x000055aa || buf.readUInt32BE(buf.length - 4) !== 0x0000aa55) {
+      return null;
+    }
+    const payload = buf.subarray(20, buf.length - 8);
+    let jsonText = '';
+    if (payload.length > 0 && payload[0] === 0x7b) {
+      jsonText = payload.toString('utf-8');
+    } else if (payload.length >= 16 && payload.length % 16 === 0) {
+      try {
+        const decipher = createDecipheriv('aes-128-ecb', TUYA_UDP_KEY, null);
+        const dec = Buffer.concat([decipher.update(payload), decipher.final()]);
+        jsonText = dec.toString('utf-8');
+      } catch {
+        return null;
+      }
+    }
+    try {
+      const obj = JSON.parse(jsonText.replace(/\0+$/, '').trim()) as Record<string, unknown>;
+      return obj && typeof obj === 'object' ? obj : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function discoverTuyaLan(timeoutMs = 1500): Promise<
+    Array<{ id: string; ip: string; version: string; productKey: string }>
+  > {
+    const found = new Map<string, { id: string; ip: string; version: string; productKey: string }>();
+    const sockets: dgram.Socket[] = [];
+    for (const port of [6666, 6667]) {
+      try {
+        const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+        sock.on('error', () => {
+          try {
+            sock.close();
+          } catch {
+            // Ignore bind errors on restricted ports
+          }
+        });
+        sock.on('message', (msg, rinfo) => {
+          const parsed = decodeTuyaUdpFrame(msg);
+          if (!parsed) return;
+          const id = String(parsed.gwId || parsed.devId || '').trim();
+          const ip = String(parsed.ip || rinfo.address || '').trim();
+          if (!TUYA_ID_RE.test(id) || !isPrivateLanIpv4(ip)) return;
+          found.set(id, {
+            id,
+            ip,
+            version: String(parsed.version || '3.3'),
+            productKey: String(parsed.productKey || ''),
+          });
+        });
+        await new Promise<void>((resolve) => {
+          sock.once('listening', () => {
+            try {
+              sock.setBroadcast(true);
+            } catch {
+              // Ignore broadcast option failure
+            }
+            resolve();
+          });
+          sock.once('error', () => resolve());
+          sock.bind(port);
+        });
+        sockets.push(sock);
+      } catch {
+        // Skip unavailable UDP socket
+      }
+    }
+    if (sockets.length === 0) return [];
+    await new Promise((r) => setTimeout(r, timeoutMs));
+    for (const s of sockets) {
+      try {
+        s.close();
+      } catch {
+        // Ignore close errors
+      }
+    }
+    return Array.from(found.values());
+  }
+
+  function crc32Buf(buf: Buffer): number {
+    let crc = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+      crc ^= buf[i];
+      for (let j = 0; j < 8; j++) {
+        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  async function sendTuyaLanDps(
+    ip: string,
+    deviceId: string,
+    localKey: string,
+    dps: Record<string, boolean | number | string>,
+    version = '3.3'
+  ): Promise<{ bytesAck: number }> {
+    if (!isPrivateLanIpv4(ip)) throw new Error('Endereço IP fora da rede local privada.');
+    if (!TUYA_ID_RE.test(deviceId)) throw new Error('ID de dispositivo inválido.');
+    const keyBuf = Buffer.from(localKey, 'utf-8');
+    if (keyBuf.length !== 16) throw new Error('Local key do dispositivo precisa ter 16 caracteres.');
+
+    const payloadJson = JSON.stringify({
+      gwId: deviceId,
+      devId: deviceId,
+      uid: deviceId,
+      t: String(Math.floor(Date.now() / 1000)),
+      dps,
+    });
+    const cipher = createCipheriv('aes-128-ecb', keyBuf, null);
+    const enc = Buffer.concat([cipher.update(payloadJson, 'utf-8'), cipher.final()]);
+
+    let wirePayload: Buffer;
+    if (version.startsWith('3.1')) {
+      const b64 = enc.toString('base64');
+      const md5 = createHash('md5')
+        .update(`data=${b64}||lpv=3.1||${localKey}`)
+        .digest('hex')
+        .slice(8, 24);
+      wirePayload = Buffer.from(`3.1${md5}${b64}`, 'utf-8');
+    } else {
+      wirePayload = Buffer.concat([Buffer.from('3.3', 'ascii'), Buffer.alloc(12, 0), enc]);
+    }
+
+    const header = Buffer.alloc(16);
+    header.writeUInt32BE(0x000055aa, 0);
+    header.writeUInt32BE(1, 4);
+    header.writeUInt32BE(0x07, 8);
+    header.writeUInt32BE(wirePayload.length + 8, 12);
+    const body = Buffer.concat([header, wirePayload]);
+    const footer = Buffer.alloc(8);
+    footer.writeUInt32BE(crc32Buf(body), 0);
+    footer.writeUInt32BE(0x0000aa55, 4);
+    const frame = Buffer.concat([body, footer]);
+
+    return await new Promise((resolve, reject) => {
+      const sock = net.createConnection({ host: ip, port: 6668 });
+      let done = false;
+      const finish = (err?: Error, bytesAck = 0) => {
+        if (done) return;
+        done = true;
+        sock.destroy();
+        if (err) reject(err);
+        else resolve({ bytesAck });
+      };
+      sock.setTimeout(3000, () => finish(undefined, 0));
+      sock.once('error', (err) => finish(err));
+      sock.once('connect', () => {
+        sock.write(frame);
+      });
+      sock.once('data', (chunk) => finish(undefined, chunk.length));
+    });
+  }
+
+  app.get('/api/tuya/discover', async (req, res) => {
+    const cfg = getTuyaServerConfig();
+    const cloudConfigured = Boolean(cfg.clientId && cfg.clientSecret);
+    const skipLan = req.query.lan === '0';
+    let cloudError = '';
+    const merged = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        room: string;
+        category: string;
+        kind: 'light' | 'plug' | 'climate' | 'sensor' | 'other';
+        ip: string;
+        version: string;
+        online: boolean;
+        hasLocalKey: boolean;
+        source: 'cloud' | 'lan' | 'cloud+lan' | 'local';
+        status: Array<{ code: string; value: boolean | number | string }>;
+      }
+    >();
+
+    // 1. Load saved local registry (never send local_key to client)
+    const saved = await readStoredTuyaDevices();
+    for (const d of saved) {
+      merged.set(d.id, {
+        id: d.id,
+        name: d.name || `Smart ${d.id.slice(-4)}`,
+        room: d.room || 'Casa',
+        category: d.category || 'cz',
+        kind: classifyTuyaCategory(d.category || 'cz'),
+        ip: d.ip || '',
+        version: d.version || '3.3',
+        online: false,
+        hasLocalKey: Boolean(d.local_key),
+        source: 'local',
+        status: Array.isArray(d.status) ? d.status : [],
+      });
+    }
+
+    // 2. Fetch Tuya Cloud OpenAPI v2.0 devices when configured in server env
+    if (cloudConfigured) {
+      try {
+        const token = await getTuyaCloudToken();
+        const apiPath = cfg.uid
+          ? `/v1.0/users/${encodeURIComponent(cfg.uid)}/devices`
+          : '/v1.0/iot-03/devices?page_no=1&page_size=50';
+        const resp = await tuyaCloudRequest('GET', apiPath, undefined, token);
+        const rawList = Array.isArray(resp.result)
+          ? (resp.result as Array<Record<string, unknown>>)
+          : Array.isArray((resp.result as { list?: unknown[] } | undefined)?.list)
+          ? ((resp.result as { list: Array<Record<string, unknown>> }).list)
+          : [];
+        if (!resp.success && resp.msg) cloudError = resp.msg;
+
+        for (const item of rawList) {
+          const id = String(item.id || '').trim();
+          if (!id) continue;
+          const cat = String(item.category || 'cz');
+          const status = Array.isArray(item.status)
+            ? (item.status as Array<{ code: string; value: boolean | number | string }>)
+            : [];
+          const prev = merged.get(id);
+          merged.set(id, {
+            id,
+            name: String(item.name || prev?.name || `Tuya ${id.slice(-4)}`),
+            room: prev?.room || 'Tuya Cloud',
+            category: cat,
+            kind: classifyTuyaCategory(cat),
+            ip: prev?.ip || String(item.ip || ''),
+            version: prev?.version || '3.3',
+            online: Boolean(item.online),
+            hasLocalKey: Boolean(item.local_key || prev?.hasLocalKey),
+            source: 'cloud',
+            status,
+          });
+        }
+      } catch (err) {
+        cloudError = err instanceof Error ? err.message : 'Erro ao consultar Tuya Cloud';
+      }
+    }
+
+    // 3. Real UDP 6666/6667 LAN discovery
+    let lanDiscovered = 0;
+    if (!skipLan) {
+      const lanFound = await discoverTuyaLan(1400);
+      lanDiscovered = lanFound.length;
+      for (const d of lanFound) {
+        const prev = merged.get(d.id);
+        if (prev) {
+          prev.ip = d.ip;
+          prev.version = d.version;
+          prev.online = true;
+          if (prev.source === 'cloud') prev.source = 'cloud+lan';
+        } else {
+          merged.set(d.id, {
+            id: d.id,
+            name: `Tuya ${d.id.slice(-4).toUpperCase()}`,
+            room: 'Rede Local',
+            category: 'cz',
+            kind: 'plug',
+            ip: d.ip,
+            version: d.version,
+            online: true,
+            hasLocalKey: false,
+            source: 'lan',
+            status: [],
+          });
+        }
+      }
+    }
+
+    const devices = Array.from(merged.values())
+      .map((d) => ({
+        ...d,
+        ...extractTuyaPower(d.status),
+      }))
+      .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
+
+    res.json({
+      ok: true,
+      cloudConfigured,
+      region: cfg.region,
+      cloudError: cloudError || undefined,
+      lanDiscovered,
+      devices,
+    });
+  });
+
+  app.get('/api/tuya/devices/:id/functions', async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!TUYA_ID_RE.test(id)) return res.status(400).json({ ok: false, error: 'ID inválido.' });
+    const cfg = getTuyaServerConfig();
+    if (!cfg.clientId || !cfg.clientSecret) {
+      return res.json({ ok: true, functions: [] });
+    }
+    try {
+      const token = await getTuyaCloudToken();
+      const resp = await tuyaCloudRequest(
+        'GET',
+        `/v1.0/iot-03/devices/${encodeURIComponent(id)}/functions`,
+        undefined,
+        token
+      );
+      const funcs =
+        (resp.result as { functions?: unknown[] } | undefined)?.functions ?? [];
+      return res.json({ ok: true, functions: funcs });
+    } catch (err) {
+      return res.status(502).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Erro ao buscar funções do dispositivo.',
+      });
+    }
+  });
+
+  app.post('/api/tuya/devices/:id/command', async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!TUYA_ID_RE.test(id)) return res.status(400).json({ ok: false, error: 'ID inválido.' });
+
+    const body = req.body as {
+      commands?: Array<{ code?: string; value?: unknown }>;
+    };
+    const rawCmds = Array.isArray(body?.commands) ? body.commands : [];
+    const commands: Array<{ code: string; value: boolean | number | string }> = [];
+    for (const c of rawCmds) {
+      const code = String(c?.code || '').trim();
+      const val = c?.value;
+      if (!TUYA_CODE_RE.test(code)) {
+        return res.status(400).json({ ok: false, error: `Código DP inválido: ${code}` });
+      }
+      if (typeof val !== 'boolean' && typeof val !== 'number' && typeof val !== 'string') {
+        return res.status(400).json({ ok: false, error: `Valor inválido para ${code}` });
+      }
+      commands.push({ code, value: val });
+    }
+    if (commands.length === 0) {
+      return res.status(400).json({ ok: false, error: 'Informe ao menos um comando.' });
+    }
+
+    const cfg = getTuyaServerConfig();
+    if (cfg.clientId && cfg.clientSecret) {
+      try {
+        const token = await getTuyaCloudToken();
+        const resp = await tuyaCloudRequest(
+          'POST',
+          `/v1.0/iot-03/devices/${encodeURIComponent(id)}/commands`,
+          { commands },
+          token
+        );
+        if (!resp.success) {
+          return res.status(502).json({ ok: false, error: resp.msg || 'Tuya Cloud recusou o comando.' });
+        }
+        return res.json({ ok: true, transport: 'cloud', id, commands });
+      } catch (err) {
+        return res.status(502).json({
+          ok: false,
+          error: err instanceof Error ? err.message : 'Falha de comunicação com Tuya Cloud.',
+        });
+      }
+    }
+
+    // Local LAN TCP 6668 path using saved device registry
+    const saved = await readStoredTuyaDevices();
+    const target = saved.find((d) => d.id === id);
+    if (!target || !target.ip || !target.local_key) {
+      return res.status(400).json({
+        ok: false,
+        error:
+          'Configure TUYA_CLIENT_ID / TUYA_CLIENT_SECRET no servidor (Tuya Cloud) ou cadastre o IP e local_key do dispositivo em ports/kplayer/tuya_devices.json para controle LAN.',
+      });
+    }
+    try {
+      const dps: Record<string, boolean | number | string> = {};
+      commands.forEach((c, idx) => {
+        if (/^\d+$/.test(c.code)) dps[c.code] = c.value;
+        else if (['switch_led', 'switch_1', 'switch'].includes(c.code)) dps['1'] = Boolean(c.value);
+        else if (['bright_value_v2', 'bright_value'].includes(c.code)) dps['22'] = Number(c.value);
+        else if (['temp_value_v2', 'temp_value'].includes(c.code)) dps['23'] = Number(c.value);
+        else if (c.code === 'work_mode') dps['21'] = String(c.value);
+        else if (['countdown_1', 'countdown'].includes(c.code)) dps['9'] = Number(c.value);
+        else dps[String(idx + 1)] = c.value;
+      });
+      const ack = await sendTuyaLanDps(target.ip, id, target.local_key, dps, target.version || '3.3');
+      // Persist latest known state on local registry
+      const statusMap = new Map((target.status || []).map((s) => [s.code, s.value]));
+      for (const c of commands) statusMap.set(c.code, c.value);
+      target.status = Array.from(statusMap.entries()).map(([code, value]) => ({ code, value }));
+      await writeStoredTuyaDevices(saved);
+      return res.json({ ok: true, transport: 'lan', id, commands, ack });
+    } catch (err) {
+      return res.status(502).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Dispositivo não respondeu na rede local (porta 6668).',
+      });
+    }
+  });
+
+  app.post('/api/tuya/local/register', async (req, res) => {
+    const body = req.body as {
+      id?: string;
+      name?: string;
+      room?: string;
+      category?: string;
+      ip?: string;
+      version?: string;
+    };
+    const id = String(body?.id || '').trim();
+    const ip = String(body?.ip || '').trim();
+    if (!TUYA_ID_RE.test(id)) {
+      return res.status(400).json({ ok: false, error: 'Device ID inválido (6 a 64 caracteres alfanuméricos).' });
+    }
+    if (ip && !isPrivateLanIpv4(ip)) {
+      return res.status(400).json({ ok: false, error: 'Informe um IP privado da sua rede Wi-Fi (ex: 192.168.0.50).' });
+    }
+    const name = String(body?.name || `Smart ${id.slice(-4)}`).trim().slice(0, 60);
+    const room = String(body?.room || 'Casa').trim().slice(0, 40);
+    const category = String(body?.category || 'cz').trim().toLowerCase().slice(0, 12);
+    const version = ['3.1', '3.2', '3.3', '3.4', '3.5'].includes(String(body?.version || '3.3'))
+      ? String(body?.version || '3.3')
+      : '3.3';
+
+    const saved = await readStoredTuyaDevices();
+    const existing = saved.find((d) => d.id === id);
+    if (existing) {
+      existing.name = name;
+      existing.room = room;
+      existing.category = category;
+      if (ip) existing.ip = ip;
+      existing.version = version;
+    } else {
+      saved.push({ id, name, room, category, ip, version, status: [] });
+    }
+    await writeStoredTuyaDevices(saved);
+    return res.json({ ok: true, id, name, room, category, ip, version });
+  });
+
+  app.delete('/api/tuya/local/:id', async (req, res) => {
+    const id = String(req.params.id || '').trim();
+    if (!TUYA_ID_RE.test(id)) return res.status(400).json({ ok: false, error: 'ID inválido.' });
+    const saved = await readStoredTuyaDevices();
+    const next = saved.filter((d) => d.id !== id);
+    await writeStoredTuyaDevices(next);
+    return res.json({ ok: true, removed: saved.length !== next.length });
   });
 
   if (process.env.NODE_ENV === 'production') {

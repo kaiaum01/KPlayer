@@ -17,6 +17,7 @@ export type ScreenMode =
   | 'news'
   | 'football'
   | 'weather'
+  | 'smarthome'
   | 'wifi'
   | 'diagnostics'
   | 'options';
@@ -275,6 +276,47 @@ export interface NewsArticle {
   videoUrl?: string;
   link: string;
 }
+
+export type TuyaDeviceKind = 'light' | 'plug' | 'climate' | 'sensor' | 'other';
+
+export interface TuyaDpStatus {
+  code: string;
+  value: boolean | number | string;
+}
+
+export interface TuyaFunctionSpec {
+  code: string;
+  name?: string;
+  type: 'Boolean' | 'Integer' | 'Enum' | 'Json' | 'String';
+  values?: string;
+}
+
+export interface TuyaDevice {
+  id: string;
+  name: string;
+  room: string;
+  category: string;
+  kind: TuyaDeviceKind;
+  ip: string;
+  version: string;
+  online: boolean;
+  hasLocalKey: boolean;
+  source: 'cloud' | 'lan' | 'cloud+lan' | 'local';
+  powerCode: string;
+  powerOn: boolean;
+  status: TuyaDpStatus[];
+  functions?: TuyaFunctionSpec[];
+}
+
+export interface TuyaDiscoveryResponse {
+  ok: boolean;
+  cloudConfigured: boolean;
+  region: 'us' | 'eu' | 'cn' | 'in';
+  cloudError?: string;
+  lanDiscovered: number;
+  devices: TuyaDevice[];
+}
+
 
 
 

@@ -28,6 +28,7 @@ interface PlacarDaBolaScreenProps {
   initialMatches?: FootballMatch[];
   onMatchesLoaded?: (matches: FootballMatch[]) => void;
   onBack: () => void;
+  onSwitchToNews?: () => void;
 }
 
 const FILTERS = [
@@ -100,7 +101,7 @@ function EventBadge({ kind, accent }: { kind: 'goal' | 'yellow' | 'red' | 'sub' 
 
 export const PlacarDaBolaScreen = forwardRef<PlacarDaBolaHandle, PlacarDaBolaScreenProps>(
   function PlacarDaBolaScreen(
-    { theme, themeIndex, lang, location, toast, initialMatches, onMatchesLoaded, onBack },
+    { theme, themeIndex, lang, location, toast, initialMatches, onMatchesLoaded, onBack, onSwitchToNews },
     ref
   ) {
     const [matches, setMatches] = useState<FootballMatch[]>(() => initialMatches ?? []);
@@ -233,13 +234,15 @@ export const PlacarDaBolaScreen = forwardRef<PlacarDaBolaHandle, PlacarDaBolaScr
             setSelectedIdx(0);
           } else if (btn === 'Y') {
             loadMatches(true);
+          } else if ((btn === 'L1' || btn === 'R1') && onSwitchToNews) {
+            onSwitchToNews();
           } else if (btn === 'B' && len) {
             const m = filteredMatches[selectedIdx];
             if (m) loadMatchDetail(m, false);
           }
         },
       }),
-      [activeMatch, filteredMatches, selectedIdx, onBack, loadMatches, loadMatchDetail]
+      [activeMatch, filteredMatches, selectedIdx, onBack, onSwitchToNews, loadMatches, loadMatchDetail]
     );
 
     const selectedRowRef = useRef<HTMLButtonElement | null>(null);
@@ -250,30 +253,49 @@ export const PlacarDaBolaScreen = forwardRef<PlacarDaBolaHandle, PlacarDaBolaScr
     return (
       <div className="w-full h-full relative overflow-hidden flex flex-col">
         <ModernBackdrop theme={theme} />
-        <HeaderBar theme={theme} section={tr('PLACAR DA BOLA', lang)} location={location} />
+        <HeaderBar theme={theme} section={tr('NOTÍCIAS & PLACAR', lang)} location={location} />
 
         {!activeMatch ? (
           /* ==================== MATCH LIST VIEW ==================== */
           <div className="relative z-10 flex-1 min-h-0 px-4 pt-2.5 pb-3 flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2">
-                <h2 style={{ color: theme.text }} className="text-[20px] @min-[520px]:text-[22px] font-extrabold leading-none">
-                  {tr('Placar da Bola', lang)}
-                </h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                {onSwitchToNews && (
+                  <div
+                    style={{
+                      backgroundColor: theme.elevated,
+                      border: `1px solid ${themeHairline(theme)}`,
+                    }}
+                    className="inline-flex items-center p-0.5 rounded-lg shrink-0"
+                  >
+                    <button
+                      type="button"
+                      onClick={onSwitchToNews}
+                      style={{ color: theme.muted }}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap cursor-pointer hover:opacity-90"
+                    >
+                      Notícias
+                    </button>
+                    <button
+                      type="button"
+                      style={{ backgroundColor: theme.accent, color: theme.bg }}
+                      className="px-2.5 py-1 rounded-md text-[11px] font-extrabold whitespace-nowrap cursor-pointer"
+                    >
+                      Placar da Bola
+                    </button>
+                  </div>
+                )}
+                {!onSwitchToNews && (
+                  <h2 style={{ color: theme.text }} className="text-[20px] @min-[520px]:text-[22px] font-extrabold leading-none">
+                    {tr('Placar da Bola', lang)}
+                  </h2>
+                )}
                 {liveCount > 0 && (
                   <span
-                    style={{
-                      backgroundColor: rgbToRgba(theme.accent, 0.18),
-                      color: theme.accent,
-                      border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
-                    }}
-                    className="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold inline-flex items-center gap-1"
+                    style={{ color: theme.accent }}
+                    className="text-[11px] font-extrabold tabular-nums whitespace-nowrap"
                   >
-                    <span
-                      style={{ backgroundColor: theme.accent }}
-                      className="w-1.5 h-1.5 rounded-full animate-pulse"
-                    />
-                    {liveCount} {tr('Ao vivo', lang).toUpperCase()}
+                    {liveCount} {tr('Ao vivo', lang)}
                   </span>
                 )}
               </div>

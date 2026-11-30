@@ -1,0 +1,7 @@
+# Renomeie para tuya.cfg na pasta ports/kplayer/ para sincronizar sua conta Tuya Smart / Smart Life no R36S
+# Crie um projeto gratuito em https://iot.tuya.com (Cloud -> Development -> Create Cloud Project)
+# Regioes suportadas: us (Americas), eu (Europa), cn (China), in (India)
+client_id=
+client_secret=
+region=us
+uid=

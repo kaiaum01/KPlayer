@@ -221,13 +221,13 @@ static void draw_home(void) {
   else
     draw_home_mini_player();
   const char *names[] = {tr("Músicas e Vídeos"), tr("Arquivos"), tr("Rádio Online"),
-                         tr("IPTV"), tr("Notícias"), tr("Placar da Bola")},
+                         tr("IPTV"), tr("Notícias & Placar"), tr("Casa Smart")},
              *desc[] = {tr("Áudio, vídeo e letras"), tr("Raiz, Editor, .sh e 7-Zip"),
                         tr("Estações do mundo"), tr("Canais ao vivo"),
-                        tr("Últimas do dia"), tr("Jogos e estatísticas")},
+                        tr("Últimas do dia e jogos"), tr("Luzes, tomadas e sensores")},
              *tags[] = {tr("LRC & Cinema"), tr("Gerenciador"), tr("Radio Browser"),
-                        tr("TV & EPG"), tr("Brasil • Hoje"), tr("Ao vivo")};
-  static const int tile_sprite_col[6] = {0, 2, 3, 4, -1, 5};
+                        tr("TV & EPG"), tr("Brasil • Ao vivo"), tr("Tuya IoT")};
+  static const int tile_sprite_col[6] = {0, 2, 3, 4, -1, -2};
   static float home_aura_x = -1.0f, home_aura_y = -1.0f;
   float target_ax = (float)(16 + (dash_focus % 3) * 208);
   float target_ay = (float)(104 + (dash_focus / 3) * 112);
@@ -261,7 +261,7 @@ static void draw_home(void) {
     rounded(x + 13, y + 13, 36, 36, 11, alpha(bg, 165));
     rounded_outline(x + 12, y + 12, 38, 38, 12, mix(panel, textc, 0.10f));
     if (i == 4) {
-      /* Crisp custom vector newspaper icon for Notícias */
+      /* Crisp custom vector newspaper icon for Notícias & Placar */
       int ix = x + 20, iy = y + 20;
       rounded_outline(ix, iy, 22, 20, 4, accent);
       rounded_outline(ix + 1, iy + 1, 20, 18, 3, accent);
@@ -269,6 +269,13 @@ static void draw_home(void) {
       rect(ix + 13, iy + 5, 5, 2, accent);
       rect(ix + 13, iy + 9, 5, 2, accent);
       rect(ix + 4, iy + 13, 14, 2, mix(accent, textc, 0.25f));
+    } else if (i == 5) {
+      /* Crisp custom vector Smart Home lightbulb icon for Casa Smart (Tuya IoT) */
+      int cx = x + 31, cy = y + 28;
+      ring(cx, cy, 8, 6, accent);
+      rect(cx - 4, cy + 7, 8, 3, accent);
+      rect(cx - 3, cy + 11, 6, 2, mix(accent, textc, 0.3f));
+      rect(cx - 1, cy - 3, 2, 5, accent);
     } else if (tile_sprite_col[i] < 0 ||
                !kp_sprite(KP_SPR_CATEGORIES, tile_sprite_col[i], x + 18, y + 18, 26, 26)) {
       icon(i == 1 ? 2 : i == 3 ? 1 : 0, x + 19, y + 19, 24, accent);

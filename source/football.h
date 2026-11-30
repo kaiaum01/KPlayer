@@ -238,6 +238,7 @@ static void football_key(SDL_Keycode k) {
   int vis[150];
   int n = football_visible_indices(vis, 150);
   if (k == SDLK_BACKSPACE) mode = 3;
+  else if (k == SDLK_q || k == SDLK_e) news_open();
   else if (k == SDLK_m) football_refresh();
   else if (k == SDLK_LEFT) { football_filter = (football_filter + 3) % 4; football_selected = football_offset = 0; }
   else if (k == SDLK_RIGHT || k == SDLK_SPACE) { football_filter = (football_filter + 1) % 4; football_selected = football_offset = 0; }
@@ -347,7 +348,7 @@ static void draw_football(void) {
   }
 
   backdrop();
-  draw_header(tr("PLACAR DA BOLA"));
+  draw_header(tr("NOTÍCIAS & PLACAR"));
 
   int vis[150];
   int n = football_visible_indices(vis, 150);
@@ -395,7 +396,8 @@ static void draw_football(void) {
   }
 
   if (busy) label(tr("Atualizando placares..."), 18, 463, 11, accent, 380);
-  else if (football_stale && n) label(tr("Dados salvos; pressione Y para atualizar"), 18, 463, 11, accent, 460);
+  else if (football_stale && n) label("L1/R1: Notícias  •  Dados salvos (Y atualizar)", 18, 463, 11, accent, 580);
+  else label("L1/R1: Notícias  •  B: Detalhes  •  Y: Atualizar", 18, 463, 11, muted, 580);
 
   footer_hints(NULL, 0);
 }
