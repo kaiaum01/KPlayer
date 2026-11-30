@@ -6,7 +6,7 @@
   "platform": "r36s",
   "releaseTag": "v2.1.8",
   "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.1.8",
-  "releasedAt": "2026-11-30T11:30:00Z",
+  "releasedAt": "2026-11-30T12:25:37Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -18,9 +18,6 @@
     "preferences.cfg",
     "weather.cfg",
     "news.cfg",
-    "tuya.cfg",
-    "tuya_devices.json",
-    "tuya_session.json",
     "gamelist.xml",
     "history.txt",
     "favorites.txt",
@@ -28,11 +25,12 @@
     "resume.cfg"
   ],
   "notes": [
-    "Casa Smart (Tuya / Smart Life) com login oficial por QR Code usando o Código do Usuário e descoberta Wi-Fi LAN.",
-    "Notícias & Placar da Bola unificados com troca rápida via L1/R1.",
-    "Seção +18 nas Opções do IPTV com escolha entre PornHub e XVideos protegida por aviso prévio e PIN de 4 direções.",
-    "Mini-Player nativo (L3 + R3) estabilizado sem piscar nem conflitar com EmulationStation, mantendo o áudio contínuo.",
-    "Players de Vídeo e IPTV aprimorados: barra de controles, loop A-B, bloqueio, playlists .m3u, Transferência Wi-Fi e Diagnóstico."
+    "Casa Smart (Tuya Smart / Smart Life) com Login por QR Code:",
+    "Conecte sua conta Smart Life / Tuya Smart usando seu Código do Usuário (Conta e Segurança → Código do Usuário) e escaneando o QR Code oficial diretamente na tela do KPlayer.",
+    "Identifica automaticamente lâmpadas, tomadas, réguas, ar-condicionado e sensores (via conta Smart Life, Tuya Cloud ou rede Wi-Fi local UDP 6666/6667) permitindo ligar/desligar e aj",
+    "Notícias & Placar da Bola Unificados (L1 / R1):",
+    "Manchetes e jogos ao vivo reunidos em um único atalho no menu principal, alternando rapidamente entre as abas com L1/R1.",
+    "IPTV +18 Opcional com PornHub e XVideos:"
   ],
   "r36s": {
     "filename": "KPlayer-v2.1.8-R36S.zip",
@@ -40,8 +38,8 @@
     "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.8/KPlayer-v2.1.8-R36S.zip",
     "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.1.8/KPlayer-v2.1.8-R36S.zip",
     "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.8/KPlayer-v2.1.8-R36S.zip.sha256",
-    "sha256": "",
-    "sizeBytes": 0
+    "sha256": "ec313d74a935707cda72f6bdcb095a589f89a6701be1844dcf85a0fe1482d1dd",
+    "sizeBytes": 18292719
   },
   "web": {
     "version": "2.1.8",
