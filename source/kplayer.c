@@ -1374,11 +1374,11 @@ static void changelog_ensure_loaded(void) {
   }
   if (changelog_count == 0) {
     static const char *const builtin[] = {
-        "Mini-Player nativo nos ports (L3 + R3): sempre pronto ao abrir jogos pelo Gerenciador de Arquivos, com escolha entre iniciar com ou sem Mini-Player.",
-        "Nova opcao Mini-Player no Sistema Inteiro (SELECT -> Opcoes): script dedicado desativa a musica do EmulationStation e injeta o Mini-Player no console.",
-        "Injecao persistente no sistema: continua ativo mesmo apos reiniciar o R36S e so pode ser desativado dentro das Opcoes do KPlayer (restaurando a musica do ES).",
-        "Design proprio do KPlayer no overlay GLES2/EGL/SDL2 (libkp_overlay.so) com sincronizacao automatica de playlist, radio e tema ativo.",
-        "Base completa mantida: Leitor de PDF (PdfCraft R36S), Editor de Texto nativo, 7-Zip oficial, Radio Online, IPTV + EPG, Noticias e Clima.",
+        "Nova Casa Smart (Tuya / Smart Life): conecte sua conta via QR Code com o Codigo do Usuario ou descubra na rede Wi-Fi (UDP 6666/6667) para ligar, desligar e configurar dispositivos.",
+        "Noticias & Placar da Bola unificados: navegue entre manchetes e jogos ao vivo com L1/R1, liberando espaco para a nova Casa Smart no menu.",
+        "Secao +18 nas Opcoes do IPTV com escolha entre PornHub e XVideos (API dedicada), protegida por aviso previo e PIN de 4 direcoes.",
+        "Mini-Player nativo (L3 + R3) mais estavel sem piscar nem conflitar com o EmulationStation, mantendo o audio continuo em segundo plano.",
+        "Players de Video e IPTV aprimorados: dock completo, zoom, velocidade, loop A-B, bloqueio, favoritos no topo, playlists .m3u, Wi-Fi Transfer e diagnostico.",
     };
     int n = (int)(sizeof(builtin) / sizeof(builtin[0]));
     for (int i = 0; i < n && changelog_count < 6; i++)

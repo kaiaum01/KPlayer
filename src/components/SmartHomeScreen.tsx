@@ -21,6 +21,9 @@ import {
   Activity,
   Clock,
   Cpu,
+  QrCode,
+  LogOut,
+  CheckCircle2,
 } from 'lucide-react';
 import type { KpTheme } from '../themes';
 import type {
@@ -124,6 +127,9 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
     const [devices, setDevices] = useState<TuyaDevice[]>([]);
     const [loading, setLoading] = useState(true);
     const [cloudConfigured, setCloudConfigured] = useState(false);
+    const [qrLinked, setQrLinked] = useState(false);
+    const [qrUserCode, setQrUserCode] = useState('');
+    const [qrUsername, setQrUsername] = useState('');
     const [region, setRegion] = useState<'us' | 'eu' | 'cn' | 'in'>('us');
     const [cloudError, setCloudError] = useState<string | null>(null);
     const [lanDiscovered, setLanDiscovered] = useState(0);
@@ -131,6 +137,17 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
     const [filterIdx, setFilterIdx] = useState(0);
     const [selectedIdx, setSelectedIdx] = useState(0);
     const [busyId, setBusyId] = useState<string | null>(null);
+
+    const [qrOpen, setQrOpen] = useState(false);
+    const [qrInputCode, setQrInputCode] = useState('');
+    const [qrLoading, setQrLoading] = useState(false);
+    const [qrError, setQrError] = useState<string | null>(null);
+    const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+    const [qrToken, setQrToken] = useState<string | null>(null);
+    const [qrActiveUserCode, setQrActiveUserCode] = useState('');
+    const [qrExpiresAt, setQrExpiresAt] = useState<number>(0);
+    const [qrSecondsLeft, setQrSecondsLeft] = useState<number>(0);
+    const [qrStatusText, setQrStatusText] = useState('Aguardando leitura no app Smart Life...');
 
     const [addOpen, setAddOpen] = useState(false);
     const [formId, setFormId] = useState('');
@@ -152,6 +169,9 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
         if (data.ok) {
           setDevices(Array.isArray(data.devices) ? data.devices : []);
           setCloudConfigured(Boolean(data.cloudConfigured));
+          setQrLinked(Boolean(data.qrLinked));
+          setQrUserCode(data.qrUserCode || '');
+          setQrUsername(data.qrUsername || '');
           setRegion(data.region || 'us');
           setLanDiscovered(Number(data.lanDiscovered || 0));
           setCloudError(data.cloudError || null);
@@ -168,6 +188,135 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
     useEffect(() => {
       discover();
     }, [discover]);
+
+    const resetQrState = useCallback(() => {
+      setQrDataUrl(null);
+      setQrToken(null);
+      setQrActiveUserCode('');
+      setQrExpiresAt(0);
+      setQrSecondsLeft(0);
+      setQrError(null);
+      setQrStatusText('Aguardando leitura no app Smart Life...');
+    }, []);
+
+    const closeQrModal = useCallback(() => {
+      setQrOpen(false);
+      resetQrState();
+    }, [resetQrState]);
+
+    const requestQrCode = useCallback(
+      async (codeOverride?: string) => {
+        const code = (codeOverride ?? qrInputCode).trim();
+        if (!/^[a-zA-Z0-9_-]{4,32}$/.test(code)) {
+          setQrError('Digite um Código do Usuário válido (4 a 32 caracteres, sem espaços).');
+          return;
+        }
+        setQrLoading(true);
+        setQrError(null);
+        try {
+          const res = await fetch('/api/tuya/qr/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userCode: code }),
+          });
+          const data = (await res.json()) as {
+            ok?: boolean;
+            error?: string;
+            qrToken?: string;
+            qrDataUrl?: string;
+            userCode?: string;
+            expiresInSec?: number;
+          };
+          if (!res.ok || !data.ok || !data.qrToken || !data.qrDataUrl) {
+            setQrError(data.error || 'Não foi possível gerar o QR Code no Smart Life.');
+            return;
+          }
+          const ttl = Math.max(60, Number(data.expiresInSec || 180));
+          setQrToken(data.qrToken);
+          setQrDataUrl(data.qrDataUrl);
+          setQrActiveUserCode(data.userCode || code);
+          setQrExpiresAt(Date.now() + ttl * 1000);
+          setQrSecondsLeft(ttl);
+          setQrStatusText('Escaneie este QR Code no app Smart Life / Tuya Smart...');
+        } catch {
+          setQrError('Erro de conexão ao gerar QR Code com o servidor Tuya.');
+        } finally {
+          setQrLoading(false);
+        }
+      },
+      [qrInputCode]
+    );
+
+    const handleQrLogout = useCallback(async () => {
+      try {
+        await fetch('/api/tuya/qr/logout', { method: 'POST' });
+        setQrLinked(false);
+        setQrUserCode('');
+        setQrUsername('');
+        onNotify('Conta Smart Life desconectada.');
+        discover();
+      } catch {
+        onNotify('Não foi possível desconectar a conta Smart Life.');
+      }
+    }, [discover, onNotify]);
+
+    // Countdown timer + 2.5s auto-poll while QR code is active
+    useEffect(() => {
+      if (!qrOpen || !qrToken || !qrActiveUserCode || !qrExpiresAt) return;
+      let cancelled = false;
+      let polling = false;
+
+      const tickId = window.setInterval(() => {
+        const left = Math.max(0, Math.ceil((qrExpiresAt - Date.now()) / 1000));
+        setQrSecondsLeft(left);
+        if (left === 0) {
+          setQrStatusText('QR Code expirado. Gere um novo código para continuar.');
+        }
+      }, 1000);
+
+      const pollOnce = async () => {
+        if (cancelled || polling || Date.now() >= qrExpiresAt) return;
+        polling = true;
+        try {
+          const url = `/api/tuya/qr/poll?token=${encodeURIComponent(qrToken)}&userCode=${encodeURIComponent(
+            qrActiveUserCode
+          )}`;
+          const res = await fetch(url);
+          const data = (await res.json()) as {
+            ok?: boolean;
+            confirmed?: boolean;
+            message?: string;
+            error?: string;
+            userCode?: string;
+            username?: string;
+          };
+          if (cancelled) return;
+          if (data.ok && data.confirmed) {
+            setQrOpen(false);
+            resetQrState();
+            onNotify(`Smart Life conectado (${data.userCode || qrActiveUserCode})!`);
+            discover();
+            return;
+          }
+          if (data.message) {
+            setQrStatusText(data.message);
+          } else if (data.error) {
+            setQrError(data.error);
+          }
+        } catch {
+          // Keep polling quietly on transient network hiccups
+        } finally {
+          polling = false;
+        }
+      };
+
+      const pollId = window.setInterval(pollOnce, 2500);
+      return () => {
+        cancelled = true;
+        window.clearInterval(tickId);
+        window.clearInterval(pollId);
+      };
+    }, [qrOpen, qrToken, qrActiveUserCode, qrExpiresAt, discover, onNotify, resetQrState]);
 
     const filteredDevices = useMemo(() => {
       const f = KIND_FILTERS[filterIdx].key;
@@ -307,6 +456,10 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
       ref,
       () => ({
         handleButton: (btn: R36SButton) => {
+          if (qrOpen) {
+            if (btn === 'A') closeQrModal();
+            return;
+          }
           if (addOpen) {
             if (btn === 'A') setAddOpen(false);
             return;
@@ -317,6 +470,10 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
           }
           if (btn === 'Y') {
             discover();
+            return;
+          }
+          if (btn === 'L2') {
+            setQrOpen(true);
             return;
           }
           if (btn === 'LEFT' || btn === 'L1') {
@@ -346,7 +503,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
           }
         },
       }),
-      [addOpen, onBack, discover, filteredDevices.length, selectedDevice, togglePower]
+      [qrOpen, closeQrModal, addOpen, onBack, discover, filteredDevices.length, selectedDevice, togglePower]
     );
 
     const activeBrightnessRaw = selectedDevice
@@ -407,7 +564,14 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                 style={{ color: theme.muted }}
                 className="text-[11px] mt-1 flex items-center gap-1.5 flex-wrap tabular-nums"
               >
-                <span>{cloudConfigured ? `Tuya Cloud (${region.toUpperCase()})` : 'Modo Rede Local (LAN)'}</span>
+                {qrLinked ? (
+                  <span style={{ color: theme.accent }} className="inline-flex items-center gap-1 font-bold">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Smart Life ({qrUserCode || qrUsername || 'Conectado'})
+                  </span>
+                ) : (
+                  <span>{cloudConfigured ? `Tuya Cloud (${region.toUpperCase()})` : 'Modo Rede Local (LAN)'}</span>
+                )}
                 <span aria-hidden="true">·</span>
                 <span>{devices.length} {devices.length === 1 ? 'dispositivo' : 'dispositivos'}</span>
                 {lanDiscovered > 0 && (
@@ -419,7 +583,36 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+              {qrLinked ? (
+                <button
+                  type="button"
+                  onClick={handleQrLogout}
+                  style={{
+                    backgroundColor: theme.elevated,
+                    border: `1px solid ${themeHairline(theme)}`,
+                    color: theme.muted,
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 hover:opacity-90"
+                  title="Desconectar conta Smart Life"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Desconectar
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setQrOpen(true)}
+                  style={{
+                    backgroundColor: theme.accent,
+                    color: theme.bg,
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 hover:opacity-95"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  QR Smart Life
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setAddOpen(true)}
@@ -431,7 +624,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                 className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 hover:opacity-90"
               >
                 <Plus className="w-3.5 h-3.5" style={{ color: theme.accent }} />
-                Cadastrar LAN
+                LAN
               </button>
               <button
                 type="button"
@@ -520,16 +713,33 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                 Nenhum dispositivo Tuya encontrado nesta rede
               </div>
               <p style={{ color: theme.muted }} className="text-[11.5px] leading-relaxed max-w-[440px]">
-                {cloudConfigured
-                  ? 'Sua conta Tuya Cloud está conectada, mas nenhum dispositivo foi retornado nesta categoria. Verifique se os aparelhos estão vinculados ao seu projeto IoT.'
-                  : 'O scanner busca automaticamente aparelhos Tuya na mesma rede Wi-Fi (UDP 6666/6667). Para sincronizar sua conta Smart Life pela nuvem, configure TUYA_CLIENT_ID e TUYA_CLIENT_SECRET nas variáveis do servidor (ou em ports/kplayer/tuya.cfg no R36S).'}
+                {qrLinked
+                  ? 'Sua conta Smart Life está conectada, mas nenhum dispositivo foi encontrado nesta categoria. Toque em Escanear para atualizar.'
+                  : cloudConfigured
+                    ? 'Sua conta Tuya Cloud está conectada, mas nenhum dispositivo foi retornado nesta categoria.'
+                    : 'Conecte sua conta Smart Life / Tuya Smart escaneando um QR Code com o seu Código do Usuário (em Conta e Segurança no app Smart Life) para puxar e controlar todos os seus dispositivos automaticamente.'}
               </p>
               <div className="flex items-center gap-2 pt-1 flex-wrap justify-center">
+                {!qrLinked && (
+                  <button
+                    type="button"
+                    onClick={() => setQrOpen(true)}
+                    style={{ backgroundColor: theme.accent, color: theme.bg }}
+                    className="px-3.5 py-2 rounded-lg text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    Conectar via QR Code
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={discover}
-                  style={{ backgroundColor: theme.accent, color: theme.bg }}
-                  className="px-3.5 py-2 rounded-lg text-[11.5px] font-extrabold cursor-pointer whitespace-nowrap"
+                  style={{
+                    backgroundColor: qrLinked ? theme.accent : theme.elevated,
+                    border: `1px solid ${qrLinked ? theme.accent : themeHairline(theme)}`,
+                    color: qrLinked ? theme.bg : theme.text,
+                  }}
+                  className="px-3.5 py-2 rounded-lg text-[11.5px] font-bold cursor-pointer whitespace-nowrap"
                 >
                   Escanear novamente
                 </button>
@@ -1196,14 +1406,188 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
           </div>
         )}
 
+        {/* Smart Life / Tuya QR Code Login Modal */}
+        {qrOpen && (
+          <div className="absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
+            <div
+              style={modernPanelStyle(theme, 16)}
+              className="w-full max-w-[420px] max-h-[94%] overflow-y-auto p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <QrCode className="w-4 h-4 shrink-0" style={{ color: theme.accent }} />
+                  <h3 style={{ color: theme.text }} className="text-[15px] font-extrabold truncate">
+                    Conectar Smart Life (QR Code)
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeQrModal}
+                  style={{ color: theme.muted }}
+                  className="p-1 rounded-lg cursor-pointer"
+                  aria-label="Fechar"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {!qrDataUrl ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    requestQrCode();
+                  }}
+                  className="space-y-3"
+                >
+                  <p style={{ color: theme.muted }} className="text-[11.5px] leading-relaxed">
+                    No aplicativo <strong style={{ color: theme.text }}>Smart Life</strong> ou{' '}
+                    <strong style={{ color: theme.text }}>Tuya Smart</strong>, abra{' '}
+                    <strong style={{ color: theme.text }}>Eu → ⚙ → Conta e Segurança → Código do Usuário</strong> e
+                    digite-o abaixo para gerar o QR Code oficial de login.
+                  </p>
+
+                  <label className="block">
+                    <span style={{ color: theme.muted }} className="text-[11px] font-bold">
+                      Código do Usuário (User Code)
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={qrInputCode}
+                      onChange={(e) => {
+                        setQrInputCode(e.target.value);
+                        if (qrError) setQrError(null);
+                      }}
+                      placeholder="Digite o Código do Usuário do Smart Life"
+                      style={{
+                        backgroundColor: theme.bg,
+                        border: `1px solid ${themeHairline(theme)}`,
+                        color: theme.text,
+                      }}
+                      className="mt-1 w-full px-3 py-2 rounded-lg text-[13px] font-mono outline-none"
+                    />
+                  </label>
+
+                  {qrError && (
+                    <div
+                      style={{
+                        backgroundColor: rgbToRgba('#ef4444', 0.14),
+                        border: `1px solid ${rgbToRgba('#ef4444', 0.4)}`,
+                        color: theme.text,
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px]"
+                    >
+                      {qrError}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={closeQrModal}
+                      style={{
+                        backgroundColor: theme.elevated,
+                        border: `1px solid ${themeHairline(theme)}`,
+                        color: theme.muted,
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-[11.5px] font-bold cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={qrLoading}
+                      style={{ backgroundColor: theme.accent, color: theme.bg }}
+                      className="px-3.5 py-1.5 rounded-lg text-[11.5px] font-extrabold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                    >
+                      <QrCode className="w-3.5 h-3.5" />
+                      {qrLoading ? 'Gerando QR...' : 'Gerar QR Code'}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="flex flex-col items-center text-center gap-2.5">
+                  <div className="bg-white p-2.5 rounded-xl shadow-md">
+                    <img
+                      src={qrDataUrl}
+                      alt="QR Code de login Smart Life"
+                      className="w-[180px] h-[180px] block"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <div style={{ color: theme.text }} className="text-[12px] font-bold">
+                      Código: <span className="font-mono" style={{ color: theme.accent }}>{qrActiveUserCode}</span>
+                      {' · '}
+                      <span className="font-mono tabular-nums" style={{ color: qrSecondsLeft > 20 ? theme.muted : '#f59e0b' }}>
+                        {qrSecondsLeft}s
+                      </span>
+                    </div>
+                    <p style={{ color: theme.muted }} className="text-[11px] leading-snug max-w-[340px]">
+                      Abra o <strong style={{ color: theme.text }}>Smart Life</strong>, toque em{' '}
+                      <strong style={{ color: theme.text }}>+ → Escanear</strong> no canto superior e aponte a câmera
+                      para confirmar o acesso.
+                    </p>
+                    <div style={{ color: theme.accent }} className="text-[11px] font-semibold">
+                      {qrStatusText}
+                    </div>
+                  </div>
+
+                  {qrError && (
+                    <div
+                      style={{
+                        backgroundColor: rgbToRgba('#ef4444', 0.14),
+                        border: `1px solid ${rgbToRgba('#ef4444', 0.4)}`,
+                        color: theme.text,
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg text-[11px]"
+                    >
+                      {qrError}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-center gap-2 pt-1 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => requestQrCode(qrActiveUserCode)}
+                      disabled={qrLoading}
+                      style={{
+                        backgroundColor: rgbToRgba(theme.accent, 0.16),
+                        border: `1px solid ${rgbToRgba(theme.accent, 0.4)}`,
+                        color: theme.accent,
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {qrLoading ? 'Gerando...' : 'Gerar novo QR'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetQrState}
+                      style={{
+                        backgroundColor: theme.elevated,
+                        border: `1px solid ${themeHairline(theme)}`,
+                        color: theme.text,
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer"
+                    >
+                      Trocar código
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         <FooterBar
           theme={theme}
           toast={toast}
           hints={[
             { key: 'B', label: 'Ligar/Desligar' },
-            { key: 'L1/R1', label: 'Filtro' },
+            { key: 'L2', label: 'QR Smart Life' },
             { key: 'Y', label: 'Escanear' },
-            { key: 'X', label: 'Cadastrar LAN' },
+            { key: 'X', label: 'LAN' },
             { key: 'A', label: 'Voltar' },
           ]}
         />

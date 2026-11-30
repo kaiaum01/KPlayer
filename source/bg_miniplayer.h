@@ -1561,7 +1561,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
             libvlc_errmsg() ? libvlc_errmsg() : "erro desconhecido");
     return 1;
   }
-  libvlc_set_user_agent(inst, "KPlayer/2.1.7 (R36S Background)", "KPlayer/2.1.7");
+  libvlc_set_user_agent(inst, "KPlayer/2.1.8 (R36S Background)", "KPlayer/2.1.8");
   libvlc_media_player_t *mp = libvlc_media_player_new(inst);
   if (!mp) {
     libvlc_release(inst);

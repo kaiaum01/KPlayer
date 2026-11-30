@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "2.1.7",
-  "nextVersion": "2.1.8",
+  "version": "2.1.8",
+  "nextVersion": "2.1.9",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v2.1.7",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.1.7",
-  "releasedAt": "2026-11-30T00:57:57Z",
+  "releaseTag": "v2.1.8",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.1.8",
+  "releasedAt": "2026-11-30T11:30:00Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -18,6 +18,9 @@
     "preferences.cfg",
     "weather.cfg",
     "news.cfg",
+    "tuya.cfg",
+    "tuya_devices.json",
+    "tuya_session.json",
     "gamelist.xml",
     "history.txt",
     "favorites.txt",
@@ -25,24 +28,23 @@
     "resume.cfg"
   ],
   "notes": [
-    "Mini-Player KPlayer (L3 + R3) Nativo Sempre Disponível nos Ports:",
-    "Ao abrir qualquer jogo .sh ou executável pelo Gerenciador de Arquivos (Arquivos), você escolhe direto na hora:",
-    "Executar com Mini-Player KPlayer (L3 + R3) *(padrão)* — inicia o port com sua música ou rádio em segundo plano e o Mini-Player pronto ao apertar L3 + R3.",
-    "Executar sem Mini-Player (padrão) — inicia o jogo de forma convencional, desativando o overlay (KPLAYER_DISABLE_OVERLAY=1).",
-    "Abrir no Editor de Texto *(para arquivos .sh)*.",
-    "Mini-Player no Sistema Inteiro (Injeção Persistente no Console):"
+    "Casa Smart (Tuya / Smart Life) com login oficial por QR Code usando o Código do Usuário e descoberta Wi-Fi LAN.",
+    "Notícias & Placar da Bola unificados com troca rápida via L1/R1.",
+    "Seção +18 nas Opções do IPTV com escolha entre PornHub e XVideos protegida por aviso prévio e PIN de 4 direções.",
+    "Mini-Player nativo (L3 + R3) estabilizado sem piscar nem conflitar com EmulationStation, mantendo o áudio contínuo.",
+    "Players de Vídeo e IPTV aprimorados: barra de controles, loop A-B, bloqueio, playlists .m3u, Transferência Wi-Fi e Diagnóstico."
   ],
   "r36s": {
-    "filename": "KPlayer-v2.1.7-R36S.zip",
-    "path": "updates/v2.1.7/KPlayer-v2.1.7-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.7/KPlayer-v2.1.7-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.1.7/KPlayer-v2.1.7-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.7/KPlayer-v2.1.7-R36S.zip.sha256",
-    "sha256": "572c27d9881dcea705dddd88234746d4b8d5614d20ca102cd4013df600e4a496",
-    "sizeBytes": 18266783
+    "filename": "KPlayer-v2.1.8-R36S.zip",
+    "path": "updates/v2.1.8/KPlayer-v2.1.8-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.8/KPlayer-v2.1.8-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.1.8/KPlayer-v2.1.8-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.8/KPlayer-v2.1.8-R36S.zip.sha256",
+    "sha256": "",
+    "sizeBytes": 0
   },
   "web": {
-    "version": "2.1.7",
+    "version": "2.1.8",
     "reloadRequired": true
   }
 }

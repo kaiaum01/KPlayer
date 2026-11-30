@@ -120,14 +120,15 @@ def safe_target_path(base_dir: Path, raw_filename: str) -> Path:
 
 
 # ==================== MINIMAL PURE-PYTHON QR CODE ENCODER (ISO 18004) ====================
-# Supports Byte mode, Error Correction Level L, Versions 1..4 (up to 78 UTF-8 bytes)
-# Sufficient for any LAN URL such as "http://192.168.100.245:8088/?p=123456"
+# Supports Byte mode, Error Correction Level L, Versions 1..5 (up to 106 UTF-8 bytes)
+# Sufficient for LAN URLs and Smart Life QR Login tokens ("tuyaSmart--qrLogin?token=...")
 
 _QR_VER_INFO = {
     1: (21, 19, 7, []),
     2: (25, 34, 10, [6, 18]),
     3: (29, 55, 15, [6, 22]),
     4: (33, 80, 20, [6, 26]),
+    5: (37, 108, 26, [6, 30]),
 }
 
 
@@ -164,10 +165,10 @@ def _rs_encode(data: list[int], ec_count: int) -> list[int]:
 
 
 def encode_qr_matrix(text: str) -> list[str]:
-    """Encode short ASCII/UTF-8 URL into a square QR matrix ('#' = dark, '.' = light)."""
+    """Encode short ASCII/UTF-8 payload into a square QR matrix ('#' = dark, '.' = light)."""
     payload = text.encode("utf-8")
     ver = 0
-    for v in (1, 2, 3, 4):
+    for v in (1, 2, 3, 4, 5):
         _, cap_cw, _, _ = _QR_VER_INFO[v]
         # 4-bit mode + 8-bit len + payload bytes + 4-bit terminator
         if len(payload) + 2 <= cap_cw:

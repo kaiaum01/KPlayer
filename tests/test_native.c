@@ -1192,6 +1192,16 @@ int main(void) {
       tuya_config_open = true;
       draw_tuya();
       tuya_config_open = false;
+      tuya_qr_open = true;
+      tuya_qr_dim = 21;
+      snprintf(tuya_qr_user_code, sizeof(tuya_qr_user_code), "TEST123");
+      for (int qr_r = 0; qr_r < 21; qr_r++) {
+        memset(tuya_qr_matrix[qr_r], (qr_r & 1) ? '#' : '.', 21);
+        tuya_qr_matrix[qr_r][21] = 0;
+      }
+      draw_tuya();
+      tuya_qr_open = false;
+      tuya_qr_dim = 0;
       tuya_count = 0;
     }
 

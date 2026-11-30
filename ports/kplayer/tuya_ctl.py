@@ -20,13 +20,16 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import socket
+import string
 import struct
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import zlib
 from pathlib import Path
 from typing import Any
@@ -38,6 +41,17 @@ TUYA_REGIONS: dict[str, str] = {
     "in": "https://openapi.tuyain.com",
 }
 
+TUYA_SHARING_GATEWAY = "https://apigw.iotbing.com"
+TUYA_SHARING_CLIENT_ID = "HA_3y9q4ak7g4ephrvke"
+TUYA_SHARING_SCHEMA = "haauthorize"
+TUYA_ALLOWED_ENDPOINT_SUFFIXES = (
+    "iotbing.com",
+    "tuyaus.com",
+    "tuyaeu.com",
+    "tuyacn.com",
+    "tuyain.com",
+)
+
 TUYA_UDP_KEY = hashlib.md5(b"yGAdlopoPVldABfn").digest()
 TUYA_PREFIX_55AA = b"\x00\x00\x55\xaa"
 TUYA_SUFFIX_AA55 = b"\x00\x00\xaa\x55"
@@ -45,6 +59,8 @@ TUYA_PREFIX_6699 = b"\x00\x00\x66\x99"
 
 DEVICE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{6,64}$")
 DP_CODE_RE = re.compile(r"^[a-zA-Z0-9_-]{1,48}$")
+USER_CODE_RE = re.compile(r"^[a-zA-Z0-9_-]{4,32}$")
+QR_TOKEN_RE = re.compile(r"^[a-zA-Z0-9._:-]{8,128}$")
 
 # ==================== Pure-Python AES-128-ECB (NIST FIPS-197) ====================
 
@@ -185,6 +201,353 @@ def aes_ecb_decrypt(ciphertext: bytes, key: bytes) -> bytes:
     return pkcs7_unpad(bytes(out), 16)
 
 
+# ==================== Pure-Python AES-128-GCM (NIST SP 800-38D) ====================
+
+_GCM_R = 0xE1000000000000000000000000000000
+
+
+def _gcm_mul(x: int, y: int) -> int:
+    z = 0
+    v = y
+    for i in range(127, -1, -1):
+        if (x >> i) & 1:
+            z ^= v
+        if v & 1:
+            v = (v >> 1) ^ _GCM_R
+        else:
+            v >>= 1
+    return z
+
+
+def _ghash(h_int: int, aad: bytes, ct: bytes) -> bytes:
+    y = 0
+    for data in (aad, ct):
+        for off in range(0, len(data), 16):
+            blk = data[off : off + 16]
+            if len(blk) < 16:
+                blk = blk + b"\x00" * (16 - len(blk))
+            y = _gcm_mul(y ^ int.from_bytes(blk, "big"), h_int)
+    len_blk = struct.pack(">QQ", len(aad) * 8, len(ct) * 8)
+    y = _gcm_mul(y ^ int.from_bytes(len_blk, "big"), h_int)
+    return y.to_bytes(16, "big")
+
+
+def _aes128_ctr_xor(data: bytes, rk: list[list[int]], nonce12: bytes) -> bytes:
+    out = bytearray(len(data))
+    ctr = 2
+    for off in range(0, len(data), 16):
+        ks = _aes128_encrypt_block(nonce12 + struct.pack(">I", ctr & 0xFFFFFFFF), rk)
+        chunk = data[off : off + 16]
+        for i, b in enumerate(chunk):
+            out[off + i] = b ^ ks[i]
+        ctr += 1
+    return bytes(out)
+
+
+def aes128_gcm_encrypt(plaintext: bytes, key: bytes, nonce12: bytes, aad: bytes = b"") -> tuple[bytes, bytes]:
+    if len(nonce12) != 12:
+        raise ValueError("AES-GCM requer nonce de 12 bytes")
+    rk = _aes128_expand_key(key)
+    h_int = int.from_bytes(_aes128_encrypt_block(b"\x00" * 16, rk), "big")
+    s0 = _aes128_encrypt_block(nonce12 + b"\x00\x00\x00\x01", rk)
+    ct = _aes128_ctr_xor(plaintext, rk, nonce12)
+    gh = _ghash(h_int, aad, ct)
+    tag = bytes(a ^ b for a, b in zip(s0, gh))
+    return ct, tag
+
+
+def aes128_gcm_decrypt(
+    ciphertext: bytes, tag: bytes, key: bytes, nonce12: bytes, aad: bytes = b""
+) -> bytes:
+    if len(nonce12) != 12 or len(tag) != 16:
+        raise ValueError("Parametros AES-GCM invalidos")
+    rk = _aes128_expand_key(key)
+    h_int = int.from_bytes(_aes128_encrypt_block(b"\x00" * 16, rk), "big")
+    s0 = _aes128_encrypt_block(nonce12 + b"\x00\x00\x00\x01", rk)
+    gh = _ghash(h_int, aad, ciphertext)
+    expected = bytes(a ^ b for a, b in zip(s0, gh))
+    if not hmac.compare_digest(expected, tag):
+        raise ValueError("Tag de autenticacao AES-GCM invalida")
+    return _aes128_ctr_xor(ciphertext, rk, nonce12)
+
+
+# ==================== Tuya Device Sharing SDK (Smart Life QR Login) ====================
+
+def is_allowed_tuya_endpoint(raw_url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(raw_url.strip())
+    except ValueError:
+        return False
+    if parsed.scheme != "https" or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    return any(host == s or host.endswith("." + s) for s in TUYA_ALLOWED_ENDPOINT_SUFFIXES)
+
+
+def tuya_sharing_secret(rid: str, sid: str, hash_key: str) -> str:
+    message = rid
+    if sid:
+        message += sid
+    return hmac.new(hash_key.encode("utf-8"), message.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+
+
+def tuya_sharing_encrypt(raw_json: str, secret: str) -> str:
+    alphabet = string.ascii_letters + string.digits
+    nonce_bytes = "".join(secrets.choice(alphabet) for _ in range(12)).encode("ascii")
+    ct, tag = aes128_gcm_encrypt(raw_json.encode("utf-8"), secret.encode("utf-8"), nonce_bytes)
+    return base64.b64encode(nonce_bytes).decode("ascii") + base64.b64encode(ct + tag).decode("ascii")
+
+
+def tuya_sharing_decrypt(cipher_b64: str, secret: str) -> str:
+    raw = base64.b64decode(cipher_b64)
+    if len(raw) < 28:
+        raise ValueError("Resposta criptografada invalida")
+    nonce, ct, tag = raw[:12], raw[12:-16], raw[-16:]
+    return aes128_gcm_decrypt(ct, tag, secret.encode("utf-8"), nonce).decode("utf-8")
+
+
+def tuya_sharing_sign(hash_key: str, query_enc: str, body_enc: str, headers: dict[str, str]) -> str:
+    order = ("X-appKey", "X-requestId", "X-sid", "X-time", "X-token")
+    parts = [f"{k}={headers[k]}" for k in order if headers.get(k)]
+    sign_str = "||".join(parts)
+    if query_enc:
+        sign_str += query_enc
+    if body_enc:
+        sign_str += body_enc
+    return hmac.new(hash_key.encode("utf-8"), sign_str.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def load_tuya_session(gamedir: Path) -> dict[str, Any] | None:
+    path = gamedir / "tuya_session.json"
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("accessToken") and data.get("refreshToken"):
+            ep = str(data.get("endpoint") or TUYA_SHARING_GATEWAY)
+            if not is_allowed_tuya_endpoint(ep):
+                data["endpoint"] = TUYA_SHARING_GATEWAY
+            return data
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def save_tuya_session(gamedir: Path, session: dict[str, Any]) -> None:
+    path = gamedir / "tuya_session.json"
+    tmp = gamedir / ".tuya_session.json.tmp"
+    tmp.write_text(json.dumps(session, indent=2, ensure_ascii=False), encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    tmp.replace(path)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def clear_tuya_session(gamedir: Path) -> None:
+    for fname in ("tuya_session.json", "tuya_qr.txt"):
+        try:
+            (gamedir / fname).unlink()
+        except OSError:
+            pass
+
+
+def tuya_sharing_request(
+    gamedir: Path,
+    session: dict[str, Any],
+    method: str,
+    api_path: str,
+    params: dict[str, Any] | None = None,
+    body: dict[str, Any] | None = None,
+    skip_refresh: bool = False,
+    timeout_sec: float = 9.0,
+) -> dict[str, Any]:
+    active = dict(session)
+    exp_ms = int(active.get("expireTimeMs") or 0)
+    if not skip_refresh and exp_ms > 0 and exp_ms - 60_000 <= int(time.time() * 1000):
+        try:
+            refreshed = tuya_sharing_request(
+                gamedir,
+                active,
+                "GET",
+                f"/v1.0/m/token/{urllib.parse.quote(str(active['refreshToken']), safe='')}",
+                skip_refresh=True,
+                timeout_sec=timeout_sec,
+            )
+            rr = refreshed.get("result") if isinstance(refreshed.get("result"), dict) else {}
+            if refreshed.get("success") and rr.get("accessToken") and rr.get("refreshToken"):
+                active["accessToken"] = str(rr["accessToken"])
+                active["refreshToken"] = str(rr["refreshToken"])
+                if rr.get("uid"):
+                    active["uid"] = str(rr["uid"])
+                now_ms = int(refreshed.get("t") or int(time.time() * 1000))
+                active["expireTimeMs"] = now_ms + int(rr.get("expireTime") or 7200) * 1000
+                save_tuya_session(gamedir, active)
+        except Exception:
+            pass
+
+    rid = str(uuid.uuid4())
+    sid = ""
+    hash_key = hashlib.md5((rid + str(active["refreshToken"])).encode("utf-8")).hexdigest()
+    secret = tuya_sharing_secret(rid, sid, hash_key)
+
+    endpoint = str(active.get("endpoint") or TUYA_SHARING_GATEWAY).rstrip("/")
+    if not is_allowed_tuya_endpoint(endpoint):
+        endpoint = TUYA_SHARING_GATEWAY
+
+    query_enc = ""
+    url = endpoint + api_path
+    if params:
+        query_enc = tuya_sharing_encrypt(json.dumps(params, separators=(",", ":")), secret)
+        sep = "&" if "?" in api_path else "?"
+        url += f"{sep}encdata={urllib.parse.quote(query_enc, safe='')}"
+
+    body_enc = ""
+    raw_body: bytes | None = None
+    if body:
+        body_enc = tuya_sharing_encrypt(json.dumps(body, separators=(",", ":")), secret)
+        raw_body = json.dumps({"encdata": body_enc}, separators=(",", ":")).encode("utf-8")
+
+    headers = {
+        "X-appKey": TUYA_SHARING_CLIENT_ID,
+        "X-requestId": rid,
+        "X-sid": sid,
+        "X-time": str(int(time.time() * 1000)),
+        "Content-Type": "application/json",
+    }
+    if active.get("accessToken"):
+        headers["X-token"] = str(active["accessToken"])
+    headers["X-sign"] = tuya_sharing_sign(hash_key, query_enc, body_enc, headers)
+
+    req = urllib.request.Request(url, data=raw_body, headers=headers, method=method.upper())
+    with urllib.request.urlopen(req, timeout=timeout_sec) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    if not data.get("success"):
+        raise RuntimeError(str(data.get("msg") or "Erro Smart Life"))
+    res_val = data.get("result")
+    if isinstance(res_val, str) and res_val:
+        dec = tuya_sharing_decrypt(res_val, secret)
+        try:
+            data["result"] = json.loads(dec)
+        except ValueError:
+            data["result"] = dec
+    return data
+
+
+def qr_start_login(gamedir: Path, user_code: str) -> dict[str, Any]:
+    code = user_code.strip()
+    if not code:
+        code = load_tuya_config(gamedir).get("user_code", "").strip()
+    if not USER_CODE_RE.match(code):
+        raise ValueError(
+            "Defina user_code= em tuya.cfg (Smart Life -> Conta e Seguranca -> Codigo do Usuario)."
+        )
+    url = (
+        f"{TUYA_SHARING_GATEWAY}/v1.0/m/life/home-assistant/qrcode/tokens"
+        f"?clientid={urllib.parse.quote(TUYA_SHARING_CLIENT_ID, safe='')}"
+        f"&usercode={urllib.parse.quote(code, safe='')}"
+        f"&schema={urllib.parse.quote(TUYA_SHARING_SCHEMA, safe='')}"
+    )
+    req = urllib.request.Request(url, data=b"", method="POST")
+    with urllib.request.urlopen(req, timeout=9.0) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    qr_token = str((data.get("result") or {}).get("qrcode") or "").strip()
+    if not data.get("success") or not qr_token:
+        raise RuntimeError(str(data.get("msg") or "Codigo do Usuario nao aceito pelo Smart Life."))
+
+    qr_content = f"tuyaSmart--qrLogin?token={qr_token}"
+    matrix: list[str] = []
+    try:
+        import wifi_transfer  # type: ignore
+        matrix = wifi_transfer.encode_qr_matrix(qr_content)
+    except Exception:
+        matrix = []
+
+    qr_file = gamedir / "tuya_qr.txt"
+    tmp = gamedir / ".tuya_qr.txt.tmp"
+    lines = [f"{qr_token}\t{code}\t{qr_content}"] + matrix
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tmp.replace(qr_file)
+    return {
+        "ok": True,
+        "qrToken": qr_token,
+        "userCode": code,
+        "qrContent": qr_content,
+        "matrixSize": len(matrix),
+    }
+
+
+def qr_poll_login(gamedir: Path, token: str, user_code: str) -> dict[str, Any]:
+    tok = token.strip()
+    code = user_code.strip()
+    if not QR_TOKEN_RE.match(tok) or not USER_CODE_RE.match(code):
+        raise ValueError("Parametros de QR Code invalidos.")
+    url = (
+        f"{TUYA_SHARING_GATEWAY}/v1.0/m/life/home-assistant/qrcode/tokens/"
+        f"{urllib.parse.quote(tok, safe='')}"
+        f"?clientid={urllib.parse.quote(TUYA_SHARING_CLIENT_ID, safe='')}"
+        f"&usercode={urllib.parse.quote(code, safe='')}"
+    )
+    req = urllib.request.Request(url, method="GET")
+    with urllib.request.urlopen(req, timeout=8.0) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    res = data.get("result") if isinstance(data.get("result"), dict) else {}
+    if not data.get("success") or not res.get("access_token") or not res.get("refresh_token"):
+        return {
+            "ok": True,
+            "confirmed": False,
+            "message": str(data.get("msg") or "Aguardando leitura no app Smart Life..."),
+        }
+    raw_ep = str(res.get("endpoint") or TUYA_SHARING_GATEWAY).strip()
+    ep = raw_ep.rstrip("/") if is_allowed_tuya_endpoint(raw_ep) else TUYA_SHARING_GATEWAY
+    now_ms = int(data.get("t") or int(time.time() * 1000))
+    session = {
+        "userCode": code,
+        "username": str(res.get("username") or code),
+        "uid": str(res.get("uid") or ""),
+        "endpoint": ep,
+        "terminalId": str(res.get("terminal_id") or ""),
+        "accessToken": str(res["access_token"]),
+        "refreshToken": str(res["refresh_token"]),
+        "expireTimeMs": now_ms + int(res.get("expire_time") or 7200) * 1000,
+    }
+    save_tuya_session(gamedir, session)
+    try:
+        (gamedir / "tuya_qr.txt").unlink()
+    except OSError:
+        pass
+    return {
+        "ok": True,
+        "confirmed": True,
+        "userCode": session["userCode"],
+        "username": session["username"],
+    }
+
+
+def qr_logout(gamedir: Path) -> dict[str, Any]:
+    session = load_tuya_session(gamedir)
+    if session and session.get("terminalId"):
+        try:
+            tuya_sharing_request(
+                gamedir,
+                session,
+                "POST",
+                "/v1.0/m/token/terminal/expire",
+                body={
+                    "accessToken": session["accessToken"],
+                    "terminalId": session["terminalId"],
+                },
+            )
+        except Exception:
+            pass
+    clear_tuya_session(gamedir)
+    return {"ok": True}
+
+
 # ==================== Validation & Config ====================
 
 def is_private_lan_ipv4(ip: str) -> bool:
@@ -206,6 +569,7 @@ def validate_device_id(device_id: str) -> str:
 
 def load_tuya_config(gamedir: Path) -> dict[str, str]:
     cfg = {
+        "user_code": os.environ.get("TUYA_USER_CODE", "").strip(),
         "client_id": os.environ.get("TUYA_CLIENT_ID", "").strip(),
         "client_secret": os.environ.get("TUYA_CLIENT_SECRET", "").strip(),
         "region": os.environ.get("TUYA_REGION", "us").strip().lower() or "us",
@@ -481,6 +845,7 @@ def extract_power_dp(status_list: list[dict[str, Any]]) -> tuple[str, bool]:
 def list_all_devices(gamedir: Path, scan_lan: bool = True) -> dict[str, Any]:
     cfg = load_tuya_config(gamedir)
     cloud_configured = bool(cfg["client_id"] and cfg["client_secret"])
+    qr_session = load_tuya_session(gamedir)
     cloud_error = ""
     merged: dict[str, dict[str, Any]] = {}
 
@@ -503,7 +868,52 @@ def list_all_devices(gamedir: Path, scan_lan: bool = True) -> dict[str, Any]:
             "status": item.get("status") if isinstance(item.get("status"), list) else [],
         }
 
-    # 2. Fetch Tuya Cloud devices if credentials exist
+    # 1b. Fetch Smart Life QR-linked devices if session exists
+    if qr_session:
+        try:
+            homes_res = tuya_sharing_request(gamedir, qr_session, "GET", "/v1.0/m/life/users/homes")
+            homes = homes_res.get("result") if isinstance(homes_res.get("result"), list) else []
+            for h in homes:
+                if not isinstance(h, dict):
+                    continue
+                home_id = h.get("ownerId") or h.get("homeId") or h.get("id")
+                home_name = str(h.get("name") or "Smart Life")
+                if not home_id:
+                    continue
+                dev_res = tuya_sharing_request(
+                    gamedir,
+                    qr_session,
+                    "GET",
+                    "/v1.0/m/life/ha/home/devices",
+                    params={"homeId": str(home_id)},
+                )
+                dev_list = dev_res.get("result") if isinstance(dev_res.get("result"), list) else []
+                for d in dev_list:
+                    if not isinstance(d, dict):
+                        continue
+                    did = str(d.get("id") or "")
+                    if not did:
+                        continue
+                    status_list = d.get("status") if isinstance(d.get("status"), list) else []
+                    cat = str(d.get("category") or "cz")
+                    prev = merged.get(did, {})
+                    merged[did] = {
+                        "id": did,
+                        "name": str(d.get("name") or prev.get("name") or f"Smart {did[-4:]}"),
+                        "room": str(d.get("roomName") or prev.get("room") or home_name),
+                        "category": cat,
+                        "kind": classify_category(cat),
+                        "ip": prev.get("ip") or str(d.get("ip") or ""),
+                        "version": prev.get("version") or "3.3",
+                        "online": bool(d.get("online", False)),
+                        "hasLocalKey": bool(d.get("localKey") or d.get("local_key") or prev.get("hasLocalKey")),
+                        "source": "smartlife",
+                        "status": status_list,
+                    }
+        except Exception as exc:
+            cloud_error = str(exc)
+
+    # 2. Fetch Tuya Cloud OpenAPI v2.0 devices if credentials exist
     if cloud_configured:
         try:
             token = tuya_cloud_get_token(cfg)
@@ -582,6 +992,9 @@ def list_all_devices(gamedir: Path, scan_lan: bool = True) -> dict[str, Any]:
     return {
         "ok": True,
         "cloudConfigured": cloud_configured,
+        "qrLinked": bool(qr_session),
+        "qrUserCode": str(qr_session.get("userCode") or "") if qr_session else "",
+        "qrUsername": str(qr_session.get("username") or "") if qr_session else "",
         "region": cfg["region"],
         "cloudError": cloud_error,
         "lanDiscovered": lan_count,
@@ -606,6 +1019,17 @@ def send_device_commands(
         clean_cmds.append({"code": code, "value": val})
     if not clean_cmds:
         raise ValueError("Nenhum comando informado.")
+
+    qr_session = load_tuya_session(gamedir)
+    if qr_session:
+        tuya_sharing_request(
+            gamedir,
+            qr_session,
+            "POST",
+            f"/v1.1/m/thing/{urllib.parse.quote(did, safe='')}/commands",
+            body={"commands": clean_cmds},
+        )
+        return {"ok": True, "transport": "smartlife", "id": did, "commands": clean_cmds}
 
     cfg = load_tuya_config(gamedir)
     if cfg["client_id"] and cfg["client_secret"]:
@@ -698,6 +1122,15 @@ def main(argv: list[str] | None = None) -> int:
     p_set.add_argument("--value", required=True)
     p_set.add_argument("--type", choices=["bool", "int", "str"], default="bool")
 
+    p_qrs = sub.add_parser("qr-start")
+    p_qrs.add_argument("--user-code", default="")
+
+    p_qrp = sub.add_parser("qr-poll")
+    p_qrp.add_argument("--token", required=True)
+    p_qrp.add_argument("--user-code", required=True)
+
+    sub.add_parser("qr-logout")
+
     args = parser.parse_args(argv)
     gamedir = Path(args.gamedir).resolve()
 
@@ -716,6 +1149,18 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 val = args.value
             res = send_device_commands(gamedir, args.id, [{"code": args.code, "value": val}])
+            print(json.dumps(res, ensure_ascii=False))
+            return 0
+        if args.cmd == "qr-start":
+            res = qr_start_login(gamedir, args.user_code)
+            print(json.dumps(res, ensure_ascii=False))
+            return 0
+        if args.cmd == "qr-poll":
+            res = qr_poll_login(gamedir, args.token, args.user_code)
+            print(json.dumps(res, ensure_ascii=False))
+            return 0 if res.get("confirmed") else 2
+        if args.cmd == "qr-logout":
+            res = qr_logout(gamedir)
             print(json.dumps(res, ensure_ascii=False))
             return 0
     except Exception as exc:

@@ -104,6 +104,64 @@ class TuyaCtlTests(unittest.TestCase):
             self.assertIn("Luz Sala", tsv)
             self.assertIn("192.168.1.44", tsv)
 
+    def test_pure_python_aes128_gcm_nist_vector_and_tuya_sharing_wire_format(self) -> None:
+        # NIST SP 800-38D Test Case 2 (128-bit zero key, 96-bit zero IV, 16-byte zero plaintext)
+        key = bytes(16)
+        nonce = bytes(12)
+        pt = bytes(16)
+        ct, tag = tuya_ctl.aes128_gcm_encrypt(pt, key, nonce)
+        self.assertEqual(ct.hex(), "0388dace60b6a392f328c2b971b2fe78")
+        self.assertEqual(tag.hex(), "ab6e47d42cec13bdf53a67b21257bddf")
+        self.assertEqual(tuya_ctl.aes128_gcm_decrypt(ct, tag, key, nonce), pt)
+
+        # Tampered tag must raise ValueError
+        bad_tag = bytes([tag[0] ^ 0xFF]) + tag[1:]
+        with self.assertRaises(ValueError):
+            tuya_ctl.aes128_gcm_decrypt(ct, bad_tag, key, nonce)
+
+        # Tuya Device Sharing secret, sign, and encrypt/decrypt round-trip
+        rid = "12345678-1234-4123-8123-123456789abc"
+        hash_key = "0123456789abcdef0123456789abcdef"
+        secret = tuya_ctl.tuya_sharing_secret(rid, "", hash_key)
+        self.assertEqual(len(secret), 16)
+
+        payload_json = '{"homeId":"987654321"}'
+        enc_wire = tuya_ctl.tuya_sharing_encrypt(payload_json, secret)
+        # Wire encrypt = b64(12-byte nonce)[16 chars] + b64(ct+tag)
+        nonce_dec = tuya_ctl.base64.b64decode(enc_wire[:16])
+        ct_tag_dec = tuya_ctl.base64.b64decode(enc_wire[16:])
+        single_b64 = tuya_ctl.base64.b64encode(nonce_dec + ct_tag_dec).decode("ascii")
+        self.assertEqual(tuya_ctl.tuya_sharing_decrypt(single_b64, secret), payload_json)
+
+        sig = tuya_ctl.tuya_sharing_sign(
+            hash_key,
+            enc_wire,
+            "",
+            {
+                "X-appKey": tuya_ctl.TUYA_SHARING_CLIENT_ID,
+                "X-requestId": rid,
+                "X-sid": "",
+                "X-time": "1700000000000",
+                "X-token": "tok_sample",
+            },
+        )
+        self.assertEqual(len(sig), 64)
+
+    def test_allowed_tuya_endpoint_and_qr_v5_smartlife_token(self) -> None:
+        self.assertTrue(tuya_ctl.is_allowed_tuya_endpoint("https://apigw.iotbing.com"))
+        self.assertTrue(tuya_ctl.is_allowed_tuya_endpoint("https://apigw.tuyaus.com/path"))
+        self.assertTrue(tuya_ctl.is_allowed_tuya_endpoint("https://openapi.tuyaeu.com"))
+        self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("http://apigw.iotbing.com"))
+        self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("https://evil-iotbing.com"))
+        self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("https://169.254.169.254/latest"))
+
+        import wifi_transfer  # type: ignore
+
+        qr_str = "tuyaSmart--qrLogin?token=AZ_1234567890abcdefghijklmnopqrstuvwxyz1234567890"
+        matrix = wifi_transfer.encode_qr_matrix(qr_str)
+        self.assertGreaterEqual(len(matrix), 33)
+        self.assertEqual(len(matrix), len(matrix[0]))
+
 
 if __name__ == "__main__":
     unittest.main()

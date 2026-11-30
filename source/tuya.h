@@ -27,17 +27,27 @@ static bool tuya_config_open = false;
 static int tuya_config_row = 0; /* 0=Power, 1=Brilho/Temp, 2=Cor/Modo, 3=Timer */
 static int tuya_countdown_idx = 0;
 
+/* Smart Life QR Code Login overlay state (R36S native) */
+#define TUYA_QR_MAX_DIM 45
+static bool tuya_qr_open = false;
+static char tuya_qr_token[128] = "";
+static char tuya_qr_user_code[40] = "";
+static char tuya_qr_matrix[TUYA_QR_MAX_DIM][TUYA_QR_MAX_DIM + 2];
+static int tuya_qr_dim = 0;
+static uint32_t tuya_qr_next_poll_ms = 0;
+
 static pthread_mutex_t tuya_mutex = PTHREAD_MUTEX_INITIALIZER;
 static bool tuya_busy = false;
 static bool tuya_done = false;
 static bool tuya_ok = false;
+static int tuya_last_job = 0; /* 0=scan, 1=set, 2=qr-start, 3=qr-poll */
 static char tuya_status_msg[128] = "";
 
 typedef struct {
-  int job; /* 0 = scan, 1 = set dp */
+  int job; /* 0=scan, 1=set dp, 2=qr-start, 3=qr-poll */
   char dev_id[72];
   char code[48];
-  char value[64];
+  char value[128];
   char vtype[12];
 } TuyaJobArg;
 
@@ -99,6 +109,37 @@ static void tuya_read_cache(void) {
   fclose(f);
 }
 
+static bool tuya_read_qr_file(void) {
+  FILE *f = fopen("tuya_qr.txt", "r");
+  if (!f) return false;
+  char line[256];
+  if (!fgets(line, sizeof(line), f)) {
+    fclose(f);
+    return false;
+  }
+  line[strcspn(line, "\r\n")] = 0;
+  char *t1 = strchr(line, '\t');
+  if (!t1) {
+    fclose(f);
+    return false;
+  }
+  *t1 = 0;
+  char *code_s = t1 + 1;
+  char *t2 = strchr(code_s, '\t');
+  if (t2) *t2 = 0;
+  snprintf(tuya_qr_token, sizeof(tuya_qr_token), "%.127s", line);
+  snprintf(tuya_qr_user_code, sizeof(tuya_qr_user_code), "%.39s", code_s);
+  tuya_qr_dim = 0;
+  while (tuya_qr_dim < TUYA_QR_MAX_DIM && fgets(line, sizeof(line), f)) {
+    line[strcspn(line, "\r\n")] = 0;
+    if (!line[0]) continue;
+    snprintf(tuya_qr_matrix[tuya_qr_dim], sizeof(tuya_qr_matrix[0]), "%.45s", line);
+    tuya_qr_dim++;
+  }
+  fclose(f);
+  return tuya_qr_dim >= 21 && tuya_qr_token[0] != 0;
+}
+
 static void *tuya_worker(void *arg) {
   (void)arg;
   TuyaJobArg j;
@@ -110,10 +151,17 @@ static void *tuya_worker(void *arg) {
   if (j.job == 0) {
     const char *argv[] = {"python3", "tuya_ctl.py", "--gamedir", ".", "scan", "--tsv", NULL};
     rc = tuya_run_helper(argv);
-  } else {
+  } else if (j.job == 1) {
     const char *argv[] = {"python3", "tuya_ctl.py", "--gamedir", ".", "set",
                           "--id", j.dev_id, "--code", j.code, "--value", j.value,
                           "--type", j.vtype, NULL};
+    rc = tuya_run_helper(argv);
+  } else if (j.job == 2) {
+    const char *argv[] = {"python3", "tuya_ctl.py", "--gamedir", ".", "qr-start", NULL};
+    rc = tuya_run_helper(argv);
+  } else if (j.job == 3) {
+    const char *argv[] = {"python3", "tuya_ctl.py", "--gamedir", ".", "qr-poll",
+                          "--token", j.value, "--user-code", j.code, NULL};
     rc = tuya_run_helper(argv);
   }
 
@@ -121,12 +169,19 @@ static void *tuya_worker(void *arg) {
   tuya_busy = false;
   tuya_done = true;
   tuya_ok = (rc == 0);
+  tuya_last_job = j.job;
   if (j.job == 0) {
     snprintf(tuya_status_msg, sizeof(tuya_status_msg), "%s",
              tuya_ok ? "Escaneamento Tuya concluído" : "Falha ao escanear dispositivos Tuya");
-  } else {
+  } else if (j.job == 1) {
     snprintf(tuya_status_msg, sizeof(tuya_status_msg), "%s",
-             tuya_ok ? "Comando enviado ao dispositivo" : "Configure tuya.cfg ou local_key LAN");
+             tuya_ok ? "Comando enviado ao dispositivo" : "Conecte via QR Smart Life ou configure tuya.cfg");
+  } else if (j.job == 2) {
+    snprintf(tuya_status_msg, sizeof(tuya_status_msg), "%s",
+             tuya_ok ? "Escaneie o QR Code no app Smart Life" : "Defina user_code= em ports/kplayer/tuya.cfg");
+  } else if (j.job == 3) {
+    snprintf(tuya_status_msg, sizeof(tuya_status_msg), "%s",
+             tuya_ok ? "Conta Smart Life conectada!" : "Aguardando leitura no app Smart Life...");
   }
   pthread_mutex_unlock(&tuya_mutex);
   return NULL;
@@ -143,7 +198,7 @@ static void tuya_start_job(int job, const char *dev_id, const char *code, const 
   tuya_pending_job.job = job;
   snprintf(tuya_pending_job.dev_id, sizeof(tuya_pending_job.dev_id), "%.71s", dev_id ? dev_id : "");
   snprintf(tuya_pending_job.code, sizeof(tuya_pending_job.code), "%.47s", code ? code : "");
-  snprintf(tuya_pending_job.value, sizeof(tuya_pending_job.value), "%.63s", val ? val : "");
+  snprintf(tuya_pending_job.value, sizeof(tuya_pending_job.value), "%.127s", val ? val : "");
   snprintf(tuya_pending_job.vtype, sizeof(tuya_pending_job.vtype), "%.11s", vtype ? vtype : "bool");
   pthread_mutex_unlock(&tuya_mutex);
 
@@ -172,6 +227,8 @@ static int tuya_visible_indices(int *out, int cap) {
 
 static void tuya_open(void) {
   tuya_config_open = false;
+  tuya_qr_open = false;
+  tuya_qr_dim = 0;
   tuya_config_row = 0;
   tuya_filter = 0;
   tuya_read_cache();
@@ -179,7 +236,28 @@ static void tuya_open(void) {
   mode = 20;
 }
 
+static void tuya_open_qr(void) {
+  tuya_config_open = false;
+  tuya_qr_open = true;
+  tuya_qr_dim = 0;
+  tuya_qr_token[0] = 0;
+  tuya_qr_next_poll_ms = SDL_GetTicks() + 2500u;
+  tuya_start_job(2, "", "", "", "str");
+}
+
 static void tuya_key(SDL_Keycode k) {
+  if (tuya_qr_open) {
+    if (k == SDLK_BACKSPACE) {
+      tuya_qr_open = false;
+      return;
+    }
+    if (k == SDLK_m || k == SDLK_RETURN) {
+      tuya_open_qr();
+      return;
+    }
+    return;
+  }
+
   int vis[TUYA_MAX_DEVICES];
   int n = tuya_visible_indices(vis, TUYA_MAX_DEVICES);
 
@@ -240,6 +318,10 @@ static void tuya_key(SDL_Keycode k) {
     mode = 3;
     return;
   }
+  if (k == SDLK_l || k == SDLK_PAGEUP) {
+    tuya_open_qr();
+    return;
+  }
   if (k == SDLK_m) {
     tuya_start_job(0, "", "", "", "bool");
   } else if (k == SDLK_LEFT || k == SDLK_q) {
@@ -258,9 +340,13 @@ static void tuya_key(SDL_Keycode k) {
     d->power_on = !d->power_on;
     tuya_start_job(1, d->id, d->power_code, d->power_on ? "true" : "false", "bool");
     notify(d->power_on ? "Ligando dispositivo..." : "Desligando dispositivo...");
-  } else if (k == SDLK_SPACE && n > 0) {
-    tuya_config_open = true;
-    tuya_config_row = 0;
+  } else if (k == SDLK_SPACE) {
+    if (n > 0) {
+      tuya_config_open = true;
+      tuya_config_row = 0;
+    } else {
+      tuya_open_qr();
+    }
   }
 }
 
@@ -268,15 +354,80 @@ static void draw_tuya(void) {
   pthread_mutex_lock(&tuya_mutex);
   bool busy = tuya_busy;
   bool done = tuya_done;
+  bool ok = tuya_ok;
+  int last_job = tuya_last_job;
   char st_msg[128];
   snprintf(st_msg, sizeof(st_msg), "%s", tuya_status_msg);
   if (done) tuya_done = false;
   pthread_mutex_unlock(&tuya_mutex);
 
-  if (done) tuya_read_cache();
+  if (done) {
+    if (last_job == 0) {
+      tuya_read_cache();
+    } else if (last_job == 2 && ok) {
+      tuya_read_qr_file();
+      tuya_qr_next_poll_ms = SDL_GetTicks() + 2500u;
+    } else if (last_job == 3 && ok) {
+      tuya_qr_open = false;
+      tuya_qr_dim = 0;
+      notify("Smart Life conectado!");
+      tuya_start_job(0, "", "", "", "bool");
+    }
+  }
+
+  /* Auto-poll QR login confirmation every 2.8 seconds while QR screen is active */
+  if (tuya_qr_open && !busy && tuya_qr_dim >= 21 && tuya_qr_token[0]) {
+    uint32_t now = SDL_GetTicks();
+    if ((int32_t)(now - tuya_qr_next_poll_ms) >= 0) {
+      tuya_qr_next_poll_ms = now + 2800u;
+      tuya_start_job(3, "", tuya_qr_user_code, tuya_qr_token, "str");
+    }
+  }
 
   backdrop();
   draw_header(tr("CASA SMART"));
+
+  if (tuya_qr_open) {
+    panel_card(20, 44, 600, 382, 16);
+    label("Conectar Smart Life (QR Code)", 38, 56, 20, textc, 560);
+    if (tuya_qr_dim >= 21) {
+      int cell = 216 / tuya_qr_dim;
+      if (cell < 4) cell = 4;
+      int qr_px = cell * tuya_qr_dim;
+      int pad = 12;
+      int qx = 46;
+      int qy = 104;
+      SDL_Color white = {255, 255, 255, 255};
+      SDL_Color black = {12, 14, 20, 255};
+      rounded(qx - pad, qy - pad, qr_px + pad * 2, qr_px + pad * 2, 10, white);
+      for (int r = 0; r < tuya_qr_dim; r++) {
+        for (int c = 0; c < tuya_qr_dim && tuya_qr_matrix[r][c]; c++) {
+          if (tuya_qr_matrix[r][c] == '#') {
+            rect(qx + c * cell, qy + r * cell, cell, cell, black);
+          }
+        }
+      }
+      int tx = qx + qr_px + pad + 20;
+      int tw = 600 - (tx - 20) - 18;
+      char cbuf[80];
+      snprintf(cbuf, sizeof(cbuf), "Código: %s", tuya_qr_user_code);
+      label(cbuf, tx, 114, 15, accent, tw);
+      wrapped("1. Abra o app Smart Life ou Tuya Smart no celular.", tx, 146, tw, 13, 18, 3, textc);
+      wrapped("2. Toque no botao '+' no topo e escolha 'Escanear'.", tx, 194, tw, 13, 18, 3, textc);
+      wrapped("3. Aponte a camera para este QR Code e confirme o login.", tx, 242, tw, 13, 18, 3, textc);
+      label(st_msg[0] ? st_msg : "Aguardando leitura no app...", tx, 304, 12, accent, tw);
+    } else {
+      centered(busy ? "Gerando QR Code oficial no servidor Smart Life..."
+                    : "Defina user_code= em ports/kplayer/tuya.cfg",
+               36, 178, 568, 17, busy ? accent : textc);
+      centered("No app Smart Life: Eu -> Configuracoes -> Conta e Seguranca -> Codigo do Usuario",
+               36, 218, 568, 12, muted);
+      if (st_msg[0]) centered(st_msg, 36, 258, 568, 12, accent);
+    }
+    label("B / Y: Gerar novo QR  •  A: Voltar", 20, 452, 11, muted, 580);
+    footer_hints(NULL, 0);
+    return;
+  }
 
   int vis[TUYA_MAX_DEVICES];
   int n = tuya_visible_indices(vis, TUYA_MAX_DEVICES);
@@ -335,9 +486,9 @@ static void draw_tuya(void) {
     centered(busy ? "Escaneando rede Wi-Fi (UDP 6666/6667) e Tuya Cloud..."
                   : "Nenhum dispositivo Tuya encontrado",
              36, 168, 568, 17, busy ? accent : textc);
-    centered("Configure ports/kplayer/tuya.cfg para Tuya Cloud ou conecte no mesmo Wi-Fi.",
+    centered("Defina user_code= em ports/kplayer/tuya.cfg e pressione X ou L2 para QR Smart Life.",
              36, 208, 568, 12, muted);
-    centered("Y: Escanear agora   •   Esq/Dir: Filtro   •   A: Voltar",
+    centered("X / L2: Conectar QR Code   •   Y: Escanear   •   A: Voltar",
              36, 250, 568, 12, accent);
   } else {
     if (tuya_selected >= n) tuya_selected = n - 1;
@@ -360,7 +511,7 @@ static void draw_tuya(void) {
 
   if (busy) label("Escaneando dispositivos Tuya...", 18, 434, 11, accent, 420);
   else if (st_msg[0]) label(st_msg, 18, 434, 11, accent, 580);
-  label("B: Ligar/Desligar  •  X: Configurar  •  Y: Escanear  •  A: Voltar", 18, 456, 11, muted, 600);
+  label("B: Ligar/Desligar  •  X: Config/QR  •  L2: QR Smart Life  •  Y: Escanear  •  A: Voltar", 18, 456, 11, muted, 608);
   footer_hints(NULL, 0);
 }
 

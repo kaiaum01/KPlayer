@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.1.8 — Casa Smart (Tuya / Smart Life QR Code), Notícias & Placar Unificados, IPTV +18 & Players Aprimorados
+
+- **Nova Utilidade Casa Smart — Tuya Smart / Smart Life (`source/tuya.h`, `ports/kplayer/tuya_ctl.py`, `src/components/SmartHomeScreen.tsx`, `server.ts`):**
+  - Login oficial via **QR Code** com o **Código do Usuário** do app Smart Life / Tuya Smart (`Conta e Segurança → Código do Usuário`), exibindo QR Code ISO-18004 escaneável e polling automático de confirmação (tokens armazenados apenas no servidor/console com permissão `0600`).
+  - Descoberta local via Wi-Fi LAN (`UDP 6666/6667`) + suporte a Tuya Cloud OpenAPI v2.0 e controle completo de dispositivos (ligar/desligar, brilho, temperatura de cor, cores RGB, temperatura alvo do ar-condicionado, canais individuais e timer de desligamento).
+- **Notícias & Placar da Bola Unificados (`source/news.h`, `source/football.h`, `src/components/NewsScreen.tsx`, `src/components/PlacarDaBolaScreen.tsx`):**
+  - Unificados em um único acesso no menu principal (`Notícias & Placar`), alternando instantaneamente entre manchetes e placar ao vivo com **`L1`/`R1`**, abrindo espaço no grid principal para a nova utilidade **Casa Smart**.
+- **Seção +18 nas Opções do IPTV com PornHub & XVideos (`ports/kplayer/iptv_fetch.py`, `source/iptv.h`, `src/components/IptvScreen.tsx`):**
+  - Movida exclusivamente para as **Opções do IPTV** (fora das Opções Gerais), com aviso prévio + PIN de 4 direções no gamepad e seletor dedicado entre **PornHub** e **XVideos**.
+- **Mini-Player (`L3 + R3`) Estabilizado & Players de Vídeo Aprimorados (`source/kp_overlay.c`, `source/bg_miniplayer.h`, `source/kplayer.c`, `src/components/VideoPlayer.tsx`):**
+  - Eliminados piscadas e conflitos com o EmulationStation preservando o áudio contínuo no player, além de barra de controles rápida, loop A-B, bloqueio de tela, velocidade, zoom, histórico de exibição, favoritos no topo, Transferência Wi-Fi por QR Code, Playlists `.m3u` e Diagnóstico do sistema.
+
 ## v2.1.7 — Mini-Player Nativo nos Ports & Injeção no Sistema Inteiro do R36S (`L3 + R3`)
 
 - **Mini-Player KPlayer Nativo Sempre Disponível nos Ports (`source/file_manager.h`, `source/kplayer.c`, `ports/kplayer/bg_audio.py`):**

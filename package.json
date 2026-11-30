@@ -1,7 +1,7 @@
 {
   "name": "kplayer-r36s",
   "private": true,
-  "version": "2.1.6",
+  "version": "2.1.8",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -10,9 +10,11 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
+    "@types/qrcode": "^1.5.6",
     "express": "^4.21.2",
     "hls.js": "^1.5.18",
     "lucide-react": "^1.77.0",
+    "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

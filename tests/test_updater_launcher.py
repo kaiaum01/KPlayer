@@ -15,7 +15,7 @@ SPEC.loader.exec_module(updater)
 class UpdaterLauncherTest(unittest.TestCase):
     def test_kplayer_sh_supports_v217_bg_audio_handoff_and_system_inject(self) -> None:
         sh = (BASE / "ports/KPlayer.sh").read_text(encoding="utf-8")
-        self.assertIn('KPLAYER_VERSION="2.1.7"', sh)
+        self.assertIn('KPLAYER_VERSION="2.1.8"', sh)
         self.assertIn('"$result" -eq 43', sh)
         self.assertNotIn('"$result" -eq 44', sh)
         self.assertIn("bg_audio.py", sh)

@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-CURRENT_FALLBACK = "2.1.7"
+CURRENT_FALLBACK = "2.1.8"
 UA = f"KPlayer-Updater/{CURRENT_FALLBACK}"
 ALLOWED_HOSTS = {
     "raw.githubusercontent.com",
@@ -56,6 +56,9 @@ PRESERVE_PREFIXES = (
     "kplayer/log.txt",
     "kplayer/.system-inject-state.json",
     "kplayer/system-audio.json",
+    "kplayer/tuya.cfg",
+    "kplayer/tuya_devices.json",
+    "kplayer/tuya_session.json",
 )
 
 EXECUTABLE_NAMES = {
@@ -69,6 +72,9 @@ EXECUTABLE_NAMES = {
     "file_ops.py",
     "bg_audio.py",
     "system_inject.py",
+    "system_tools.py",
+    "wifi_transfer.py",
+    "tuya_ctl.py",
     "pdf_ops.py",
     "7zzs",
     "updater.py",

@@ -80,12 +80,12 @@ import scraperBoxartImg from './assets/images/kplayer_boxart_disc_v208_179539140
 import scraperMarqueeImg from './assets/images/kplayer_marquee_transparent_v208.png';
 import scraperFanartImg from './assets/images/kplayer_fanart_disc_v208_1795391408989.jpg';
 
-const APP_VERSION = '2.1.7';
+const APP_VERSION = '2.1.8';
 const DEFAULT_CHANGELOG_NOTES: string[] = [
-  'Mini-Player nativo nos ports (L3 + R3): sempre pronto ao abrir jogos no Gerenciador de Arquivos, com escolha entre iniciar com ou sem Mini-Player.',
-  'Nova opção "Mini-Player no Sistema Inteiro" (SELECT → Opções): script dedicado desativa a música do EmulationStation e injeta o Mini-Player no console.',
-  'Injeção persistente no sistema: continua ativo mesmo após reiniciar o R36S e só pode ser desativado dentro das Opções do KPlayer (restaurando a música do ES).',
-  'Base estável preservada com Leitor de PDF (PdfCraft R36S), Editor de Texto nativo, 7-Zip oficial, Rádio Online, IPTV + EPG, Notícias e Clima.',
+  'Nova Casa Smart (Tuya / Smart Life): conecte sua conta via QR Code com o Código do Usuário ou escaneie a rede Wi-Fi (UDP 6666/6667) para ligar, desligar e configurar dispositivos.',
+  'Notícias & Placar da Bola unificados: alterne entre manchetes e jogos ao vivo com L1/R1, liberando espaço no menu para a nova utilidade Casa Smart.',
+  'Seção +18 nas Opções do IPTV com escolha entre PornHub e XVideos (API dedicada), protegida por aviso prévio e PIN de 4 direções.',
+  'Mini-Player nativo (L3 + R3) estabilizado sem piscar nem conflitar com EmulationStation, mais Players de Vídeo aprimorados (dock, loop A-B, bloqueio, playlists e Wi-Fi Transfer).',
 ];
 
 const TRAINER_DEMO_FALLBACK_TRACKS = [
@@ -2759,7 +2759,7 @@ export default function App() {
                       }}
                       className="mt-1.5 px-3 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider"
                     >
-                      v2.1.7 • R36S
+                      v2.1.8 • R36S
                     </div>
                   </div>
 
@@ -5513,7 +5513,7 @@ export default function App() {
                   Pacote Compilado ARM64 • R36S
                 </div>
                 <h2 className="text-xl font-extrabold mt-0.5">
-                  KPlayer v2.1.7 — Edição R36S
+                  KPlayer v2.1.8 — Edição R36S
                 </h2>
               </div>
               <button
@@ -5529,7 +5529,7 @@ export default function App() {
               <div className="w-[144px] shrink-0 rounded-xl overflow-hidden border border-white/15 bg-[radial-gradient(circle_at_center,rgba(29,185,84,0.18),rgba(10,12,16,0.96))] p-2 flex items-center justify-center shadow-lg">
                 <img
                   src={scraperCoverImg}
-                  alt="Capa transparente KPlayer v2.1.7 para R36S dArkOS"
+                  alt="Capa transparente KPlayer v2.1.8 para R36S dArkOS"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain"
                 />
@@ -5538,13 +5538,13 @@ export default function App() {
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Arquivo</span>
                   <span className="font-semibold text-zinc-100 truncate">
-                    {r36sInfo?.filename ?? 'KPlayer-v2.1.7-R36S.zip'}
+                    {r36sInfo?.filename ?? 'KPlayer-v2.1.8-R36S.zip'}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Lançador .sh</span>
                   <span className="font-medium text-[#1db954] truncate">
-                    KPlayer.sh (v2.1.7 estável)
+                    KPlayer.sh (v2.1.8 estável)
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -5608,7 +5608,7 @@ export default function App() {
             <div className="mt-3 text-xs text-zinc-300 space-y-1.5">
               <div className="font-bold text-zinc-100">Como instalar no R36S (dArkOS / PortMaster):</div>
               <ol className="list-decimal list-inside space-y-1 text-zinc-300">
-                <li>Baixe e extraia <code className="text-zinc-100">KPlayer-v2.1.7-R36S.zip</code>.</li>
+                <li>Baixe e extraia <code className="text-zinc-100">KPlayer-v2.1.8-R36S.zip</code>.</li>
                 <li>
                   Copie <code className="text-zinc-100">KPlayer.sh</code> e a pasta{' '}
                   <code className="text-zinc-100">kplayer/</code> para{' '}
@@ -5621,22 +5621,22 @@ export default function App() {
                 </li>
               </ol>
               <p className="text-[11px] text-zinc-400 pt-1">
-                Inclui binário ARM64 nativo v2.1.7 + libkp_overlay.so + script system_inject.py (Mini-Player nativo nos ports com escolha no Gerenciador + injeção persistente no sistema inteiro silenciando a música do EmulationStation), Leitor de PDF (PdfCraft R36S), Editor de Texto, M3U8/rádios e 7-Zip.
+                Inclui binário ARM64 nativo v2.1.8 + Casa Smart (Tuya / Smart Life QR Code & LAN) + Notícias & Placar unificados + libkp_overlay.so + system_inject.py + Transferência Wi-Fi + Leitor de PDF, Editor de Texto, M3U8/rádios e 7-Zip.
               </p>
             </div>
 
             <div className="mt-4 flex items-center gap-2.5">
               <a
                 href="/api/r36s/download"
-                download="KPlayer-v2.1.7-R36S.zip"
+                download="KPlayer-v2.1.8-R36S.zip"
                 style={{ backgroundColor: theme.accent, color: theme.bg }}
                 className="flex-1 py-2.5 px-4 rounded-xl text-center text-sm font-extrabold hover:brightness-110 transition-all"
               >
-                ⬇ Baixar KPlayer-v2.1.7-R36S.zip
+                ⬇ Baixar KPlayer-v2.1.8-R36S.zip
               </a>
               <a
                 href="/api/r36s/sha256"
-                download="KPlayer-v2.1.7-R36S.zip.sha256"
+                download="KPlayer-v2.1.8-R36S.zip.sha256"
                 className="py-2.5 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-zinc-200 transition-colors"
               >
                 .sha256

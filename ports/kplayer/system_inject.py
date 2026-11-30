@@ -795,7 +795,7 @@ def get_status(
         "daemon_running": daemon_running,
         "es_bgm_muted": bool(state.get("installed")),
         "tracks_count": tracks_count,
-        "version": "2.1.7",
+        "version": "2.1.8",
     }
 
 
@@ -974,7 +974,7 @@ def install_system_miniplayer(
         )
     )
     state = {
-        "version": "2.1.7",
+        "version": "2.1.8",
         "installed": True,
         "gamedir": str(gamedir),
         "preload_existed_before": prev_state.get(
