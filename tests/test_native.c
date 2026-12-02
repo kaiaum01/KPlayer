@@ -1020,14 +1020,20 @@ int main(void) {
     /* Direct L2 shortcut goes back (0 -> 2) and highlights row 2 */
     assert((bg_mp_handle_action(&mp_st, BG_ACT_L2) & BG_RES_TRACK_CHANGED) &&
            mp_st.current_index == 2 && mp_st.selected_row == 2);
-    /* Navigate to row 3 (VOLUME) and adjust with RIGHT/LEFT */
+    /* Navigate to row 3 (VOLUME DO PLAYER) and adjust with RIGHT/LEFT down to 0% mute */
     assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
            mp_st.selected_row == 3);
     assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_VOLUME_CHANGED) &&
            mp_st.volume_pct == 65);
     assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_LEFT) & BG_RES_VOLUME_CHANGED) &&
            mp_st.volume_pct == 55);
-    /* Navigate to row 4 (ALEATORIO), row 5 (REPETIR), row 6 (MENU DE RADIO), row 7 (OCULTAR MENU) */
+    mp_st.volume_pct = 10;
+    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_LEFT) & BG_RES_VOLUME_CHANGED) &&
+           mp_st.volume_pct == 0);
+    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_VOLUME_CHANGED) &&
+           mp_st.volume_pct == 10);
+    mp_st.volume_pct = 55;
+    /* Navigate through rows 4 (ALEATORIO), 5 (REPETIR), 6 (MENU DE RADIO), 7 (TUYA SMART), 8 (OCULTAR MENU) */
     assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
            mp_st.selected_row == 4);
     assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_REDRAW) &&
@@ -1040,6 +1046,8 @@ int main(void) {
            mp_st.selected_row == 6);
     assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
            mp_st.selected_row == 7);
+    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
+           mp_st.selected_row == 8);
     assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_CLOSE_OVERLAY) &&
            !mp_st.overlay_open);
     /* Reopen with L3+R3 and close with L3+R3 toggle */
@@ -1053,7 +1061,7 @@ int main(void) {
     assert((bg_mp_handle_action(&mp_st, BG_ACT_CLOSE) & BG_RES_CLOSE_OVERLAY) &&
            !mp_st.overlay_open);
 
-    /* R36S SDL_GAMECONTROLLERCONFIG parser (L3/R3/L1/R1/Y + D-Pad), Radio Menu & Tuya Smart Side Window */
+    /* R36S SDL_GAMECONTROLLERCONFIG parser (no L1/R1/Y hardware shortcuts), menu-only Radio & Tuya Smart */
     {
       const char *r36s_cfg =
           "190000004b4800000010000000010000,GO-Super Gamepad,a:b0,b:b1,x:b2,y:b3,"
@@ -1063,7 +1071,6 @@ int main(void) {
       BgSdlMap sm;
       assert(bg_mp_parse_sdl_mapping(r36s_cfg, "GO-Super Gamepad", &sm));
       assert(sm.valid && sm.l3_btn == 12 && sm.r3_btn == 13);
-      assert(sm.l1_btn == 4 && sm.r1_btn == 5 && sm.y_btn == 3);
       assert(sm.back_btn == 14 && sm.start_btn == 15 && sm.guide_btn == 16);
       assert(sm.l2_btn == 6 && sm.r2_btn == 7 && sm.a_btn == 0 && sm.b_btn == 1);
       assert(sm.dpup_btn == 8 && sm.dpdown_btn == 9 && sm.dpleft_btn == 10 && sm.dpright_btn == 11);
@@ -1073,7 +1080,7 @@ int main(void) {
       assert(bg_mp_parse_json_buf(
           "{\"bg_audio_enabled\":true,\"auto_play\":false,\"media_type\":\"none\",\"tracks\":[]}",
           &empty_mp));
-      assert(empty_mp.track_count == 0 && !empty_mp.auto_play);
+      assert(empty_mp.track_count == 0 && !empty_mp.auto_play && empty_mp.tuya_window_open);
       assert((bg_mp_handle_action(&empty_mp, BG_ACT_L3_R3) & BG_RES_OPEN_OVERLAY) &&
              empty_mp.overlay_open);
       /* Disabled 0-track JSON and invalid JSON must fail */
@@ -1096,9 +1103,9 @@ int main(void) {
       assert(!bg_mp_load_sdl_mapping_file(db_path, "Unknown Unlisted Pad", &sm_file));
       unlink(db_path);
 
-      /* Mini-Player Radio Menu + Tuya Smart Side Window integration test */
+      /* Mini-Player Radio Menu + Tuya Smart Side Window (menu-only navigation & separate Tuya hide) */
       char r_fav[PATH_MAX], r_cache[PATH_MAX], r_udir[PATH_MAX], r_upls[PATH_MAX];
-      char t_stat[PATH_MAX], t_tsv[PATH_MAX], t_cfg[PATH_MAX];
+      char t_stat[PATH_MAX], t_tsv[PATH_MAX], t_cfg[PATH_MAX], t_panel_cfg[PATH_MAX];
       snprintf(r_fav, sizeof(r_fav), "%s/radio-favorites.tsv", fm_tmp);
       snprintf(r_cache, sizeof(r_cache), "%s/radio-cache.tsv", fm_tmp);
       snprintf(r_udir, sizeof(r_udir), "%s/radios_usuario", fm_tmp);
@@ -1106,6 +1113,7 @@ int main(void) {
       snprintf(t_stat, sizeof(t_stat), "%s/tuya_status.txt", fm_tmp);
       snprintf(t_tsv, sizeof(t_tsv), "%s/tuya_cache.tsv", fm_tmp);
       snprintf(t_cfg, sizeof(t_cfg), "%s/tuya_miniplayer.cfg", fm_tmp);
+      snprintf(t_panel_cfg, sizeof(t_panel_cfg), "%s/miniplayer_tuya_panel.cfg", fm_tmp);
       assert(mkdir(r_udir, 0755) == 0);
 
       FILE *tf = fopen(r_fav, "wb");
@@ -1140,13 +1148,15 @@ int main(void) {
       bg_mp_load_tuya_from_dir(&mp_st, fm_tmp);
       assert(mp_st.radio_count == 4); /* Fav + User + Cache + track[2] Radio Ilha */
       assert(mp_st.tuya_linked && mp_st.tuya_count == 2); /* dev_hidden filtered out */
+      assert(mp_st.tuya_window_open);
       assert(!strcmp(mp_st.tuya_devs[0].id, "dev_sala") && mp_st.tuya_devs[0].power_on);
       assert(!strcmp(mp_st.tuya_devs[1].id, "dev_fan") && !mp_st.tuya_devs[1].power_on);
 
-      /* Open overlay -> switch to Radio Menu via R1 -> filter -> play station -> skip radio -> back to music */
+      /* Open overlay -> enter Radio Menu ONLY via Player menu row 6 (no hardware button shortcuts) */
       assert((bg_mp_handle_action(&mp_st, BG_ACT_L3_R3) & BG_RES_OPEN_OVERLAY) && mp_st.overlay_open);
       mp_st.active_pane = (int)KP_OV_PANE_PLAYER;
-      assert((bg_mp_handle_action(&mp_st, BG_ACT_R1) & BG_RES_REDRAW) &&
+      mp_st.selected_row = 6;
+      assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_REDRAW) &&
              mp_st.active_pane == (int)KP_OV_PANE_RADIO);
       /* Filter 1 = FAVORITAS -> only Antena 1 */
       assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_REDRAW) &&
@@ -1157,12 +1167,19 @@ int main(void) {
       bool cur_rad = false;
       assert(bg_mp_current_media(&mp_st, &cur_uri, &cur_ttl, &cur_rad, NULL, NULL));
       assert(cur_rad && !strcmp(cur_ttl, "Antena 1"));
-      /* Y in Radio Menu triggers online radio refresh */
-      assert((bg_mp_handle_action(&mp_st, BG_ACT_REFRESH) & BG_RES_RADIO_REFRESH) != 0);
+      /* Navigate inside Radio Menu to Refresh row (index == 1) and Back to Player row (index == 2) */
+      assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
+             mp_st.radio_selected == 1);
+      assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_RADIO_REFRESH) != 0);
+      assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
+             mp_st.radio_selected == 2);
+      assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_REDRAW) &&
+             mp_st.active_pane == (int)KP_OV_PANE_PLAYER && mp_st.overlay_open);
 
-      /* R1 switches from Radio Menu to Tuya Smart side window */
-      assert((bg_mp_handle_action(&mp_st, BG_ACT_R1) & BG_RES_REDRAW) &&
-             mp_st.active_pane == (int)KP_OV_PANE_TUYA);
+      /* Enter Tuya Smart Side Window ONLY via Player menu row 7 */
+      mp_st.selected_row = 7;
+      assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_REDRAW) &&
+             mp_st.active_pane == (int)KP_OV_PANE_TUYA && mp_st.tuya_window_open);
       mp_st.tuya_selected = 1; /* Ventilador */
       assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_TUYA_TOGGLE) &&
              mp_st.tuya_req_idx == 1);
@@ -1170,45 +1187,71 @@ int main(void) {
       assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
              mp_st.tuya_selected == 2);
       assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_TUYA_SCAN) != 0);
-      /* R1 wraps back to Player pane -> row 6 NAV_LEFT switches back to Music queue */
-      assert((bg_mp_handle_action(&mp_st, BG_ACT_R1) & BG_RES_REDRAW) &&
-             mp_st.active_pane == (int)KP_OV_PANE_PLAYER);
+      /* A in Tuya pane returns focus to Player menu WITHOUT hiding Tuya side window */
+      assert((bg_mp_handle_action(&mp_st, BG_ACT_CLOSE) & BG_RES_REDRAW) &&
+             mp_st.active_pane == (int)KP_OV_PANE_PLAYER && mp_st.overlay_open && mp_st.tuya_window_open);
+
+      /* Re-enter Tuya pane via row 7, move to OCULTAR TUYA SMART (index == tuya_count + 1 == 3) */
+      mp_st.selected_row = 7;
+      assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_REDRAW) &&
+             mp_st.active_pane == (int)KP_OV_PANE_TUYA);
+      mp_st.tuya_selected = 3;
+      unsigned int hide_res = bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM);
+      assert((hide_res & BG_RES_TUYA_VIS_CHANGED) && !mp_st.tuya_window_open &&
+             mp_st.overlay_open && mp_st.active_pane == (int)KP_OV_PANE_PLAYER);
+      /* Persist hidden preference to miniplayer_tuya_panel.cfg and reload */
+      bg_mp_save_tuya_panel_pref(&mp_st, fm_tmp);
+      mp_st.tuya_window_open = true;
+      bg_mp_load_tuya_from_dir(&mp_st, fm_tmp);
+      assert(!mp_st.tuya_window_open);
+
+      /* Row 6 NAV_LEFT switches back to Music queue */
       mp_st.selected_row = 6;
       assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_LEFT) & BG_RES_TRACK_CHANGED) &&
              !mp_st.playing_radio_menu);
 
-      /* Verify SHM fill + dual-window RGBA rendering (Left Player/Radio + Right Tuya Side Window) */
+      /* Verify SHM fill + dual-window AND centered single-window RGBA rendering */
       KpOverlayShared ov;
       memset(&ov, 0, sizeof(ov));
-      assert(KP_OV_VERSION == 6u && KP_OV_ROW_COUNT == 8);
+      assert(KP_OV_VERSION == 7u && KP_OV_ROW_COUNT == 9);
       mp_st.selected_row = 1;
       mp_st.active_pane = (int)KP_OV_PANE_PLAYER;
       mp_st.battery_pct = 82;
       mp_st.pos_sec = 42;
       mp_st.dur_sec = 180;
       snprintf(mp_st.clock_hhmm, sizeof(mp_st.clock_hhmm), "21:45");
-      bg_mp_fill_shared(&ov, &mp_st);
-      assert(ov.version == 6u && ov.tuya_visible_count == 2 && ov.radio_total == 1);
       mp_st.radio_filter = 0; /* TODAS */
-      bg_mp_fill_shared(&ov, &mp_st);
-      assert(ov.radio_total == 4 && ov.radio_visible_count == 4);
       uint32_t *rgba = (uint32_t *)calloc((size_t)KP_OV_CARD_W * KP_OV_CARD_H, sizeof(uint32_t));
       assert(rgba != NULL);
+
+      /* Case A: Tuya hidden -> Mini-Player centered at KP_OV_CENTER_LEFT_X, sides transparent */
+      bg_mp_fill_shared(&ov, &mp_st);
+      assert(ov.version == 7u && ov.tuya_window_open == 0u && ov.radio_total == 4);
       kp_ov_render_rgba(&ov, rgba);
-      /* Rounded outer corner (0,0) and gap between windows must be fully transparent */
+      assert(rgba[1 * KP_OV_CARD_W + 20] == 0);
+      assert(rgba[1 * KP_OV_CARD_W + KP_OV_CENTER_LEFT_X + 20] == kp_ov_rgba(0x22, 0xd3, 0xee, 255));
+      assert(rgba[1 * KP_OV_CARD_W + KP_OV_CARD_W - 20] == 0);
+
+      /* Row 7 NAV_LEFT toggles Tuya Smart side window back ON */
+      mp_st.selected_row = 7;
+      assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_LEFT) & BG_RES_TUYA_VIS_CHANGED) &&
+             mp_st.tuya_window_open);
+      mp_st.selected_row = 1;
+      bg_mp_fill_shared(&ov, &mp_st);
+      assert(ov.tuya_window_open == 1u && ov.tuya_visible_count == 2 && ov.radio_visible_count == 4);
+      kp_ov_render_rgba(&ov, rgba);
+      /* Case B: Dual window open -> rounded corner & gap transparent, left accent & row 1 bar lit */
       assert(rgba[0] == 0);
       assert(rgba[20 * KP_OV_CARD_W + (KP_OV_PANEL_W + 4)] == 0);
-      /* Top KPlayer accent line inside left header must have exact theme accent color */
       assert(rgba[1 * KP_OV_CARD_W + 20] == kp_ov_rgba(0x22, 0xd3, 0xee, 255));
-      /* Selected KPlayer row 1 left vertical focus bar must render in exact theme accent */
-      int sel_y = 109 + 1 * 23 + 6;
+      int sel_y = 92 + 1 * 24 + 6;
       assert(rgba[sel_y * KP_OV_CARD_W + 11] == kp_ov_rgba(0x22, 0xd3, 0xee, 255));
       /* Focus Tuya side window and verify right window top accent bar lights up */
       mp_st.active_pane = (int)KP_OV_PANE_TUYA;
       bg_mp_fill_shared(&ov, &mp_st);
       kp_ov_render_rgba(&ov, rgba);
       assert(rgba[1 * KP_OV_CARD_W + (KP_OV_RIGHT_X + 20)] == kp_ov_rgba(0x22, 0xd3, 0xee, 255));
-      /* Focus Radio Menu tab and smoke-render */
+      /* Focus Radio Menu submenu and smoke-render */
       mp_st.active_pane = (int)KP_OV_PANE_RADIO;
       bg_mp_fill_shared(&ov, &mp_st);
       kp_ov_render_rgba(&ov, rgba);
@@ -1222,6 +1265,7 @@ int main(void) {
       unlink(t_stat);
       unlink(t_tsv);
       unlink(t_cfg);
+      unlink(t_panel_cfg);
     }
 
     /* v2.1.7 Native upgrades: 4-direction Gamepad PIN, Watch History, Playlists, IPTV Favorites & New Screens */

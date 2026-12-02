@@ -63,6 +63,7 @@ PRESERVE_PREFIXES = (
     "kplayer/tuya_cache.tsv",
     "kplayer/tuya_status.txt",
     "kplayer/tuya_miniplayer.cfg",
+    "kplayer/miniplayer_tuya_panel.cfg",
 )
 
 EXECUTABLE_NAMES = {

@@ -134,7 +134,7 @@ def validate_launch_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
     raw_vol = payload.get("volume_pct", 85)
     try:
-        volume_pct = max(10, min(100, int(raw_vol)))
+        volume_pct = max(0, min(100, int(raw_vol)))
     except (TypeError, ValueError):
         volume_pct = 85
 
@@ -239,6 +239,8 @@ def create_alsa_dmix_config(
         "    ipc_perm 0666\n"
         "    slave {\n"
         f'        pcm "{hw_device}"\n'
+        "        format S16_LE\n"
+        "        channels 2\n"
         "        period_time 0\n"
         "        period_size 1024\n"
         "        buffer_size 8192\n"
@@ -251,6 +253,11 @@ def create_alsa_dmix_config(
         "}\n"
         "\n"
         "pcm.!default {\n"
+        "    type plug\n"
+        '    slave.pcm "kp_dmix"\n'
+        "}\n"
+        "\n"
+        "pcm.!sysdefault {\n"
         "    type plug\n"
         '    slave.pcm "kp_dmix"\n'
         "}\n"
@@ -323,6 +330,7 @@ def build_audio_env(
         if str(lib_dir) not in parts:
             parts.insert(0, str(lib_dir))
             env["LD_LIBRARY_PATH"] = ":".join(parts)
+    env["PULSE_PROP"] = "media.role=music"
     env["KPLAYER_BG_AOUT"] = backend
     env["KPLAYER_BG_ALSA_DEV"] = "default"
     if alsa_conf_path is not None and backend == "alsa":

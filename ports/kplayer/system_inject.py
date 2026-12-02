@@ -50,6 +50,7 @@ SYSTEM_UNIT_REL = Path("etc/systemd/system/kplayer-miniplayer.service")
 SYSTEM_PRELOAD_REL = Path("etc/ld.so.preload")
 SYSTEM_PROFILE_REL = Path("etc/profile.d/kplayer-miniplayer.sh")
 SYSTEM_ASOUND_REL = Path("etc/asound.conf")
+SYSTEM_PULSE_CONF_REL = Path("etc/pulse/daemon.conf.d/99-kplayer-mix.conf")
 SYSTEM_RC_LOCAL_REL = Path("etc/rc.local")
 SYSTEM_SHM_PATH = "/dev/shm/kplayer-overlay.shm"
 MAIN_LOCK_PATH = "/dev/shm/kplayer-main.lock"
@@ -257,7 +258,7 @@ def normalize_system_audio_payload(
         track_index = 0
 
     try:
-        volume_pct = max(10, min(100, int(data.get("volume_pct", 85))))
+        volume_pct = max(0, min(100, int(data.get("volume_pct", 85))))
     except (TypeError, ValueError):
         volume_pct = 85
 
@@ -673,7 +674,10 @@ if [ "$(id -u)" -eq 0 ] && [ -n "$SOCK_UID" ] && [ "$SOCK_UID" != "0" ] && [ -n 
     fi
 fi
 
-# Default to ALSA (matching KPlayer main player on R36S); only prefer Pulse if plugin & user auth exist
+# Prefer ALSA (pure libVLC software volume, 100% isolated from system/game volume).
+# On PulseAudio/PipeWire systems that ship the ALSA pulse/pipewire bridge plugin, ALSA "default"
+# mixes natively alongside games while keeping Mini-Player volume strictly independent.
+# Fall back to libpulse_plugin.so only if no ALSA bridge plugin exists.
 AOUT="alsa"
 HAS_PULSE_PLUGIN=0
 for _pdir in /usr/lib/aarch64-linux-gnu/vlc/plugins/audio_output /usr/lib/vlc/plugins/audio_output; do
@@ -682,7 +686,14 @@ for _pdir in /usr/lib/aarch64-linux-gnu/vlc/plugins/audio_output /usr/lib/vlc/pl
         break
     fi
 done
-if [ "$HAS_PULSE_SOCK" -eq 1 ] && [ "$HAS_PULSE_PLUGIN" -eq 1 ] && {{ [ -n "$DROP_PRIV_CMD" ] || [ "$(id -u)" -ne 0 ]; }}; then
+HAS_ALSA_MIX_BRIDGE=0
+for _adir in /usr/lib/aarch64-linux-gnu/alsa-lib /usr/lib/alsa-lib /usr/lib64/alsa-lib; do
+    if [ -f "$_adir/libasound_module_pcm_pipewire.so" ] || [ -f "$_adir/libasound_module_pcm_pulse.so" ]; then
+        HAS_ALSA_MIX_BRIDGE=1
+        break
+    fi
+done
+if [ "$HAS_PULSE_SOCK" -eq 1 ] && [ "$HAS_PULSE_PLUGIN" -eq 1 ] && [ "$HAS_ALSA_MIX_BRIDGE" -eq 0 ] && {{ [ -n "$DROP_PRIV_CMD" ] || [ "$(id -u)" -ne 0 ]; }}; then
     AOUT="pulse"
 fi
 
@@ -696,6 +707,7 @@ export KPLAYER_GAMEDIR="$GAMEDIR"
 export LD_LIBRARY_PATH="$GAMEDIR/lib${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
 export VLC_PLUGIN_PATH="/usr/lib/aarch64-linux-gnu/vlc/plugins"
 export VLC_DATA_PATH="/usr/share/vlc"
+export PULSE_PROP="media.role=music"
 export KPLAYER_BG_AOUT="$AOUT"
 export KPLAYER_BG_ALSA_DEV="default"
 export KPLAYER_OVERLAY_SHM="$SHM_PATH"
@@ -755,6 +767,8 @@ def _build_alsa_dmix_text(hw_device: str) -> str:
         "    ipc_perm 0666\n"
         "    slave {\n"
         f'        pcm "{hw_device}"\n'
+        "        format S16_LE\n"
+        "        channels 2\n"
         "        period_time 0\n"
         "        period_size 1024\n"
         "        buffer_size 8192\n"
@@ -766,6 +780,10 @@ def _build_alsa_dmix_text(hw_device: str) -> str:
         "    }\n"
         "}\n\n"
         "pcm.!default {\n"
+        "    type plug\n"
+        '    slave.pcm "kp_dmix"\n'
+        "}\n\n"
+        "pcm.!sysdefault {\n"
         "    type plug\n"
         '    slave.pcm "kp_dmix"\n'
         "}\n\n"
@@ -967,28 +985,45 @@ def install_system_miniplayer(
                 asound_backup = existing_asound if asound_existed else None
             _atomic_write_text(asound_path, dmix_txt, mode=0o644)
             asound_modified = True
-            for rc_path in _default_user_asoundrc_paths(root):
-                if not rc_path.is_file():
-                    continue
+        for rc_path in _default_user_asoundrc_paths(root):
+            if not rc_path.is_file():
+                continue
+            try:
+                rc_text = rc_path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            if "# KPlayer" in rc_text:
+                continue
+            uncommented_rc = "\n".join(
+                ln for ln in rc_text.splitlines() if not ln.lstrip().startswith("#")
+            )
+            if uncommented_rc and not re.search(
+                r"\b(dmix|pulse|pipewire)\b", uncommented_rc, re.IGNORECASE
+            ):
+                rc_key = str(rc_path)
+                if rc_key not in asoundrc_backups:
+                    asoundrc_backups[rc_key] = rc_text
                 try:
-                    rc_text = rc_path.read_text(encoding="utf-8", errors="ignore")
+                    _atomic_write_text(rc_path, dmix_txt, mode=0o644)
                 except OSError:
-                    continue
-                if "# KPlayer" in rc_text:
-                    continue
-                uncommented_rc = "\n".join(
-                    ln for ln in rc_text.splitlines() if not ln.lstrip().startswith("#")
-                )
-                if uncommented_rc and not re.search(
-                    r"\b(dmix|pulse|pipewire)\b", uncommented_rc, re.IGNORECASE
-                ):
-                    rc_key = str(rc_path)
-                    if rc_key not in asoundrc_backups:
-                        asoundrc_backups[rc_key] = rc_text
-                    try:
-                        _atomic_write_text(rc_path, dmix_txt, mode=0o644)
-                    except OSError:
-                        pass
+                    pass
+
+    # 5b. Disable PulseAudio flat-volumes when /etc/pulse exists so per-app Mini-Player volume
+    #     NEVER overrides system/game master volume (reversibly removed on uninstall).
+    pulse_conf_created = bool(prev_state.get("pulse_conf_created", False))
+    pulse_dir = _root_path(root, "etc/pulse")
+    if pulse_dir.is_dir():
+        pulse_conf = _root_path(root, SYSTEM_PULSE_CONF_REL)
+        try:
+            _atomic_write_text(
+                pulse_conf,
+                "# KPlayer v2.1.9 - independent Mini-Player volume (restored on uninstall)\n"
+                "flat-volumes = no\n",
+                mode=0o644,
+            )
+            pulse_conf_created = True
+        except OSError:
+            pass
 
     # 6. Install persistent daemon wrapper + systemd unit (with rc.local fallback)
     daemon_sh = _root_path(root, SYSTEM_DAEMON_SH_REL)
@@ -1076,6 +1111,7 @@ def install_system_miniplayer(
         "asound_existed": asound_existed,
         "asound_backup": asound_backup,
         "asoundrc_backups": asoundrc_backups,
+        "pulse_conf_created": pulse_conf_created,
         "rc_local_added": rc_local_added,
     }
     _atomic_write_text(state_file, json.dumps(state, ensure_ascii=False, indent=2) + "\n", mode=0o644)
@@ -1168,6 +1204,12 @@ def uninstall_system_miniplayer(
                     _atomic_write_text(Path(rc_str), rc_orig, mode=0o644)
                 except OSError:
                     pass
+
+    if state.get("pulse_conf_created"):
+        try:
+            _root_path(root, SYSTEM_PULSE_CONF_REL).unlink(missing_ok=True)
+        except OSError:
+            pass
 
     # 4. Restore EmulationStation BGM settings & services (never touches gamelist.xml)
     es_restore = restore_emulationstation_bgm(state, run_system_cmds=run_system_cmds)

@@ -16,11 +16,12 @@
  *   Closed:
  *     L3 + R3            -> Open KPlayer Mini-Player (click both sticks)
  *   Open:
- *     UP / DOWN          -> Move cursor (5 items)
- *     LEFT / RIGHT       -> Adjust Volume (+/- 10%) or switch track on track rows
- *     B / START          -> Confirm highlighted option
- *     R2 / L2            -> Instant Next / Previous track from any row
- *     A / L3 + R3        -> Hide Mini-Player
+ *     UP / DOWN          -> Move cursor inside current menu / window
+ *     LEFT / RIGHT       -> Adjust Player Volume (0..100%), filters, or toggle options
+ *     B / START          -> Confirm highlighted menu option (Radio, Tuya Smart, Hide, etc.)
+ *     R2 / L2            -> Next / Previous track
+ *     A                  -> Back to Player menu (from Radio/Tuya) or Hide Mini-Player
+ *     L3 + R3            -> Hide Mini-Player
  */
 
 #include <ctype.h>
@@ -120,8 +121,9 @@ typedef struct {
   /* Tuya Smart Side Window state */
   BgMpTuyaDev tuya_devs[BG_MP_MAX_TUYA];
   int tuya_count;
-  int tuya_selected; /* 0..tuya_count (tuya_count = Refresh action row) */
+  int tuya_selected; /* 0..tuya_count+1 (devices, Refresh, Hide Tuya) */
   int tuya_scroll;
+  bool tuya_window_open; /* Hideable separately ONLY in Mini-Player */
   bool tuya_linked;
   bool tuya_busy;
   int tuya_req_idx;
@@ -138,10 +140,7 @@ typedef enum {
   BG_ACT_CONFIRM,
   BG_ACT_R2,
   BG_ACT_L2,
-  BG_ACT_CLOSE,
-  BG_ACT_L1,
-  BG_ACT_R1,
-  BG_ACT_REFRESH
+  BG_ACT_CLOSE
 } BgMpAction;
 
 typedef enum {
@@ -154,7 +153,8 @@ typedef enum {
   BG_RES_REDRAW = 1 << 5,
   BG_RES_TUYA_TOGGLE = 1 << 6,
   BG_RES_TUYA_SCAN = 1 << 7,
-  BG_RES_RADIO_REFRESH = 1 << 8
+  BG_RES_RADIO_REFRESH = 1 << 8,
+  BG_RES_TUYA_VIS_CHANGED = 1 << 9
 } BgMpResultFlags;
 
 typedef struct {
@@ -164,15 +164,12 @@ typedef struct {
   int back_btn;
   int guide_btn;
   int start_btn;
-  int l1_btn;     /* SDL 'leftshoulder'  (R36S L1) */
-  int r1_btn;     /* SDL 'rightshoulder' (R36S R1) */
   int l2_btn;
   int l2_axis;
   int r2_btn;
   int r2_axis;
   int a_btn;      /* SDL 'a' = south button (R36S B = confirm) */
-  int b_btn;      /* SDL 'b' = east button  (R36S A = close) */
-  int y_btn;      /* SDL 'y' = west/north   (R36S Y = refresh) */
+  int b_btn;      /* SDL 'b' = east button  (R36S A = back/close) */
   int dpup_btn;
   int dpdown_btn;
   int dpleft_btn;
@@ -190,15 +187,12 @@ static void bg_sdl_map_reset(BgSdlMap *m) {
   m->back_btn = -1;
   m->guide_btn = -1;
   m->start_btn = -1;
-  m->l1_btn = -1;
-  m->r1_btn = -1;
   m->l2_btn = -1;
   m->l2_axis = -1;
   m->r2_btn = -1;
   m->r2_axis = -1;
   m->a_btn = -1;
   m->b_btn = -1;
-  m->y_btn = -1;
   m->dpup_btn = -1;
   m->dpdown_btn = -1;
   m->dpleft_btn = -1;
@@ -277,10 +271,6 @@ static bool bg_sdl_parse_line(const char *line, size_t len,
           bg_sdl_parse_binding(val, &m->guide_btn, NULL, NULL);
         } else if (!strcmp(key, "start")) {
           bg_sdl_parse_binding(val, &m->start_btn, NULL, NULL);
-        } else if (!strcmp(key, "leftshoulder")) {
-          bg_sdl_parse_binding(val, &m->l1_btn, NULL, NULL);
-        } else if (!strcmp(key, "rightshoulder")) {
-          bg_sdl_parse_binding(val, &m->r1_btn, NULL, NULL);
         } else if (!strcmp(key, "lefttrigger")) {
           bg_sdl_parse_binding(val, &m->l2_btn, &m->l2_axis, NULL);
         } else if (!strcmp(key, "righttrigger")) {
@@ -289,8 +279,6 @@ static bool bg_sdl_parse_line(const char *line, size_t len,
           bg_sdl_parse_binding(val, &m->a_btn, NULL, NULL);
         } else if (!strcmp(key, "b")) {
           bg_sdl_parse_binding(val, &m->b_btn, NULL, NULL);
-        } else if (!strcmp(key, "y")) {
-          bg_sdl_parse_binding(val, &m->y_btn, NULL, NULL);
         } else if (!strcmp(key, "dpup")) {
           bg_sdl_parse_binding(val, &m->dpup_btn, NULL, &m->dpad_hat);
         } else if (!strcmp(key, "dpdown")) {
@@ -535,6 +523,7 @@ static bool bg_mp_parse_json_buf(const char *buf, BgMpState *st) {
   st->auto_play = true;
   st->battery_pct = -1;
   st->playing_radio_idx = -1;
+  st->tuya_window_open = true;
   st->tuya_req_idx = -1;
   st->accent_r = 29;
   st->accent_g = 185;
@@ -593,7 +582,7 @@ static bool bg_mp_parse_json_buf(const char *buf, BgMpState *st) {
       char *endp = NULL;
       long v = strtol(p, &endp, 10);
       if (endp && endp != p) {
-        if (v < 10) v = 10;
+        if (v < 0) v = 0;
         if (v > 100) v = 100;
         st->volume_pct = (int)v;
         p = endp;
@@ -751,29 +740,33 @@ static int bg_mp_radio_filtered_index(const BgMpState *st, int vis_pos) {
 static void bg_mp_radio_clamp_scroll(BgMpState *st) {
   if (!st) return;
   int cnt = bg_mp_radio_filtered_count(st);
+  int max_sel = cnt + 1; /* 0..cnt-1 = stations, cnt = Refresh, cnt+1 = Back to Player */
+  if (st->radio_selected < 0) st->radio_selected = 0;
+  if (st->radio_selected > max_sel) st->radio_selected = max_sel;
   if (cnt <= 0) {
-    st->radio_selected = 0;
     st->radio_scroll = 0;
     return;
   }
-  if (st->radio_selected < 0) st->radio_selected = 0;
-  if (st->radio_selected >= cnt) st->radio_selected = cnt - 1;
-  if (st->radio_scroll > st->radio_selected) st->radio_scroll = st->radio_selected;
-  if (st->radio_selected >= st->radio_scroll + KP_OV_RADIO_VISIBLE) {
-    st->radio_scroll = st->radio_selected - KP_OV_RADIO_VISIBLE + 1;
+  if (st->radio_selected < cnt) {
+    if (st->radio_scroll > st->radio_selected) st->radio_scroll = st->radio_selected;
+    if (st->radio_selected >= st->radio_scroll + KP_OV_RADIO_VISIBLE) {
+      st->radio_scroll = st->radio_selected - KP_OV_RADIO_VISIBLE + 1;
+    }
   }
+  int max_scroll = cnt > KP_OV_RADIO_VISIBLE ? (cnt - KP_OV_RADIO_VISIBLE) : 0;
+  if (st->radio_scroll > max_scroll) st->radio_scroll = max_scroll;
   if (st->radio_scroll < 0) st->radio_scroll = 0;
 }
 
 static void bg_mp_tuya_clamp_scroll(BgMpState *st) {
   if (!st) return;
+  int max_sel = st->tuya_count + 1; /* 0..tuya_count-1 = devices, tuya_count = Refresh, tuya_count+1 = Hide */
+  if (st->tuya_selected < 0) st->tuya_selected = 0;
+  if (st->tuya_selected > max_sel) st->tuya_selected = max_sel;
   if (st->tuya_count <= 0) {
-    st->tuya_selected = 0;
     st->tuya_scroll = 0;
     return;
   }
-  if (st->tuya_selected < 0) st->tuya_selected = 0;
-  if (st->tuya_selected > st->tuya_count) st->tuya_selected = st->tuya_count;
   if (st->tuya_selected < st->tuya_count) {
     if (st->tuya_scroll > st->tuya_selected) st->tuya_scroll = st->tuya_selected;
     if (st->tuya_selected >= st->tuya_scroll + KP_OV_TUYA_VISIBLE) {
@@ -916,10 +909,44 @@ static void bg_mp_load_radios_from_dir(BgMpState *st, const char *gamedir) {
   bg_mp_radio_clamp_scroll(st);
 }
 
+static void bg_mp_load_tuya_panel_pref(BgMpState *st, const char *gamedir) {
+  if (!st) return;
+  const char *dir = (gamedir && gamedir[0]) ? gamedir : ".";
+  char path[PATH_MAX];
+  snprintf(path, sizeof(path), "%.900s/miniplayer_tuya_panel.cfg", dir);
+  FILE *f = fopen(path, "r");
+  if (!f) return;
+  char line[64];
+  while (fgets(line, sizeof(line), f)) {
+    line[strcspn(line, "\r\n \t")] = 0;
+    if (!strncmp(line, "open=", 5)) {
+      st->tuya_window_open = (line[5] != '0');
+    }
+  }
+  fclose(f);
+  if (!st->tuya_window_open && st->active_pane == (int)KP_OV_PANE_TUYA) {
+    st->active_pane = (int)KP_OV_PANE_PLAYER;
+  }
+}
+
+static void bg_mp_save_tuya_panel_pref(const BgMpState *st, const char *gamedir) {
+  if (!st || !gamedir || !gamedir[0]) return;
+  char tmp[PATH_MAX];
+  char dst[PATH_MAX];
+  snprintf(tmp, sizeof(tmp), "%.900s/miniplayer_tuya_panel.cfg.tmp", gamedir);
+  snprintf(dst, sizeof(dst), "%.900s/miniplayer_tuya_panel.cfg", gamedir);
+  FILE *f = fopen(tmp, "w");
+  if (!f) return;
+  fprintf(f, "open=%d\n", st->tuya_window_open ? 1 : 0);
+  fclose(f);
+  (void)rename(tmp, dst);
+}
+
 static void bg_mp_load_tuya_from_dir(BgMpState *st, const char *gamedir) {
   if (!st) return;
   const char *dir = (gamedir && gamedir[0]) ? gamedir : ".";
   char path[PATH_MAX];
+  bg_mp_load_tuya_panel_pref(st, dir);
 
   /* Preserve any in-flight pending device status */
   char pending_id[72] = "";
@@ -1084,7 +1111,8 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
       if (st->selected_row < 0 || st->selected_row >= KP_OV_ROW_COUNT) {
         st->selected_row = 0;
       }
-      if (st->active_pane < 0 || st->active_pane > (int)KP_OV_PANE_TUYA) {
+      if (st->active_pane < 0 || st->active_pane > (int)KP_OV_PANE_TUYA ||
+          (!st->tuya_window_open && st->active_pane == (int)KP_OV_PANE_TUYA)) {
         st->active_pane = (int)KP_OV_PANE_PLAYER;
       }
       res |= BG_RES_OPEN_OVERLAY | BG_RES_REDRAW;
@@ -1105,36 +1133,15 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
     return BG_RES_NONE;
   }
 
-  /* Global open-overlay shortcuts */
+  /* Back / Close: from Radio or Tuya submenu return to Player menu; from Player hide overlay */
   if (act == BG_ACT_CLOSE) {
+    if (st->active_pane == (int)KP_OV_PANE_RADIO ||
+        st->active_pane == (int)KP_OV_PANE_TUYA) {
+      st->active_pane = (int)KP_OV_PANE_PLAYER;
+      return BG_RES_REDRAW;
+    }
     st->overlay_open = false;
     return BG_RES_CLOSE_OVERLAY;
-  }
-  if (act == BG_ACT_R1) {
-    st->active_pane = (st->active_pane + 1) % 3;
-    res |= BG_RES_REDRAW;
-    if (st->active_pane == (int)KP_OV_PANE_RADIO) {
-      bg_mp_radio_clamp_scroll(st);
-      if (st->radio_count == 0 && !st->radio_loading) {
-        res |= BG_RES_RADIO_REFRESH;
-      }
-    } else if (st->active_pane == (int)KP_OV_PANE_TUYA) {
-      bg_mp_tuya_clamp_scroll(st);
-    }
-    return res;
-  }
-  if (act == BG_ACT_L1) {
-    st->active_pane = (st->active_pane + 2) % 3;
-    res |= BG_RES_REDRAW;
-    if (st->active_pane == (int)KP_OV_PANE_RADIO) {
-      bg_mp_radio_clamp_scroll(st);
-      if (st->radio_count == 0 && !st->radio_loading) {
-        res |= BG_RES_RADIO_REFRESH;
-      }
-    } else if (st->active_pane == (int)KP_OV_PANE_TUYA) {
-      bg_mp_tuya_clamp_scroll(st);
-    }
-    return res;
   }
   if (act == BG_ACT_R2) {
     if (bg_mp_skip_media(st, 1, true)) {
@@ -1151,23 +1158,20 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
     return res;
   }
 
-  /* ---------- PANE 1: MENU DE RADIO ---------- */
+  /* ---------- PANE 1: MENU DE RADIO (menu-only navigation, no hardware shortcuts) ---------- */
   if (st->active_pane == (int)KP_OV_PANE_RADIO) {
     int cnt = bg_mp_radio_filtered_count(st);
+    int total_rows = cnt + 2; /* 0..cnt-1 stations, cnt = Refresh, cnt+1 = Back to Player */
     switch (act) {
       case BG_ACT_NAV_UP:
-        if (cnt > 0) {
-          st->radio_selected = (st->radio_selected + cnt - 1) % cnt;
-          bg_mp_radio_clamp_scroll(st);
-          res |= BG_RES_REDRAW;
-        }
+        st->radio_selected = (st->radio_selected + total_rows - 1) % total_rows;
+        bg_mp_radio_clamp_scroll(st);
+        res |= BG_RES_REDRAW;
         break;
       case BG_ACT_NAV_DOWN:
-        if (cnt > 0) {
-          st->radio_selected = (st->radio_selected + 1) % cnt;
-          bg_mp_radio_clamp_scroll(st);
-          res |= BG_RES_REDRAW;
-        }
+        st->radio_selected = (st->radio_selected + 1) % total_rows;
+        bg_mp_radio_clamp_scroll(st);
+        res |= BG_RES_REDRAW;
         break;
       case BG_ACT_NAV_LEFT:
         st->radio_filter = (st->radio_filter + 3) % 4;
@@ -1184,7 +1188,7 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
         res |= BG_RES_REDRAW;
         break;
       case BG_ACT_CONFIRM:
-        if (cnt > 0) {
+        if (st->radio_selected >= 0 && st->radio_selected < cnt) {
           int ridx = bg_mp_radio_filtered_index(st, st->radio_selected);
           if (ridx >= 0 && ridx < st->radio_count) {
             st->playing_radio_menu = true;
@@ -1195,13 +1199,13 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
                      st->radios[ridx].title);
             res |= BG_RES_TRACK_CHANGED | BG_RES_REDRAW;
           }
-        } else if (!st->radio_loading) {
-          res |= BG_RES_RADIO_REFRESH | BG_RES_REDRAW;
-        }
-        break;
-      case BG_ACT_REFRESH:
-        if (!st->radio_loading) {
-          res |= BG_RES_RADIO_REFRESH | BG_RES_REDRAW;
+        } else if (st->radio_selected == cnt) {
+          if (!st->radio_loading) {
+            res |= BG_RES_RADIO_REFRESH | BG_RES_REDRAW;
+          }
+        } else {
+          st->active_pane = (int)KP_OV_PANE_PLAYER;
+          res |= BG_RES_REDRAW;
         }
         break;
       default:
@@ -1210,9 +1214,9 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
     return res;
   }
 
-  /* ---------- PANE 2: TUYA SMART SIDE WINDOW ---------- */
+  /* ---------- PANE 2: TUYA SMART SIDE WINDOW (hideable separately in Mini-Player) ---------- */
   if (st->active_pane == (int)KP_OV_PANE_TUYA) {
-    int total_rows = st->tuya_count + 1; /* 0..tuya_count-1 = devices, tuya_count = Refresh */
+    int total_rows = st->tuya_count + 2; /* 0..tuya_count-1 devices, tuya_count = Refresh, tuya_count+1 = Hide */
     switch (act) {
       case BG_ACT_NAV_UP:
         st->tuya_selected = (st->tuya_selected + total_rows - 1) % total_rows;
@@ -1232,13 +1236,14 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
             st->tuya_req_idx = st->tuya_selected;
             res |= BG_RES_TUYA_TOGGLE | BG_RES_REDRAW;
           }
-        } else if (act == BG_ACT_CONFIRM && !st->tuya_busy) {
-          res |= BG_RES_TUYA_SCAN | BG_RES_REDRAW;
-        }
-        break;
-      case BG_ACT_REFRESH:
-        if (!st->tuya_busy) {
-          res |= BG_RES_TUYA_SCAN | BG_RES_REDRAW;
+        } else if (act == BG_ACT_CONFIRM && st->tuya_selected == st->tuya_count) {
+          if (!st->tuya_busy) {
+            res |= BG_RES_TUYA_SCAN | BG_RES_REDRAW;
+          }
+        } else if (act == BG_ACT_CONFIRM && st->tuya_selected == st->tuya_count + 1) {
+          st->tuya_window_open = false;
+          st->active_pane = (int)KP_OV_PANE_PLAYER;
+          res |= BG_RES_REDRAW | BG_RES_TUYA_VIS_CHANGED;
         }
         break;
       default:
@@ -1247,7 +1252,7 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
     return res;
   }
 
-  /* ---------- PANE 0: PLAYER CONTROLS ---------- */
+  /* ---------- PANE 0: PLAYER CONTROLS (9 menu rows) ---------- */
   bool has_media = bg_mp_current_media(st, NULL, NULL, NULL, NULL, NULL);
   switch (act) {
     case BG_ACT_NAV_UP:
@@ -1260,9 +1265,9 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
       break;
     case BG_ACT_NAV_LEFT:
       if (st->selected_row == 3) {
-        if (st->volume_pct > 10) {
+        if (st->volume_pct > 0) {
           st->volume_pct -= 10;
-          if (st->volume_pct < 10) st->volume_pct = 10;
+          if (st->volume_pct < 0) st->volume_pct = 0;
           res |= BG_RES_VOLUME_CHANGED | BG_RES_REDRAW;
         }
       } else if (st->selected_row == 1 || st->selected_row == 2) {
@@ -1287,6 +1292,9 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
           res |= BG_RES_REDRAW;
           if (st->radio_count == 0 && !st->radio_loading) res |= BG_RES_RADIO_REFRESH;
         }
+      } else if (st->selected_row == 7) {
+        st->tuya_window_open = !st->tuya_window_open;
+        res |= BG_RES_REDRAW | BG_RES_TUYA_VIS_CHANGED;
       } else if (st->selected_row == 0 && has_media) {
         if (!st->started) {
           st->started = true;
@@ -1320,6 +1328,13 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
         bg_mp_radio_clamp_scroll(st);
         res |= BG_RES_REDRAW;
         if (st->radio_count == 0 && !st->radio_loading) res |= BG_RES_RADIO_REFRESH;
+      } else if (st->selected_row == 7) {
+        bool changed = !st->tuya_window_open;
+        st->tuya_window_open = true;
+        st->active_pane = (int)KP_OV_PANE_TUYA;
+        bg_mp_tuya_clamp_scroll(st);
+        res |= BG_RES_REDRAW;
+        if (changed) res |= BG_RES_TUYA_VIS_CHANGED;
       } else if (st->selected_row == 0 && has_media) {
         if (!st->started) {
           st->started = true;
@@ -1352,7 +1367,7 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
           res |= BG_RES_TRACK_CHANGED | BG_RES_REDRAW;
         }
       } else if (st->selected_row == 3) {
-        st->volume_pct = (st->volume_pct >= 100) ? 20 : (st->volume_pct + 10);
+        st->volume_pct = (st->volume_pct >= 100) ? 0 : (st->volume_pct + 10);
         if (st->volume_pct > 100) st->volume_pct = 100;
         res |= BG_RES_VOLUME_CHANGED | BG_RES_REDRAW;
       } else if (st->selected_row == 4) {
@@ -1367,12 +1382,16 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
         res |= BG_RES_REDRAW;
         if (st->radio_count == 0 && !st->radio_loading) res |= BG_RES_RADIO_REFRESH;
       } else if (st->selected_row == 7) {
+        bool changed = !st->tuya_window_open;
+        st->tuya_window_open = true;
+        st->active_pane = (int)KP_OV_PANE_TUYA;
+        bg_mp_tuya_clamp_scroll(st);
+        res |= BG_RES_REDRAW;
+        if (changed) res |= BG_RES_TUYA_VIS_CHANGED;
+      } else if (st->selected_row == 8) {
         st->overlay_open = false;
         res |= BG_RES_CLOSE_OVERLAY;
       }
-      break;
-    case BG_ACT_REFRESH:
-      if (!st->tuya_busy) res |= BG_RES_TUYA_SCAN | BG_RES_REDRAW;
       break;
     default:
       break;
@@ -1396,13 +1415,14 @@ static void bg_mp_fill_shared(KpOverlayShared *dst, const BgMpState *st) {
   dst->is_radio = cur_is_radio ? 1u : 0u;
   dst->track_index = (uint32_t)(cur_idx >= 0 ? cur_idx : 0);
   dst->track_count = (uint32_t)(cur_cnt >= 0 ? cur_cnt : 0);
-  dst->volume_pct = (uint32_t)st->volume_pct;
+  dst->volume_pct = (uint32_t)(st->volume_pct >= 0 && st->volume_pct <= 100 ? st->volume_pct : 85);
   dst->selected_row = (uint32_t)(st->selected_row >= 0 && st->selected_row < KP_OV_ROW_COUNT
                                      ? st->selected_row
                                      : 0);
   dst->active_pane = (uint32_t)(st->active_pane >= 0 && st->active_pane <= (int)KP_OV_PANE_TUYA
                                     ? st->active_pane
                                     : 0);
+  dst->tuya_window_open = st->tuya_window_open ? 1u : 0u;
   dst->shuffle = st->shuffle ? 1u : 0u;
   dst->repeat_mode = (uint32_t)(st->repeat_mode >= 0 && st->repeat_mode <= 2 ? st->repeat_mode : 0);
   dst->battery_pct = st->battery_pct;
@@ -1424,14 +1444,16 @@ static void bg_mp_fill_shared(KpOverlayShared *dst, const BgMpState *st) {
   int rcnt = bg_mp_radio_filtered_count(st);
   int rsel = st->radio_selected;
   int rscr = st->radio_scroll;
+  if (rsel < 0) rsel = 0;
+  if (rsel > rcnt + 1) rsel = rcnt + 1;
+  if (rscr < 0) rscr = 0;
   if (rcnt <= 0) {
-    rsel = 0;
     rscr = 0;
   } else {
-    if (rsel < 0) rsel = 0;
-    if (rsel >= rcnt) rsel = rcnt - 1;
-    if (rscr < 0) rscr = 0;
-    if (rscr > rsel) rscr = rsel;
+    if (rsel < rcnt && rscr > rsel) rscr = rsel;
+    if (rcnt > KP_OV_RADIO_VISIBLE && rscr > rcnt - KP_OV_RADIO_VISIBLE) {
+      rscr = rcnt - KP_OV_RADIO_VISIBLE;
+    }
   }
   dst->radio_filter = (uint32_t)(st->radio_filter >= 0 && st->radio_filter <= 3 ? st->radio_filter : 0);
   dst->radio_total = (uint32_t)rcnt;
@@ -1460,7 +1482,7 @@ static void bg_mp_fill_shared(KpOverlayShared *dst, const BgMpState *st) {
   int tsel = st->tuya_selected;
   int tscr = st->tuya_scroll;
   if (tsel < 0) tsel = 0;
-  if (tsel > tcnt) tsel = tcnt;
+  if (tsel > tcnt + 1) tsel = tcnt + 1;
   if (tscr < 0) tscr = 0;
   if (tcnt > KP_OV_TUYA_VISIBLE && tscr > tcnt - KP_OV_TUYA_VISIBLE) {
     tscr = tcnt - KP_OV_TUYA_VISIBLE;
@@ -1744,8 +1766,6 @@ typedef struct {
   int r3_code;
   int trainer_key_code;
   int start_code;
-  int l1_code;
-  int r1_code;
   int l2_code;
   int r2_code;
   int l2_axis;
@@ -1754,7 +1774,6 @@ typedef struct {
   int r2_axis_thresh;
   int confirm_code;
   int close_code;
-  int y_code;
   int up_code;
   int down_code;
   int left_code;
@@ -1768,13 +1787,10 @@ typedef struct {
   int count;
   bool grabbed;
   bool prev_l3_r3;
-  bool prev_l1;
-  bool prev_r1;
   bool prev_r2;
   bool prev_l2;
   bool prev_confirm;
   bool prev_close;
-  bool prev_y;
   bool prev_up;
   bool prev_down;
   bool prev_left;
@@ -1801,8 +1817,6 @@ static void bg_evdev_configure_device(BgEvdevDev *d) {
   d->r3_code = -1;
   d->trainer_key_code = -1;
   d->start_code = -1;
-  d->l1_code = -1;
-  d->r1_code = -1;
   d->l2_code = -1;
   d->r2_code = -1;
   d->l2_axis = -1;
@@ -1811,7 +1825,6 @@ static void bg_evdev_configure_device(BgEvdevDev *d) {
   d->r2_axis_thresh = 64;
   d->confirm_code = -1;
   d->close_code = -1;
-  d->y_code = -1;
   d->up_code = -1;
   d->down_code = -1;
   d->left_code = -1;
@@ -1877,15 +1890,12 @@ static void bg_evdev_configure_device(BgEvdevDev *d) {
       if (sm.l3_btn >= 0 && sm.l3_btn < nbtns) d->l3_code = btn_codes[sm.l3_btn];
       if (sm.r3_btn >= 0 && sm.r3_btn < nbtns) d->r3_code = btn_codes[sm.r3_btn];
       if (sm.start_btn >= 0 && sm.start_btn < nbtns) d->start_code = btn_codes[sm.start_btn];
-      if (sm.l1_btn >= 0 && sm.l1_btn < nbtns) d->l1_code = btn_codes[sm.l1_btn];
-      if (sm.r1_btn >= 0 && sm.r1_btn < nbtns) d->r1_code = btn_codes[sm.r1_btn];
       if (sm.l2_btn >= 0 && sm.l2_btn < nbtns) d->l2_code = btn_codes[sm.l2_btn];
       if (sm.r2_btn >= 0 && sm.r2_btn < nbtns) d->r2_code = btn_codes[sm.r2_btn];
       if (sm.l2_axis >= 0 && sm.l2_axis < nabs) d->l2_axis = abs_codes[sm.l2_axis];
       if (sm.r2_axis >= 0 && sm.r2_axis < nabs) d->r2_axis = abs_codes[sm.r2_axis];
       if (sm.a_btn >= 0 && sm.a_btn < nbtns) d->confirm_code = btn_codes[sm.a_btn];
       if (sm.b_btn >= 0 && sm.b_btn < nbtns) d->close_code = btn_codes[sm.b_btn];
-      if (sm.y_btn >= 0 && sm.y_btn < nbtns) d->y_code = btn_codes[sm.y_btn];
       if (sm.dpup_btn >= 0 && sm.dpup_btn < nbtns) d->up_code = btn_codes[sm.dpup_btn];
       if (sm.dpdown_btn >= 0 && sm.dpdown_btn < nbtns) d->down_code = btn_codes[sm.dpdown_btn];
       if (sm.dpleft_btn >= 0 && sm.dpleft_btn < nbtns) d->left_code = btn_codes[sm.dpleft_btn];
@@ -1907,18 +1917,12 @@ static void bg_evdev_configure_device(BgEvdevDev *d) {
       if (bg_evdev_test_bit(keybits, BTN_START)) d->start_code = BTN_START;
       else if (bg_evdev_test_bit(keybits, BTN_TRIGGER_HAPPY2)) d->start_code = BTN_TRIGGER_HAPPY2;
     }
-    if (d->l1_code < 0 && bg_evdev_test_bit(keybits, BTN_TL)) d->l1_code = BTN_TL;
-    if (d->r1_code < 0 && bg_evdev_test_bit(keybits, BTN_TR)) d->r1_code = BTN_TR;
     if (d->l2_code < 0 && bg_evdev_test_bit(keybits, BTN_TL2)) d->l2_code = BTN_TL2;
     if (d->r2_code < 0 && bg_evdev_test_bit(keybits, BTN_TR2)) d->r2_code = BTN_TR2;
     if (d->l2_code < 0 && d->l2_axis < 0 && bg_evdev_test_bit(absbits, ABS_Z)) d->l2_axis = ABS_Z;
     if (d->r2_code < 0 && d->r2_axis < 0 && bg_evdev_test_bit(absbits, ABS_RZ)) d->r2_axis = ABS_RZ;
     if (d->confirm_code < 0 && bg_evdev_test_bit(keybits, BTN_SOUTH)) d->confirm_code = BTN_SOUTH;
     if (d->close_code < 0 && bg_evdev_test_bit(keybits, BTN_EAST)) d->close_code = BTN_EAST;
-    if (d->y_code < 0) {
-      if (bg_evdev_test_bit(keybits, BTN_WEST)) d->y_code = BTN_WEST;
-      else if (bg_evdev_test_bit(keybits, BTN_NORTH)) d->y_code = BTN_NORTH;
-    }
     if (d->up_code < 0 && bg_evdev_test_bit(keybits, BTN_DPAD_UP)) d->up_code = BTN_DPAD_UP;
     if (d->down_code < 0 && bg_evdev_test_bit(keybits, BTN_DPAD_DOWN)) d->down_code = BTN_DPAD_DOWN;
     if (d->left_code < 0 && bg_evdev_test_bit(keybits, BTN_DPAD_LEFT)) d->left_code = BTN_DPAD_LEFT;
@@ -1933,22 +1937,19 @@ static void bg_evdev_configure_device(BgEvdevDev *d) {
     }
 
     fprintf(stderr,
-            "bg_miniplayer: gamepad event%d '%s' (btns=%d, l3=%d, r3=%d, l1=%d, r1=%d, l2=%d/a%d, r2=%d/a%d, ok=%d, close=%d, y=%d, dpad=%d/%d/%d/%d, hat=%d/%d)\n",
-            d->event_idx, d->name, nbtns, d->l3_code, d->r3_code, d->l1_code, d->r1_code,
+            "bg_miniplayer: gamepad event%d '%s' (btns=%d, l3=%d, r3=%d, l2=%d/a%d, r2=%d/a%d, ok=%d, close=%d, dpad=%d/%d/%d/%d, hat=%d/%d)\n",
+            d->event_idx, d->name, nbtns, d->l3_code, d->r3_code,
             d->l2_code, d->l2_axis, d->r2_code, d->r2_axis,
-            d->confirm_code, d->close_code, d->y_code, d->up_code, d->down_code,
+            d->confirm_code, d->close_code, d->up_code, d->down_code,
             d->left_code, d->right_code, d->has_hat0x ? 1 : 0, d->has_hat0y ? 1 : 0);
   } else {
     /* Keyboard / virtual uinput keyboard fallback */
     d->trainer_key_code = KEY_F8;
     d->start_code = KEY_TAB;
-    d->l1_code = KEY_Q;
-    d->r1_code = KEY_E;
     d->l2_code = KEY_PAGEUP;
     d->r2_code = KEY_PAGEDOWN;
     d->confirm_code = KEY_ENTER;
     d->close_code = KEY_BACKSPACE;
-    d->y_code = KEY_M;
     d->up_code = KEY_UP;
     d->down_code = KEY_DOWN;
     d->left_code = KEY_LEFT;
@@ -2010,8 +2011,8 @@ static void bg_evdev_set_grab(BgEvdevSet *ev, bool grab) {
 
 static bool bg_evdev_any_button_down(const BgEvdevSet *ev) {
   if (!ev) return false;
-  return ev->prev_l3_r3 || ev->prev_l1 || ev->prev_r1 || ev->prev_r2 || ev->prev_l2 ||
-         ev->prev_confirm || ev->prev_close || ev->prev_y || ev->prev_up || ev->prev_down ||
+  return ev->prev_l3_r3 || ev->prev_r2 || ev->prev_l2 ||
+         ev->prev_confirm || ev->prev_close || ev->prev_up || ev->prev_down ||
          ev->prev_left || ev->prev_right;
 }
 
@@ -2041,13 +2042,10 @@ static BgMpAction bg_evdev_poll_action(BgEvdevSet *ev) {
   bool cur_l3 = false;
   bool cur_r3 = false;
   bool cur_trainer_key = false;
-  bool cur_l1 = false;
-  bool cur_r1 = false;
   bool cur_r2 = false;
   bool cur_l2 = false;
   bool cur_confirm = false;
   bool cur_close = false;
-  bool cur_y = false;
   bool cur_up = false;
   bool cur_down = false;
   bool cur_left = false;
@@ -2077,8 +2075,6 @@ static BgMpAction bg_evdev_poll_action(BgEvdevSet *ev) {
     if (bg_evdev_key_down(kstate, d->l3_code)) cur_l3 = true;
     if (bg_evdev_key_down(kstate, d->r3_code)) cur_r3 = true;
     if (bg_evdev_key_down(kstate, d->trainer_key_code)) cur_trainer_key = true;
-    if (bg_evdev_key_down(kstate, d->l1_code)) cur_l1 = true;
-    if (bg_evdev_key_down(kstate, d->r1_code)) cur_r1 = true;
     if (bg_evdev_key_down(kstate, d->r2_code)) cur_r2 = true;
     if (bg_evdev_key_down(kstate, d->l2_code)) cur_l2 = true;
     if (bg_evdev_key_down(kstate, d->confirm_code) ||
@@ -2089,7 +2085,6 @@ static BgMpAction bg_evdev_poll_action(BgEvdevSet *ev) {
         (!d->is_gamepad && bg_evdev_key_down(kstate, KEY_ESC))) {
       cur_close = true;
     }
-    if (bg_evdev_key_down(kstate, d->y_code)) cur_y = true;
     if (bg_evdev_key_down(kstate, d->up_code)) cur_up = true;
     if (bg_evdev_key_down(kstate, d->down_code)) cur_down = true;
     if (bg_evdev_key_down(kstate, d->left_code)) cur_left = true;
@@ -2117,10 +2112,6 @@ static BgMpAction bg_evdev_poll_action(BgEvdevSet *ev) {
   BgMpAction act = BG_ACT_NONE;
   if (cur_l3_r3 && !ev->prev_l3_r3) {
     act = BG_ACT_L3_R3;
-  } else if (cur_l1 && !ev->prev_l1) {
-    act = BG_ACT_L1;
-  } else if (cur_r1 && !ev->prev_r1) {
-    act = BG_ACT_R1;
   } else if (cur_r2 && !ev->prev_r2) {
     act = BG_ACT_R2;
   } else if (cur_l2 && !ev->prev_l2) {
@@ -2129,8 +2120,6 @@ static BgMpAction bg_evdev_poll_action(BgEvdevSet *ev) {
     act = BG_ACT_CONFIRM;
   } else if (cur_close && !ev->prev_close) {
     act = BG_ACT_CLOSE;
-  } else if (cur_y && !ev->prev_y) {
-    act = BG_ACT_REFRESH;
   } else if (cur_up && !ev->prev_up) {
     act = BG_ACT_NAV_UP;
   } else if (cur_down && !ev->prev_down) {
@@ -2142,22 +2131,17 @@ static BgMpAction bg_evdev_poll_action(BgEvdevSet *ev) {
   }
 
   ev->prev_l3_r3 = cur_l3_r3;
-  ev->prev_l1 = cur_l1;
-  ev->prev_r1 = cur_r1;
   ev->prev_r2 = cur_r2;
   ev->prev_l2 = cur_l2;
   ev->prev_confirm = cur_confirm;
   ev->prev_close = cur_close;
-  ev->prev_y = cur_y;
   ev->prev_up = cur_up;
   ev->prev_down = cur_down;
   ev->prev_left = cur_left;
   ev->prev_right = cur_right;
 
   if (act != BG_ACT_NONE) {
-    if ((act == BG_ACT_L3_R3 || act == BG_ACT_L1 || act == BG_ACT_R1 ||
-         act == BG_ACT_R2 || act == BG_ACT_L2 || act == BG_ACT_CONFIRM ||
-         act == BG_ACT_REFRESH) &&
+    if ((act == BG_ACT_L3_R3 || act == BG_ACT_R2 || act == BG_ACT_L2 || act == BG_ACT_CONFIRM) &&
         (now - ev->last_action_ms) < BG_MP_DEBOUNCE_MS) {
       return BG_ACT_NONE;
     }
@@ -2235,16 +2219,16 @@ static void bg_mp_log(const char *fmt, ...) {
   }
 }
 
-/* Probe real ALSA playback device via libasound.so.2 (zero link dependency) so a
- * broken/locked custom asound.conf never leaves libVLC playing silently. */
+/* Probe ONLY shared-mixing ALSA playback devices via libasound.so.2 so the
+ * Mini-Player NEVER opens exclusive hardware devices (hw:0,0 / plughw:0,0 / sysdefault)
+ * that would silence games/emulators or fight for the sound card. */
 static const char *bg_mp_probe_alsa_device(void) {
   static const char *const candidates[] = {
       "default",
+      "plug:kp_dmix",
       "pipewire",
       "pulse",
       "plug:dmix",
-      "sysdefault",
-      "plughw:0,0",
   };
   void *h = dlopen("libasound.so.2", RTLD_LAZY | RTLD_LOCAL);
   if (!h) h = dlopen("libasound.so", RTLD_LAZY | RTLD_LOCAL);
@@ -2269,7 +2253,7 @@ static const char *bg_mp_probe_alsa_device(void) {
     if (rc == 0 && pcm) {
       fn_close(pcm);
       chosen = candidates[i];
-      bg_mp_log("bg_miniplayer: ALSA probe OK -> %s", chosen);
+      bg_mp_log("bg_miniplayer: ALSA probe compartilhado OK -> %s", chosen);
       dlclose(h);
       return chosen;
     }
@@ -2279,10 +2263,21 @@ static const char *bg_mp_probe_alsa_device(void) {
   return chosen;
 }
 
+/* Strictly controls ONLY Mini-Player internal software volume (0..100%).
+ * Never calls amixer/pactl/wpctl or alters system/game master volume. */
 static void bg_mp_apply_volume(libvlc_media_player_t *mp, int volume_pct) {
   if (!mp) return;
-  if (volume_pct < 10) volume_pct = 10;
+  if (volume_pct < 0) volume_pct = 0;
   if (volume_pct > 100) volume_pct = 100;
+  if (volume_pct == 0) {
+    if (p_libvlc_audio_set_mute) {
+      (void)libvlc_audio_set_mute(mp, 1);
+    }
+    if (p_libvlc_audio_set_volume) {
+      (void)libvlc_audio_set_volume(mp, 0);
+    }
+    return;
+  }
   if (p_libvlc_audio_set_mute) {
     (void)libvlc_audio_set_mute(mp, 0);
   }
@@ -3058,10 +3053,10 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         if (!aout_health_checked && (loop_now - playing_since_ms) >= 1200) {
           aout_health_checked = true;
           int cur_vol = p_libvlc_audio_get_volume ? libvlc_audio_get_volume(mp) : st->volume_pct;
-          if (cur_vol < 0 && aout_fail_stage < 4) {
+          if (st->volume_pct > 0 && cur_vol < 0 && aout_fail_stage < 5) {
             long long resume_ms = cur_is_radio ? 0 : (long long)libvlc_media_player_get_time(mp);
             if (resume_ms < 0) resume_ms = 0;
-            bg_mp_log("bg_miniplayer: audio silencioso detectado (vol=%d, stage=%d), trocando saida...",
+            bg_mp_log("bg_miniplayer: audio silencioso detectado (vol=%d, stage=%d), trocando saida compartilhada...",
                       cur_vol, aout_fail_stage);
             const char *next_aout = "alsa";
             const char *next_dev = "default";
@@ -3070,10 +3065,13 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
               next_dev = bg_mp_probe_alsa_device();
             } else if (aout_fail_stage == 1) {
               next_aout = "alsa";
-              next_dev = "plug:dmix";
+              next_dev = "plug:kp_dmix";
             } else if (aout_fail_stage == 2) {
+              next_aout = "pulse";
+              next_dev = "";
+            } else if (aout_fail_stage == 3) {
               next_aout = "alsa";
-              next_dev = "plughw:0,0";
+              next_dev = "plug:dmix";
             } else {
               next_aout = "auto";
               next_dev = "";
@@ -3122,7 +3120,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         err_retry_count++;
         bg_mp_log("bg_miniplayer: erro de audio VLC (tentativa %d, stage=%d), recuperando...",
                   err_retry_count, aout_fail_stage);
-        if (aout_fail_stage < 4) {
+        if (aout_fail_stage < 5) {
           const char *next_aout = "alsa";
           const char *next_dev = "default";
           if (aout_fail_stage == 0) {
@@ -3130,10 +3128,13 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
             next_dev = bg_mp_probe_alsa_device();
           } else if (aout_fail_stage == 1) {
             next_aout = "alsa";
-            next_dev = "plug:dmix";
+            next_dev = "plug:kp_dmix";
           } else if (aout_fail_stage == 2) {
+            next_aout = "pulse";
+            next_dev = "";
+          } else if (aout_fail_stage == 3) {
             next_aout = "alsa";
-            next_dev = "plughw:0,0";
+            next_dev = "plug:dmix";
           } else {
             next_aout = "auto";
             next_dev = "";
@@ -3264,6 +3265,9 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         }
         if (flags & BG_RES_RADIO_REFRESH) {
           bg_mp_radio_start_fetch(st, gamedir);
+        }
+        if (flags & BG_RES_TUYA_VIS_CHANGED) {
+          bg_mp_save_tuya_panel_pref(st, gamedir);
         }
         if (flags & BG_RES_CLOSE_OVERLAY) {
           fprintf(stderr, "bg_miniplayer: ocultando Mini-Player KPlayer\n");

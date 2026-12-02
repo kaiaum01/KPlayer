@@ -214,6 +214,8 @@ static bool kp_should_skip_process(void) {
             "pulseaudio",     "pipewire",       "wireplumber",  "oga_events",
             "gptokeyb",       "gptokeyb2",      "sshd",         "udevd",
             "cron",           "mpg123",         "ogg123",       "alsactl",
+            "amixer",         "alsamixer",      "pactl",        "wpctl",
+            "pw-cli",
             "wpa_supplicant", "NetworkManager", "dhclient",     "udhcpc",
             "getty",          "agetty",         "login",        "sudo",
             "su",             "grep",           "sed",          "awk",
@@ -1824,4 +1826,59 @@ int16_t SDL_GameControllerGetAxis(void *controller, int axis) {
     if (st.block_input) return 0;
   }
   return real_fn(controller, axis);
+}
+
+/* ==================== HOOK 5: SHARED AUDIO MIXING (GAME + MINI-PLAYER) ==================== */
+
+static __thread int g_in_alsa_hook = 0;
+
+static bool kp_is_exclusive_alsa_name(const char *name) {
+  if (!name || !name[0]) return false;
+  if (strcmp(name, "default") == 0 || strcmp(name, "pulse") == 0 ||
+      strcmp(name, "pipewire") == 0 || strncmp(name, "plug:kp_dmix", 12) == 0 ||
+      strncmp(name, "kp_dmix", 7) == 0 || strncmp(name, "plug:dmix", 9) == 0 ||
+      strncmp(name, "dmix", 4) == 0 || strcmp(name, "null") == 0) {
+    return false;
+  }
+  return strncmp(name, "hw:", 3) == 0 || strncmp(name, "plughw:", 7) == 0 ||
+         strcmp(name, "sysdefault") == 0 || strncmp(name, "sysdefault:", 11) == 0 ||
+         strcmp(name, "front") == 0 || strncmp(name, "front:", 6) == 0 ||
+         strncmp(name, "surround", 8) == 0 || strncmp(name, "default:CARD=", 13) == 0;
+}
+
+/*
+ * Intercepts direct exclusive hardware opens (hw:0,0 / plughw:0,0 / sysdefault) in games and
+ * emulators (RetroArch, PPSSPP, SDL2 ports) while KPlayer Mini-Player is active and routes them
+ * to shared "default" (kp_dmix / PulseAudio / PipeWire) so both game audio and Mini-Player audio
+ * play simultaneously. A thread-local reentrancy guard ensures ALSA's own internal dmix->hw:0,0
+ * slave open always passes straight through untouched, and any error falls back to the original.
+ */
+int snd_pcm_open(void **pcmp, const char *name, int stream, int mode) {
+  static int (*real_fn)(void **, const char *, int, int) = NULL;
+  if (!real_fn) {
+    *(void **)(&real_fn) = dlsym(RTLD_NEXT, "snd_pcm_open");
+    if (!real_fn) return -1;
+  }
+  if (!g_in_alsa_hook && stream == 0 && !kp_should_skip_process() &&
+      kp_is_exclusive_alsa_name(name)) {
+    bool shm_active = false;
+    int64_t now = kp_ov_now_ms();
+    kp_lock();
+    KpOverlayShared *shm = kp_get_shm_locked(now);
+    if (kp_shm_valid(shm)) shm_active = true;
+    kp_unlock();
+
+    if (shm_active) {
+      g_in_alsa_hook = 1;
+      int rc = real_fn(pcmp, "default", stream, mode);
+      if (rc == 0) {
+        g_in_alsa_hook = 0;
+        return 0;
+      }
+      rc = real_fn(pcmp, name, stream, mode);
+      g_in_alsa_hook = 0;
+      return rc;
+    }
+  }
+  return real_fn(pcmp, name, stream, mode);
 }

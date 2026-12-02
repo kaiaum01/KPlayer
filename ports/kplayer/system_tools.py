@@ -42,6 +42,7 @@ BACKUP_FILES = (
     "weather.cfg",
     "system-audio.json",
     "tuya_miniplayer.cfg",
+    "miniplayer_tuya_panel.cfg",
     "tuya_cache.tsv",
 )
 

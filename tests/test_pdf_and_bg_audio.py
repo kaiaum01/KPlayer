@@ -209,8 +209,11 @@ class BgAudioPreviewTest(unittest.TestCase):
             self.assertIn('pcm "hw:1,2"', text)
             self.assertIn("type dmix", text)
             self.assertIn("ipc_key_add_uid false", text)
+            self.assertIn("format S16_LE", text)
+            self.assertIn("channels 2", text)
             self.assertIn("period_time 0", text)
             self.assertIn("buffer_size 8192", text)
+            self.assertIn("pcm.!sysdefault", text)
             self.assertIn("ctl.!default", text)
             self.assertIn("card 1", text)
 
@@ -281,10 +284,11 @@ class SystemInjectTest(unittest.TestCase):
             orig_gamelist = "<gameList><game><name>KPlayer</name></game></gameList>\n"
             gamelist.write_text(orig_gamelist, encoding="utf-8")
 
-            # Existing preload entry should be preserved alongside our lib
+            # Existing preload entry & /etc/pulse dir should be handled cleanly
             preload_file = fake_root / "etc" / "ld.so.preload"
             preload_file.parent.mkdir(parents=True)
             preload_file.write_text("/usr/lib/other_existing.so\n", encoding="utf-8")
+            (fake_root / "etc" / "pulse").mkdir(parents=True, exist_ok=True)
 
             # Install system-wide Mini-Player in isolated root
             inst = system_inject.install_system_miniplayer(
@@ -306,12 +310,17 @@ class SystemInjectTest(unittest.TestCase):
             self.assertIn("for _w in $(seq 1 24)", daemon_txt)
             self.assertIn('RUNTIME_DIR="$(dirname "$sock")"', daemon_txt)
             self.assertIn("libpulse_plugin.so", daemon_txt)
+            self.assertIn("HAS_ALSA_MIX_BRIDGE", daemon_txt)
+            self.assertIn('PULSE_PROP="media.role=music"', daemon_txt)
             self.assertIn("USE_DROP_PRIV=1", daemon_txt)
             self.assertIn("setpriv --reuid=", daemon_txt)
             self.assertIn("for _gname in input audio video;", daemon_txt)
             self.assertIn('! cmp -s "$GAMEDIR/libkp_overlay.so" "/usr/local/lib/libkp_overlay.so"', daemon_txt)
             self.assertTrue((fake_root / "etc/systemd/system/kplayer-miniplayer.service").is_file())
             self.assertTrue((fake_root / "etc/profile.d/kplayer-miniplayer.sh").is_file())
+            pulse_dropin = fake_root / "etc/pulse/daemon.conf.d/99-kplayer-mix.conf"
+            self.assertTrue(pulse_dropin.is_file())
+            self.assertIn("flat-volumes = no", pulse_dropin.read_text(encoding="utf-8"))
             # Isolated root reboot check must safely skip without touching host
             rb_iso = system_inject.schedule_system_reboot(delay_sec=0.5, root=fake_root)
             self.assertTrue(rb_iso["ok"])
@@ -324,8 +333,11 @@ class SystemInjectTest(unittest.TestCase):
             # Verify generated ALSA dmix text is RK817-safe & shares ipc_key across root/ark
             dmix_sys = system_inject._build_alsa_dmix_text("hw:0,0")
             self.assertIn("ipc_key_add_uid false", dmix_sys)
+            self.assertIn("format S16_LE", dmix_sys)
+            self.assertIn("channels 2", dmix_sys)
             self.assertIn("period_time 0", dmix_sys)
             self.assertIn("buffer_size 8192", dmix_sys)
+            self.assertIn("pcm.!sysdefault", dmix_sys)
             self.assertIn("ctl.!default", dmix_sys)
 
             preload_lines = preload_file.read_text(encoding="utf-8").splitlines()
@@ -357,6 +369,7 @@ class SystemInjectTest(unittest.TestCase):
             self.assertFalse((fake_root / "usr/local/bin/kplayer-system-daemon.sh").exists())
             self.assertFalse((fake_root / "etc/systemd/system/kplayer-miniplayer.service").exists())
             self.assertFalse((fake_root / "etc/profile.d/kplayer-miniplayer.sh").exists())
+            self.assertFalse(pulse_dropin.exists())
 
             preload_after = preload_file.read_text(encoding="utf-8").splitlines()
             self.assertIn("/usr/lib/other_existing.so", preload_after)
