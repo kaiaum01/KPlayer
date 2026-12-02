@@ -5,14 +5,16 @@
     {
       "version": "2.1.9",
       "releaseTag": "v2.1.9",
-      "releasedAt": "2026-12-01T15:00:00Z",
+      "releasedAt": "2026-12-02T12:47:32Z",
       "r36s": "updates/v2.1.9/KPlayer-v2.1.9-R36S.zip",
-      "sha256": "",
+      "sha256": "81f7a8449396aabc95a7183879e20f887e151b4de79244a7618d0150935fc9f0",
       "notes": [
-        "Casa Smart limpa e simplificada: login exclusivo via QR Code oficial do Smart Life na região US (apigw.tuyaus.com), com Código do Usuário digitado dentro do app.",
-        "Mini-Player nativo (L3 + R3) restaurado para tocar músicas novamente (motor de áudio da v2.1.7 com --aout direto, ipc_key_add_uid false no ALSA dmix e fallback automático para ALSA).",
-        "Aviso experimental obrigatório antes de abrir/injetar o Mini-Player informando riscos, necessidade de backup e uso por conta e risco.",
-        "Reinicialização automática do R36S ao injetar o Mini-Player no sistema inteiro e ao desativar, garantindo inicialização limpa e reversão completa."
+        "Casa Smart — Login Exclusivo por QR Code Smart Life (Região US):",
+        "Limpeza completa de credenciais antigas de API Tuya Cloud, tuya.cfg e cadastros manuais/LAN.",
+        "Digite seu Código do Usuário (Smart Life → Eu → Configurações → Conta e Segurança → Código do Usuário) diretamente dentro do próprio app (teclado virtual no R36S ou campo na Previe",
+        "Corrigida a criptografia da sessão e a busca de casas/dispositivos para exibir seus aparelhos imediatamente após o login, com renovação automática de token.",
+        "Mini-Player Nativo (L3 + R3) — Áudio Restaurado (Base v2.1.7), Aviso Experimental & Reinicialização Automática:",
+        "Restaurado o motor de áudio estável da v2.1.7 (--aout=pulse / --aout=alsa direto sem fallback mudo para adummy), ipc_key_add_uid false no dmix para compartilhar áudio entre root e "
       ]
     },
     {
