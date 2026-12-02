@@ -2219,9 +2219,9 @@ static void bg_mp_log(const char *fmt, ...) {
   }
 }
 
-/* Probe ONLY shared-mixing ALSA playback devices via libasound.so.2 so the
- * Mini-Player NEVER opens exclusive hardware devices (hw:0,0 / plughw:0,0 / sysdefault)
- * that would silence games/emulators or fight for the sound card. */
+/* Probe shared-mixing ALSA playback devices FIRST (default / plug:kp_dmix / pipewire /
+ * pulse / plug:dmix) so game + Mini-Player mix simultaneously. Fall back to sysdefault /
+ * plughw:0,0 ONLY if every shared mixer fails to open so the player never stays silent. */
 static const char *bg_mp_probe_alsa_device(void) {
   static const char *const candidates[] = {
       "default",
@@ -2229,6 +2229,8 @@ static const char *bg_mp_probe_alsa_device(void) {
       "pipewire",
       "pulse",
       "plug:dmix",
+      "sysdefault",
+      "plughw:0,0",
   };
   void *h = dlopen("libasound.so.2", RTLD_LAZY | RTLD_LOCAL);
   if (!h) h = dlopen("libasound.so", RTLD_LAZY | RTLD_LOCAL);
@@ -2253,7 +2255,8 @@ static const char *bg_mp_probe_alsa_device(void) {
     if (rc == 0 && pcm) {
       fn_close(pcm);
       chosen = candidates[i];
-      bg_mp_log("bg_miniplayer: ALSA probe compartilhado OK -> %s", chosen);
+      bg_mp_log("bg_miniplayer: ALSA probe OK (%s) -> %s",
+                i < 5 ? "compartilhado" : "fallback", chosen);
       dlclose(h);
       return chosen;
     }
@@ -2261,6 +2264,45 @@ static const char *bg_mp_probe_alsa_device(void) {
   }
   dlclose(h);
   return chosen;
+}
+
+static void bg_mp_pick_fallback_aout(bool started_pulse, int stage,
+                                     const char **out_aout, const char **out_dev) {
+  if (started_pulse) {
+    if (stage == 0) {
+      *out_aout = "alsa";
+      *out_dev = bg_mp_probe_alsa_device();
+    } else if (stage == 1) {
+      *out_aout = "alsa";
+      *out_dev = "plug:kp_dmix";
+    } else if (stage == 2) {
+      *out_aout = "alsa";
+      *out_dev = "plug:dmix";
+    } else if (stage == 3) {
+      *out_aout = "auto";
+      *out_dev = "";
+    } else {
+      *out_aout = "alsa";
+      *out_dev = "plughw:0,0";
+    }
+  } else {
+    if (stage == 0) {
+      *out_aout = "pulse";
+      *out_dev = "";
+    } else if (stage == 1) {
+      *out_aout = "alsa";
+      *out_dev = "plug:kp_dmix";
+    } else if (stage == 2) {
+      *out_aout = "alsa";
+      *out_dev = "plug:dmix";
+    } else if (stage == 3) {
+      *out_aout = "auto";
+      *out_dev = "";
+    } else {
+      *out_aout = "alsa";
+      *out_dev = "plughw:0,0";
+    }
+  }
 }
 
 /* Strictly controls ONLY Mini-Player internal software volume (0..100%).
@@ -2853,7 +2895,8 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
   int64_t playing_since_ms = 0;
   bool playing_vol_applied = false;
   bool aout_health_checked = false;
-  int aout_fail_stage = (strcmp(init_aout, "pulse") == 0) ? 0 : 1;
+  bool started_pulse = (strcmp(init_aout, "pulse") == 0);
+  int aout_fail_stage = 0;
   int err_retry_count = 0;
   int vol_sync_ticks = 0;
 
@@ -3050,32 +3093,36 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
           playing_vol_applied = true;
           bg_mp_apply_volume(mp, st->volume_pct);
         }
-        if (!aout_health_checked && (loop_now - playing_since_ms) >= 1200) {
+        int64_t check_delay = cur_is_radio ? 2600 : 1800;
+        if (!aout_health_checked && (loop_now - playing_since_ms) >= check_delay) {
           aout_health_checked = true;
           int cur_vol = p_libvlc_audio_get_volume ? libvlc_audio_get_volume(mp) : st->volume_pct;
-          if (st->volume_pct > 0 && cur_vol < 0 && aout_fail_stage < 5) {
+          int dec_audio = 0;
+          int played_abuf = -1;
+          int lost_abuf = 0;
+          if (p_libvlc_media_player_get_media && p_libvlc_media_get_stats) {
+            libvlc_media_t *cur_m = libvlc_media_player_get_media(mp);
+            if (cur_m) {
+              libvlc_media_stats_t mstats;
+              memset(&mstats, 0, sizeof(mstats));
+              if (libvlc_media_get_stats(cur_m, &mstats)) {
+                dec_audio = mstats.i_decoded_audio;
+                played_abuf = mstats.i_played_abuffers;
+                lost_abuf = mstats.i_lost_abuffers;
+              }
+              libvlc_media_release(cur_m);
+            }
+          }
+          bool silent_aout = (st->volume_pct > 0 && cur_vol < 0) ||
+                             (dec_audio >= 8 && played_abuf == 0);
+          if (silent_aout && aout_fail_stage < 5) {
             long long resume_ms = cur_is_radio ? 0 : (long long)libvlc_media_player_get_time(mp);
             if (resume_ms < 0) resume_ms = 0;
-            bg_mp_log("bg_miniplayer: audio silencioso detectado (vol=%d, stage=%d), trocando saida compartilhada...",
-                      cur_vol, aout_fail_stage);
+            bg_mp_log("bg_miniplayer: audio silencioso detectado (vol=%d, dec=%d, played=%d, lost=%d, stage=%d), trocando saida...",
+                      cur_vol, dec_audio, played_abuf, lost_abuf, aout_fail_stage);
             const char *next_aout = "alsa";
             const char *next_dev = "default";
-            if (aout_fail_stage == 0) {
-              next_aout = "alsa";
-              next_dev = bg_mp_probe_alsa_device();
-            } else if (aout_fail_stage == 1) {
-              next_aout = "alsa";
-              next_dev = "plug:kp_dmix";
-            } else if (aout_fail_stage == 2) {
-              next_aout = "pulse";
-              next_dev = "";
-            } else if (aout_fail_stage == 3) {
-              next_aout = "alsa";
-              next_dev = "plug:dmix";
-            } else {
-              next_aout = "auto";
-              next_dev = "";
-            }
+            bg_mp_pick_fallback_aout(started_pulse, aout_fail_stage, &next_aout, &next_dev);
             aout_fail_stage++;
             if (bg_mp_rebuild_vlc(&inst, &mp, next_aout, next_dev)) {
               playing_since_ms = 0;
@@ -3085,7 +3132,8 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
               vol_sync_ticks = 30;
             }
           } else {
-            bg_mp_log("bg_miniplayer: audio ativo verificado (vol=%d%%)", cur_vol);
+            bg_mp_log("bg_miniplayer: audio ativo verificado (vol=%d%%, dec=%d, played=%d)",
+                      cur_vol, dec_audio, played_abuf);
           }
         }
       } else if (vstate == libvlc_Ended) {
@@ -3123,22 +3171,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         if (aout_fail_stage < 5) {
           const char *next_aout = "alsa";
           const char *next_dev = "default";
-          if (aout_fail_stage == 0) {
-            next_aout = "alsa";
-            next_dev = bg_mp_probe_alsa_device();
-          } else if (aout_fail_stage == 1) {
-            next_aout = "alsa";
-            next_dev = "plug:kp_dmix";
-          } else if (aout_fail_stage == 2) {
-            next_aout = "pulse";
-            next_dev = "";
-          } else if (aout_fail_stage == 3) {
-            next_aout = "alsa";
-            next_dev = "plug:dmix";
-          } else {
-            next_aout = "auto";
-            next_dev = "";
-          }
+          bg_mp_pick_fallback_aout(started_pulse, aout_fail_stage, &next_aout, &next_dev);
           aout_fail_stage++;
           if (bg_mp_rebuild_vlc(&inst, &mp, next_aout, next_dev)) {
             err_retry_count = 0;

@@ -211,10 +211,11 @@ static bool kp_should_skip_process(void) {
             "kplayer",        "bash",           "sh",           "dash",
             "ash",            "python3",        "python",       "systemd",
             "systemd-journal","systemd-udevd",  "systemd-logind","dbus-daemon",
-            "pulseaudio",     "pipewire",       "wireplumber",  "oga_events",
-            "gptokeyb",       "gptokeyb2",      "sshd",         "udevd",
-            "cron",           "mpg123",         "ogg123",       "alsactl",
-            "amixer",         "alsamixer",      "pactl",        "wpctl",
+            "pulseaudio",     "pipewire",       "pipewire-pulse", "wireplumber",
+            "pipewire-media-","jackd",          "alsaloop",       "oga_events",
+            "gptokeyb",       "gptokeyb2",      "sshd",           "udevd",
+            "cron",           "mpg123",         "ogg123",         "alsactl",
+            "amixer",         "alsamixer",      "pactl",          "wpctl",
             "pw-cli",
             "wpa_supplicant", "NetworkManager", "dhclient",     "udhcpc",
             "getty",          "agetty",         "login",        "sudo",
@@ -1847,37 +1848,68 @@ static bool kp_is_exclusive_alsa_name(const char *name) {
 }
 
 /*
- * Intercepts direct exclusive hardware opens (hw:0,0 / plughw:0,0 / sysdefault) in games and
- * emulators (RetroArch, PPSSPP, SDL2 ports) while KPlayer Mini-Player is active and routes them
- * to shared "default" (kp_dmix / PulseAudio / PipeWire) so both game audio and Mini-Player audio
- * play simultaneously. A thread-local reentrancy guard ensures ALSA's own internal dmix->hw:0,0
- * slave open always passes straight through untouched, and any error falls back to the original.
+ * Intercepts playback ALSA opens in games and emulators (RetroArch, PPSSPP, SDL2 ports)
+ * while KPlayer Mini-Player is active so both game audio and Mini-Player audio mix
+ * simultaneously:
+ *   1. Direct exclusive hardware opens (hw:0,0 / plughw:0,0 / sysdefault) are routed to
+ *      the first working shared mixer ("default", "pipewire", "pulse", "plug:kp_dmix",
+ *      "plug:dmix"), falling back to the original name only if all shared mixers fail.
+ *   2. If a game opens "default" and it fails (e.g. -EBUSY when PulseAudio/PipeWire owns
+ *      hw:0,0 without a default ALSA bridge), retry "pipewire" -> "pulse" -> "plug:kp_dmix"
+ *      -> "plug:dmix" so the game still plays cleanly alongside the Mini-Player.
+ * A thread-local reentrancy guard ensures ALSA's own internal dmix->hw:0,0 slave open
+ * always passes straight through untouched.
  */
 int snd_pcm_open(void **pcmp, const char *name, int stream, int mode) {
   static int (*real_fn)(void **, const char *, int, int) = NULL;
   if (!real_fn) {
     *(void **)(&real_fn) = dlsym(RTLD_NEXT, "snd_pcm_open");
-    if (!real_fn) return -1;
-  }
-  if (!g_in_alsa_hook && stream == 0 && !kp_should_skip_process() &&
-      kp_is_exclusive_alsa_name(name)) {
-    bool shm_active = false;
-    int64_t now = kp_ov_now_ms();
-    kp_lock();
-    KpOverlayShared *shm = kp_get_shm_locked(now);
-    if (kp_shm_valid(shm)) shm_active = true;
-    kp_unlock();
-
-    if (shm_active) {
-      g_in_alsa_hook = 1;
-      int rc = real_fn(pcmp, "default", stream, mode);
-      if (rc == 0) {
-        g_in_alsa_hook = 0;
-        return 0;
+    if (!real_fn) {
+      void *h = dlopen("libasound.so.2", RTLD_LAZY | RTLD_NOLOAD);
+      if (h) {
+        *(void **)(&real_fn) = dlsym(h, "snd_pcm_open");
+        dlclose(h);
       }
-      rc = real_fn(pcmp, name, stream, mode);
-      g_in_alsa_hook = 0;
-      return rc;
+    }
+    if (!real_fn) return -2;
+  }
+  if (!g_in_alsa_hook && stream == 0 && name && name[0] && !kp_should_skip_process()) {
+    bool is_excl = kp_is_exclusive_alsa_name(name);
+    bool is_def = (strcmp(name, "default") == 0);
+    if (is_excl || is_def) {
+      bool shm_active = false;
+      int64_t now = kp_ov_now_ms();
+      kp_lock();
+      KpOverlayShared *shm = kp_get_shm_locked(now);
+      if (kp_shm_valid(shm)) shm_active = true;
+      kp_unlock();
+
+      if (shm_active) {
+        static const char *const shared_cands[] = {
+            "pipewire",
+            "pulse",
+            "plug:kp_dmix",
+            "plug:dmix",
+        };
+        g_in_alsa_hook = 1;
+        int rc = real_fn(pcmp, "default", stream, mode);
+        if (rc == 0) {
+          g_in_alsa_hook = 0;
+          return 0;
+        }
+        for (size_t i = 0; i < sizeof(shared_cands) / sizeof(shared_cands[0]); i++) {
+          int alt_rc = real_fn(pcmp, shared_cands[i], stream, mode);
+          if (alt_rc == 0) {
+            g_in_alsa_hook = 0;
+            return 0;
+          }
+        }
+        if (is_excl) {
+          rc = real_fn(pcmp, name, stream, mode);
+        }
+        g_in_alsa_hook = 0;
+        return rc;
+      }
     }
   }
   return real_fn(pcmp, name, stream, mode);

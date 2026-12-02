@@ -309,6 +309,8 @@ static __typeof__(libvlc_audio_get_volume) *p_libvlc_audio_get_volume;
 #define libvlc_audio_get_volume p_libvlc_audio_get_volume
 static __typeof__(libvlc_audio_set_mute) *p_libvlc_audio_set_mute;
 #define libvlc_audio_set_mute p_libvlc_audio_set_mute
+static __typeof__(libvlc_media_get_stats) *p_libvlc_media_get_stats;
+#define libvlc_media_get_stats p_libvlc_media_get_stats
 static __typeof__(libvlc_get_version) *p_libvlc_get_version;
 #define libvlc_get_version p_libvlc_get_version
 static __typeof__(libvlc_media_new_path) *p_libvlc_media_new_path;
@@ -556,12 +558,14 @@ static int load_vlc(void) {
     fprintf(stderr, "Símbolo ausente: libvlc_video_set_spu\n");
     return 0;
   }
-  /* Optional volume symbols for headless in-game mini-player */
+  /* Optional volume & stats symbols for headless in-game mini-player */
   *(void **)(&p_libvlc_audio_set_volume) =
       dlsym(handle, "libvlc_audio_set_volume");
   *(void **)(&p_libvlc_audio_get_volume) =
       dlsym(handle, "libvlc_audio_get_volume");
   *(void **)(&p_libvlc_audio_set_mute) =
       dlsym(handle, "libvlc_audio_set_mute");
+  *(void **)(&p_libvlc_media_get_stats) =
+      dlsym(handle, "libvlc_media_get_stats");
   return 1;
 }

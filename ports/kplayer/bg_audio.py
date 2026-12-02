@@ -239,8 +239,6 @@ def create_alsa_dmix_config(
         "    ipc_perm 0666\n"
         "    slave {\n"
         f'        pcm "{hw_device}"\n'
-        "        format S16_LE\n"
-        "        channels 2\n"
         "        period_time 0\n"
         "        period_size 1024\n"
         "        buffer_size 8192\n"
@@ -253,11 +251,6 @@ def create_alsa_dmix_config(
         "}\n"
         "\n"
         "pcm.!default {\n"
-        "    type plug\n"
-        '    slave.pcm "kp_dmix"\n'
-        "}\n"
-        "\n"
-        "pcm.!sysdefault {\n"
         "    type plug\n"
         '    slave.pcm "kp_dmix"\n'
         "}\n"

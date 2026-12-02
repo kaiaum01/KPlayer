@@ -526,14 +526,14 @@ for candidate in /opt/system/Tools/PortMaster /opt/tools/PortMaster /roms/ports/
     fi
 done
 
-# Wait up to 12s on boot for user audio session (PulseAudio/PipeWire) before continuing
+# Wait up to 20s on boot for user audio session (PulseAudio/PipeWire) before continuing
 RUNTIME_DIR=""
 HAS_PULSE_SOCK=0
 HAS_AUDIO_DAEMON_BIN=0
 if command -v pipewire >/dev/null 2>&1 || command -v pulseaudio >/dev/null 2>&1; then
     HAS_AUDIO_DAEMON_BIN=1
 fi
-for _w in $(seq 1 24); do
+for _w in $(seq 1 40); do
     for sock in /run/user/*/pulse/native /run/user/*/pipewire-0; do
         if [ -S "$sock" ]; then
             case "$sock" in
@@ -674,10 +674,10 @@ if [ "$(id -u)" -eq 0 ] && [ -n "$SOCK_UID" ] && [ "$SOCK_UID" != "0" ] && [ -n 
     fi
 fi
 
-# Prefer ALSA (pure libVLC software volume, 100% isolated from system/game volume).
-# On PulseAudio/PipeWire systems that ship the ALSA pulse/pipewire bridge plugin, ALSA "default"
-# mixes natively alongside games while keeping Mini-Player volume strictly independent.
-# Fall back to libpulse_plugin.so only if no ALSA bridge plugin exists.
+# Use native PulseAudio/PipeWire stream whenever the user Pulse socket + VLC pulse plugin exist.
+# This mixes cleanly alongside games/emulators and keeps Mini-Player volume strictly independent
+# (flat-volumes = no is enforced in both /etc/pulse/daemon.conf.d/ and ~/.config/pulse/daemon.conf).
+# On pure-ALSA CFWs without PulseAudio/PipeWire, use ALSA ("default" -> kp_dmix).
 AOUT="alsa"
 HAS_PULSE_PLUGIN=0
 for _pdir in /usr/lib/aarch64-linux-gnu/vlc/plugins/audio_output /usr/lib/vlc/plugins/audio_output; do
@@ -686,14 +686,7 @@ for _pdir in /usr/lib/aarch64-linux-gnu/vlc/plugins/audio_output /usr/lib/vlc/pl
         break
     fi
 done
-HAS_ALSA_MIX_BRIDGE=0
-for _adir in /usr/lib/aarch64-linux-gnu/alsa-lib /usr/lib/alsa-lib /usr/lib64/alsa-lib; do
-    if [ -f "$_adir/libasound_module_pcm_pipewire.so" ] || [ -f "$_adir/libasound_module_pcm_pulse.so" ]; then
-        HAS_ALSA_MIX_BRIDGE=1
-        break
-    fi
-done
-if [ "$HAS_PULSE_SOCK" -eq 1 ] && [ "$HAS_PULSE_PLUGIN" -eq 1 ] && [ "$HAS_ALSA_MIX_BRIDGE" -eq 0 ] && {{ [ -n "$DROP_PRIV_CMD" ] || [ "$(id -u)" -ne 0 ]; }}; then
+if [ "$HAS_PULSE_SOCK" -eq 1 ] && [ "$HAS_PULSE_PLUGIN" -eq 1 ] && {{ [ -n "$DROP_PRIV_CMD" ] || [ "$(id -u)" -ne 0 ] || [ -n "${{PULSE_COOKIE:-}}" ]; }}; then
     AOUT="pulse"
 fi
 
@@ -767,8 +760,6 @@ def _build_alsa_dmix_text(hw_device: str) -> str:
         "    ipc_perm 0666\n"
         "    slave {\n"
         f'        pcm "{hw_device}"\n'
-        "        format S16_LE\n"
-        "        channels 2\n"
         "        period_time 0\n"
         "        period_size 1024\n"
         "        buffer_size 8192\n"
@@ -780,10 +771,6 @@ def _build_alsa_dmix_text(hw_device: str) -> str:
         "    }\n"
         "}\n\n"
         "pcm.!default {\n"
-        "    type plug\n"
-        '    slave.pcm "kp_dmix"\n'
-        "}\n\n"
-        "pcm.!sysdefault {\n"
         "    type plug\n"
         '    slave.pcm "kp_dmix"\n'
         "}\n\n"
@@ -805,6 +792,29 @@ def _default_user_asoundrc_paths(root: Path) -> list[Path]:
         if p not in candidates:
             candidates.insert(0, p)
     return candidates
+
+
+def _default_user_pulse_home_dirs(root: Path) -> list[Path]:
+    candidates = [
+        _root_path(root, "home/ark"),
+        _root_path(root, "root"),
+    ]
+    home = os.environ.get("HOME", "").strip()
+    if home and root == Path("/"):
+        p = Path(home)
+        if p not in candidates:
+            candidates.insert(0, p)
+    return [d for d in candidates if d.is_dir()]
+
+
+def _match_owner(path: Path, ref_dir: Path) -> None:
+    try:
+        if os.geteuid() != 0:
+            return
+        st = ref_dir.stat()
+        os.chown(path, st.st_uid, st.st_gid)
+    except (AttributeError, OSError):
+        pass
 
 
 def _is_system_daemon_running() -> bool:
@@ -956,61 +966,105 @@ def install_system_miniplayer(
 
     # 5. Optional reversible shared ALSA dmix if no PulseAudio/PipeWire server is active
     #    and the CFW does not already define a shared dmix/pulse/pipewire /etc/asound.conf.
-    #    Also reversibly patch user ~/.asoundrc if it forces exclusive hw:/plughw: access
-    #    (which otherwise overrides /etc/asound.conf for ark/EmulationStation and locks hw:0,0).
+    #    Also reversibly patch user ~/.asoundrc if it forces exclusive hw:/plughw: access,
+    #    or clean stale KPlayer kp_dmix files if running on a PulseAudio/PipeWire backend.
     asound_modified = bool(prev_state.get("asound_modified", False))
     asound_existed = prev_state.get("asound_existed")
     asound_backup = prev_state.get("asound_backup")
     asoundrc_backups: dict[str, str] = dict(prev_state.get("asoundrc_backups") or {})
-    if run_system_cmds and detect_audio_backend() == "alsa":
+    if run_system_cmds:
+        backend_now = detect_audio_backend()
         asound_path = _root_path(root, SYSTEM_ASOUND_REL)
-        existing_asound = (
-            asound_path.read_text(encoding="utf-8", errors="ignore")
-            if asound_path.is_file()
-            else ""
-        )
-        uncommented_asound = "\n".join(
-            ln for ln in existing_asound.splitlines() if not ln.lstrip().startswith("#")
-        )
-        cfw_has_shared_mixer = bool(
-            uncommented_asound
-            and "# KPlayer" not in existing_asound
-            and re.search(r"\b(dmix|pulse|pipewire)\b", uncommented_asound, re.IGNORECASE)
-        )
-        hw_dev = detect_alsa_hw_device()
-        dmix_txt = _build_alsa_dmix_text(hw_dev)
-        if not cfw_has_shared_mixer:
-            if not asound_modified:
-                asound_existed = asound_path.is_file()
-                asound_backup = existing_asound if asound_existed else None
-            _atomic_write_text(asound_path, dmix_txt, mode=0o644)
-            asound_modified = True
-        for rc_path in _default_user_asoundrc_paths(root):
-            if not rc_path.is_file():
-                continue
-            try:
-                rc_text = rc_path.read_text(encoding="utf-8", errors="ignore")
-            except OSError:
-                continue
-            if "# KPlayer" in rc_text:
-                continue
-            uncommented_rc = "\n".join(
-                ln for ln in rc_text.splitlines() if not ln.lstrip().startswith("#")
+        if backend_now == "alsa":
+            existing_asound = (
+                asound_path.read_text(encoding="utf-8", errors="ignore")
+                if asound_path.is_file()
+                else ""
             )
-            if uncommented_rc and not re.search(
-                r"\b(dmix|pulse|pipewire)\b", uncommented_rc, re.IGNORECASE
-            ):
-                rc_key = str(rc_path)
-                if rc_key not in asoundrc_backups:
-                    asoundrc_backups[rc_key] = rc_text
+            uncommented_asound = "\n".join(
+                ln for ln in existing_asound.splitlines() if not ln.lstrip().startswith("#")
+            )
+            cfw_has_shared_mixer = bool(
+                uncommented_asound
+                and "# KPlayer" not in existing_asound
+                and re.search(r"\b(dmix|pulse|pipewire)\b", uncommented_asound, re.IGNORECASE)
+            )
+            hw_dev = detect_alsa_hw_device()
+            dmix_txt = _build_alsa_dmix_text(hw_dev)
+            if not cfw_has_shared_mixer:
+                if not asound_modified:
+                    asound_existed = asound_path.is_file()
+                    asound_backup = existing_asound if asound_existed else None
+                _atomic_write_text(asound_path, dmix_txt, mode=0o644)
+                asound_modified = True
+            for rc_path in _default_user_asoundrc_paths(root):
+                if not rc_path.is_file():
+                    continue
                 try:
-                    _atomic_write_text(rc_path, dmix_txt, mode=0o644)
+                    rc_text = rc_path.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
-                    pass
+                    continue
+                if "# KPlayer" in rc_text:
+                    # Refresh previously injected KPlayer .asoundrc without losing original backup
+                    try:
+                        _atomic_write_text(rc_path, dmix_txt, mode=0o644)
+                    except OSError:
+                        pass
+                    continue
+                uncommented_rc = "\n".join(
+                    ln for ln in rc_text.splitlines() if not ln.lstrip().startswith("#")
+                )
+                if uncommented_rc and not re.search(
+                    r"\b(dmix|pulse|pipewire)\b", uncommented_rc, re.IGNORECASE
+                ):
+                    rc_key = str(rc_path)
+                    if rc_key not in asoundrc_backups:
+                        asoundrc_backups[rc_key] = rc_text
+                    try:
+                        _atomic_write_text(rc_path, dmix_txt, mode=0o644)
+                    except OSError:
+                        pass
+        else:
+            # PulseAudio/PipeWire active: clean any stale KPlayer kp_dmix override so it never fights Pulse/PW
+            if asound_path.is_file():
+                try:
+                    existing_asound = asound_path.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    existing_asound = ""
+                if "# KPlayer" in existing_asound:
+                    if asound_existed and isinstance(asound_backup, str):
+                        _atomic_write_text(asound_path, asound_backup, mode=0o644)
+                    else:
+                        try:
+                            asound_path.unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                    asound_modified = False
+            for rc_path in _default_user_asoundrc_paths(root):
+                if not rc_path.is_file():
+                    continue
+                try:
+                    rc_text = rc_path.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                if "# KPlayer" in rc_text:
+                    rc_key = str(rc_path)
+                    if rc_key in asoundrc_backups and isinstance(asoundrc_backups[rc_key], str):
+                        try:
+                            _atomic_write_text(rc_path, asoundrc_backups.pop(rc_key), mode=0o644)
+                        except OSError:
+                            pass
+                    else:
+                        try:
+                            rc_path.unlink(missing_ok=True)
+                        except OSError:
+                            pass
 
     # 5b. Disable PulseAudio flat-volumes when /etc/pulse exists so per-app Mini-Player volume
-    #     NEVER overrides system/game master volume (reversibly removed on uninstall).
+    #     NEVER overrides system/game master volume (works on BOTH PulseAudio 13.0 ArkOS via
+    #     ~/.config/pulse/daemon.conf AND PulseAudio 14+ via /etc/pulse/daemon.conf.d/).
     pulse_conf_created = bool(prev_state.get("pulse_conf_created", False))
+    user_pulse_confs: dict[str, str | None] = dict(prev_state.get("user_pulse_confs") or {})
     pulse_dir = _root_path(root, "etc/pulse")
     if pulse_dir.is_dir():
         pulse_conf = _root_path(root, SYSTEM_PULSE_CONF_REL)
@@ -1024,6 +1078,40 @@ def install_system_miniplayer(
             pulse_conf_created = True
         except OSError:
             pass
+
+        for hdir in _default_user_pulse_home_dirs(root):
+            u_pulse_dir = hdir / ".config" / "pulse"
+            u_conf = u_pulse_dir / "daemon.conf"
+            u_key = str(u_conf)
+            try:
+                if u_conf.is_file():
+                    u_txt = u_conf.read_text(encoding="utf-8", errors="ignore")
+                    if "# KPlayer" not in u_txt:
+                        if u_key not in user_pulse_confs:
+                            user_pulse_confs[u_key] = u_txt
+                        new_u_txt = (
+                            u_txt.rstrip("\n")
+                            + "\n# KPlayer v2.1.9 - independent Mini-Player volume (restored on uninstall)\n"
+                            "flat-volumes = no\n"
+                        )
+                        _atomic_write_text(u_conf, new_u_txt, mode=0o644)
+                        _match_owner(u_conf, hdir)
+                else:
+                    if u_key not in user_pulse_confs:
+                        user_pulse_confs[u_key] = None
+                    u_pulse_dir.mkdir(parents=True, exist_ok=True)
+                    _match_owner(hdir / ".config", hdir)
+                    _match_owner(u_pulse_dir, hdir)
+                    _atomic_write_text(
+                        u_conf,
+                        "# KPlayer v2.1.9 - independent Mini-Player volume (restored on uninstall)\n"
+                        ".include /etc/pulse/daemon.conf\n"
+                        "flat-volumes = no\n",
+                        mode=0o644,
+                    )
+                    _match_owner(u_conf, hdir)
+            except OSError:
+                pass
 
     # 6. Install persistent daemon wrapper + systemd unit (with rc.local fallback)
     daemon_sh = _root_path(root, SYSTEM_DAEMON_SH_REL)
@@ -1112,6 +1200,7 @@ def install_system_miniplayer(
         "asound_backup": asound_backup,
         "asoundrc_backups": asoundrc_backups,
         "pulse_conf_created": pulse_conf_created,
+        "user_pulse_confs": user_pulse_confs,
         "rc_local_added": rc_local_added,
     }
     _atomic_write_text(state_file, json.dumps(state, ensure_ascii=False, indent=2) + "\n", mode=0o644)
@@ -1210,6 +1299,18 @@ def uninstall_system_miniplayer(
             _root_path(root, SYSTEM_PULSE_CONF_REL).unlink(missing_ok=True)
         except OSError:
             pass
+
+    user_pulse_backups = state.get("user_pulse_confs") or {}
+    if isinstance(user_pulse_backups, dict):
+        for up_str, up_orig in user_pulse_backups.items():
+            up_path = Path(up_str)
+            try:
+                if isinstance(up_orig, str):
+                    _atomic_write_text(up_path, up_orig, mode=0o644)
+                else:
+                    up_path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     # 4. Restore EmulationStation BGM settings & services (never touches gamelist.xml)
     es_restore = restore_emulationstation_bgm(state, run_system_cmds=run_system_cmds)
