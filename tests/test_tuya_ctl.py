@@ -192,6 +192,47 @@ class SmartLifeUsQrTests(unittest.TestCase):
                 self.assertEqual(res_fb["devices"][0]["name"], "Tomada Quarto")
                 self.assertEqual(res_fb["devices"][0]["kind"], "plug")
 
+    def test_send_device_commands_updates_tsv_cache_power(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir = Path(tmp)
+            tuya_ctl.save_tuya_session(
+                gdir,
+                {
+                    "userCode": "USR998877",
+                    "username": "demo@example.com",
+                    "uid": "az123",
+                    "endpoint": "https://apigw.tuyaus.com",
+                    "terminalId": "term1",
+                    "accessToken": "acc_token_123",
+                    "refreshToken": "ref_token_456",
+                    "expireTimeMs": 9999999999999,
+                },
+            )
+            (gdir / "tuya_cache.tsv").write_text(
+                "eb92a4c012345678\tLuz Sala\tSala\tlight\t\t1\t1\tswitch_led\t800\t1000\tsmartlife\n",
+                encoding="utf-8",
+            )
+
+            def fake_cmd(_gdir, _sess, method, api_path, params=None, body=None, skip_refresh=False):
+                self.assertEqual(method, "POST")
+                self.assertIn("eb92a4c012345678", api_path)
+                return {"success": True, "result": True}
+
+            with mock.patch.object(tuya_ctl, "tuya_sharing_request", side_effect=fake_cmd):
+                res = tuya_ctl.send_device_commands(
+                    gdir, "eb92a4c012345678", [{"code": "switch_led", "value": False}]
+                )
+                self.assertTrue(res["ok"])
+                cols = (gdir / "tuya_cache.tsv").read_text(encoding="utf-8").strip().split("\t")
+                self.assertEqual(cols[6], "0")
+
+                res_on = tuya_ctl.send_device_commands(
+                    gdir, "eb92a4c012345678", [{"code": "switch_led", "value": True}]
+                )
+                self.assertTrue(res_on["ok"])
+                cols = (gdir / "tuya_cache.tsv").read_text(encoding="utf-8").strip().split("\t")
+                self.assertEqual(cols[6], "1")
+
 
 if __name__ == "__main__":
     unittest.main()

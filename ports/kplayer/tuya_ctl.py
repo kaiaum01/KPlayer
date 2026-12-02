@@ -250,6 +250,16 @@ def load_saved_user_code(gamedir: Path) -> str:
     return ""
 
 
+def _preserve_owner(tmp: Path, target: Path) -> None:
+    try:
+        if os.geteuid() == 0 and target.exists():
+            st = target.stat()
+            if st.st_uid != 0 or st.st_gid != 0:
+                os.chown(tmp, st.st_uid, st.st_gid)
+    except (AttributeError, OSError):
+        pass
+
+
 def save_user_code(gamedir: Path, user_code: str) -> None:
     clean = user_code.strip()
     if not USER_CODE_RE.match(clean):
@@ -261,6 +271,7 @@ def save_user_code(gamedir: Path, user_code: str) -> None:
         os.chmod(tmp, 0o600)
     except OSError:
         pass
+    _preserve_owner(tmp, path)
     tmp.replace(path)
     try:
         os.chmod(path, 0o600)
@@ -293,6 +304,7 @@ def save_tuya_session(gamedir: Path, session: dict[str, Any]) -> None:
         os.chmod(tmp, 0o600)
     except OSError:
         pass
+    _preserve_owner(tmp, path)
     tmp.replace(path)
     try:
         os.chmod(path, 0o600)
@@ -686,7 +698,41 @@ def send_device_commands(
         f"/v1.1/m/thing/{urllib.parse.quote(did, safe='')}/commands",
         body={"commands": clean_cmds},
     )
+    for c in clean_cmds:
+        cname = str(c.get("code") or "").lower()
+        if isinstance(c.get("value"), bool) and ("switch" in cname or cname == "power"):
+            update_tsv_cache_power(gamedir, did, bool(c["value"]))
+            break
     return {"ok": True, "transport": "smartlife", "id": did, "commands": clean_cmds}
+
+
+def update_tsv_cache_power(gamedir: Path, device_id: str, power_on: bool) -> None:
+    cache = gamedir / "tuya_cache.tsv"
+    if not cache.is_file():
+        return
+    try:
+        lines = cache.read_text(encoding="utf-8", errors="ignore").splitlines()
+    except OSError:
+        return
+    changed = False
+    out_lines: list[str] = []
+    for ln in lines:
+        parts = ln.split("\t")
+        if len(parts) >= 8 and parts[0] == device_id:
+            parts[6] = "1" if power_on else "0"
+            out_lines.append("\t".join(parts))
+            changed = True
+        else:
+            out_lines.append(ln)
+    if not changed:
+        return
+    tmp = gamedir / ".tuya_cache.tsv.tmp"
+    try:
+        tmp.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+        _preserve_owner(tmp, cache)
+        tmp.replace(cache)
+    except OSError:
+        pass
 
 
 def write_status_file(
@@ -701,6 +747,7 @@ def write_status_file(
     clean = lambda s: (s or "").replace("\t", " ").replace("\r", " ").replace("\n", " ").strip()
     line = f"{'1' if linked else '0'}\t{clean(user_code)}\t{clean(username)}\t{clean(error_msg)}\n"
     tmp.write_text(line, encoding="utf-8")
+    _preserve_owner(tmp, st_path)
     tmp.replace(st_path)
 
 
@@ -727,6 +774,7 @@ def write_tsv_cache(gamedir: Path, result: dict[str, Any]) -> None:
         ]
         lines.append("\t".join(fields))
     tmp.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    _preserve_owner(tmp, cache)
     tmp.replace(cache)
     write_status_file(
         gamedir,

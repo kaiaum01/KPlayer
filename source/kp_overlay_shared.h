@@ -2,8 +2,12 @@
 #define KPLAYER_OVERLAY_SHARED_H
 
 /*
- * Shared memory contract + KPlayer-styled 5x7 RGBA Mini-Player renderer for
- * KPlayer R36S Native Port & System-Wide Overlay (v2.1.7).
+ * Shared memory contract + KPlayer-styled 5x7 RGBA Dual-Window Mini-Player renderer
+ * for KPlayer R36S Native Port & System-Wide Overlay.
+ *
+ * Left Window  (296x320): KPlayer Mini-Player (PLAYER controls + MENU DE RADIO)
+ * Right Window (296x320): Tuya Smart / Smart Life (US) configured devices toggle panel
+ * Total Canvas (604x320): 296 + 12px transparent gap + 296 (1:1 crisp on R36S 640x480)
  *
  * Used by:
  *   1) source/bg_miniplayer.h (headless `./kplayer --bg-audio` writer + /dev/fb0 fallback)
@@ -17,12 +21,38 @@
 #include <time.h>
 
 #define KP_OV_MAGIC 0x4B504D50u /* "KPMP" */
-#define KP_OV_VERSION 5u
-#define KP_OV_CARD_W 296
-#define KP_OV_CARD_H 304
-#define KP_OV_ROW_COUNT 7
+#define KP_OV_VERSION 6u
+#define KP_OV_PANEL_W 296
+#define KP_OV_GAP_W 12
+#define KP_OV_RIGHT_X (KP_OV_PANEL_W + KP_OV_GAP_W)
+#define KP_OV_CARD_W (KP_OV_PANEL_W * 2 + KP_OV_GAP_W) /* 604 */
+#define KP_OV_CARD_H 320
+#define KP_OV_ROW_COUNT 8
+#define KP_OV_RADIO_VISIBLE 7
+#define KP_OV_TUYA_VISIBLE 7
+#define KP_OV_PANE_PLAYER 0u
+#define KP_OV_PANE_RADIO 1u
+#define KP_OV_PANE_TUYA 2u
 #define KP_OV_DEFAULT_SHM_PATH "/dev/shm/kplayer-overlay.shm"
 #define KP_OV_MAIN_LOCK_PATH "/dev/shm/kplayer-main.lock"
+
+typedef struct {
+  char name[48];
+  char tag[16];
+  uint8_t is_playing;
+  uint8_t is_fav;
+  uint8_t is_user;
+  uint8_t reserved;
+} KpOvRadioSlot;
+
+typedef struct {
+  char name[40];
+  char meta[24];
+  uint8_t power_on;
+  uint8_t online;
+  uint8_t pending;
+  uint8_t reserved;
+} KpOvTuyaSlot;
 
 typedef struct {
   uint32_t magic;
@@ -50,16 +80,67 @@ typedef struct {
   volatile int64_t swallow_until_ms;
   volatile int64_t toast_until_ms;
   volatile uint32_t hook_pid;
-  uint32_t reserved1;
+  volatile uint32_t active_pane; /* 0=PLAYER, 1=RADIO, 2=TUYA */
+  volatile uint32_t radio_filter; /* 0=TODAS, 1=FAVORITAS, 2=USUARIO, 3=BRASIL */
+  volatile uint32_t radio_total;
+  volatile uint32_t radio_selected;
+  volatile uint32_t radio_scroll;
+  volatile uint32_t radio_visible_count;
+  volatile uint32_t radio_loading;
+  volatile uint32_t tuya_linked;
+  volatile uint32_t tuya_total;
+  volatile uint32_t tuya_selected; /* 0..tuya_total (tuya_total = refresh row) */
+  volatile uint32_t tuya_scroll;
+  volatile uint32_t tuya_visible_count;
+  volatile uint32_t tuya_busy;
+  volatile uint32_t has_music_tracks;
+  volatile uint32_t playing_radio_menu;
   char clock_hhmm[8];
   char title[160];
   char toast_text[128];
+  char radio_status[64];
+  char tuya_status[64];
+  KpOvRadioSlot radio_slots[KP_OV_RADIO_VISIBLE];
+  KpOvTuyaSlot tuya_slots[KP_OV_TUYA_VISIBLE];
 } KpOverlayShared;
 
 static inline int64_t kp_ov_now_ms(void) {
   struct timespec ts;
   if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
   return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000L);
+}
+
+static inline void kp_ov_compute_rect(int sw, int sh, int *rx, int *ry, int *rw, int *rh) {
+  int margin_x = sw >= 600 ? 12 : (sw >= 400 ? 8 : 4);
+  int margin_y = sh >= 400 ? 14 : (sh >= 300 ? 10 : 6);
+  int max_w = sw - margin_x * 2;
+  int max_h = (sh * 78) / 100;
+  if (max_h < 160) max_h = sh - margin_y * 2;
+  if (max_h > sh - margin_y * 2) max_h = sh - margin_y * 2;
+
+  int target_w = KP_OV_CARD_W;
+  if (sw >= 960) {
+    /* Crisp upscaling on 720p/1080p HDMI displays */
+    target_w = (sw * 72) / 100;
+    if (target_w > 906) target_w = 906;
+  } else if (target_w > max_w) {
+    target_w = max_w;
+  }
+  int target_h = (target_w * KP_OV_CARD_H) / KP_OV_CARD_W;
+  if (target_h > max_h) {
+    target_h = max_h;
+    target_w = (target_h * KP_OV_CARD_W) / KP_OV_CARD_H;
+  }
+  if (target_w > max_w) target_w = max_w;
+  if (target_h > sh - margin_y * 2) target_h = sh - margin_y * 2;
+  if (target_w < 200) target_w = sw > 200 ? 200 : sw;
+  if (target_h < 104) target_h = sh > 104 ? 104 : sh;
+
+  *rw = target_w;
+  *rh = target_h;
+  *rx = (sw - target_w) / 2;
+  if (*rx < 0) *rx = 0;
+  *ry = margin_y;
 }
 
 static inline uint32_t kp_ov_rgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
@@ -87,6 +168,7 @@ static inline void kp_ov_font_rows(unsigned char ch, uint8_t rows[7]) {
       {'\'', {0x04, 0x04, 0x08, 0x00, 0x00, 0x00, 0x00}},
       {'(', {0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02}},
       {')', {0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08}},
+      {'*', {0x00, 0x04, 0x15, 0x0E, 0x15, 0x04, 0x00}},
       {'+', {0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00}},
       {',', {0x00, 0x00, 0x00, 0x00, 0x06, 0x04, 0x08}},
       {'-', {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00}},
@@ -96,6 +178,7 @@ static inline void kp_ov_font_rows(unsigned char ch, uint8_t rows[7]) {
       {'[', {0x0E, 0x08, 0x08, 0x08, 0x08, 0x08, 0x0E}},
       {']', {0x0E, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0E}},
       {'|', {0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04}},
+      {'~', {0x00, 0x00, 0x08, 0x15, 0x02, 0x00, 0x00}},
       {'^', {0x04, 0x0A, 0x11, 0x00, 0x00, 0x00, 0x00}},
       {'v', {0x00, 0x00, 0x00, 0x00, 0x11, 0x0A, 0x04}},
       {'<', {0x02, 0x04, 0x08, 0x10, 0x08, 0x04, 0x02}},
@@ -297,6 +380,18 @@ static inline void kp_ov_draw_text_right(uint32_t *buf, int bw, int bh,
   kp_ov_draw_text(buf, bw, bh, x, y, scale, right_x - x + 6 * scale, asc, col);
 }
 
+static inline void kp_ov_draw_text_centered(uint32_t *buf, int bw, int bh,
+                                            int box_x, int y, int box_w, int scale,
+                                            const char *utf8_text, uint32_t col) {
+  char asc[192];
+  kp_ov_utf8_to_ascii(utf8_text, asc, sizeof(asc));
+  int len = (int)strlen(asc);
+  int tw = len * 6 * scale;
+  if (tw > box_w) tw = box_w;
+  int x = box_x + (box_w - tw) / 2;
+  kp_ov_draw_text(buf, bw, bh, x, y, scale, box_w, asc, col);
+}
+
 static inline void kp_ov_fmt_time(uint32_t secs, char *out, size_t cap) {
   uint32_t m = secs / 60u;
   uint32_t s = secs % 60u;
@@ -312,7 +407,10 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
   if (!st || !rgba_out) return;
   const int w = KP_OV_CARD_W;
   const int h = KP_OV_CARD_H;
-  /* Clear buffer fully transparent so rounded outer corners & toast mode blend seamlessly */
+  const int pw = KP_OV_PANEL_W;
+  const int rx0 = KP_OV_RIGHT_X;
+
+  /* Clear buffer fully transparent so rounded outer corners, center gap & toast blend seamlessly */
   memset(rgba_out, 0, (size_t)w * (size_t)h * sizeof(uint32_t));
 
   uint8_t ar = st->accent_r ? st->accent_r : 29;
@@ -327,7 +425,9 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
       255);
   uint32_t card_border = kp_ov_rgba(38, 46, 58, 255);
   uint32_t white = kp_ov_rgba(244, 247, 252, 255);
+  uint32_t light = kp_ov_rgba(216, 224, 236, 255);
   uint32_t muted = kp_ov_rgba(154, 168, 186, 255);
+  uint32_t dark_fg = kp_ov_rgba(12, 16, 22, 255);
   uint32_t disc_dark = kp_ov_rgba(16, 21, 28, 255);
   uint32_t disc_groove = kp_ov_rgba(40, 48, 60, 255);
 
@@ -335,49 +435,53 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
   if (!st->overlay_open) {
     int th = 36;
     kp_ov_fill_rounded_grad(
-        rgba_out, w, h, 0, 0, w, th, 9,
+        rgba_out, w, h, 0, 0, pw, th, 9,
         kp_ov_lerp8(18, ar, 14, 100), kp_ov_lerp8(22, ag, 14, 100), kp_ov_lerp8(30, ab, 14, 100),
         10, 13, 18, 236);
-    kp_ov_stroke_rounded(rgba_out, w, h, 0, 0, w, th, 9, border_soft);
+    kp_ov_stroke_rounded(rgba_out, w, h, 0, 0, pw, th, 9, border_soft);
     kp_ov_fill_rect(rgba_out, w, h, 4, 7, 3, th - 14, acc);
     kp_ov_draw_text(rgba_out, w, h, 14, 7, 1, 140,
                     st->is_radio ? "RADIO KPLAYER" : "TOCANDO AGORA", acc);
     if (st->clock_hhmm[0]) {
-      kp_ov_draw_text_right(rgba_out, w, h, w - 10, 7, 1, st->clock_hhmm, muted);
+      kp_ov_draw_text_right(rgba_out, w, h, pw - 10, 7, 1, st->clock_hhmm, muted);
     }
     char toast_copy[128];
     memcpy(toast_copy, st->toast_text, sizeof(toast_copy));
     toast_copy[sizeof(toast_copy) - 1] = 0;
     const char *line = toast_copy[0] ? toast_copy : st->title;
-    kp_ov_draw_text(rgba_out, w, h, 14, 20, 1, w - 24, line, white);
+    kp_ov_draw_text(rgba_out, w, h, 14, 20, 1, pw - 24, line, white);
     return;
   }
 
+  unsigned int pane = (unsigned int)st->active_pane;
+  if (pane > KP_OV_PANE_TUYA) pane = KP_OV_PANE_PLAYER;
+  bool left_focused = (pane != KP_OV_PANE_TUYA);
+  bool right_focused = (pane == KP_OV_PANE_TUYA);
   unsigned int sel = (unsigned int)st->selected_row;
   if (sel >= KP_OV_ROW_COUNT) sel = 0;
 
-  /* 1. Outer KPlayer rounded panel with subtle theme-tinted dark vertical gradient */
+  /* ==================== LEFT WINDOW: KPLAYER MINI-PLAYER + RADIO MENU ==================== */
   kp_ov_fill_rounded_grad(
-      rgba_out, w, h, 0, 0, w, h, 12,
-      kp_ov_lerp8(18, ar, 12, 100), kp_ov_lerp8(22, ag, 12, 100), kp_ov_lerp8(30, ab, 12, 100),
+      rgba_out, w, h, 0, 0, pw, h, 12,
+      kp_ov_lerp8(18, ar, left_focused ? 14 : 6, 100),
+      kp_ov_lerp8(22, ag, left_focused ? 14 : 6, 100),
+      kp_ov_lerp8(30, ab, left_focused ? 14 : 6, 100),
       10, 13, 18,
-      242);
-  kp_ov_stroke_rounded(rgba_out, w, h, 0, 0, w, h, 12, border_soft);
-  /* Subtle KPlayer top accent line inside rounded header */
-  kp_ov_fill_rect(rgba_out, w, h, 14, 1, w - 28, 2, acc);
+      left_focused ? 244 : 230);
+  kp_ov_stroke_rounded(rgba_out, w, h, 0, 0, pw, h, 12, left_focused ? acc : border_soft);
+  kp_ov_fill_rect(rgba_out, w, h, 14, 1, pw - 28, 2, left_focused ? acc : card_border);
 
-  /* 2. KPlayer Header: Vinyl Disc Emblem + "K PLAYER" + Clock & Battery */
-  kp_ov_fill_circle(rgba_out, w, h, 22, 22, 11, acc);
-  kp_ov_fill_circle(rgba_out, w, h, 22, 22, 9, disc_dark);
-  kp_ov_fill_circle(rgba_out, w, h, 22, 22, 7, disc_groove);
-  kp_ov_fill_circle(rgba_out, w, h, 22, 22, 6, disc_dark);
-  kp_ov_fill_circle(rgba_out, w, h, 22, 22, 4, acc);
-  kp_ov_fill_circle(rgba_out, w, h, 22, 22, 1, disc_dark);
+  /* Header: Vinyl Disc Emblem + "K PLAYER" + Clock & Battery */
+  kp_ov_fill_circle(rgba_out, w, h, 22, 21, 10, acc);
+  kp_ov_fill_circle(rgba_out, w, h, 22, 21, 8, disc_dark);
+  kp_ov_fill_circle(rgba_out, w, h, 22, 21, 6, disc_groove);
+  kp_ov_fill_circle(rgba_out, w, h, 22, 21, 5, disc_dark);
+  kp_ov_fill_circle(rgba_out, w, h, 22, 21, 3, acc);
+  kp_ov_fill_circle(rgba_out, w, h, 22, 21, 1, disc_dark);
 
-  kp_ov_draw_text(rgba_out, w, h, 40, 10, 2, 140, "K PLAYER", white);
-  kp_ov_draw_text(rgba_out, w, h, 41, 27, 1, 130, "MINI-PLAYER", acc);
+  kp_ov_draw_text(rgba_out, w, h, 38, 9, 2, 136, "K PLAYER", white);
+  kp_ov_draw_text(rgba_out, w, h, 39, 26, 1, 126, "MINI-PLAYER", acc);
 
-  /* Right header telemetry: Clock HH:MM + Battery % */
   char sys_top[32];
   if (st->battery_pct >= 0 && st->clock_hhmm[0]) {
     snprintf(sys_top, sizeof(sys_top), "%s %d%%", st->clock_hhmm, (int)st->battery_pct);
@@ -391,140 +495,441 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
   uint32_t bat_col = (st->battery_pct >= 0 && st->battery_pct <= 15)
                          ? kp_ov_rgba(248, 113, 113, 255)
                          : white;
-  kp_ov_draw_text_right(rgba_out, w, h, w - 12, 11, 1, sys_top, bat_col);
+  kp_ov_draw_text_right(rgba_out, w, h, pw - 12, 10, 1, sys_top, bat_col);
+  kp_ov_draw_text_right(rgba_out, w, h, pw - 12, 24, 1, "L1/R1 ABAS", muted);
 
-  char idx_badge[16];
-  snprintf(idx_badge, sizeof(idx_badge), "ITEM %u/%u", sel + 1u, (unsigned int)KP_OV_ROW_COUNT);
-  kp_ov_draw_text_right(rgba_out, w, h, w - 12, 25, 1, idx_badge, muted);
+  /* Tab Strip: [ PLAYER ] [ RADIO ]  |  [ TUYA > ] */
+  bool tab_player = (pane == KP_OV_PANE_PLAYER);
+  bool tab_radio = (pane == KP_OV_PANE_RADIO);
 
-  /* 3. KPlayer Now-Playing rounded inner card (with live progress bar) */
-  kp_ov_fill_rounded_grad(rgba_out, w, h, 8, 41, w - 16, 48, 7,
-                          19, 24, 33, 13, 17, 24, 246);
-  kp_ov_stroke_rounded(rgba_out, w, h, 8, 41, w - 16, 48, 7, card_border);
-
-  /* Mini equalizer icon on left of Now-Playing card */
-  if (!st->paused) {
-    kp_ov_fill_rect(rgba_out, w, h, 15, 56, 3, 11, acc);
-    kp_ov_fill_rect(rgba_out, w, h, 20, 50, 3, 17, acc);
-    kp_ov_fill_rect(rgba_out, w, h, 25, 54, 3, 13, acc);
+  if (tab_player) {
+    kp_ov_fill_rounded_grad(rgba_out, w, h, 8, 39, 84, 16, 5, ar, ag, ab, ar, ag, ab, 255);
+    kp_ov_draw_text_centered(rgba_out, w, h, 8, 44, 84, 1, "PLAYER", dark_fg);
   } else {
-    kp_ov_fill_rect(rgba_out, w, h, 16, 51, 4, 15, muted);
-    kp_ov_fill_rect(rgba_out, w, h, 23, 51, 4, 15, muted);
+    kp_ov_fill_rounded_grad(rgba_out, w, h, 8, 39, 84, 16, 5, 22, 27, 36, 18, 22, 30, 240);
+    kp_ov_stroke_rounded(rgba_out, w, h, 8, 39, 84, 16, 5, card_border);
+    kp_ov_draw_text_centered(rgba_out, w, h, 8, 44, 84, 1, "PLAYER", muted);
   }
 
-  unsigned int tc = (unsigned int)st->track_count;
-  unsigned int ti = (tc > 0) ? ((unsigned int)st->track_index + 1u) : 0u;
-  char status_left[64], status_right[32];
-  snprintf(status_left, sizeof(status_left), "%s",
-           st->paused ? "PAUSADO" : "TOCANDO AGORA");
-  snprintf(status_right, sizeof(status_right), "%s %u/%u",
-           st->is_radio ? "RADIO" : "FAIXA", ti, tc);
-  kp_ov_draw_text(rgba_out, w, h, 35, 46, 1, 145, status_left, st->paused ? muted : acc);
-  kp_ov_draw_text_right(rgba_out, w, h, w - 15, 46, 1, status_right, muted);
-
-  char title_copy[160];
-  memcpy(title_copy, st->title, sizeof(title_copy));
-  title_copy[sizeof(title_copy) - 1] = 0;
-  const char *tname = title_copy[0] ? title_copy : "Nenhuma faixa disponivel";
-  kp_ov_draw_text(rgba_out, w, h, 35, 58, 1, w - 50, tname, white);
-
-  /* Track progress bar + MM:SS / MM:SS */
-  int pbar_x = 16;
-  int pbar_y = 75;
-  int pbar_w = w - 108;
-  kp_ov_fill_rect(rgba_out, w, h, pbar_x, pbar_y + 2, pbar_w, 4, kp_ov_rgba(36, 44, 58, 255));
-  if (st->is_radio) {
-    kp_ov_fill_rect(rgba_out, w, h, pbar_x, pbar_y + 2, pbar_w, 4, acc);
-    kp_ov_draw_text_right(rgba_out, w, h, w - 15, pbar_y, 1, "AO VIVO", acc);
+  char rtab_lbl[24];
+  if (st->radio_total > 0) {
+    snprintf(rtab_lbl, sizeof(rtab_lbl), "RADIO(%u)", (unsigned)st->radio_total);
   } else {
-    uint32_t ps = st->pos_sec;
-    uint32_t ds = st->dur_sec;
-    int fill_w = (ds > 0u) ? (int)(((uint64_t)pbar_w * (ps > ds ? ds : ps)) / ds) : 0;
-    if (fill_w > 0) kp_ov_fill_rect(rgba_out, w, h, pbar_x, pbar_y + 2, fill_w, 4, acc);
-    char t1[16], t2[16], tpair[36];
-    kp_ov_fmt_time(ps, t1, sizeof(t1));
-    kp_ov_fmt_time(ds, t2, sizeof(t2));
-    snprintf(tpair, sizeof(tpair), "%s/%s", t1, t2);
-    kp_ov_draw_text_right(rgba_out, w, h, w - 15, pbar_y, 1, tpair, muted);
+    snprintf(rtab_lbl, sizeof(rtab_lbl), "RADIO");
+  }
+  if (tab_radio) {
+    kp_ov_fill_rounded_grad(rgba_out, w, h, 96, 39, 96, 16, 5, ar, ag, ab, ar, ag, ab, 255);
+    kp_ov_draw_text_centered(rgba_out, w, h, 96, 44, 96, 1, rtab_lbl, dark_fg);
+  } else {
+    kp_ov_fill_rounded_grad(rgba_out, w, h, 96, 39, 96, 16, 5, 22, 27, 36, 18, 22, 30, 240);
+    kp_ov_stroke_rounded(rgba_out, w, h, 96, 39, 96, 16, 5, card_border);
+    kp_ov_draw_text_centered(rgba_out, w, h, 96, 44, 96, 1, rtab_lbl, muted);
   }
 
-  /* 4. 7 KPlayer-style Selectable Option Cards */
-  int vol = (int)st->volume_pct;
-  if (vol < 0) vol = 0;
-  if (vol > 100) vol = 100;
+  kp_ov_fill_rounded_grad(rgba_out, w, h, 196, 39, 92, 16, 5,
+                          right_focused ? ar : 20, right_focused ? ag : 25,
+                          right_focused ? ab : 34,
+                          right_focused ? ar : 16, right_focused ? ag : 20,
+                          right_focused ? ab : 28, 240);
+  if (!right_focused) kp_ov_stroke_rounded(rgba_out, w, h, 196, 39, 92, 16, 5, card_border);
+  kp_ov_draw_text_centered(rgba_out, w, h, 196, 44, 92, 1,
+                           right_focused ? "TUYA ATIVO" : "TUYA >",
+                           right_focused ? dark_fg : acc);
 
-  char vol_val[24];
-  snprintf(vol_val, sizeof(vol_val), "< %d%% >", vol);
-  const char *rep_val = st->repeat_mode == 1 ? "FAIXA"
-                        : st->repeat_mode == 2 ? "FILA"
-                                               : "OFF";
+  if (tab_radio) {
+    /* ---------- LEFT WINDOW CONTENT: RADIO MENU ---------- */
+    static const char *const rfilters[4] = {
+        "< TODAS >", "< FAVORITAS >", "< USUARIO >", "< BRASIL >"};
+    unsigned int rf = (unsigned int)st->radio_filter;
+    if (rf > 3u) rf = 0u;
 
-  const char *row_labels[KP_OV_ROW_COUNT] = {
-      "TOCAR / PAUSAR",
-      st->is_radio ? "PROXIMA RADIO" : "PROXIMA MUSICA",
-      st->is_radio ? "VOLTAR RADIO" : "VOLTAR MUSICA",
-      "VOLUME DO AUDIO",
-      "MODO ALEATORIO",
-      "REPETIR",
-      "OCULTAR MENU",
-  };
-  const char *row_vals[KP_OV_ROW_COUNT] = {
-      st->paused ? "PAUSADO" : "TOCANDO",
-      "R2",
-      "L2",
-      vol_val,
-      st->shuffle ? "ATIVO" : "OFF",
-      rep_val,
-      "L3+R3",
-  };
-
-  for (unsigned int i = 0; i < KP_OV_ROW_COUNT; i++) {
-    int ry = 95 + (int)i * 25;
-    int rh = 22;
-    bool active = (i == sel);
-
-    if (active) {
-      kp_ov_fill_rounded_grad(
-          rgba_out, w, h, 8, ry, w - 16, rh, 6,
-          kp_ov_lerp8(24, ar, 30, 100), kp_ov_lerp8(30, ag, 30, 100), kp_ov_lerp8(40, ab, 30, 100),
-          kp_ov_lerp8(16, ar, 18, 100), kp_ov_lerp8(21, ag, 18, 100), kp_ov_lerp8(29, ab, 18, 100),
-          252);
-      kp_ov_stroke_rounded(rgba_out, w, h, 8, ry, w - 16, rh, 6, acc);
-      kp_ov_fill_rect(rgba_out, w, h, 10, ry + 4, 3, rh - 8, acc);
+    kp_ov_fill_rounded_grad(rgba_out, w, h, 8, 59, pw - 16, 18, 5, 19, 24, 33, 14, 18, 26, 246);
+    kp_ov_stroke_rounded(rgba_out, w, h, 8, 59, pw - 16, 18, 5, card_border);
+    kp_ov_draw_text(rgba_out, w, h, 15, 65, 1, 140, rfilters[rf], acc);
+    char rcnt[28];
+    if (st->radio_loading) {
+      snprintf(rcnt, sizeof(rcnt), "BUSCANDO...");
+    } else if (st->radio_total > 0) {
+      snprintf(rcnt, sizeof(rcnt), "%u/%u EST.",
+               (unsigned)(st->radio_selected + 1u), (unsigned)st->radio_total);
     } else {
-      uint8_t br = (i & 1u) ? 17 : 14;
-      uint8_t bg = (i & 1u) ? 21 : 18;
-      uint8_t bb = (i & 1u) ? 29 : 25;
-      kp_ov_fill_rounded_grad(rgba_out, w, h, 8, ry, w - 16, rh, 6,
-                              br, bg, bb, br, bg, bb, 232);
+      snprintf(rcnt, sizeof(rcnt), "0 EST.");
+    }
+    kp_ov_draw_text_right(rgba_out, w, h, pw - 15, 65, 1, rcnt, st->radio_loading ? acc : muted);
+
+    unsigned int rvis = (unsigned int)st->radio_visible_count;
+    if (rvis > KP_OV_RADIO_VISIBLE) rvis = KP_OV_RADIO_VISIBLE;
+
+    if (rvis == 0u) {
+      kp_ov_fill_rounded_grad(rgba_out, w, h, 8, 84, pw - 16, 178, 7,
+                              18, 22, 31, 13, 16, 23, 240);
+      kp_ov_stroke_rounded(rgba_out, w, h, 8, 84, pw - 16, 178, 7, card_border);
+      if (st->radio_loading) {
+        kp_ov_draw_text_centered(rgba_out, w, h, 12, 138, pw - 24, 1,
+                                 "BUSCANDO ESTACOES ONLINE...", acc);
+        kp_ov_draw_text_centered(rgba_out, w, h, 12, 158, pw - 24, 1,
+                                 "AGUARDE UM INSTANTE", muted);
+      } else {
+        kp_ov_draw_text_centered(rgba_out, w, h, 12, 118, pw - 24, 1,
+                                 "NENHUMA RADIO NESTA ABA", white);
+        kp_ov_draw_text_centered(rgba_out, w, h, 12, 140, pw - 24, 1,
+                                 "APERTE Y P/ BUSCAR ONLINE", acc);
+        kp_ov_draw_text_centered(rgba_out, w, h, 12, 160, pw - 24, 1,
+                                 "USE <> P/ TROCAR FILTRO", muted);
+        kp_ov_draw_text_centered(rgba_out, w, h, 12, 180, pw - 24, 1,
+                                 "OU FAVORITE NO APP KPLAYER", muted);
+      }
+    } else {
+      for (unsigned int i = 0; i < rvis; i++) {
+        int ry = 81 + (int)i * 27;
+        int rh = 24;
+        unsigned int abs_idx = (unsigned int)st->radio_scroll + i;
+        bool active = (abs_idx == (unsigned int)st->radio_selected);
+        const KpOvRadioSlot *rs = &st->radio_slots[i];
+
+        if (active) {
+          kp_ov_fill_rounded_grad(
+              rgba_out, w, h, 8, ry, pw - 16, rh, 6,
+              kp_ov_lerp8(24, ar, 30, 100), kp_ov_lerp8(30, ag, 30, 100), kp_ov_lerp8(40, ab, 30, 100),
+              kp_ov_lerp8(16, ar, 18, 100), kp_ov_lerp8(21, ag, 18, 100), kp_ov_lerp8(29, ab, 18, 100),
+              252);
+          kp_ov_stroke_rounded(rgba_out, w, h, 8, ry, pw - 16, rh, 6, acc);
+          kp_ov_fill_rect(rgba_out, w, h, 10, ry + 4, 3, rh - 8, acc);
+        } else {
+          uint8_t br = (i & 1u) ? 17 : 14;
+          uint8_t bg = (i & 1u) ? 21 : 18;
+          uint8_t bb = (i & 1u) ? 29 : 25;
+          kp_ov_fill_rounded_grad(rgba_out, w, h, 8, ry, pw - 16, rh, 6,
+                                  br, bg, bb, br, bg, bb, 232);
+        }
+
+        kp_ov_draw_text(rgba_out, w, h, 17, ry + 9, 1, 10,
+                        rs->is_playing ? ">" : "~",
+                        rs->is_playing ? acc : (active ? white : muted));
+
+        char rname[48];
+        memcpy(rname, rs->name, sizeof(rname));
+        rname[sizeof(rname) - 1] = 0;
+        kp_ov_draw_text(rgba_out, w, h, 27, ry + 9, 1, 198, rname,
+                        active ? white : (rs->is_playing ? acc : light));
+
+        char rtag[16];
+        if (rs->is_playing) {
+          snprintf(rtag, sizeof(rtag), "NO AR");
+        } else {
+          memcpy(rtag, rs->tag, sizeof(rtag));
+          rtag[sizeof(rtag) - 1] = 0;
+        }
+        kp_ov_draw_text_right(rgba_out, w, h, pw - 15, ry + 9, 1,
+                              rtag[0] ? rtag : "WEB",
+                              (rs->is_playing || active) ? acc : muted);
+      }
     }
 
-    bool highlight_val = active ||
-                         (i == 0 && !st->paused) ||
-                         (i == 4 && st->shuffle) ||
-                         (i == 5 && st->repeat_mode != 0);
-    uint32_t fg = active ? white : kp_ov_rgba(216, 224, 236, 255);
-    uint32_t vcol = highlight_val ? acc : muted;
+    char rstat[64];
+    memcpy(rstat, st->radio_status, sizeof(rstat));
+    rstat[sizeof(rstat) - 1] = 0;
+    kp_ov_draw_text(rgba_out, w, h, 12, 276, 1, pw - 24,
+                    rstat[0] ? rstat : "SELECIONE UMA RADIO E APERTE B",
+                    rstat[0] ? acc : muted);
 
-    kp_ov_draw_text(rgba_out, w, h, 18, ry + (i == 3 ? 5 : 7), 1, 175, row_labels[i], fg);
-    kp_ov_draw_text_right(rgba_out, w, h, w - 15, ry + (i == 3 ? 5 : 7), 1, row_vals[i], vcol);
+    kp_ov_fill_rect(rgba_out, w, h, 12, 294, pw - 24, 1, card_border);
+    kp_ov_draw_text(rgba_out, w, h, 12, 299, 1, pw - 24, "^v RADIO   <> FILTRO   B OUVIR", muted);
+    kp_ov_draw_text(rgba_out, w, h, 12, 309, 1, pw - 24, "Y BUSCAR   R1 TUYA   A SAIR", acc);
+  } else {
+    /* ---------- LEFT WINDOW CONTENT: PLAYER CONTROLS ---------- */
+    kp_ov_fill_rounded_grad(rgba_out, w, h, 8, 59, pw - 16, 45, 7,
+                            19, 24, 33, 13, 17, 24, 246);
+    kp_ov_stroke_rounded(rgba_out, w, h, 8, 59, pw - 16, 45, 7, card_border);
 
-    /* Inline rounded KPlayer volume progress track on Row 3 */
-    if (i == 3) {
-      int bar_x = 18;
-      int bar_w = w - 34;
-      int fill_w = (bar_w * vol) / 100;
-      kp_ov_fill_rect(rgba_out, w, h, bar_x, ry + 16, bar_w, 3, kp_ov_rgba(36, 44, 58, 255));
-      if (fill_w > 0) {
-        kp_ov_fill_rect(rgba_out, w, h, bar_x, ry + 16, fill_w, 3, acc);
+    if (!st->paused) {
+      kp_ov_fill_rect(rgba_out, w, h, 15, 73, 3, 10, acc);
+      kp_ov_fill_rect(rgba_out, w, h, 20, 67, 3, 16, acc);
+      kp_ov_fill_rect(rgba_out, w, h, 25, 71, 3, 12, acc);
+    } else {
+      kp_ov_fill_rect(rgba_out, w, h, 16, 68, 4, 14, muted);
+      kp_ov_fill_rect(rgba_out, w, h, 23, 68, 4, 14, muted);
+    }
+
+    unsigned int tc = (unsigned int)st->track_count;
+    unsigned int ti = (tc > 0) ? ((unsigned int)st->track_index + 1u) : 0u;
+    char status_left[64], status_right[32];
+    snprintf(status_left, sizeof(status_left), "%s",
+             st->paused ? "PAUSADO" : "TOCANDO AGORA");
+    snprintf(status_right, sizeof(status_right), "%s %u/%u",
+             st->is_radio ? "RADIO" : "FAIXA", ti, tc);
+    kp_ov_draw_text(rgba_out, w, h, 35, 64, 1, 140, status_left, st->paused ? muted : acc);
+    kp_ov_draw_text_right(rgba_out, w, h, pw - 15, 64, 1, status_right, muted);
+
+    char title_copy[160];
+    memcpy(title_copy, st->title, sizeof(title_copy));
+    title_copy[sizeof(title_copy) - 1] = 0;
+    const char *tname = title_copy[0] ? title_copy : "Nenhuma faixa disponivel";
+    kp_ov_draw_text(rgba_out, w, h, 35, 75, 1, pw - 50, tname, white);
+
+    int pbar_x = 16;
+    int pbar_y = 90;
+    int pbar_w = pw - 108;
+    kp_ov_fill_rect(rgba_out, w, h, pbar_x, pbar_y + 2, pbar_w, 4, kp_ov_rgba(36, 44, 58, 255));
+    if (st->is_radio) {
+      kp_ov_fill_rect(rgba_out, w, h, pbar_x, pbar_y + 2, pbar_w, 4, acc);
+      kp_ov_draw_text_right(rgba_out, w, h, pw - 15, pbar_y, 1, "AO VIVO", acc);
+    } else {
+      uint32_t ps = st->pos_sec;
+      uint32_t ds = st->dur_sec;
+      int fill_w = (ds > 0u) ? (int)(((uint64_t)pbar_w * (ps > ds ? ds : ps)) / ds) : 0;
+      if (fill_w > 0) kp_ov_fill_rect(rgba_out, w, h, pbar_x, pbar_y + 2, fill_w, 4, acc);
+      char t1[16], t2[16], tpair[36];
+      kp_ov_fmt_time(ps, t1, sizeof(t1));
+      kp_ov_fmt_time(ds, t2, sizeof(t2));
+      snprintf(tpair, sizeof(tpair), "%s/%s", t1, t2);
+      kp_ov_draw_text_right(rgba_out, w, h, pw - 15, pbar_y, 1, tpair, muted);
+    }
+
+    int vol = (int)st->volume_pct;
+    if (vol < 0) vol = 0;
+    if (vol > 100) vol = 100;
+
+    char vol_val[24];
+    snprintf(vol_val, sizeof(vol_val), "< %d%% >", vol);
+    const char *rep_val = st->repeat_mode == 1 ? "FAIXA"
+                          : st->repeat_mode == 2 ? "FILA"
+                                                 : "OFF";
+    char radio_row_val[28];
+    if (st->playing_radio_menu && st->has_music_tracks) {
+      snprintf(radio_row_val, sizeof(radio_row_val), "< MUSICA");
+    } else if (st->radio_total > 0) {
+      snprintf(radio_row_val, sizeof(radio_row_val), "%u EST. >", (unsigned)st->radio_total);
+    } else {
+      snprintf(radio_row_val, sizeof(radio_row_val), "ABRIR >");
+    }
+
+    const char *row_labels[KP_OV_ROW_COUNT] = {
+        "TOCAR / PAUSAR",
+        st->is_radio ? "PROXIMA RADIO" : "PROXIMA MUSICA",
+        st->is_radio ? "VOLTAR RADIO" : "VOLTAR MUSICA",
+        "VOLUME DO AUDIO",
+        "MODO ALEATORIO",
+        "REPETIR",
+        "MENU DE RADIO",
+        "OCULTAR MENU",
+    };
+    const char *row_vals[KP_OV_ROW_COUNT] = {
+        st->paused ? "PAUSADO" : "TOCANDO",
+        "R2",
+        "L2",
+        vol_val,
+        st->shuffle ? "ATIVO" : "OFF",
+        rep_val,
+        radio_row_val,
+        "L3+R3",
+    };
+
+    for (unsigned int i = 0; i < KP_OV_ROW_COUNT; i++) {
+      int ry = 109 + (int)i * 23;
+      int rh = 20;
+      bool active = (tab_player && i == sel);
+
+      if (active) {
+        kp_ov_fill_rounded_grad(
+            rgba_out, w, h, 8, ry, pw - 16, rh, 6,
+            kp_ov_lerp8(24, ar, 30, 100), kp_ov_lerp8(30, ag, 30, 100), kp_ov_lerp8(40, ab, 30, 100),
+            kp_ov_lerp8(16, ar, 18, 100), kp_ov_lerp8(21, ag, 18, 100), kp_ov_lerp8(29, ab, 18, 100),
+            252);
+        kp_ov_stroke_rounded(rgba_out, w, h, 8, ry, pw - 16, rh, 6, acc);
+        kp_ov_fill_rect(rgba_out, w, h, 10, ry + 4, 3, rh - 8, acc);
+      } else {
+        uint8_t br = (i & 1u) ? 17 : 14;
+        uint8_t bg = (i & 1u) ? 21 : 18;
+        uint8_t bb = (i & 1u) ? 29 : 25;
+        kp_ov_fill_rounded_grad(rgba_out, w, h, 8, ry, pw - 16, rh, 6,
+                                br, bg, bb, br, bg, bb, 232);
+      }
+
+      bool highlight_val = active ||
+                           (i == 0 && !st->paused) ||
+                           (i == 4 && st->shuffle) ||
+                           (i == 5 && st->repeat_mode != 0) ||
+                           (i == 6 && st->playing_radio_menu);
+      uint32_t fg = active ? white : light;
+      uint32_t vcol = highlight_val ? acc : muted;
+
+      kp_ov_draw_text(rgba_out, w, h, 18, ry + (i == 3 ? 4 : 6), 1, 175, row_labels[i], fg);
+      kp_ov_draw_text_right(rgba_out, w, h, pw - 15, ry + (i == 3 ? 4 : 6), 1, row_vals[i], vcol);
+
+      if (i == 3) {
+        int bar_x = 18;
+        int bar_w = pw - 34;
+        int fill_w = (bar_w * vol) / 100;
+        kp_ov_fill_rect(rgba_out, w, h, bar_x, ry + 14, bar_w, 3, kp_ov_rgba(36, 44, 58, 255));
+        if (fill_w > 0) {
+          kp_ov_fill_rect(rgba_out, w, h, bar_x, ry + 14, fill_w, 3, acc);
+        }
+      }
+    }
+
+    kp_ov_fill_rect(rgba_out, w, h, 12, 294, pw - 24, 1, card_border);
+    kp_ov_draw_text(rgba_out, w, h, 12, 299, 1, pw - 24, "^v MENU   <> AJUSTE   B OK", muted);
+    kp_ov_draw_text(rgba_out, w, h, 12, 309, 1, pw - 24, "R1 RADIO   L1 TUYA   A SAIR", acc);
+  }
+
+  /* ==================== RIGHT WINDOW: TUYA SMART SIDE PANEL ==================== */
+  kp_ov_fill_rounded_grad(
+      rgba_out, w, h, rx0, 0, pw, h, 12,
+      kp_ov_lerp8(18, ar, right_focused ? 14 : 6, 100),
+      kp_ov_lerp8(22, ag, right_focused ? 14 : 6, 100),
+      kp_ov_lerp8(30, ab, right_focused ? 14 : 6, 100),
+      10, 13, 18,
+      right_focused ? 244 : 230);
+  kp_ov_stroke_rounded(rgba_out, w, h, rx0, 0, pw, h, 12, right_focused ? acc : border_soft);
+  kp_ov_fill_rect(rgba_out, w, h, rx0 + 14, 1, pw - 28, 2, right_focused ? acc : card_border);
+
+  /* Tuya Smart Header: Smart Power Emblem + "TUYA SMART" + Connection Status */
+  kp_ov_fill_circle(rgba_out, w, h, rx0 + 22, 21, 10, right_focused ? acc : border_soft);
+  kp_ov_fill_circle(rgba_out, w, h, rx0 + 22, 21, 8, disc_dark);
+  kp_ov_fill_circle(rgba_out, w, h, rx0 + 22, 22, 5, acc);
+  kp_ov_fill_circle(rgba_out, w, h, rx0 + 22, 22, 3, disc_dark);
+  kp_ov_fill_rect(rgba_out, w, h, rx0 + 21, 14, 2, 7, acc);
+
+  kp_ov_draw_text(rgba_out, w, h, rx0 + 38, 9, 2, 132, "TUYA SMART", white);
+  kp_ov_draw_text(rgba_out, w, h, rx0 + 39, 26, 1, 132, "SMART LIFE (US)", acc);
+
+  const char *tconn = st->tuya_busy ? "SYNC..."
+                                    : (st->tuya_linked ? "CONECTADO" : "SEM CONTA");
+  kp_ov_draw_text_right(rgba_out, w, h, rx0 + pw - 12, 10, 1, tconn,
+                        (st->tuya_busy || st->tuya_linked) ? acc : muted);
+  char tcnt_lbl[24];
+  snprintf(tcnt_lbl, sizeof(tcnt_lbl), "%u DISP.", (unsigned)st->tuya_total);
+  kp_ov_draw_text_right(rgba_out, w, h, rx0 + pw - 12, 24, 1, tcnt_lbl, muted);
+
+  /* Tuya Status Strip */
+  kp_ov_fill_rounded_grad(rgba_out, w, h, rx0 + 8, 39, pw - 16, 17, 5,
+                          19, 24, 33, 14, 18, 26, 246);
+  kp_ov_stroke_rounded(rgba_out, w, h, rx0 + 8, 39, pw - 16, 17, 5, card_border);
+  char tstat[64];
+  memcpy(tstat, st->tuya_status, sizeof(tstat));
+  tstat[sizeof(tstat) - 1] = 0;
+  const char *tbanner = tstat[0] ? tstat
+                                 : (right_focused ? "B/<>: LIGAR OU DESLIGAR"
+                                                  : "APERTE L1 PARA CONTROLAR");
+  kp_ov_draw_text(rgba_out, w, h, rx0 + 14, 44, 1, pw - 28, tbanner,
+                  (tstat[0] || right_focused) ? acc : muted);
+
+  /* Tuya Device Rows (up to 7 visible) */
+  unsigned int tvis = (unsigned int)st->tuya_visible_count;
+  if (tvis > KP_OV_TUYA_VISIBLE) tvis = KP_OV_TUYA_VISIBLE;
+
+  if (st->tuya_total == 0u || tvis == 0u) {
+    kp_ov_fill_rounded_grad(rgba_out, w, h, rx0 + 8, 63, pw - 16, 200, 7,
+                            18, 22, 31, 13, 16, 23, 240);
+    kp_ov_stroke_rounded(rgba_out, w, h, rx0 + 8, 63, pw - 16, 200, 7, card_border);
+    if (!st->tuya_linked) {
+      kp_ov_draw_text_centered(rgba_out, w, h, rx0 + 12, 108, pw - 24, 1,
+                               "SMART LIFE NAO CONECTADO", white);
+      kp_ov_draw_text_centered(rgba_out, w, h, rx0 + 12, 132, pw - 24, 1,
+                               "CONFIGURE NO APP KPLAYER:", acc);
+      kp_ov_draw_text_centered(rgba_out, w, h, rx0 + 12, 152, pw - 24, 1,
+                               "CASA SMART -> LOGIN QR (US)", muted);
+      kp_ov_draw_text_centered(rgba_out, w, h, rx0 + 12, 174, pw - 24, 1,
+                               "SEUS DISPOSITIVOS APARECERAO", muted);
+      kp_ov_draw_text_centered(rgba_out, w, h, rx0 + 12, 190, pw - 24, 1,
+                               "AQUI AUTOMATICAMENTE", muted);
+    } else {
+      kp_ov_draw_text_centered(rgba_out, w, h, rx0 + 12, 124, pw - 24, 1,
+                               "NENHUM DISPOSITIVO SALVO", white);
+      kp_ov_draw_text_centered(rgba_out, w, h, rx0 + 12, 148, pw - 24, 1,
+                               "APERTE B EM ATUALIZAR ABAIXO", acc);
+      kp_ov_draw_text_centered(rgba_out, w, h, rx0 + 12, 168, pw - 24, 1,
+                               "OU ABRA CASA SMART NO KPLAYER", muted);
+    }
+  } else {
+    for (unsigned int i = 0; i < tvis; i++) {
+      int ry = 61 + (int)i * 30;
+      int rh = 27;
+      unsigned int abs_idx = (unsigned int)st->tuya_scroll + i;
+      bool active = (right_focused && abs_idx == (unsigned int)st->tuya_selected);
+      const KpOvTuyaSlot *td = &st->tuya_slots[i];
+
+      if (active) {
+        kp_ov_fill_rounded_grad(
+            rgba_out, w, h, rx0 + 8, ry, pw - 16, rh, 6,
+            kp_ov_lerp8(24, ar, 30, 100), kp_ov_lerp8(30, ag, 30, 100), kp_ov_lerp8(40, ab, 30, 100),
+            kp_ov_lerp8(16, ar, 18, 100), kp_ov_lerp8(21, ag, 18, 100), kp_ov_lerp8(29, ab, 18, 100),
+            252);
+        kp_ov_stroke_rounded(rgba_out, w, h, rx0 + 8, ry, pw - 16, rh, 6, acc);
+        kp_ov_fill_rect(rgba_out, w, h, rx0 + 10, ry + 4, 3, rh - 8, acc);
+      } else {
+        uint8_t br = (i & 1u) ? 17 : 14;
+        uint8_t bg = (i & 1u) ? 21 : 18;
+        uint8_t bb = (i & 1u) ? 29 : 25;
+        kp_ov_fill_rounded_grad(rgba_out, w, h, rx0 + 8, ry, pw - 16, rh, 6,
+                                br, bg, bb, br, bg, bb, 232);
+      }
+
+      /* Device status dot */
+      uint32_t dot_col = !td->online ? kp_ov_rgba(220, 82, 82, 255)
+                                     : (td->power_on ? acc : kp_ov_rgba(84, 96, 114, 255));
+      kp_ov_fill_circle(rgba_out, w, h, rx0 + 22, ry + 13, 4, dot_col);
+
+      char dname[40], dmeta[24];
+      memcpy(dname, td->name, sizeof(dname));
+      dname[sizeof(dname) - 1] = 0;
+      memcpy(dmeta, td->meta, sizeof(dmeta));
+      dmeta[sizeof(dmeta) - 1] = 0;
+
+      kp_ov_draw_text(rgba_out, w, h, rx0 + 32, ry + 4, 1, 184, dname, active ? white : light);
+      kp_ov_draw_text(rgba_out, w, h, rx0 + 32, ry + 15, 1, 184,
+                      dmeta[0] ? dmeta : (td->online ? "ONLINE" : "OFFLINE"), muted);
+
+      /* Right ON / OFF toggle pill */
+      int pill_x = rx0 + pw - 74;
+      int pill_y = ry + 5;
+      int pill_w = 60;
+      int pill_h = 17;
+      if (td->pending) {
+        kp_ov_fill_rounded_grad(rgba_out, w, h, pill_x, pill_y, pill_w, pill_h, 5,
+                                42, 50, 64, 32, 38, 50, 250);
+        kp_ov_stroke_rounded(rgba_out, w, h, pill_x, pill_y, pill_w, pill_h, 5, acc);
+        kp_ov_draw_text_centered(rgba_out, w, h, pill_x, pill_y + 5, pill_w, 1, "...", acc);
+      } else if (td->power_on) {
+        kp_ov_fill_rounded_grad(rgba_out, w, h, pill_x, pill_y, pill_w, pill_h, 5,
+                                ar, ag, ab, ar, ag, ab, 255);
+        kp_ov_draw_text_centered(rgba_out, w, h, pill_x, pill_y + 5, pill_w, 1, "LIGADO", dark_fg);
+      } else {
+        kp_ov_fill_rounded_grad(rgba_out, w, h, pill_x, pill_y, pill_w, pill_h, 5,
+                                26, 32, 44, 20, 25, 35, 245);
+        kp_ov_stroke_rounded(rgba_out, w, h, pill_x, pill_y, pill_w, pill_h, 5, card_border);
+        kp_ov_draw_text_centered(rgba_out, w, h, pill_x, pill_y + 5, pill_w, 1, "DESLIG", muted);
       }
     }
   }
 
-  /* 5. Compact KPlayer Footer Legend */
-  kp_ov_fill_rect(rgba_out, w, h, 12, 274, w - 24, 1, card_border);
-  kp_ov_draw_text(rgba_out, w, h, 14, 279, 1, w - 28, "^v MENU   <> VOL/MODO  B OK", muted);
-  kp_ov_draw_text(rgba_out, w, h, 14, 290, 1, w - 28, "L2/R2 FAIXA   A/L3+R3 SAIR", acc);
+  /* Bottom Sync / Refresh Action Row in Tuya Window */
+  bool sync_sel = (right_focused && st->tuya_selected == st->tuya_total);
+  if (sync_sel) {
+    kp_ov_fill_rounded_grad(
+        rgba_out, w, h, rx0 + 8, 272, pw - 16, 19, 5,
+        kp_ov_lerp8(24, ar, 30, 100), kp_ov_lerp8(30, ag, 30, 100), kp_ov_lerp8(40, ab, 30, 100),
+        kp_ov_lerp8(16, ar, 18, 100), kp_ov_lerp8(21, ag, 18, 100), kp_ov_lerp8(29, ab, 18, 100),
+        252);
+    kp_ov_stroke_rounded(rgba_out, w, h, rx0 + 8, 272, pw - 16, 19, 5, acc);
+    kp_ov_fill_rect(rgba_out, w, h, rx0 + 10, 275, 3, 13, acc);
+  } else {
+    kp_ov_fill_rounded_grad(rgba_out, w, h, rx0 + 8, 272, pw - 16, 19, 5,
+                            20, 25, 34, 15, 19, 27, 238);
+    kp_ov_stroke_rounded(rgba_out, w, h, rx0 + 8, 272, pw - 16, 19, 5, card_border);
+  }
+  kp_ov_draw_text(rgba_out, w, h, rx0 + 18, 278, 1, 185,
+                  st->tuya_busy ? "SINCRONIZANDO..." : "ATUALIZAR DISPOSITIVOS",
+                  sync_sel ? white : light);
+  kp_ov_draw_text_right(rgba_out, w, h, rx0 + pw - 15, 278, 1,
+                        st->tuya_busy ? "..." : "Y / B",
+                        (sync_sel || st->tuya_busy) ? acc : muted);
+
+  /* Right Window Footer */
+  kp_ov_fill_rect(rgba_out, w, h, rx0 + 12, 294, pw - 24, 1, card_border);
+  kp_ov_draw_text(rgba_out, w, h, rx0 + 12, 299, 1, pw - 24, "^v DISP   B/<> LIGAR/DESLIG", muted);
+  kp_ov_draw_text(rgba_out, w, h, rx0 + 12, 309, 1, pw - 24, "Y SYNC   L1/R1 ABAS   A SAIR", acc);
 }
 
 #endif /* KPLAYER_OVERLAY_SHARED_H */

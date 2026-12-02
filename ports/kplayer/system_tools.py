@@ -38,8 +38,11 @@ BACKUP_FILES = (
     "watch_history.cfg",
     "iptv_favorites.cfg",
     "radio-favorites.tsv",
+    "radio-cache.tsv",
     "weather.cfg",
     "system-audio.json",
+    "tuya_miniplayer.cfg",
+    "tuya_cache.tsv",
 )
 
 BACKUP_DIRS = (

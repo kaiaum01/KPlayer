@@ -24,11 +24,13 @@ static int tuya_selected = 0;
 static int tuya_offset = 0;
 static int tuya_filter = 0; /* 0=Todos, 1=Luzes, 2=Tomadas, 3=Clima, 4=Sensores */
 static bool tuya_config_open = false;
-static int tuya_config_row = 0; /* 0=Power, 1=Brilho/Temp, 2=Cor/Modo, 3=Timer */
+static int tuya_config_row = 0; /* 0=Power, 1=Brilho/Temp, 2=Cor/Modo, 3=Timer, 4=Mini-Player */
 static int tuya_countdown_idx = 0;
 static bool tuya_linked = false;
 static char tuya_linked_user[48] = "";
 static char tuya_cloud_err[128] = "";
+static char tuya_mp_hidden[TUYA_MAX_DEVICES][72];
+static int tuya_mp_hidden_count = 0;
 
 /* Smart Life QR Code Login + In-App Virtual Keyboard state (no .cfg editing!) */
 #define TUYA_QR_MAX_DIM 45
@@ -106,6 +108,56 @@ static void tuya_load_saved_user_code(void) {
     }
   }
   fclose(f);
+}
+
+static void tuya_mp_hidden_load(void) {
+  tuya_mp_hidden_count = 0;
+  FILE *f = fopen("tuya_miniplayer.cfg", "r");
+  if (!f) return;
+  char line[128];
+  while (tuya_mp_hidden_count < TUYA_MAX_DEVICES && fgets(line, sizeof(line), f)) {
+    line[strcspn(line, "\r\n \t")] = 0;
+    if (!strncmp(line, "hide:", 5) && line[5]) {
+      snprintf(tuya_mp_hidden[tuya_mp_hidden_count++], sizeof(tuya_mp_hidden[0]), "%.71s", line + 5);
+    }
+  }
+  fclose(f);
+}
+
+static bool tuya_mp_is_hidden(const char *dev_id) {
+  if (!dev_id || !dev_id[0]) return false;
+  for (int i = 0; i < tuya_mp_hidden_count; i++) {
+    if (!strcmp(tuya_mp_hidden[i], dev_id)) return true;
+  }
+  return false;
+}
+
+static void tuya_mp_toggle_hidden(const char *dev_id) {
+  if (!dev_id || !dev_id[0]) return;
+  int found = -1;
+  for (int i = 0; i < tuya_mp_hidden_count; i++) {
+    if (!strcmp(tuya_mp_hidden[i], dev_id)) {
+      found = i;
+      break;
+    }
+  }
+  if (found >= 0) {
+    memmove(&tuya_mp_hidden[found], &tuya_mp_hidden[found + 1],
+            (size_t)(tuya_mp_hidden_count - found - 1) * sizeof(tuya_mp_hidden[0]));
+    tuya_mp_hidden_count--;
+  } else if (tuya_mp_hidden_count < TUYA_MAX_DEVICES) {
+    snprintf(tuya_mp_hidden[tuya_mp_hidden_count++], sizeof(tuya_mp_hidden[0]), "%.71s", dev_id);
+  }
+  FILE *f = fopen("tuya_miniplayer.tmp", "w");
+  if (!f) return;
+  for (int i = 0; i < tuya_mp_hidden_count; i++) {
+    fprintf(f, "hide:%s\n", tuya_mp_hidden[i]);
+  }
+  if (fclose(f) == 0) {
+    (void)rename("tuya_miniplayer.tmp", "tuya_miniplayer.cfg");
+  } else {
+    (void)unlink("tuya_miniplayer.tmp");
+  }
 }
 
 static void tuya_read_status(void) {
@@ -311,6 +363,7 @@ static void tuya_open(void) {
   tuya_config_row = 0;
   tuya_filter = 0;
   tuya_load_saved_user_code();
+  tuya_mp_hidden_load();
   tuya_read_cache();
   tuya_start_job(0, "", "", "", "bool");
   mode = 20;
@@ -442,8 +495,8 @@ static void tuya_key(SDL_Keycode k) {
       tuya_config_open = false;
       return;
     }
-    if (k == SDLK_UP) tuya_config_row = (tuya_config_row + 3) % 4;
-    else if (k == SDLK_DOWN) tuya_config_row = (tuya_config_row + 1) % 4;
+    if (k == SDLK_UP) tuya_config_row = (tuya_config_row + 4) % 5;
+    else if (k == SDLK_DOWN) tuya_config_row = (tuya_config_row + 1) % 5;
     else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
       int dir = (k == SDLK_RIGHT) ? 1 : -1;
       if (tuya_config_row == 0) {
@@ -478,11 +531,17 @@ static void tuya_key(SDL_Keycode k) {
         char vbuf[16];
         snprintf(vbuf, sizeof(vbuf), "%d", cd_vals[tuya_countdown_idx]);
         tuya_start_job(1, d->id, "countdown_1", vbuf, "int");
+      } else if (tuya_config_row == 4) {
+        tuya_mp_toggle_hidden(d->id);
+        notify(tuya_mp_is_hidden(d->id) ? "Oculto no Mini-Player" : "Visivel no Mini-Player");
       }
     } else if (k == SDLK_RETURN) {
       if (tuya_config_row == 0) {
         d->power_on = !d->power_on;
         tuya_start_job(1, d->id, d->power_code, d->power_on ? "true" : "false", "bool");
+      } else if (tuya_config_row == 4) {
+        tuya_mp_toggle_hidden(d->id);
+        notify(tuya_mp_is_hidden(d->id) ? "Oculto no Mini-Player" : "Visivel no Mini-Player");
       }
     }
     return;
@@ -683,13 +742,14 @@ static void draw_tuya(void) {
     centered(d->power_on ? "LIGADO" : "DESLIGADO", 502, 69, 104, 12, d->power_on ? bg : muted);
 
     static const char *const cd_lbls[5] = {"Off", "15 min", "30 min", "1 hora", "2 horas"};
-    const char *rlabels[4] = {
+    const char *rlabels[5] = {
         "Energia (Ligar / Desligar)",
         !strcmp(d->kind, "climate") ? "Temperatura Alvo (16-30°C)" : "Brilho (10% - 100%)",
         "Temperatura de Cor (Quente / Frio)",
         "Timer de Desligamento",
+        "Exibir no Mini-Player",
     };
-    char rvals[4][48];
+    char rvals[5][48];
     snprintf(rvals[0], sizeof(rvals[0]), "%s", d->power_on ? "Ligado" : "Desligado");
     if (!strcmp(d->kind, "climate"))
       snprintf(rvals[1], sizeof(rvals[1]), "%d°C", d->temp_val > 0 ? d->temp_val : 22);
@@ -697,13 +757,14 @@ static void draw_tuya(void) {
       snprintf(rvals[1], sizeof(rvals[1]), "%d%%", d->brightness / 10);
     snprintf(rvals[2], sizeof(rvals[2]), "%d%%", d->temp_val / 10);
     snprintf(rvals[3], sizeof(rvals[3]), "%s", cd_lbls[tuya_countdown_idx % 5]);
+    snprintf(rvals[4], sizeof(rvals[4]), "%s", tuya_mp_is_hidden(d->id) ? "Nao (Oculto)" : "Sim (Ativo)");
 
-    for (int i = 0; i < 4; i++) {
-      int ry = 132 + i * 68;
+    for (int i = 0; i < 5; i++) {
+      int ry = 128 + i * 58;
       bool foc = (i == tuya_config_row);
-      card(16, ry, 608, 58, 12, foc, panel);
-      label(rlabels[i], 30, ry + 19, 15, textc, 380);
-      label(rvals[i], 430, ry + 19, 15, foc ? accent : muted, 180);
+      card(16, ry, 608, 50, 11, foc, panel);
+      label(rlabels[i], 30, ry + 15, 14, textc, 380);
+      label(rvals[i], 430, ry + 15, 14, foc ? accent : muted, 180);
     }
 
     if (st_msg[0]) label(st_msg, 18, 434, 11, accent, 580);

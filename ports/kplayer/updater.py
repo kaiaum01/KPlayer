@@ -53,12 +53,16 @@ PRESERVE_PREFIXES = (
     "kplayer/history.txt",
     "kplayer/favorites.txt",
     "kplayer/radio-favorites.tsv",
+    "kplayer/radio-cache.tsv",
     "kplayer/resume.cfg",
     "kplayer/log.txt",
     "kplayer/.system-inject-state.json",
     "kplayer/system-audio.json",
     "kplayer/tuya_user.txt",
     "kplayer/tuya_session.json",
+    "kplayer/tuya_cache.tsv",
+    "kplayer/tuya_status.txt",
+    "kplayer/tuya_miniplayer.cfg",
 )
 
 EXECUTABLE_NAMES = {

@@ -487,6 +487,27 @@ static const char *radio_path_for_filter(int filter) {
   return paths[filter >= 0 && filter < 5 ? filter : 0];
 }
 
+static void radio_save_cache(const RadioStation *stations, int count) {
+  if (!stations || count <= 0) return;
+  FILE *f = fopen("radio-cache.tmp", "w");
+  if (!f) return;
+  bool ok = true;
+  for (int i = 0; i < count; i++) {
+    if (!stations[i].name[0] || !stations[i].url[0]) continue;
+    if (strncmp(stations[i].url, "http://", 7) && strncmp(stations[i].url, "https://", 8)) continue;
+    char name[sizeof(stations[i].name)];
+    char tag[32];
+    snprintf(name, sizeof(name), "%.127s", stations[i].name);
+    snprintf(tag, sizeof(tag), "%.23s", stations[i].country[0] ? stations[i].country : "BR");
+    for (char *s = name; *s; s++) if (*s == '\t' || *s == '\r' || *s == '\n') *s = ' ';
+    for (char *s = tag; *s; s++) if (*s == '\t' || *s == '\r' || *s == '\n') *s = ' ';
+    if (fprintf(f, "%s\t%s\t%s\n", name, stations[i].url, tag) < 0) ok = false;
+  }
+  if (fclose(f)) ok = false;
+  if (ok) (void)rename("radio-cache.tmp", "radio-cache.tsv");
+  else (void)unlink("radio-cache.tmp");
+}
+
 static void *radio_catalog_worker(void *argument) {
   int filter = *(int *)argument;
   free(argument);
@@ -501,6 +522,7 @@ static void *radio_catalog_worker(void *argument) {
   } else if (radio_http_get(radio_path_for_filter(filter), &body)) {
     count = radio_parse_stations(body, found, RADIO_MAX_STATIONS);
     free(body);
+    if (count > 0) radio_save_cache(found, count);
   }
   pthread_mutex_lock(&radio_mutex);
   if (filter == radio_filter) {

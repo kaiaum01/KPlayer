@@ -1,7 +1,15 @@
-Spanish LALIGA	Real Sociedad	0 - 0	Real Madrid	13'	Reale Arena	401882698	esp.1	in|EU	Posse 31.1% x 68.9% • No gol 0 x 0 • Escanteios 0 x 1
+English Premier League	Chelsea	0 - 0	C Palace	INT	Stamford Bridge	401879222	eng.1	in|EU	Posse 72.7% x 27.3% • No gol 4 x 0 • Escanteios 2 x 0
+English Premier League	Hull	0 - 1	Nottm Forest	45'+6'	The MKM Stadium	401879220	eng.1	in|EU	Gols: 43' R. Yates • Posse 39.7% x 60.3% • No gol 5 x 3 • Escanteios 5 x 2
+English Premier League	Liverpool	1 - 1	Sunderland	INT	Anfield	401879219	eng.1	in|EU	Gols: 9' F. Wirtz, 33' W. Isidor • Posse 65.6% x 34.4% • No gol 2 x 1 • Escanteios 4 x 1
+English Premier League	Man City	2 - 0	Leeds	INT	Etihad Stadium	401879218	eng.1	in|EU	Gols: 28' E. Fernández, 40' E. Haaland • Posse 55.3% x 44.7% • No gol 3 x 0 • Escanteios 1 x 1
+English Premier League	Bournemouth	0 - 0	Brighton	6'	Vitality Stadium	401879223	eng.1	in|EU	Posse 30.6% x 69.4% • No gol 0 x 0 • Escanteios 0 x 0
+English Premier League	Aston Villa	0 - 0	Everton	6'	Villa Park	401878751	eng.1	in|EU	Posse 69.2% x 30.8% • No gol 0 x 0 • Escanteios 1 x 0
+English Premier League	Brentford	0 - 0	Arsenal	6'	Gtech Community Stadium	401878750	eng.1	in|EU	Posse 32% x 68% • No gol 0 x 0 • Escanteios 0 x 0
+English Premier League	Newcastle	0 - 0	Man Utd	6'	St. James' Park	401879217	eng.1	in|EU	Posse 52.7% x 47.3% • No gol 0 x 0 • Escanteios 0 x 0
 Brazilian Serie B	Fortaleza	2 - 0	Criciúma	FIM	Arena Castelão	401912709	bra.2	post|BR	Gols: 27' M. dos Santos, 45'+4' L. Gazal • Posse 42.7% x 57.3% • No gol 5 x 1 • Escanteios 2 x 8
 CONMEBOL Libertadores	Palmeiras	1 - 0	Estudiantes	FIM	Estadio Centenario	401912519	conmebol.libertadores	post|BR	Gols: 52' R. Sosa • Posse 54.5% x 45.5% • No gol 4 x 3 • Escanteios 2 x 5
 CONMEBOL Sudamericana	Atlético-MG	0 - 2	Boca	FIM	Metropolitano Roberto Meléndez	401913961	conmebol.sudamericana	post|BR	Gols: 16' S. Ascacibar, 48' M. Merentiel • Posse 43.3% x 56.7% • No gol 2 x 7 • Escanteios 4 x 4
+Spanish LALIGA	Real Sociedad	0 - 4	Real Madrid	FIM	Reale Arena	401882698	esp.1	post|EU	Gols: 51' E. Camavinga, 65' A. Rüdiger • Posse 43.7% x 56.3% • No gol 3 x 9 • Escanteios 4 x 12
 Brazilian Serie A	Athletico-PR	- : -	São Paulo	Agendado	Arena da Baixada	401841338	bra.1	pre|BR	B para estatísticas, eventos e escalações
 Brazilian Serie A	Bahia	- : -	Atlético-MG	Agendado	Arena Fonte Nova	401841339	bra.1	pre|BR	B para estatísticas, eventos e escalações
 Brazilian Serie A	Cruzeiro	- : -	Internacional	Agendado	Estadio Mineirão	401841340	bra.1	pre|BR	B para estatísticas, eventos e escalações
@@ -12,15 +20,7 @@ Brazilian Serie A	Bragantino	- : -	Fluminense	Agendado	Estádio Municipal Cicero
 Brazilian Serie A	Remo	- : -	Corinthians	Agendado	Mangueirão	401841345	bra.1	pre|BR	B para estatísticas, eventos e escalações
 Brazilian Serie A	Santos	- : -	Botafogo	Agendado	Estádio Vila Belmiro (Urbano Caldeira)	401841346	bra.1	pre|BR	B para estatísticas, eventos e escalações
 Brazilian Serie A	Vasco	- : -	Vitória	Agendado	Estádio São Januário	401841342	bra.1	pre|BR	B para estatísticas, eventos e escalações
-English Premier League	Chelsea	- : -	C Palace	Agendado	Stamford Bridge	401879222	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Hull	- : -	Nottm Forest	Agendado	The MKM Stadium	401879220	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Liverpool	- : -	Sunderland	Agendado	Anfield	401879219	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Man City	- : -	Leeds	Agendado	Etihad Stadium	401879218	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Bournemouth	- : -	Brighton	Agendado	Vitality Stadium	401879223	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Aston Villa	- : -	Everton	Agendado	Villa Park	401878751	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Brentford	- : -	Arsenal	Agendado	Gtech Community Stadium	401878750	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Newcastle	- : -	Man Utd	Agendado	St. James' Park	401879217	eng.1	pre|EU	B para estatísticas, eventos e escalações
-Spanish LALIGA	Barcelona	- : -	Atlético	Agendado	Spotify Camp Nou	401882700	esp.1	pre|EU	B para estatísticas, eventos e escalações
+Spanish LALIGA	Barcelona	- : -	Atlético	Agendado	Spotify Camp Nou	401882700	esp.1	pre|EU	Posse 0% x 0% • No gol 0 x 0 • Escanteios 0 x 0
 Italian Serie A	Bologna	- : -	AS Roma	Agendado	Renato Dall'Ara	401874984	ita.1	pre|EU	B para estatísticas, eventos e escalações
 German Bundesliga	Bayern	- : -	Paderborn	Agendado	Allianz Arena	401884718	ger.1	pre|EU	B para estatísticas, eventos e escalações
 UEFA Champions League	Viking FK	- : -	Feyenoord	Agendado	Viking Stadion	401915290	uefa.champions	pre|EU	B para estatísticas, eventos e escalações
