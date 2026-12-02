@@ -6,7 +6,7 @@
   "platform": "r36s",
   "releaseTag": "v2.1.9",
   "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.1.9",
-  "releasedAt": "2026-12-02T19:27:09Z",
+  "releasedAt": "2026-12-02T20:34:45Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -38,8 +38,8 @@
     "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.9/KPlayer-v2.1.9-R36S.zip",
     "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.1.9/KPlayer-v2.1.9-R36S.zip",
     "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.9/KPlayer-v2.1.9-R36S.zip.sha256",
-    "sha256": "4be618061b6896871bc0b0bc21397e755ffbb5af8cf95599e706c605bb2a429a",
-    "sizeBytes": 18298086
+    "sha256": "d99a2ce66b7d556aa27c7012fc7d8d601e13001cef8bb4f9c0a192ea61683eaf",
+    "sizeBytes": 18323235
   },
   "web": {
     "version": "2.1.9",
