@@ -594,9 +594,9 @@ if [ -f "$LOCAL_CFG" ]; then
     ACTIVE_CFG="$LOCAL_CFG"
 fi
 
-# Keep /usr/local/lib/libkp_overlay.so in sync after KPlayer updates
+# Keep /usr/local/lib/libkp_overlay.so in sync after KPlayer updates (compare bytes, not ZIP mtime)
 if [ -f "$GAMEDIR/libkp_overlay.so" ] && [ -w "/usr/local/lib" ]; then
-    if [ ! -f "/usr/local/lib/libkp_overlay.so" ] || [ "$GAMEDIR/libkp_overlay.so" -nt "/usr/local/lib/libkp_overlay.so" ]; then
+    if [ ! -f "/usr/local/lib/libkp_overlay.so" ] || ! cmp -s "$GAMEDIR/libkp_overlay.so" "/usr/local/lib/libkp_overlay.so"; then
         cp -f "$GAMEDIR/libkp_overlay.so" "/usr/local/lib/libkp_overlay.so.new" 2>/dev/null \
             && chmod 0755 "/usr/local/lib/libkp_overlay.so.new" 2>/dev/null \
             && mv -f "/usr/local/lib/libkp_overlay.so.new" "/usr/local/lib/libkp_overlay.so" 2>/dev/null || true
@@ -795,7 +795,7 @@ def get_status(
         "daemon_running": daemon_running,
         "es_bgm_muted": bool(state.get("installed")),
         "tracks_count": tracks_count,
-        "version": "2.1.8",
+        "version": "2.1.9",
     }
 
 
@@ -974,7 +974,7 @@ def install_system_miniplayer(
         )
     )
     state = {
-        "version": "2.1.8",
+        "version": "2.1.9",
         "installed": True,
         "gamedir": str(gamedir),
         "preload_existed_before": prev_state.get(

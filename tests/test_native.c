@@ -1041,6 +1041,34 @@ int main(void) {
       assert(sm.l2_btn == 6 && sm.r2_btn == 7 && sm.a_btn == 0 && sm.b_btn == 1);
       assert(sm.dpup_btn == 8 && sm.dpdown_btn == 9 && sm.dpleft_btn == 10 && sm.dpright_btn == 11);
 
+      /* 0-track Mini-Player JSON must still succeed when bg_audio_enabled is true */
+      BgMpState empty_mp;
+      assert(bg_mp_parse_json_buf(
+          "{\"bg_audio_enabled\":true,\"auto_play\":false,\"media_type\":\"none\",\"tracks\":[]}",
+          &empty_mp));
+      assert(empty_mp.track_count == 0 && !empty_mp.auto_play);
+      assert((bg_mp_handle_action(&empty_mp, BG_ACT_L3_R3) & BG_RES_OPEN_OVERLAY) &&
+             empty_mp.overlay_open);
+      /* Disabled 0-track JSON and invalid JSON must fail */
+      assert(!bg_mp_parse_json_buf("{\"bg_audio_enabled\":false,\"tracks\":[]}", &empty_mp));
+      assert(!bg_mp_parse_json_buf("not-json", &empty_mp));
+
+      /* SDL_GAMECONTROLLERCONFIG_FILE loader must require name match so DB line 1 isn't misapplied */
+      char db_path[PATH_MAX];
+      snprintf(db_path, sizeof(db_path), "%s/gamecontrollerdb.txt", fm_tmp);
+      FILE *dbf = fopen(db_path, "wb");
+      assert(dbf != NULL);
+      fprintf(dbf,
+              "030000005e0400008e02000010010000,Xbox 360 Controller,a:b0,b:b1,leftstick:b9,rightstick:b10,platform:Linux,\n"
+              "%s",
+              r36s_cfg);
+      fclose(dbf);
+      BgSdlMap sm_file;
+      assert(bg_mp_load_sdl_mapping_file(db_path, "GO-Super Gamepad", &sm_file));
+      assert(sm_file.valid && sm_file.l3_btn == 12 && sm_file.r3_btn == 13);
+      assert(!bg_mp_load_sdl_mapping_file(db_path, "Unknown Unlisted Pad", &sm_file));
+      unlink(db_path);
+
       KpOverlayShared ov;
       memset(&ov, 0, sizeof(ov));
       assert(KP_OV_VERSION == 5u && KP_OV_ROW_COUNT == 7);
@@ -1202,6 +1230,20 @@ int main(void) {
       draw_tuya();
       tuya_qr_open = false;
       tuya_qr_dim = 0;
+      /* In-app Smart Life User Code virtual keyboard smoke test */
+      tuya_open_kbd();
+      assert(tuya_kbd_open);
+      snprintf(tuya_qr_user_code, sizeof(tuya_qr_user_code), "AB12");
+      tuya_kbd_row = 0;
+      tuya_kbd_col = 0;
+      draw_tuya();
+      tuya_kbd_key(SDLK_SPACE);
+      assert(strcmp(tuya_qr_user_code, "AB1") == 0);
+      tuya_kbd_key(SDLK_RETURN);
+      assert(strlen(tuya_qr_user_code) == 4);
+      tuya_kbd_key(SDLK_BACKSPACE);
+      assert(!tuya_kbd_open);
+      tuya_qr_user_code[0] = 0;
       tuya_count = 0;
     }
 

@@ -1,110 +1,38 @@
-"""Unit tests for ports/kplayer/tuya_ctl.py (Tuya Smart IoT engine)."""
+"""Unit tests for ports/kplayer/tuya_ctl.py (Smart Life US QR-only engine)."""
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
-import struct
 import sys
 import tempfile
 import unittest
-import zlib
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ports" / "kplayer"))
 import tuya_ctl  # noqa: E402
 
 
-class TuyaCtlTests(unittest.TestCase):
-    def test_pure_python_aes128_ecb_nist_fips197_vector(self) -> None:
-        # Official NIST FIPS-197 Appendix B test vector
-        key = bytes.fromhex("2b7e151628aed2a6abf7158809cf4f3c")
-        plaintext = bytes.fromhex("3243f6a8885a308d313198a2e0370734")
-        expected_block = bytes.fromhex("3925841d02dc09fbdc118597196a0b32")
+class SmartLifeUsQrTests(unittest.TestCase):
+    def test_legacy_cloud_openapi_and_lan_code_removed(self) -> None:
+        for legacy_attr in (
+            "TUYA_UDP_KEY",
+            "tuya_cloud_sign",
+            "decode_udp_packet",
+            "discover_lan",
+            "send_lan_dps",
+            "load_local_registry",
+            "save_local_registry",
+            "aes_ecb_encrypt",
+            "is_private_lan_ipv4",
+        ):
+            self.assertFalse(hasattr(tuya_ctl, legacy_attr), f"Legacy symbol still present: {legacy_attr}")
+        self.assertEqual(tuya_ctl.TUYA_US_ENDPOINT, "https://apigw.tuyaus.com")
+        self.assertEqual(tuya_ctl.TUYA_SHARING_GATEWAY, "https://apigw.iotbing.com")
 
-        rk = tuya_ctl._aes128_expand_key(key)
-        self.assertEqual(tuya_ctl._aes128_encrypt_block(plaintext, rk), expected_block)
-        self.assertEqual(tuya_ctl._aes128_decrypt_block(expected_block, rk), plaintext)
-
-        # Round-trip with PKCS7 padding
-        msg = b'{"gwId":"bf1234567890","ip":"192.168.1.55","version":"3.3"}'
-        ct = tuya_ctl.aes_ecb_encrypt(msg, tuya_ctl.TUYA_UDP_KEY)
-        self.assertEqual(tuya_ctl.aes_ecb_decrypt(ct, tuya_ctl.TUYA_UDP_KEY), msg)
-
-    def test_udp_packet_decoder_plain_and_encrypted(self) -> None:
-        sample = {"gwId": "bf8901234567", "ip": "192.168.0.42", "version": "3.3", "productKey": "pk_light"}
-        raw_json = json.dumps(sample).encode("utf-8")
-
-        def wrap_udp(payload: bytes) -> bytes:
-            header = struct.pack(">IIIII", 0x000055AA, 0, 0x00, len(payload) + 8, 0)
-            body = header + payload
-            crc = zlib.crc32(body) & 0xFFFFFFFF
-            return body + struct.pack(">II", crc, 0x0000AA55)
-
-        # Plain v3.1/3.2 (port 6666)
-        pkt_plain = wrap_udp(raw_json)
-        decoded_plain = tuya_ctl.decode_udp_packet(pkt_plain)
-        self.assertIsNotNone(decoded_plain)
-        self.assertEqual(decoded_plain["gwId"], "bf8901234567")
-
-        # Encrypted v3.3/3.4 (port 6667)
-        pkt_enc = wrap_udp(tuya_ctl.aes_ecb_encrypt(raw_json, tuya_ctl.TUYA_UDP_KEY))
-        decoded_enc = tuya_ctl.decode_udp_packet(pkt_enc)
-        self.assertIsNotNone(decoded_enc)
-        self.assertEqual(decoded_enc["ip"], "192.168.0.42")
-
-        # Reject malformed frames
-        self.assertIsNone(tuya_ctl.decode_udp_packet(b"short"))
-        self.assertIsNone(tuya_ctl.decode_udp_packet(b"\x00" * 40))
-
-    def test_private_lan_ipv4_validation_blocks_loopback_metadata_and_public(self) -> None:
-        self.assertTrue(tuya_ctl.is_private_lan_ipv4("192.168.1.20"))
-        self.assertTrue(tuya_ctl.is_private_lan_ipv4("10.0.0.15"))
-        self.assertTrue(tuya_ctl.is_private_lan_ipv4("172.16.4.8"))
-
-        self.assertFalse(tuya_ctl.is_private_lan_ipv4("127.0.0.1"))
-        self.assertFalse(tuya_ctl.is_private_lan_ipv4("169.254.169.254"))
-        self.assertFalse(tuya_ctl.is_private_lan_ipv4("8.8.8.8"))
-        self.assertFalse(tuya_ctl.is_private_lan_ipv4("0.0.0.0"))
-        self.assertFalse(tuya_ctl.is_private_lan_ipv4("not-an-ip"))
-
-    def test_cloud_hmac_signature_and_tsv_cache(self) -> None:
-        sign, ts = tuya_ctl.tuya_cloud_sign(
-            "demo_client",
-            "demo_secret",
-            "GET",
-            "/v1.0/token?grant_type=1",
-            timestamp_ms="1700000000000",
-        )
-        self.assertEqual(ts, "1700000000000")
-        self.assertEqual(len(sign), 64)
-        self.assertEqual(sign, sign.upper())
-
-        with tempfile.TemporaryDirectory() as tmp:
-            gdir = Path(tmp)
-            tuya_ctl.save_local_registry(
-                gdir,
-                [
-                    {
-                        "id": "eb92a4c012345678",
-                        "name": "Luz Sala",
-                        "room": "Sala",
-                        "category": "dj",
-                        "ip": "192.168.1.44",
-                        "version": "3.3",
-                        "status": [{"code": "switch_led", "value": True}, {"code": "bright_value_v2", "value": 800}],
-                    }
-                ],
-            )
-            res = tuya_ctl.list_all_devices(gdir, scan_lan=False)
-            self.assertTrue(res["ok"])
-            self.assertEqual(len(res["devices"]), 1)
-            self.assertEqual(res["devices"][0]["kind"], "light")
-            self.assertTrue(res["devices"][0]["powerOn"])
-            tuya_ctl.write_tsv_cache(gdir, res)
-            tsv = (gdir / "tuya_cache.tsv").read_text(encoding="utf-8")
-            self.assertIn("Luz Sala", tsv)
-            self.assertIn("192.168.1.44", tsv)
-
-    def test_pure_python_aes128_gcm_nist_vector_and_tuya_sharing_wire_format(self) -> None:
+    def test_pure_python_aes128_gcm_nist_vector_and_official_sharing_secret(self) -> None:
         # NIST SP 800-38D Test Case 2 (128-bit zero key, 96-bit zero IV, 16-byte zero plaintext)
         key = bytes(16)
         nonce = bytes(12)
@@ -119,18 +47,28 @@ class TuyaCtlTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tuya_ctl.aes128_gcm_decrypt(ct, bad_tag, key, nonce)
 
-        # Tuya Device Sharing secret, sign, and encrypt/decrypt round-trip
+        # Verify tuya_sharing_secret matches official tuya-device-sharing-sdk CustomerApi:
+        # hmac.new(rid.encode(), message.encode(), sha256).hexdigest()[:16]
         rid = "12345678-1234-4123-8123-123456789abc"
         hash_key = "0123456789abcdef0123456789abcdef"
+        expected_no_sid = hmac.new(rid.encode("utf-8"), hash_key.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
         secret = tuya_ctl.tuya_sharing_secret(rid, "", hash_key)
+        self.assertEqual(secret, expected_no_sid)
         self.assertEqual(len(secret), 16)
 
+        sid = "abcdef0123456789"
+        ecode = "".join(sid[ord(sid[i]) % 16] for i in range(16))
+        expected_with_sid = hmac.new(
+            rid.encode("utf-8"), f"{hash_key}_{ecode}".encode("utf-8"), hashlib.sha256
+        ).hexdigest()[:16]
+        self.assertEqual(tuya_ctl.tuya_sharing_secret(rid, sid, hash_key), expected_with_sid)
+
+        # Encrypt/decrypt round-trip
         payload_json = '{"homeId":"987654321"}'
         enc_wire = tuya_ctl.tuya_sharing_encrypt(payload_json, secret)
-        # Wire encrypt = b64(12-byte nonce)[16 chars] + b64(ct+tag)
-        nonce_dec = tuya_ctl.base64.b64decode(enc_wire[:16])
-        ct_tag_dec = tuya_ctl.base64.b64decode(enc_wire[16:])
-        single_b64 = tuya_ctl.base64.b64encode(nonce_dec + ct_tag_dec).decode("ascii")
+        nonce_dec = base64.b64decode(enc_wire[:16])
+        ct_tag_dec = base64.b64decode(enc_wire[16:])
+        single_b64 = base64.b64encode(nonce_dec + ct_tag_dec).decode("ascii")
         self.assertEqual(tuya_ctl.tuya_sharing_decrypt(single_b64, secret), payload_json)
 
         sig = tuya_ctl.tuya_sharing_sign(
@@ -147,12 +85,14 @@ class TuyaCtlTests(unittest.TestCase):
         )
         self.assertEqual(len(sig), 64)
 
-    def test_allowed_tuya_endpoint_and_qr_v5_smartlife_token(self) -> None:
+    def test_us_only_endpoint_allowlist_and_qr_v5_smartlife_token(self) -> None:
         self.assertTrue(tuya_ctl.is_allowed_tuya_endpoint("https://apigw.iotbing.com"))
         self.assertTrue(tuya_ctl.is_allowed_tuya_endpoint("https://apigw.tuyaus.com/path"))
-        self.assertTrue(tuya_ctl.is_allowed_tuya_endpoint("https://openapi.tuyaeu.com"))
-        self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("http://apigw.iotbing.com"))
-        self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("https://evil-iotbing.com"))
+        self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("https://openapi.tuyaeu.com"))
+        self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("https://apigw.tuyaeu.com"))
+        self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("https://apigw.tuyacn.com"))
+        self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("http://apigw.tuyaus.com"))
+        self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("https://evil-tuyaus.com"))
         self.assertFalse(tuya_ctl.is_allowed_tuya_endpoint("https://169.254.169.254/latest"))
 
         import wifi_transfer  # type: ignore
@@ -161,6 +101,96 @@ class TuyaCtlTests(unittest.TestCase):
         matrix = wifi_transfer.encode_qr_matrix(qr_str)
         self.assertGreaterEqual(len(matrix), 33)
         self.assertEqual(len(matrix), len(matrix[0]))
+
+    def test_user_code_session_pinning_and_device_discovery_with_access_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gdir = Path(tmp)
+            tuya_ctl.save_user_code(gdir, "USR998877")
+            self.assertEqual(tuya_ctl.load_saved_user_code(gdir), "USR998877")
+            self.assertTrue((gdir / "tuya_user.txt").is_file())
+
+            # Saving session always normalizes endpoint to US region
+            tuya_ctl.save_tuya_session(
+                gdir,
+                {
+                    "userCode": "USR998877",
+                    "username": "demo@example.com",
+                    "uid": "az123",
+                    "endpoint": "https://apigw.tuyaeu.com",
+                    "terminalId": "term1",
+                    "accessToken": "acc_token_123",
+                    "refreshToken": "ref_token_456",
+                    "expireTimeMs": 9999999999999,
+                },
+            )
+            sess = tuya_ctl.load_tuya_session(gdir)
+            assert sess is not None
+            self.assertEqual(sess["endpoint"], "https://apigw.tuyaus.com")
+
+            # Mock Smart Life US home + device responses
+            def fake_request(_gdir, _sess, method, api_path, params=None, body=None, skip_refresh=False):
+                if api_path == "/v1.0/m/life/users/homes":
+                    return {"success": True, "result": [{"ownerId": 1001, "name": "Minha Casa"}]}
+                if api_path == "/v1.0/m/life/ha/home/devices":
+                    self.assertEqual(params, {"homeId": "1001"})
+                    return {
+                        "success": True,
+                        "result": [
+                            {
+                                "id": "eb92a4c012345678",
+                                "name": "Luz Sala",
+                                "category": "dj",
+                                "online": True,
+                                "status": [
+                                    {"code": "switch_led", "value": True},
+                                    {"code": "bright_value_v2", "value": 800},
+                                ],
+                            }
+                        ],
+                    }
+                return {"success": True, "result": []}
+
+            with mock.patch.object(tuya_ctl, "tuya_sharing_request", side_effect=fake_request):
+                res = tuya_ctl.list_all_devices(gdir)
+                self.assertTrue(res["ok"])
+                self.assertTrue(res["qrLinked"])
+                self.assertEqual(res["region"], "us")
+                self.assertEqual(res["qrUserCode"], "USR998877")
+                self.assertEqual(len(res["devices"]), 1)
+                self.assertEqual(res["devices"][0]["kind"], "light")
+                self.assertEqual(res["devices"][0]["source"], "smartlife")
+                self.assertTrue(res["devices"][0]["powerOn"])
+
+                tuya_ctl.write_tsv_cache(gdir, res)
+                tsv = (gdir / "tuya_cache.tsv").read_text(encoding="utf-8")
+                self.assertIn("Luz Sala", tsv)
+                status_txt = (gdir / "tuya_status.txt").read_text(encoding="utf-8")
+                self.assertTrue(status_txt.startswith("1\tUSR998877\tdemo@example.com\t"))
+
+            # Fallback to /v1.0/m/life/ha/access/devices when homes list yields 0 devices
+            def fake_fallback(_gdir, _sess, method, api_path, params=None, body=None, skip_refresh=False):
+                if api_path == "/v1.0/m/life/users/homes":
+                    return {"success": True, "result": []}
+                if api_path == "/v1.0/m/life/ha/access/devices":
+                    return {
+                        "success": True,
+                        "result": [
+                            {
+                                "id": "eb11223344556677",
+                                "name": "Tomada Quarto",
+                                "category": "cz",
+                                "online": True,
+                                "status": [{"code": "switch_1", "value": False}],
+                            }
+                        ],
+                    }
+                return {"success": True, "result": []}
+
+            with mock.patch.object(tuya_ctl, "tuya_sharing_request", side_effect=fake_fallback):
+                res_fb = tuya_ctl.list_all_devices(gdir)
+                self.assertEqual(len(res_fb["devices"]), 1)
+                self.assertEqual(res_fb["devices"][0]["name"], "Tomada Quarto")
+                self.assertEqual(res_fb["devices"][0]["kind"], "plug")
 
 
 if __name__ == "__main__":

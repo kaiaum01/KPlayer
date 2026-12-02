@@ -15,7 +15,7 @@ SPEC.loader.exec_module(updater)
 class UpdaterLauncherTest(unittest.TestCase):
     def test_kplayer_sh_supports_v217_bg_audio_handoff_and_system_inject(self) -> None:
         sh = (BASE / "ports/KPlayer.sh").read_text(encoding="utf-8")
-        self.assertIn('KPLAYER_VERSION="2.1.8"', sh)
+        self.assertIn('KPLAYER_VERSION="2.1.9"', sh)
         self.assertIn('"$result" -eq 43', sh)
         self.assertNotIn('"$result" -eq 44', sh)
         self.assertIn("bg_audio.py", sh)
@@ -26,6 +26,10 @@ class UpdaterLauncherTest(unittest.TestCase):
         self.assertTrue((BASE / "ports/kplayer/bg_audio.py").is_file())
         self.assertTrue((BASE / "ports/kplayer/pdf_ops.py").is_file())
         self.assertTrue((BASE / "ports/kplayer/system_inject.py").is_file())
+        self.assertIn("kplayer/tuya_user.txt", updater.PRESERVE_PREFIXES)
+        self.assertIn("kplayer/tuya_session.json", updater.PRESERVE_PREFIXES)
+        self.assertNotIn("kplayer/tuya.cfg", updater.PRESERVE_PREFIXES)
+        self.assertNotIn("kplayer/tuya_devices.json", updater.PRESERVE_PREFIXES)
 
     def test_restores_stable_kplayer_sh_cleans_broken_v208_and_never_touches_xml(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

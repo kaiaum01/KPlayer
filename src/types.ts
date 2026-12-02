@@ -300,8 +300,7 @@ export interface TuyaDevice {
   ip: string;
   version: string;
   online: boolean;
-  hasLocalKey: boolean;
-  source: 'smartlife' | 'cloud' | 'lan' | 'cloud+lan' | 'local';
+  source: 'smartlife';
   powerCode: string;
   powerOn: boolean;
   status: TuyaDpStatus[];
@@ -310,13 +309,11 @@ export interface TuyaDevice {
 
 export interface TuyaDiscoveryResponse {
   ok: boolean;
-  cloudConfigured: boolean;
   qrLinked: boolean;
   qrUserCode?: string;
   qrUsername?: string;
-  region: 'us' | 'eu' | 'cn' | 'in';
+  region: 'us';
   cloudError?: string;
-  lanDiscovered: number;
   devices: TuyaDevice[];
 }
 

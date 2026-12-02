@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native in-game background audio & KPlayer Mini-Player handoff for KPlayer R36S (v2.1.7).
+"""Native in-game background audio & KPlayer Mini-Player handoff for KPlayer R36S (v2.1.9).
 
 Invoked by `ports/KPlayer.sh` when `./kplayer` exits with code 43 after writing
 `ports/kplayer/.bg-launch.json`. Keeps music/radio playback alive while a
@@ -148,7 +148,7 @@ def validate_launch_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "target_path": str(target_path),
         "target_args": target_args,
         "is_script": is_script,
-        "bg_audio_enabled": has_playable,
+        "bg_audio_enabled": bg_enabled,
         "auto_play": auto_play if has_playable else False,
         "media_type": media_type if has_playable else "none",
         "media_uri": media_uri if has_playable else "",
@@ -438,6 +438,30 @@ def run_handoff(payload_path: Path) -> int:
     clean_json_path: Path | None = None
     overlay_shm_path: Path | None = None
 
+    if validated["bg_audio_enabled"] and not validated["tracks"]:
+        audio_exts = {".mp3", ".ogg", ".flac", ".wav", ".m4a", ".aac", ".opus"}
+        fallback_tracks: list[dict[str, str]] = []
+        for candidate_dir in (Path("/roms/bgmusic"), Path("/roms2/bgmusic"), gamedir / "midias"):
+            if not candidate_dir.is_dir():
+                continue
+            try:
+                for p in sorted(candidate_dir.iterdir()):
+                    if p.is_file() and p.suffix.lower() in audio_exts:
+                        fallback_tracks.append({"uri": str(p), "title": p.stem[:120], "type": "music"})
+                        if len(fallback_tracks) >= MAX_TRACKS:
+                            break
+            except OSError:
+                continue
+            if fallback_tracks:
+                break
+        if fallback_tracks:
+            validated["tracks"] = fallback_tracks
+            validated["track_index"] = 0
+            validated["media_type"] = "music"
+            validated["media_uri"] = fallback_tracks[0]["uri"]
+            if not validated["title"]:
+                validated["title"] = fallback_tracks[0]["title"]
+
     if validated["bg_audio_enabled"]:
         try:
             shm_fd, shm_raw = tempfile.mkstemp(prefix="kp-ov-", suffix=".shm")
@@ -445,6 +469,10 @@ def run_handoff(payload_path: Path) -> int:
                 os.ftruncate(shm_fd, 4096)
             finally:
                 os.close(shm_fd)
+            try:
+                os.chmod(shm_raw, 0o666)
+            except OSError:
+                pass
             overlay_shm_path = Path(shm_raw)
         except OSError:
             overlay_shm_path = None

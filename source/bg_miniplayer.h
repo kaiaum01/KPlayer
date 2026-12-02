@@ -246,7 +246,8 @@ static bool bg_sdl_parse_line(const char *line, size_t len,
   return m->valid;
 }
 
-static bool bg_mp_parse_sdl_mapping(const char *cfg, const char *dev_name, BgSdlMap *out) {
+static bool bg_mp_parse_sdl_mapping_ex(const char *cfg, const char *dev_name,
+                                       bool require_name_match, BgSdlMap *out) {
   bg_sdl_map_reset(out);
   if (!cfg || !cfg[0] || !out) return false;
 
@@ -274,11 +275,43 @@ static bool bg_mp_parse_sdl_mapping(const char *cfg, const char *dev_name, BgSdl
     p = nl + 1;
   }
 
-  if (first_valid.valid) {
+  if (!require_name_match && first_valid.valid) {
     *out = first_valid;
     return true;
   }
   return false;
+}
+
+static bool bg_mp_parse_sdl_mapping(const char *cfg, const char *dev_name, BgSdlMap *out) {
+  return bg_mp_parse_sdl_mapping_ex(cfg, dev_name, false, out);
+}
+
+static bool bg_mp_load_sdl_mapping_file(const char *path, const char *dev_name, BgSdlMap *out) {
+  bg_sdl_map_reset(out);
+  if (!path || !path[0] || !dev_name || !dev_name[0] || !out) return false;
+  FILE *f = fopen(path, "rb");
+  if (!f) return false;
+  if (fseek(f, 0, SEEK_END) != 0) {
+    fclose(f);
+    return false;
+  }
+  long sz = ftell(f);
+  if (sz <= 0 || sz > 2 * 1024 * 1024) {
+    fclose(f);
+    return false;
+  }
+  rewind(f);
+  char *buf = (char *)malloc((size_t)sz + 1);
+  if (!buf) {
+    fclose(f);
+    return false;
+  }
+  size_t nr = fread(buf, 1, (size_t)sz, f);
+  fclose(f);
+  buf[nr] = 0;
+  bool ok = bg_mp_parse_sdl_mapping_ex(buf, dev_name, true, out);
+  free(buf);
+  return ok;
 }
 
 /* ==================== SAFE JSON PARSER FOR .bg-launch.json ==================== */
@@ -443,6 +476,7 @@ static bool bg_mp_parse_json_buf(const char *buf, BgMpState *st) {
   char fallback_uri[1024] = "";
   char fallback_title[160] = "";
   bool has_auto_play = false;
+  bool bg_enabled = false;
 
   const char *p = bg_json_skip_ws(buf);
   if (!p || *p != '{') return false;
@@ -458,7 +492,17 @@ static bool bg_mp_parse_json_buf(const char *buf, BgMpState *st) {
     if (*p == ':') p++;
     p = bg_json_skip_ws(p);
 
-    if (!strcmp(key, "media_type")) {
+    if (!strcmp(key, "bg_audio_enabled")) {
+      if (!strncmp(p, "true", 4)) {
+        bg_enabled = true;
+        p += 4;
+      } else if (!strncmp(p, "false", 5)) {
+        bg_enabled = false;
+        p += 5;
+      } else {
+        p = bg_json_skip_value(p);
+      }
+    } else if (!strcmp(key, "media_type")) {
       p = bg_json_read_string(p, fallback_type, sizeof(fallback_type));
     } else if (!strcmp(key, "media_uri")) {
       p = bg_json_read_string(p, fallback_uri, sizeof(fallback_uri));
@@ -545,10 +589,11 @@ static bool bg_mp_parse_json_buf(const char *buf, BgMpState *st) {
     }
   } else {
     st->current_index = 0;
-    if (!has_auto_play) st->auto_play = false;
+    st->auto_play = false;
+    (void)has_auto_play;
   }
 
-  return st->track_count > 0;
+  return st->track_count > 0 || bg_enabled;
 }
 
 static bool bg_mp_load_json_file(const char *path, BgMpState *st) {
@@ -1153,7 +1198,30 @@ static void bg_evdev_configure_device(BgEvdevDev *d) {
   if (d->is_gamepad) {
     const char *sdl_cfg = getenv("SDL_GAMECONTROLLERCONFIG");
     BgSdlMap sm;
-    if (bg_mp_parse_sdl_mapping(sdl_cfg, d->name, &sm) && sm.valid) {
+    bg_sdl_map_reset(&sm);
+    bool mapped = false;
+    if (sdl_cfg && sdl_cfg[0]) {
+      mapped = bg_mp_parse_sdl_mapping(sdl_cfg, d->name, &sm) && sm.valid;
+    }
+    if (!mapped) {
+      const char *sdl_file = getenv("SDL_GAMECONTROLLERCONFIG_FILE");
+      if (sdl_file && sdl_file[0]) {
+        mapped = bg_mp_load_sdl_mapping_file(sdl_file, d->name, &sm) && sm.valid;
+      }
+    }
+    if (!mapped) {
+      static const char *const db_paths[] = {
+          "/roms/ports/PortMaster/gamecontrollerdb.txt",
+          "/roms2/ports/PortMaster/gamecontrollerdb.txt",
+          "/opt/system/Tools/PortMaster/gamecontrollerdb.txt",
+          "/usr/share/sdl2/gamecontrollerdb.txt",
+          "/etc/gamecontrollerdb.txt",
+      };
+      for (size_t i = 0; i < sizeof(db_paths) / sizeof(db_paths[0]) && !mapped; i++) {
+        mapped = bg_mp_load_sdl_mapping_file(db_paths[i], d->name, &sm) && sm.valid;
+      }
+    }
+    if (mapped && sm.valid) {
       if (sm.l3_btn >= 0 && sm.l3_btn < nbtns) d->l3_code = btn_codes[sm.l3_btn];
       if (sm.r3_btn >= 0 && sm.r3_btn < nbtns) d->r3_code = btn_codes[sm.r3_btn];
       if (sm.start_btn >= 0 && sm.start_btn < nbtns) d->start_code = btn_codes[sm.start_btn];
@@ -1169,14 +1237,16 @@ static void bg_evdev_configure_device(BgEvdevDev *d) {
       if (sm.dpright_btn >= 0 && sm.dpright_btn < nbtns) d->right_code = btn_codes[sm.dpright_btn];
     }
 
-    /* Hardware-safe fallbacks for R36S / standard Linux gamepads */
+    /* Hardware-safe fallbacks for R36S / GO-Super / standard Linux gamepads */
     if (d->l3_code < 0) {
       if (bg_evdev_test_bit(keybits, BTN_THUMBL)) d->l3_code = BTN_THUMBL;
       else if (bg_evdev_test_bit(keybits, BTN_TRIGGER_HAPPY3)) d->l3_code = BTN_TRIGGER_HAPPY3;
+      else if (bg_evdev_test_bit(keybits, BTN_TRIGGER_HAPPY5)) d->l3_code = BTN_TRIGGER_HAPPY5;
     }
     if (d->r3_code < 0) {
       if (bg_evdev_test_bit(keybits, BTN_THUMBR)) d->r3_code = BTN_THUMBR;
       else if (bg_evdev_test_bit(keybits, BTN_TRIGGER_HAPPY4)) d->r3_code = BTN_TRIGGER_HAPPY4;
+      else if (bg_evdev_test_bit(keybits, BTN_TRIGGER_HAPPY6)) d->r3_code = BTN_TRIGGER_HAPPY6;
     }
     if (d->start_code < 0) {
       if (bg_evdev_test_bit(keybits, BTN_START)) d->start_code = BTN_START;
@@ -1561,7 +1631,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
             libvlc_errmsg() ? libvlc_errmsg() : "erro desconhecido");
     return 1;
   }
-  libvlc_set_user_agent(inst, "KPlayer/2.1.8 (R36S Background)", "KPlayer/2.1.8");
+  libvlc_set_user_agent(inst, "KPlayer/2.1.9 (R36S Background)", "KPlayer/2.1.9");
   libvlc_media_player_t *mp = libvlc_media_player_new(inst);
   if (!mp) {
     libvlc_release(inst);
@@ -1707,15 +1777,18 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
 
     /*
      * Arbitrate GLES/SDL overlay vs /dev/fb0 fallback cleanly:
-     * - In system_mode (EmulationStation KMS/DRM), NEVER touch /dev/fb0, because
-     *   direct framebuffer writes fight live KMS/GLES buffers and cause severe flicker.
-     * - /dev/fb0 fallback is strictly for non-hooked standalone ports (game_pid > 1)
-     *   where the port process is cleanly paused via SIGSTOP while the menu is open.
+     * - Whenever libkp_overlay.so is actively drawing via GLES/SDL (gl_hook_alive or
+     *   shm->last_draw_ms advances), NEVER touch /dev/fb0 so there is zero KMS flicker.
+     * - If libkp_overlay.so is NOT attached to the active foreground process (e.g. an
+     *   unhooked standalone port OR EmulationStation before reboot), allow an event-driven
+     *   /dev/fb0 fallback after 350ms so L3+R3 ALWAYS shows the Mini-Player, while NEVER
+     *   sending SIGSTOP to EmulationStation (game_pid <= 0).
      */
     bool gl_hook_alive = (shm && shm->last_hook_ms > 0 && (loop_now - shm->last_hook_ms) < 2500);
     bool input_hook_alive =
         (shm && shm->last_input_hook_ms > 0 && (loop_now - shm->last_input_hook_ms) < 2500);
-    if (st.overlay_open && fb.map && shm && shm->last_draw_ms > fb_open_prev_draw_ms) {
+    if (st.overlay_open && fb.map &&
+        (gl_hook_alive || (shm && shm->last_draw_ms > fb_open_prev_draw_ms))) {
       /* GLES/SDL hook took over -> immediately release /dev/fb0 to prevent double-draw flicker */
       bg_fb_close(&fb);
       fb_fallback_pending = false;
@@ -1724,20 +1797,20 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         game_stopped = false;
       }
       fprintf(stderr, "bg_miniplayer: overlay GLES/SDL assumiu, /dev/fb0 liberado\n");
-    } else if (st.overlay_open && fb_fallback_pending && !system_mode && game_pid > 1) {
+    } else if (st.overlay_open && fb_fallback_pending) {
       if (shm && shm->last_draw_ms > fb_open_prev_draw_ms) {
         fb_fallback_pending = false;
         fprintf(stderr, "bg_miniplayer: overlay GLES/SDL ativo\n");
       } else if (!gl_hook_alive && (loop_now - fb_open_start_ms) >= 350) {
         fb_fallback_pending = false;
-        if (!game_stopped) {
+        if (!system_mode && game_pid > 1 && !game_stopped) {
           bg_mp_signal_game(game_pid, SIGSTOP);
           game_stopped = true;
         }
-        if (!input_hook_alive) {
-          bg_evdev_set_grab(&ev, true);
-        }
         if (bg_fb_open(&fb)) {
+          if (!input_hook_alive) {
+            bg_evdev_set_grab(&ev, true);
+          }
           bg_fb_render(&fb, &st);
           fb_last_blit_ms = loop_now;
           fprintf(stderr, "bg_miniplayer: overlay fallback /dev/fb0 ativo\n");
@@ -1808,11 +1881,11 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         if (flags & BG_RES_OPEN_OVERLAY) {
           fprintf(stderr, "bg_miniplayer: abrindo Mini-Player KPlayer (L3+R3)\n");
           pending_ungrab = false;
+          /* Wait briefly for GLES/SDL hook; only fall back to /dev/fb0 if unhooked */
+          fb_fallback_pending = true;
+          fb_open_start_ms = loop_now;
+          fb_open_prev_draw_ms = shm ? shm->last_draw_ms : 0;
           if (!system_mode && game_pid > 1) {
-            /* Standalone port: wait briefly for GLES/SDL hook; only grab/fb0 if unhooked */
-            fb_fallback_pending = true;
-            fb_open_start_ms = loop_now;
-            fb_open_prev_draw_ms = shm ? shm->last_draw_ms : 0;
             if (!input_hook_alive && !gl_hook_alive) {
               bg_evdev_set_grab(&ev, true);
             }
@@ -1827,9 +1900,13 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
                 fb_last_blit_ms = loop_now;
               }
             }
-          } else {
-            /* System-wide EmulationStation mode: pure GLES/SDL overlay + SDL input filter, never /dev/fb0 or EVIOCGRAB */
+          } else if (!shm) {
             fb_fallback_pending = false;
+            if (bg_fb_open(&fb)) {
+              if (!input_hook_alive) bg_evdev_set_grab(&ev, true);
+              bg_fb_render(&fb, &st);
+              fb_last_blit_ms = loop_now;
+            }
           }
         }
         if (flags & BG_RES_TRACK_CHANGED) {

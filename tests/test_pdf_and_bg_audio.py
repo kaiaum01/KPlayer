@@ -112,7 +112,11 @@ class BgAudioPreviewTest(unittest.TestCase):
                 }
             )
             self.assertEqual(v_bad_radio["media_type"], "none")
-            self.assertFalse(v_bad_radio["bg_audio_enabled"])
+            self.assertEqual(v_bad_radio["media_uri"], "")
+            self.assertEqual(v_bad_radio["tracks"], [])
+            self.assertFalse(v_bad_radio["auto_play"])
+            # Mini-Player remains available on L3+R3 even with 0 valid tracks
+            self.assertTrue(v_bad_radio["bg_audio_enabled"])
 
             with self.assertRaises(ValueError):
                 bg_audio.validate_launch_payload({"target_path": "relative/path.sh"})
@@ -294,6 +298,7 @@ class SystemInjectTest(unittest.TestCase):
             self.assertIn("libpulse_plugin.so", daemon_txt)
             self.assertIn("setpriv --reuid=", daemon_txt)
             self.assertIn("for _gname in input audio;", daemon_txt)
+            self.assertIn('! cmp -s "$GAMEDIR/libkp_overlay.so" "/usr/local/lib/libkp_overlay.so"', daemon_txt)
             self.assertTrue((fake_root / "etc/systemd/system/kplayer-miniplayer.service").is_file())
             self.assertTrue((fake_root / "etc/profile.d/kplayer-miniplayer.sh").is_file())
 

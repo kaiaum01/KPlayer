@@ -362,6 +362,7 @@ typedef struct {
   bool loaded;
   bool ok_gles2;
   bool ok_gles1;
+  int64_t last_load_try_ms;
   void *egl_dl;
   void *gles2_dl;
   void *gles1_dl;
@@ -460,23 +461,42 @@ static void *kp_resolve_sym_chain(void *h1, void *h2, void *h3, bool try_proc_ad
 }
 
 static bool kp_gl_ensure_loaded(void) {
-  if (g_gl.loaded) return g_gl.ok_gles2 || g_gl.ok_gles1;
+  if (g_gl.loaded && (g_gl.ok_gles2 || g_gl.ok_gles1)) return true;
+  int64_t now = kp_ov_now_ms();
+  if (g_gl.loaded && g_gl.last_load_try_ms > 0 && (now - g_gl.last_load_try_ms) < 500) {
+    return false;
+  }
   g_gl.loaded = true;
+  g_gl.last_load_try_ms = now;
   g_gl.ok_gles2 = false;
   g_gl.ok_gles1 = false;
 
-  g_gl.mali_dl = dlopen("libmali.so", RTLD_LAZY | RTLD_NOLOAD);
+  if (!g_gl.mali_dl) g_gl.mali_dl = dlopen("libmali.so", RTLD_LAZY | RTLD_NOLOAD);
   if (!g_gl.mali_dl) g_gl.mali_dl = dlopen("libmali.so.1", RTLD_LAZY | RTLD_NOLOAD);
 
-  g_gl.egl_dl = dlopen("libEGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
+  if (!g_gl.egl_dl) g_gl.egl_dl = dlopen("libEGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
   if (!g_gl.egl_dl) g_gl.egl_dl = dlopen("libEGL.so", RTLD_LAZY | RTLD_NOLOAD);
 
-  g_gl.gles2_dl = dlopen("libGLESv2.so.2", RTLD_LAZY | RTLD_NOLOAD);
+  if (!g_gl.gles2_dl) g_gl.gles2_dl = dlopen("libGLESv2.so.2", RTLD_LAZY | RTLD_NOLOAD);
   if (!g_gl.gles2_dl) g_gl.gles2_dl = dlopen("libGLESv2.so", RTLD_LAZY | RTLD_NOLOAD);
   if (!g_gl.gles2_dl) g_gl.gles2_dl = dlopen("libGL.so.1", RTLD_LAZY | RTLD_NOLOAD);
 
-  g_gl.gles1_dl = dlopen("libGLESv1_CM.so.1", RTLD_LAZY | RTLD_NOLOAD);
+  if (!g_gl.gles1_dl) g_gl.gles1_dl = dlopen("libGLESv1_CM.so.1", RTLD_LAZY | RTLD_NOLOAD);
   if (!g_gl.gles1_dl) g_gl.gles1_dl = dlopen("libGLESv1_CM.so", RTLD_LAZY | RTLD_NOLOAD);
+
+  /* Inside an active EGL/GL swap hook, libraries may have been loaded RTLD_LOCAL or under
+   * an alternate Mali SONAME — fall back to RTLD_LAZY | RTLD_GLOBAL so symbols resolve. */
+  if (!g_gl.mali_dl && !g_gl.gles2_dl && !g_gl.gles1_dl) {
+    g_gl.mali_dl = dlopen("libmali.so", RTLD_LAZY | RTLD_GLOBAL);
+    if (!g_gl.mali_dl) g_gl.mali_dl = dlopen("libmali.so.1", RTLD_LAZY | RTLD_GLOBAL);
+    if (!g_gl.gles2_dl) g_gl.gles2_dl = dlopen("libGLESv2.so.2", RTLD_LAZY | RTLD_GLOBAL);
+    if (!g_gl.gles2_dl) g_gl.gles2_dl = dlopen("libGLESv2.so", RTLD_LAZY | RTLD_GLOBAL);
+    if (!g_gl.gles1_dl) g_gl.gles1_dl = dlopen("libGLESv1_CM.so.1", RTLD_LAZY | RTLD_GLOBAL);
+  }
+  if (!g_gl.egl_dl) {
+    g_gl.egl_dl = dlopen("libEGL.so.1", RTLD_LAZY | RTLD_GLOBAL);
+    if (!g_gl.egl_dl) g_gl.egl_dl = dlopen("libEGL.so", RTLD_LAZY | RTLD_GLOBAL);
+  }
 
   *(void **)(&g_gl.SDL_GL_GetProcAddress) = dlsym(RTLD_DEFAULT, "SDL_GL_GetProcAddress");
   *(void **)(&g_gl.eglGetProcAddress) =
@@ -1265,6 +1285,8 @@ void SDL_RenderPresent(void *renderer) {
   static int (*fn_is_clipped)(void *) = NULL;
   static void (*fn_get_scale)(void *, float *, float *) = NULL;
   static int (*fn_set_scale)(void *, float, float) = NULL;
+  static void *(*fn_get_target)(void *) = NULL;
+  static int (*fn_set_target)(void *, void *) = NULL;
 
   if (!real_fn) {
     *(void **)(&real_fn) = dlsym(RTLD_NEXT, "SDL_RenderPresent");
@@ -1280,6 +1302,8 @@ void SDL_RenderPresent(void *renderer) {
     *(void **)(&fn_is_clipped) = dlsym(RTLD_DEFAULT, "SDL_RenderIsClipEnabled");
     *(void **)(&fn_get_scale) = dlsym(RTLD_DEFAULT, "SDL_RenderGetScale");
     *(void **)(&fn_set_scale) = dlsym(RTLD_DEFAULT, "SDL_RenderSetScale");
+    *(void **)(&fn_get_target) = dlsym(RTLD_DEFAULT, "SDL_GetRenderTarget");
+    *(void **)(&fn_set_target) = dlsym(RTLD_DEFAULT, "SDL_SetRenderTarget");
     if (!real_fn) return;
   }
 
@@ -1311,6 +1335,9 @@ void SDL_RenderPresent(void *renderer) {
               fn_update_tex(g_sdl_tex, NULL, g_rgba_buf, KP_OV_CARD_W * 4);
               g_sdl_tex_seq = g_rendered_seq;
             }
+            void *prev_target = fn_get_target ? fn_get_target(renderer) : NULL;
+            if (prev_target && fn_set_target) fn_set_target(renderer, NULL);
+
             KpSdlRect prev_vp = {0, 0, 0, 0};
             KpSdlRect prev_clip = {0, 0, 0, 0};
             int was_clipped = 0;
@@ -1331,6 +1358,7 @@ void SDL_RenderPresent(void *renderer) {
             if (fn_set_scale) fn_set_scale(renderer, sx, sy);
             if (fn_set_vp && prev_vp.w > 0 && prev_vp.h > 0) fn_set_vp(renderer, &prev_vp);
             if (fn_set_clip) fn_set_clip(renderer, was_clipped ? &prev_clip : NULL);
+            if (prev_target && fn_set_target) fn_set_target(renderer, prev_target);
 
             if (g_shm_writable) shm->last_draw_ms = kp_ov_now_ms();
           }
@@ -1344,6 +1372,121 @@ void SDL_RenderPresent(void *renderer) {
   }
 
   real_fn(renderer);
+}
+
+/* ==================== HOOK 3B: SDL_UpdateWindowSurface ==================== */
+
+typedef struct {
+  uint32_t format;
+  void *palette;
+  uint8_t BitsPerPixel;
+  uint8_t BytesPerPixel;
+  uint8_t padding[2];
+  uint32_t Rmask;
+  uint32_t Gmask;
+  uint32_t Bmask;
+  uint32_t Amask;
+  uint8_t Rloss;
+  uint8_t Gloss;
+  uint8_t Bloss;
+  uint8_t Aloss;
+  uint8_t Rshift;
+  uint8_t Gshift;
+  uint8_t Bshift;
+  uint8_t Ashift;
+} KpSdlPixelFormat;
+
+typedef struct {
+  uint32_t flags;
+  KpSdlPixelFormat *format;
+  int w;
+  int h;
+  int pitch;
+  void *pixels;
+} KpSdlSurface;
+
+static void kp_blit_rgba_to_sdl_surface(KpSdlSurface *surf, const uint32_t *rgba) {
+  if (!surf || !surf->format || !surf->pixels || !rgba) return;
+  if (surf->w < 240 || surf->h < 180 || surf->pitch <= 0) return;
+  uint8_t bpp = surf->format->BytesPerPixel;
+  if (bpp != 4 && bpp != 2) return;
+
+  int rx = 0, ry = 0, rw = 0, rh = 0;
+  kp_compute_card_rect(surf->w, surf->h, &rx, &ry, &rw, &rh);
+  if (rw <= 0 || rh <= 0) return;
+
+  uint8_t *base = (uint8_t *)surf->pixels;
+  const KpSdlPixelFormat *fmt = surf->format;
+  for (int yy = 0; yy < rh; yy++) {
+    int dy = ry + yy;
+    if (dy < 0 || dy >= surf->h) continue;
+    int sy = (yy * KP_OV_CARD_H) / rh;
+    uint8_t *row = base + (size_t)dy * (size_t)surf->pitch;
+    for (int xx = 0; xx < rw; xx++) {
+      int dx = rx + xx;
+      if (dx < 0 || dx >= surf->w) continue;
+      int sx = (xx * KP_OV_CARD_W) / rw;
+      uint32_t px = rgba[(size_t)sy * KP_OV_CARD_W + (size_t)sx];
+      uint8_t a = (uint8_t)((px >> 24) & 0xFFu);
+      if (a == 0) continue;
+      uint8_t r = (uint8_t)(px & 0xFFu);
+      uint8_t g = (uint8_t)((px >> 8) & 0xFFu);
+      uint8_t b = (uint8_t)((px >> 16) & 0xFFu);
+      if (bpp == 4) {
+        uint32_t dst_px = 0;
+        memcpy(&dst_px, row + (size_t)dx * 4, 4);
+        if (a < 255) {
+          uint8_t br = (uint8_t)(((dst_px & fmt->Rmask) >> fmt->Rshift) << fmt->Rloss);
+          uint8_t bg = (uint8_t)(((dst_px & fmt->Gmask) >> fmt->Gshift) << fmt->Gloss);
+          uint8_t bb = (uint8_t)(((dst_px & fmt->Bmask) >> fmt->Bshift) << fmt->Bloss);
+          int inv = 255 - (int)a;
+          r = (uint8_t)(((int)r * a + (int)br * inv) / 255);
+          g = (uint8_t)(((int)g * a + (int)bg * inv) / 255);
+          b = (uint8_t)(((int)b * a + (int)bb * inv) / 255);
+        }
+        uint32_t out_px = (((uint32_t)(r >> fmt->Rloss) << fmt->Rshift) & fmt->Rmask) |
+                          (((uint32_t)(g >> fmt->Gloss) << fmt->Gshift) & fmt->Gmask) |
+                          (((uint32_t)(b >> fmt->Bloss) << fmt->Bshift) & fmt->Bmask) |
+                          fmt->Amask;
+        memcpy(row + (size_t)dx * 4, &out_px, 4);
+      } else {
+        uint16_t out_px = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+        memcpy(row + (size_t)dx * 2, &out_px, 2);
+      }
+    }
+  }
+}
+
+int SDL_UpdateWindowSurface(void *window) {
+  static int (*real_fn)(void *) = NULL;
+  static KpSdlSurface *(*fn_get_surf)(void *) = NULL;
+  if (!real_fn) {
+    *(void **)(&real_fn) = dlsym(RTLD_NEXT, "SDL_UpdateWindowSurface");
+    *(void **)(&fn_get_surf) = dlsym(RTLD_DEFAULT, "SDL_GetWindowSurface");
+    if (!real_fn) return -1;
+  }
+
+  if (!g_in_hook && window && fn_get_surf && !kp_should_skip_process()) {
+    g_in_hook = 1;
+    kp_lock();
+    KpOverlayShared *shm = NULL;
+    if (kp_overlay_active_locked(&shm)) {
+      KpSdlSurface *surf = fn_get_surf(window);
+      if (surf) {
+        (void)kp_refresh_rgba_if_needed(shm);
+        if (g_rgba_buf) {
+          kp_blit_rgba_to_sdl_surface(surf, g_rgba_buf);
+          if (g_shm_writable) shm->last_draw_ms = kp_ov_now_ms();
+        }
+      }
+    }
+    kp_unlock();
+    int ret = real_fn(window);
+    g_in_hook = 0;
+    return ret;
+  }
+
+  return real_fn(window);
 }
 
 /* ==================== HOOK 4: ZERO-CONFLICT SDL2 INPUT ISOLATION ==================== */

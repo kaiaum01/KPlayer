@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "2.1.8",
+  "latest": "2.1.9",
   "releases": [
+    {
+      "version": "2.1.9",
+      "releaseTag": "v2.1.9",
+      "releasedAt": "2026-12-01T15:00:00Z",
+      "r36s": "updates/v2.1.9/KPlayer-v2.1.9-R36S.zip",
+      "sha256": "",
+      "notes": [
+        "Casa Smart limpa e simplificada: login exclusivo via QR Code oficial do Smart Life na região US (apigw.tuyaus.com), removendo APIs antigas e cadastros manuais/LAN.",
+        "Código do Usuário digitado diretamente dentro do app (no teclado virtual do R36S e na Preview Web), sem precisar editar arquivos .cfg.",
+        "Corrigida a assinatura criptográfica e a listagem de dispositivos da conta Smart Life (US) após o login por QR Code, com renovação automática de token.",
+        "Mini-Player nativo (L3 + R3) corrigido para abrir sempre nos ports e no sistema (suporte a 0 faixas, leitura de gamecontrollerdb, carregamento GLES/SDL/Surface e fallback /dev/fb0 seguro)."
+      ]
+    },
     {
       "version": "2.1.8",
       "releaseTag": "v2.1.8",

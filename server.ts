@@ -4,8 +4,6 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import dgram from 'node:dgram';
-import net from 'node:net';
 import QRCode from 'qrcode';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
@@ -844,7 +842,7 @@ async function fetchTextTimeout(url: string, timeoutMs = 14_000): Promise<string
   try {
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'KPlayer-R36S/2.1.8' },
+      headers: { 'User-Agent': 'KPlayer-R36S/2.1.9' },
     });
     clearTimeout(timer);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1499,7 +1497,7 @@ async function fetchXmltvTextBounded(url: string, timeoutMs = 15_000): Promise<s
   try {
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'KPlayer-EPG/2.1.8' },
+      headers: { 'User-Agent': 'KPlayer-EPG/2.1.9' },
     });
     clearTimeout(timer);
     if (!res.ok) return '';
@@ -2278,7 +2276,7 @@ async function fetchJsonWithFallback(paths: string[], timeoutMs = 8000): Promise
     try {
       const res = await fetch(url, {
         signal: controller.signal,
-        headers: { 'User-Agent': 'KPlayer-R36S/2.1.8' },
+        headers: { 'User-Agent': 'KPlayer-R36S/2.1.9' },
       });
       clearTimeout(timer);
       if (res.ok) return await res.json();
@@ -2299,7 +2297,7 @@ async function createServer() {
   app.use('/sprites', express.static(path.join(__dirname, 'ports', 'kplayer', 'sprites')));
   app.use('/fonts', express.static(path.join(__dirname, 'extras', 'fontes-modernas')));
 
-  const r36sZipFilename = 'KPlayer-v2.1.8-R36S.zip';
+  const r36sZipFilename = 'KPlayer-v2.1.9-R36S.zip';
   const r36sZipPath = path.join(__dirname, 'releases', r36sZipFilename);
   const r36sShaPath = `${r36sZipPath}.sha256`;
 
@@ -2314,14 +2312,14 @@ async function createServer() {
       }
       return res.json({
         ready: true,
-        version: '2.1.8',
+        version: '2.1.9',
         filename: r36sZipFilename,
         sizeBytes: stat.size,
         sha256,
         arch: 'ARM64 (aarch64-linux-gnu / dArkOS / PortMaster)',
       });
     } catch {
-      return res.status(404).json({ ready: false, version: '2.1.8', filename: r36sZipFilename });
+      return res.status(404).json({ ready: false, version: '2.1.9', filename: r36sZipFilename });
     }
   });
 
@@ -2362,8 +2360,7 @@ async function createServer() {
     'favorites.txt',
     'radio-favorites.tsv',
     'resume.cfg',
-    'tuya.cfg',
-    'tuya_devices.json',
+    'tuya_user.txt',
     'tuya_session.json',
   ];
   const weatherCache = new Map<string, { fetchedAt: number; payload: Record<string, unknown> }>();
@@ -2381,7 +2378,7 @@ async function createServer() {
 
   function nextPatchVersion(ver: string): string {
     const m = ver.trim().replace(/^v/i, '').match(SEMVER_RE);
-    if (!m) return '2.1.9';
+    if (!m) return '2.1.10';
     return `${m[1]}.${m[2]}.${Number(m[3]) + 1}`;
   }
 
@@ -2407,7 +2404,7 @@ async function createServer() {
     } catch {
       // Fallback below
     }
-    return '2.1.8';
+    return '2.1.9';
   }
 
   async function readLocalUpdateManifest(): Promise<Record<string, unknown> | null> {
@@ -3164,7 +3161,7 @@ async function createServer() {
         try {
           const r = await fetch(
             `https://site.api.espn.com/apis/site/v2/sports/soccer/${lg.id}/scoreboard`,
-            { signal: controller.signal, headers: { 'User-Agent': 'KPlayer-R36S/2.1.8' } }
+            { signal: controller.signal, headers: { 'User-Agent': 'KPlayer-R36S/2.1.9' } }
           );
           clearTimeout(timer);
           if (!r.ok) return;
@@ -3275,7 +3272,7 @@ async function createServer() {
     try {
       const r = await fetch(
         `https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/summary?event=${id}`,
-        { signal: controller.signal, headers: { 'User-Agent': 'KPlayer-R36S/2.1.8' } }
+        { signal: controller.signal, headers: { 'User-Agent': 'KPlayer-R36S/2.1.9' } }
       );
       clearTimeout(timer);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -3473,7 +3470,7 @@ async function createServer() {
     try {
       const r = await fetch('https://ipwho.is/', {
         signal: controller.signal,
-        headers: { 'User-Agent': 'KPlayer-Weather/2.1.8' },
+        headers: { 'User-Agent': 'KPlayer-Weather/2.1.9' },
       });
       const data = (await r.json()) as {
         success?: boolean;
@@ -3568,7 +3565,7 @@ async function createServer() {
       const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=pt&format=json`;
       const upstream = await fetch(url, {
         signal: controller.signal,
-        headers: { 'User-Agent': 'KPlayer-Weather/2.1.8' },
+        headers: { 'User-Agent': 'KPlayer-Weather/2.1.9' },
       });
       clearTimeout(timer);
       if (!upstream.ok) return res.status(502).json({ results: [], error: 'geocoding_unavailable' });
@@ -3631,7 +3628,7 @@ async function createServer() {
         `&timezone=auto&forecast_days=7`;
       const upstream = await fetch(apiUrl, {
         signal: controller.signal,
-        headers: { 'User-Agent': 'KPlayer-Weather/2.1.8' },
+        headers: { 'User-Agent': 'KPlayer-Weather/2.1.9' },
       });
       clearTimeout(timer);
       if (!upstream.ok) return res.status(502).json({ error: 'weather_unavailable' });
@@ -3898,7 +3895,7 @@ async function createServer() {
         });
         const upstream = await fetch(`https://newsdata.io/api/1/latest?${params.toString()}`, {
           signal: controller.signal,
-          headers: { 'User-Agent': 'KPlayer-R36S/2.1.8', Accept: 'application/json' },
+          headers: { 'User-Agent': 'KPlayer-R36S/2.1.9', Accept: 'application/json' },
         });
         clearTimeout(timer);
         if (upstream.ok) {
@@ -4175,19 +4172,19 @@ async function createServer() {
 
       await writeIfMissing(
         'roms/ports/kplayer/settings.cfg',
-        'theme=0\nvisualizer=0\nkey_sfx=1\nbg_audio=0\nversion=2.1.8\n'
+        'theme=0\nvisualizer=0\nkey_sfx=1\nbg_audio=0\nversion=2.1.9\n'
       );
       await writeIfMissing(
         'roms/ports/kplayer/changelog.txt',
-        'KPlayer v2.1.8 (R36S)\n- Casa Smart (Tuya / Smart Life) com login via QR Code pelo Codigo do Usuario e controle remoto real\n- Central unificada Noticias & Esporte (Placar da Bola + Noticias)\n- Mini-Player nativo nos ports (L3 + R3) e injecao estavel sem conflito com o EmulationStation\n'
+        'KPlayer v2.1.9 (R36S)\n- Casa Smart: login exclusivo via QR Code Smart Life (regiao US) com Codigo do Usuario digitado no proprio app\n- Mini-Player nativo corrigido (L3 + R3) com suporte a 0 faixas, gamecontrollerdb e fallback seguro\n- Central unificada Noticias & Esporte (Placar da Bola + Noticias)\n'
       );
       await writeIfMissing(
         'roms/ports/kplayer/guia.html',
-        '<!DOCTYPE html>\n<html lang="pt-BR">\n<head>\n  <meta charset="UTF-8" />\n  <title>Guia R36S — KPlayer v2.1.8</title>\n</head>\n<body>\n  <h1>KPlayer R36S v2.1.8</h1>\n  <p>Casa Smart (Tuya / Smart Life via QR Code), Noticias &amp; Esporte unificados e Mini-Player nativo nos ports (L3 + R3).</p>\n</body>\n</html>\n'
+        '<!DOCTYPE html>\n<html lang="pt-BR">\n<head>\n  <meta charset="UTF-8" />\n  <title>Guia R36S — KPlayer v2.1.9</title>\n</head>\n<body>\n  <h1>KPlayer R36S v2.1.9</h1>\n  <p>Casa Smart (Smart Life via QR Code US), Noticias &amp; Esporte unificados e Mini-Player nativo nos ports (L3 + R3).</p>\n</body>\n</html>\n'
       );
       await writeIfMissing(
         'roms/ports/gamelist.xml',
-        '<?xml version="1.0" encoding="UTF-8"?>\n<gameList>\n  <game>\n    <path>./KPlayer.sh</path>\n    <name>KPlayer</name>\n    <desc>Player de mídia, rádio, IPTV, notícias, placar, Casa Smart e gerenciador de arquivos para R36S.</desc>\n  </game>\n  <game>\n    <path>./IniciarJogo.sh</path>\n    <name>Demo PortMaster R36S</name>\n    <desc>Script .sh de exemplo para testar abertura com ou sem Mini-Player KPlayer v2.1.8.</desc>\n  </game>\n</gameList>\n'
+        '<?xml version="1.0" encoding="UTF-8"?>\n<gameList>\n  <game>\n    <path>./KPlayer.sh</path>\n    <name>KPlayer</name>\n    <desc>Player de mídia, rádio, IPTV, notícias, placar, Casa Smart e gerenciador de arquivos para R36S.</desc>\n  </game>\n  <game>\n    <path>./IniciarJogo.sh</path>\n    <name>Demo PortMaster R36S</name>\n    <desc>Script .sh de exemplo para testar abertura com ou sem Mini-Player KPlayer v2.1.9.</desc>\n  </game>\n</gameList>\n'
       );
       await writeIfMissing(
         'roms/ports/IniciarJogo.sh',
@@ -4215,7 +4212,7 @@ async function createServer() {
       );
       await writeIfMissing(
         'home/ark/Downloads/LEIA-ME-SENHA.txt',
-        'Arquivos de teste do Gerenciador de Arquivos KPlayer v2.1.8:\n' +
+        'Arquivos de teste do Gerenciador de Arquivos KPlayer v2.1.9:\n' +
           '- Manual-KPlayer-R36S.pdf (Documento PDF multi-pagina compativel com PdfCraft R36S)\n' +
           '- pacote-temas-r36s.zip (ZIP padrão, sem senha)\n' +
           '- backup-protegido.zip (ZIP protegido por senha -> senha: r36s)\n'
@@ -4243,13 +4240,13 @@ async function createServer() {
           ];
           return ops.join('\n') + '\n';
         };
-        const p1 = makePageStream('KPlayer v2.1.8 - Manual R36S (Pagina 1/2)', [
+        const p1 = makePageStream('KPlayer v2.1.9 - Manual R36S (Pagina 1/2)', [
           'Leitor de PDF compativel com PdfCraft R36S (kaiaum01/PdfReader-R36s).',
           ' ',
-          'Novidades da versao 2.1.8:',
-          '1. Casa Smart (Tuya / Smart Life) com login QR Code pelo Codigo do Usuario.',
-          '2. Central Noticias & Esporte unificada e player de video aprimorado.',
-          '3. Mini-Player nativo nos ports (L3 + R3) estavel e sem conflito no ES.',
+          'Novidades da versao 2.1.9:',
+          '1. Casa Smart: login exclusivo Smart Life QR Code (regiao US) no proprio app.',
+          '2. Mini-Player nativo corrigido (L3 + R3) nos ports e no sistema.',
+          '3. Central Noticias & Esporte unificada e player de video aprimorado.',
           '4. Leitor PDF integrado com paginas (L1/R1), zoom (X) e modo texto (Y).',
         ]);
         const p2 = makePageStream('Compatibilidade PdfCraft R36S (Pagina 2/2)', [
@@ -4269,7 +4266,7 @@ async function createServer() {
           '5 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>\nendobj\n',
           `6 0 obj\n<< /Length ${Buffer.byteLength(p2, 'latin1')} >>\nstream\n${p2}endstream\nendobj\n`,
           '7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
-          '8 0 obj\n<< /Title (Manual KPlayer R36S v2.1.8) /Author (KPlayer R36S) >>\nendobj\n',
+          '8 0 obj\n<< /Title (Manual KPlayer R36S v2.1.9) /Author (KPlayer R36S) >>\nendobj\n',
         ];
         let body = '%PDF-1.4\n';
         const offsets: number[] = [0];
@@ -5417,7 +5414,7 @@ async function createServer() {
         };
       }
       const headers: Record<string, string> = {
-        'User-Agent': hostMeta?.userAgent || 'KPlayer-R36S/2.1.8',
+        'User-Agent': hostMeta?.userAgent || 'KPlayer-R36S/2.1.9',
         Accept: '*/*',
       };
       if (hostMeta?.referer) {
@@ -5497,24 +5494,18 @@ async function createServer() {
     }
   });
 
-  // ==================== Tuya Smart IoT (LAN UDP 6666/6667 + TCP 6668 + Cloud OpenAPI v2.0) ====================
-  const TUYA_REGIONS: Record<'us' | 'eu' | 'cn' | 'in', string> = {
-    us: 'https://openapi.tuyaus.com',
-    eu: 'https://openapi.tuyaeu.com',
-    cn: 'https://openapi.tuyacn.com',
-    in: 'https://openapi.tuyain.com',
-  };
-  const TUYA_UDP_KEY = createHash('md5').update('yGAdlopoPVldABfn').digest();
+  // ==================== Smart Life QR Login (US Region ONLY — Official Device Sharing SDK) ====================
   const TUYA_ID_RE = /^[a-zA-Z0-9_-]{6,64}$/;
   const TUYA_CODE_RE = /^[a-zA-Z0-9_-]{1,48}$/;
   const TUYA_USER_CODE_RE = /^[a-zA-Z0-9_-]{4,32}$/;
   const TUYA_QR_TOKEN_RE = /^[a-zA-Z0-9_.:-]{8,180}$/;
   const TUYA_SHARING_GATEWAY = 'https://apigw.iotbing.com';
+  const TUYA_US_ENDPOINT = 'https://apigw.tuyaus.com';
   const TUYA_SHARING_CLIENT_ID =
     (process.env.TUYA_SHARING_CLIENT_ID || 'HA_3y9q4ak7g4ephrvke').trim();
   const TUYA_SHARING_SCHEMA = 'haauthorize';
-  const TUYA_DEVICES_FILE = path.resolve(__dirname, 'ports', 'kplayer', 'tuya_devices.json');
   const TUYA_SESSION_FILE = path.resolve(__dirname, 'ports', 'kplayer', 'tuya_session.json');
+  const TUYA_USER_FILE = path.resolve(__dirname, 'ports', 'kplayer', 'tuya_user.txt');
 
   interface TuyaSharingSession {
     userCode: string;
@@ -5527,22 +5518,32 @@ async function createServer() {
     expireTimeMs: number;
   }
 
-  function isAllowedTuyaEndpoint(raw: string): boolean {
+  function isAllowedTuyaUsEndpoint(raw: string): boolean {
     try {
       const u = new URL(raw);
       if (u.protocol !== 'https:') return false;
       const host = u.hostname.toLowerCase();
-      return (
-        host === 'apigw.iotbing.com' ||
-        host.endsWith('.iotbing.com') ||
-        host.endsWith('.tuyaus.com') ||
-        host.endsWith('.tuyaeu.com') ||
-        host.endsWith('.tuyacn.com') ||
-        host.endsWith('.tuyain.com')
-      );
+      return host === 'apigw.iotbing.com' || host === 'apigw.tuyaus.com' || host.endsWith('.tuyaus.com');
     } catch {
       return false;
     }
+  }
+
+  async function readSavedUserCode(): Promise<string> {
+    try {
+      const raw = (await fs.readFile(TUYA_USER_FILE, 'utf-8')).trim();
+      if (TUYA_USER_CODE_RE.test(raw)) return raw;
+    } catch {
+      // No saved user code yet
+    }
+    return '';
+  }
+
+  async function writeSavedUserCode(userCode: string): Promise<void> {
+    if (!TUYA_USER_CODE_RE.test(userCode)) return;
+    const tmp = `${TUYA_USER_FILE}.tmp`;
+    await fs.writeFile(tmp, `${userCode}\n`, { encoding: 'utf-8', mode: 0o600 });
+    await fs.rename(tmp, TUYA_USER_FILE);
   }
 
   async function readTuyaSession(): Promise<TuyaSharingSession | null> {
@@ -5554,15 +5555,13 @@ async function createServer() {
         typeof obj.accessToken === 'string' &&
         obj.accessToken &&
         typeof obj.refreshToken === 'string' &&
-        obj.refreshToken &&
-        typeof obj.endpoint === 'string' &&
-        isAllowedTuyaEndpoint(obj.endpoint)
+        obj.refreshToken
       ) {
         return {
           userCode: String(obj.userCode || ''),
           username: String(obj.username || ''),
           uid: String(obj.uid || ''),
-          endpoint: obj.endpoint.replace(/\/+$/, ''),
+          endpoint: TUYA_US_ENDPOINT,
           terminalId: String(obj.terminalId || ''),
           accessToken: obj.accessToken,
           refreshToken: obj.refreshToken,
@@ -5576,8 +5575,12 @@ async function createServer() {
   }
 
   async function writeTuyaSession(session: TuyaSharingSession): Promise<void> {
+    const normalized: TuyaSharingSession = {
+      ...session,
+      endpoint: TUYA_US_ENDPOINT,
+    };
     const tmp = `${TUYA_SESSION_FILE}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(session, null, 2), { encoding: 'utf-8', mode: 0o600 });
+    await fs.writeFile(tmp, JSON.stringify(normalized, null, 2), { encoding: 'utf-8', mode: 0o600 });
     await fs.rename(tmp, TUYA_SESSION_FILE);
   }
 
@@ -5652,6 +5655,33 @@ async function createServer() {
       .digest('hex');
   }
 
+  async function tuyaSharingRefreshSession(session: TuyaSharingSession): Promise<TuyaSharingSession> {
+    const refreshed = await tuyaSharingRequest(
+      session,
+      'GET',
+      `/v1.0/m/token/${encodeURIComponent(session.refreshToken)}`,
+      undefined,
+      undefined,
+      true
+    );
+    const rr = refreshed.result as
+      | { accessToken?: string; refreshToken?: string; expireTime?: number; uid?: string }
+      | undefined;
+    if (refreshed.success && rr?.accessToken && rr?.refreshToken) {
+      const updated: TuyaSharingSession = {
+        ...session,
+        endpoint: TUYA_US_ENDPOINT,
+        accessToken: rr.accessToken,
+        refreshToken: rr.refreshToken,
+        uid: rr.uid || session.uid,
+        expireTimeMs: (refreshed.t || Date.now()) + Number(rr.expireTime || 7200) * 1000,
+      };
+      await writeTuyaSession(updated);
+      return updated;
+    }
+    return session;
+  }
+
   async function tuyaSharingRequest(
     session: TuyaSharingSession,
     method: 'GET' | 'POST',
@@ -5663,82 +5693,82 @@ async function createServer() {
     let activeSession = session;
     if (!skipRefresh && activeSession.expireTimeMs > 0 && activeSession.expireTimeMs - 60_000 <= Date.now()) {
       try {
-        const refreshed = await tuyaSharingRequest(
-          activeSession,
-          'GET',
-          `/v1.0/m/token/${encodeURIComponent(activeSession.refreshToken)}`,
-          undefined,
-          undefined,
-          true
-        );
-        const rr = refreshed.result as
-          | { accessToken?: string; refreshToken?: string; expireTime?: number; uid?: string }
-          | undefined;
-        if (refreshed.success && rr?.accessToken && rr?.refreshToken) {
-          activeSession = {
-            ...activeSession,
-            accessToken: rr.accessToken,
-            refreshToken: rr.refreshToken,
-            uid: rr.uid || activeSession.uid,
-            expireTimeMs: (refreshed.t || Date.now()) + Number(rr.expireTime || 7200) * 1000,
-          };
-          await writeTuyaSession(activeSession);
-        }
+        activeSession = await tuyaSharingRefreshSession(activeSession);
       } catch {
         // Proceed with current token if refresh fails transiently
       }
     }
 
-    const rid = randomUUID();
-    const sid = '';
-    const hashKey = createHash('md5')
-      .update(rid + activeSession.refreshToken, 'utf-8')
-      .digest('hex');
-    const secret = tuyaSharingSecret(rid, sid, hashKey);
+    const baseUrl = isAllowedTuyaUsEndpoint(TUYA_US_ENDPOINT) ? TUYA_US_ENDPOINT : 'https://apigw.tuyaus.com';
 
-    let queryEnc = '';
-    let url = `${activeSession.endpoint}${apiPath}`;
-    if (params && Object.keys(params).length > 0) {
-      queryEnc = tuyaSharingAesGcmEncrypt(JSON.stringify(params), secret);
-      url += `${apiPath.includes('?') ? '&' : '?'}encdata=${encodeURIComponent(queryEnc)}`;
-    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const rid = randomUUID();
+      const sid = '';
+      const hashKey = createHash('md5')
+        .update(rid + activeSession.refreshToken, 'utf-8')
+        .digest('hex');
+      const secret = tuyaSharingSecret(rid, sid, hashKey);
 
-    let bodyEnc = '';
-    let fetchBody: string | undefined;
-    if (body && Object.keys(body).length > 0) {
-      bodyEnc = tuyaSharingAesGcmEncrypt(JSON.stringify(body), secret);
-      fetchBody = JSON.stringify({ encdata: bodyEnc });
-    }
+      let queryEnc = '';
+      let url = `${baseUrl}${apiPath}`;
+      if (params && Object.keys(params).length > 0) {
+        queryEnc = tuyaSharingAesGcmEncrypt(JSON.stringify(params), secret);
+        url += `${apiPath.includes('?') ? '&' : '?'}encdata=${encodeURIComponent(queryEnc)}`;
+      }
 
-    const headers: Record<string, string> = {
-      'X-appKey': TUYA_SHARING_CLIENT_ID,
-      'X-requestId': rid,
-      'X-sid': sid,
-      'X-time': String(Date.now()),
-      'Content-Type': 'application/json',
-    };
-    if (activeSession.accessToken) headers['X-token'] = activeSession.accessToken;
-    headers['X-sign'] = tuyaSharingSign(hashKey, queryEnc, bodyEnc, headers);
+      let bodyEnc = '';
+      let fetchBody: string | undefined;
+      if (body && Object.keys(body).length > 0) {
+        bodyEnc = tuyaSharingAesGcmEncrypt(JSON.stringify(body), secret);
+        fetchBody = JSON.stringify({ encdata: bodyEnc });
+      }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
-    try {
-      const resp = await fetch(url, {
-        method,
-        headers,
-        body: fetchBody,
-        signal: controller.signal,
-      });
-      const json = (await resp.json()) as {
+      const headers: Record<string, string> = {
+        'X-appKey': TUYA_SHARING_CLIENT_ID,
+        'X-requestId': rid,
+        'X-sid': sid,
+        'X-time': String(Date.now()),
+      };
+      if (fetchBody !== undefined) headers['Content-Type'] = 'application/json';
+      if (activeSession.accessToken) headers['X-token'] = activeSession.accessToken;
+      headers['X-sign'] = tuyaSharingSign(hashKey, queryEnc, bodyEnc, headers);
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+      let json: {
         success?: boolean;
         msg?: string;
         code?: string | number;
         t?: number;
         result?: unknown;
       };
-      if (!json.success) {
-        throw new Error(json.msg || `Erro Smart Life (${json.code ?? resp.status})`);
+      let status = 200;
+      try {
+        const resp = await fetch(url, {
+          method,
+          headers,
+          body: fetchBody,
+          signal: controller.signal,
+        });
+        status = resp.status;
+        json = (await resp.json()) as typeof json;
+      } finally {
+        clearTimeout(timer);
       }
+
+      if (!json.success) {
+        const errCode = String(json.code ?? '');
+        if (attempt === 0 && !skipRefresh && ['1010', '28841001', '1004'].includes(errCode)) {
+          try {
+            activeSession = await tuyaSharingRefreshSession(activeSession);
+            continue;
+          } catch {
+            // Fall through to throw original error
+          }
+        }
+        throw new Error(json.msg || `Erro Smart Life US (${json.code ?? status})`);
+      }
+
       if (typeof json.result === 'string' && json.result.length > 0) {
         const decrypted = tuyaSharingAesGcmDecrypt(json.result, secret);
         try {
@@ -5748,34 +5778,9 @@ async function createServer() {
         }
       }
       return json;
-    } finally {
-      clearTimeout(timer);
     }
-  }
 
-  interface StoredTuyaDevice {
-    id: string;
-    name: string;
-    room: string;
-    category: string;
-    ip: string;
-    version: string;
-    local_key?: string;
-    status?: Array<{ code: string; value: boolean | number | string }>;
-  }
-
-  let tuyaTokenCache: { token: string; expiresAt: number } | null = null;
-
-  function isPrivateLanIpv4(raw: string): boolean {
-    const parts = raw.trim().split('.');
-    if (parts.length !== 4) return false;
-    const nums = parts.map((p) => (/^\d{1,3}$/.test(p) ? Number(p) : -1));
-    if (nums.some((n) => n < 0 || n > 255)) return false;
-    const [a, b] = nums;
-    if (a === 10) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    return false;
+    throw new Error('Falha de comunicação com Smart Life (US).');
   }
 
   function classifyTuyaCategory(cat: string): 'light' | 'plug' | 'climate' | 'sensor' | 'other' {
@@ -5800,262 +5805,37 @@ async function createServer() {
     return { powerCode: 'switch_1', powerOn: false };
   }
 
-  function getTuyaServerConfig(): {
-    clientId: string;
-    clientSecret: string;
-    region: 'us' | 'eu' | 'cn' | 'in';
-    uid: string;
-  } {
-    const rawRegion = (process.env.TUYA_REGION || 'us').trim().toLowerCase();
-    const region = (rawRegion in TUYA_REGIONS ? rawRegion : 'us') as 'us' | 'eu' | 'cn' | 'in';
-    return {
-      clientId: (process.env.TUYA_CLIENT_ID || '').trim(),
-      clientSecret: (process.env.TUYA_CLIENT_SECRET || '').trim(),
-      region,
-      uid: (process.env.TUYA_UID || '').trim(),
-    };
-  }
-
-  async function readStoredTuyaDevices(): Promise<StoredTuyaDevice[]> {
-    try {
-      const raw = await fs.readFile(TUYA_DEVICES_FILE, 'utf-8');
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed.filter((d) => d && typeof d.id === 'string') : [];
-    } catch {
-      return [];
+  function extractResultList(raw: unknown): Array<Record<string, unknown>> {
+    if (Array.isArray(raw)) {
+      return raw.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object');
     }
-  }
-
-  async function writeStoredTuyaDevices(list: StoredTuyaDevice[]): Promise<void> {
-    const tmp = `${TUYA_DEVICES_FILE}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(list, null, 2), 'utf-8');
-    await fs.rename(tmp, TUYA_DEVICES_FILE);
-  }
-
-  async function tuyaCloudRequest(
-    method: 'GET' | 'POST',
-    pathWithQuery: string,
-    bodyObj?: Record<string, unknown>,
-    accessToken = ''
-  ): Promise<{ success?: boolean; msg?: string; result?: unknown }> {
-    const cfg = getTuyaServerConfig();
-    if (!cfg.clientId || !cfg.clientSecret) {
-      throw new Error('TUYA_CLIENT_ID / TUYA_CLIENT_SECRET não configurados no servidor.');
-    }
-    const baseUrl = TUYA_REGIONS[cfg.region];
-    const bodyStr = bodyObj ? JSON.stringify(bodyObj) : '';
-    const t = String(Date.now());
-    const contentHash = createHash('sha256').update(bodyStr).digest('hex');
-    const stringToSign = `${method}\n${contentHash}\n\n${pathWithQuery}`;
-    const signStr = `${cfg.clientId}${accessToken}${t}${stringToSign}`;
-    const sign = createHmac('sha256', cfg.clientSecret).update(signStr).digest('hex').toUpperCase();
-
-    const headers: Record<string, string> = {
-      client_id: cfg.clientId,
-      sign,
-      t,
-      sign_method: 'HMAC-SHA256',
-      'Content-Type': 'application/json',
-    };
-    if (accessToken) headers.access_token = accessToken;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    try {
-      const resp = await fetch(`${baseUrl}${pathWithQuery}`, {
-        method,
-        headers,
-        body: bodyObj ? bodyStr : undefined,
-        signal: controller.signal,
-      });
-      return (await resp.json()) as { success?: boolean; msg?: string; result?: unknown };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async function getTuyaCloudToken(): Promise<string> {
-    if (tuyaTokenCache && Date.now() < tuyaTokenCache.expiresAt) {
-      return tuyaTokenCache.token;
-    }
-    const res = await tuyaCloudRequest('GET', '/v1.0/token?grant_type=1');
-    const result = res.result as { access_token?: string; expire_time?: number } | undefined;
-    if (!res.success || !result?.access_token) {
-      throw new Error(res.msg || 'Falha ao obter token na API Tuya Cloud');
-    }
-    const ttlMs = Math.max(60, (result.expire_time || 7200) - 120) * 1000;
-    tuyaTokenCache = { token: result.access_token, expiresAt: Date.now() + ttlMs };
-    return result.access_token;
-  }
-
-  function decodeTuyaUdpFrame(buf: Buffer): Record<string, unknown> | null {
-    if (buf.length < 28) return null;
-    if (buf.readUInt32BE(0) !== 0x000055aa || buf.readUInt32BE(buf.length - 4) !== 0x0000aa55) {
-      return null;
-    }
-    const payload = buf.subarray(20, buf.length - 8);
-    let jsonText = '';
-    if (payload.length > 0 && payload[0] === 0x7b) {
-      jsonText = payload.toString('utf-8');
-    } else if (payload.length >= 16 && payload.length % 16 === 0) {
-      try {
-        const decipher = createDecipheriv('aes-128-ecb', TUYA_UDP_KEY, null);
-        const dec = Buffer.concat([decipher.update(payload), decipher.final()]);
-        jsonText = dec.toString('utf-8');
-      } catch {
-        return null;
+    if (raw && typeof raw === 'object') {
+      const obj = raw as Record<string, unknown>;
+      for (const key of ['result', 'list', 'homes', 'devices', 'data']) {
+        if (Array.isArray(obj[key])) {
+          return (obj[key] as unknown[]).filter(
+            (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object'
+          );
+        }
       }
     }
-    try {
-      const obj = JSON.parse(jsonText.replace(/\0+$/, '').trim()) as Record<string, unknown>;
-      return obj && typeof obj === 'object' ? obj : null;
-    } catch {
-      return null;
-    }
-  }
-
-  async function discoverTuyaLan(timeoutMs = 1500): Promise<
-    Array<{ id: string; ip: string; version: string; productKey: string }>
-  > {
-    const found = new Map<string, { id: string; ip: string; version: string; productKey: string }>();
-    const sockets: dgram.Socket[] = [];
-    for (const port of [6666, 6667]) {
-      try {
-        const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-        sock.on('error', () => {
-          try {
-            sock.close();
-          } catch {
-            // Ignore bind errors on restricted ports
-          }
-        });
-        sock.on('message', (msg, rinfo) => {
-          const parsed = decodeTuyaUdpFrame(msg);
-          if (!parsed) return;
-          const id = String(parsed.gwId || parsed.devId || '').trim();
-          const ip = String(parsed.ip || rinfo.address || '').trim();
-          if (!TUYA_ID_RE.test(id) || !isPrivateLanIpv4(ip)) return;
-          found.set(id, {
-            id,
-            ip,
-            version: String(parsed.version || '3.3'),
-            productKey: String(parsed.productKey || ''),
-          });
-        });
-        await new Promise<void>((resolve) => {
-          sock.once('listening', () => {
-            try {
-              sock.setBroadcast(true);
-            } catch {
-              // Ignore broadcast option failure
-            }
-            resolve();
-          });
-          sock.once('error', () => resolve());
-          sock.bind(port);
-        });
-        sockets.push(sock);
-      } catch {
-        // Skip unavailable UDP socket
-      }
-    }
-    if (sockets.length === 0) return [];
-    await new Promise((r) => setTimeout(r, timeoutMs));
-    for (const s of sockets) {
-      try {
-        s.close();
-      } catch {
-        // Ignore close errors
-      }
-    }
-    return Array.from(found.values());
-  }
-
-  function crc32Buf(buf: Buffer): number {
-    let crc = 0xffffffff;
-    for (let i = 0; i < buf.length; i++) {
-      crc ^= buf[i];
-      for (let j = 0; j < 8; j++) {
-        crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-      }
-    }
-    return (crc ^ 0xffffffff) >>> 0;
-  }
-
-  async function sendTuyaLanDps(
-    ip: string,
-    deviceId: string,
-    localKey: string,
-    dps: Record<string, boolean | number | string>,
-    version = '3.3'
-  ): Promise<{ bytesAck: number }> {
-    if (!isPrivateLanIpv4(ip)) throw new Error('Endereço IP fora da rede local privada.');
-    if (!TUYA_ID_RE.test(deviceId)) throw new Error('ID de dispositivo inválido.');
-    const keyBuf = Buffer.from(localKey, 'utf-8');
-    if (keyBuf.length !== 16) throw new Error('Local key do dispositivo precisa ter 16 caracteres.');
-
-    const payloadJson = JSON.stringify({
-      gwId: deviceId,
-      devId: deviceId,
-      uid: deviceId,
-      t: String(Math.floor(Date.now() / 1000)),
-      dps,
-    });
-    const cipher = createCipheriv('aes-128-ecb', keyBuf, null);
-    const enc = Buffer.concat([cipher.update(payloadJson, 'utf-8'), cipher.final()]);
-
-    let wirePayload: Buffer;
-    if (version.startsWith('3.1')) {
-      const b64 = enc.toString('base64');
-      const md5 = createHash('md5')
-        .update(`data=${b64}||lpv=3.1||${localKey}`)
-        .digest('hex')
-        .slice(8, 24);
-      wirePayload = Buffer.from(`3.1${md5}${b64}`, 'utf-8');
-    } else {
-      wirePayload = Buffer.concat([Buffer.from('3.3', 'ascii'), Buffer.alloc(12, 0), enc]);
-    }
-
-    const header = Buffer.alloc(16);
-    header.writeUInt32BE(0x000055aa, 0);
-    header.writeUInt32BE(1, 4);
-    header.writeUInt32BE(0x07, 8);
-    header.writeUInt32BE(wirePayload.length + 8, 12);
-    const body = Buffer.concat([header, wirePayload]);
-    const footer = Buffer.alloc(8);
-    footer.writeUInt32BE(crc32Buf(body), 0);
-    footer.writeUInt32BE(0x0000aa55, 4);
-    const frame = Buffer.concat([body, footer]);
-
-    return await new Promise((resolve, reject) => {
-      const sock = net.createConnection({ host: ip, port: 6668 });
-      let done = false;
-      const finish = (err?: Error, bytesAck = 0) => {
-        if (done) return;
-        done = true;
-        sock.destroy();
-        if (err) reject(err);
-        else resolve({ bytesAck });
-      };
-      sock.setTimeout(3000, () => finish(undefined, 0));
-      sock.once('error', (err) => finish(err));
-      sock.once('connect', () => {
-        sock.write(frame);
-      });
-      sock.once('data', (chunk) => finish(undefined, chunk.length));
-    });
+    return [];
   }
 
   app.post('/api/tuya/qr/start', async (req, res) => {
     const body = req.body as { userCode?: string };
-    const userCode = String(body?.userCode || '').trim();
+    let userCode = String(body?.userCode || '').trim();
+    if (!userCode) {
+      userCode = await readSavedUserCode();
+    }
     if (!TUYA_USER_CODE_RE.test(userCode)) {
       return res.status(400).json({
         ok: false,
-        error: 'Informe um Código do Usuário válido do Smart Life (ex: Conta e Segurança → Código do Usuário).',
+        error: 'Informe um Código do Usuário válido do Smart Life (Eu → Configurações → Conta e Segurança → Código do Usuário).',
       });
     }
     try {
+      await writeSavedUserCode(userCode);
       const url =
         `${TUYA_SHARING_GATEWAY}/v1.0/m/life/home-assistant/qrcode/tokens` +
         `?clientid=${encodeURIComponent(TUYA_SHARING_CLIENT_ID)}` +
@@ -6090,12 +5870,13 @@ async function createServer() {
         qrContent,
         qrDataUrl,
         userCode,
+        region: 'us',
         expiresInSec: 180,
       });
     } catch (err) {
       return res.status(502).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Não foi possível gerar o QR Code no servidor Tuya.',
+        error: err instanceof Error ? err.message : 'Não foi possível gerar o QR Code no servidor Smart Life.',
       });
     }
   });
@@ -6142,24 +5923,24 @@ async function createServer() {
         });
       }
 
-      const rawEndpoint = String(data.result.endpoint || TUYA_SHARING_GATEWAY).trim();
-      const endpoint = isAllowedTuyaEndpoint(rawEndpoint) ? rawEndpoint.replace(/\/+$/, '') : TUYA_SHARING_GATEWAY;
       const session: TuyaSharingSession = {
         userCode,
         username: String(data.result.username || userCode),
         uid: String(data.result.uid || ''),
-        endpoint,
+        endpoint: TUYA_US_ENDPOINT,
         terminalId: String(data.result.terminal_id || ''),
         accessToken: data.result.access_token,
         refreshToken: data.result.refresh_token,
         expireTimeMs: (Number(data.t) || Date.now()) + Number(data.result.expire_time || 7200) * 1000,
       };
+      await writeSavedUserCode(userCode);
       await writeTuyaSession(session);
       return res.json({
         ok: true,
         confirmed: true,
         userCode: session.userCode,
         username: session.username,
+        region: 'us',
       });
     } catch (err) {
       return res.status(502).json({
@@ -6185,11 +5966,9 @@ async function createServer() {
     return res.json({ ok: true });
   });
 
-  app.get('/api/tuya/discover', async (req, res) => {
-    const cfg = getTuyaServerConfig();
-    const cloudConfigured = Boolean(cfg.clientId && cfg.clientSecret);
+  app.get('/api/tuya/discover', async (_req, res) => {
     const qrSession = await readTuyaSession();
-    const skipLan = req.query.lan === '0';
+    const savedUserCode = (qrSession?.userCode || (await readSavedUserCode())).trim();
     let cloudError = '';
     const merged = new Map<
       string,
@@ -6202,144 +5981,60 @@ async function createServer() {
         ip: string;
         version: string;
         online: boolean;
-        hasLocalKey: boolean;
-        source: 'smartlife' | 'cloud' | 'lan' | 'cloud+lan' | 'local';
+        source: 'smartlife';
         status: Array<{ code: string; value: boolean | number | string }>;
       }
     >();
 
-    // 1. Load saved local registry (never send local_key to client)
-    const saved = await readStoredTuyaDevices();
-    for (const d of saved) {
-      merged.set(d.id, {
-        id: d.id,
-        name: d.name || `Smart ${d.id.slice(-4)}`,
-        room: d.room || 'Casa',
-        category: d.category || 'cz',
-        kind: classifyTuyaCategory(d.category || 'cz'),
-        ip: d.ip || '',
-        version: d.version || '3.3',
-        online: false,
-        hasLocalKey: Boolean(d.local_key),
-        source: 'local',
-        status: Array.isArray(d.status) ? d.status : [],
+    const ingestDevice = (item: Record<string, unknown>, defaultRoom: string) => {
+      const id = String(item.id || item.devId || item.device_id || '').trim();
+      if (!id) return;
+      const cat = String(item.category || 'cz');
+      const status = Array.isArray(item.status)
+        ? (item.status as Array<{ code: string; value: boolean | number | string }>)
+        : [];
+      const prev = merged.get(id);
+      merged.set(id, {
+        id,
+        name: String(item.name || prev?.name || `Smart ${id.slice(-4)}`),
+        room: String(item.roomName || item.room_name || prev?.room || defaultRoom || 'Smart Life'),
+        category: cat,
+        kind: classifyTuyaCategory(cat),
+        ip: String(item.ip || prev?.ip || ''),
+        version: String(item.version || prev?.version || '3.3'),
+        online: Boolean(item.online ?? item.isOnline ?? true),
+        source: 'smartlife',
+        status,
       });
-    }
+    };
 
-    // 2A. Fetch linked Smart Life QR Login devices (official tuya-device-sharing-sdk protocol)
     if (qrSession) {
       try {
         const homesResp = await tuyaSharingRequest(qrSession, 'GET', '/v1.0/m/life/users/homes');
-        const homes = Array.isArray(homesResp.result)
-          ? (homesResp.result as Array<{ ownerId?: string | number; name?: string }>)
-          : [];
+        const homes = extractResultList(homesResp.result);
         for (const h of homes) {
-          const homeId = String(h.ownerId || '').trim();
+          const homeId = String(h.ownerId ?? h.homeId ?? h.id ?? '').trim();
           const homeName = String(h.name || 'Smart Life').trim();
           if (!homeId) continue;
           const devResp = await tuyaSharingRequest(qrSession, 'GET', '/v1.0/m/life/ha/home/devices', {
             homeId,
           });
-          const devList = Array.isArray(devResp.result)
-            ? (devResp.result as Array<Record<string, unknown>>)
-            : [];
-          for (const item of devList) {
-            const id = String(item.id || '').trim();
-            if (!id) continue;
-            const cat = String(item.category || 'cz');
-            const status = Array.isArray(item.status)
-              ? (item.status as Array<{ code: string; value: boolean | number | string }>)
-              : [];
-            const prev = merged.get(id);
-            merged.set(id, {
-              id,
-              name: String(item.name || prev?.name || `Smart ${id.slice(-4)}`),
-              room: prev?.room && prev.room !== 'Casa' ? prev.room : homeName,
-              category: cat,
-              kind: classifyTuyaCategory(cat),
-              ip: prev?.ip || String(item.ip || ''),
-              version: prev?.version || '3.3',
-              online: Boolean(item.online),
-              hasLocalKey: Boolean(item.local_key || prev?.hasLocalKey),
-              source: 'smartlife',
-              status,
-            });
+          for (const item of extractResultList(devResp.result)) {
+            ingestDevice(item, homeName);
+          }
+        }
+        if (merged.size === 0) {
+          try {
+            const accessResp = await tuyaSharingRequest(qrSession, 'GET', '/v1.0/m/life/ha/access/devices');
+            for (const item of extractResultList(accessResp.result)) {
+              ingestDevice(item, 'Smart Life');
+            }
+          } catch {
+            // Optional fallback endpoint; keep home result if unsupported
           }
         }
       } catch (err) {
-        cloudError = err instanceof Error ? err.message : 'Erro ao sincronizar conta Smart Life';
-      }
-    }
-
-    // 2B. Fetch Tuya Cloud OpenAPI v2.0 devices when configured in server env
-    if (cloudConfigured) {
-      try {
-        const token = await getTuyaCloudToken();
-        const apiPath = cfg.uid
-          ? `/v1.0/users/${encodeURIComponent(cfg.uid)}/devices`
-          : '/v1.0/iot-03/devices?page_no=1&page_size=50';
-        const resp = await tuyaCloudRequest('GET', apiPath, undefined, token);
-        const rawList = Array.isArray(resp.result)
-          ? (resp.result as Array<Record<string, unknown>>)
-          : Array.isArray((resp.result as { list?: unknown[] } | undefined)?.list)
-          ? ((resp.result as { list: Array<Record<string, unknown>> }).list)
-          : [];
-        if (!resp.success && resp.msg) cloudError = resp.msg;
-
-        for (const item of rawList) {
-          const id = String(item.id || '').trim();
-          if (!id) continue;
-          const cat = String(item.category || 'cz');
-          const status = Array.isArray(item.status)
-            ? (item.status as Array<{ code: string; value: boolean | number | string }>)
-            : [];
-          const prev = merged.get(id);
-          merged.set(id, {
-            id,
-            name: String(item.name || prev?.name || `Tuya ${id.slice(-4)}`),
-            room: prev?.room || 'Tuya Cloud',
-            category: cat,
-            kind: classifyTuyaCategory(cat),
-            ip: prev?.ip || String(item.ip || ''),
-            version: prev?.version || '3.3',
-            online: Boolean(item.online),
-            hasLocalKey: Boolean(item.local_key || prev?.hasLocalKey),
-            source: 'cloud',
-            status,
-          });
-        }
-      } catch (err) {
-        cloudError = err instanceof Error ? err.message : 'Erro ao consultar Tuya Cloud';
-      }
-    }
-
-    // 3. Real UDP 6666/6667 LAN discovery
-    let lanDiscovered = 0;
-    if (!skipLan) {
-      const lanFound = await discoverTuyaLan(1400);
-      lanDiscovered = lanFound.length;
-      for (const d of lanFound) {
-        const prev = merged.get(d.id);
-        if (prev) {
-          prev.ip = d.ip;
-          prev.version = d.version;
-          prev.online = true;
-          if (prev.source === 'cloud') prev.source = 'cloud+lan';
-        } else {
-          merged.set(d.id, {
-            id: d.id,
-            name: `Tuya ${d.id.slice(-4).toUpperCase()}`,
-            room: 'Rede Local',
-            category: 'cz',
-            kind: 'plug',
-            ip: d.ip,
-            version: d.version,
-            online: true,
-            hasLocalKey: false,
-            source: 'lan',
-            status: [],
-          });
-        }
+        cloudError = err instanceof Error ? err.message : 'Erro ao sincronizar conta Smart Life (US)';
       }
     }
 
@@ -6352,41 +6047,13 @@ async function createServer() {
 
     res.json({
       ok: true,
-      cloudConfigured,
       qrLinked: Boolean(qrSession),
-      qrUserCode: qrSession?.userCode || undefined,
+      qrUserCode: savedUserCode || undefined,
       qrUsername: qrSession?.username || undefined,
-      region: cfg.region,
+      region: 'us' as const,
       cloudError: cloudError || undefined,
-      lanDiscovered,
       devices,
     });
-  });
-
-  app.get('/api/tuya/devices/:id/functions', async (req, res) => {
-    const id = String(req.params.id || '').trim();
-    if (!TUYA_ID_RE.test(id)) return res.status(400).json({ ok: false, error: 'ID inválido.' });
-    const cfg = getTuyaServerConfig();
-    if (!cfg.clientId || !cfg.clientSecret) {
-      return res.json({ ok: true, functions: [] });
-    }
-    try {
-      const token = await getTuyaCloudToken();
-      const resp = await tuyaCloudRequest(
-        'GET',
-        `/v1.0/iot-03/devices/${encodeURIComponent(id)}/functions`,
-        undefined,
-        token
-      );
-      const funcs =
-        (resp.result as { functions?: unknown[] } | undefined)?.functions ?? [];
-      return res.json({ ok: true, functions: funcs });
-    } catch (err) {
-      return res.status(502).json({
-        ok: false,
-        error: err instanceof Error ? err.message : 'Erro ao buscar funções do dispositivo.',
-      });
-    }
   });
 
   app.post('/api/tuya/devices/:id/command', async (req, res) => {
@@ -6413,130 +6080,29 @@ async function createServer() {
       return res.status(400).json({ ok: false, error: 'Informe ao menos um comando.' });
     }
 
-    // 1. Prefer linked Smart Life QR Login session (CustomerApi v1.1)
     const qrSession = await readTuyaSession();
-    if (qrSession) {
-      try {
-        await tuyaSharingRequest(
-          qrSession,
-          'POST',
-          `/v1.1/m/thing/${encodeURIComponent(id)}/commands`,
-          undefined,
-          { commands }
-        );
-        return res.json({ ok: true, transport: 'smartlife', id, commands });
-      } catch (err) {
-        return res.status(502).json({
-          ok: false,
-          error: err instanceof Error ? err.message : 'Falha ao enviar comando via Smart Life.',
-        });
-      }
-    }
-
-    // 2. Fallback to Tuya Cloud OpenAPI v2.0 if configured
-    const cfg = getTuyaServerConfig();
-    if (cfg.clientId && cfg.clientSecret) {
-      try {
-        const token = await getTuyaCloudToken();
-        const resp = await tuyaCloudRequest(
-          'POST',
-          `/v1.0/iot-03/devices/${encodeURIComponent(id)}/commands`,
-          { commands },
-          token
-        );
-        if (!resp.success) {
-          return res.status(502).json({ ok: false, error: resp.msg || 'Tuya Cloud recusou o comando.' });
-        }
-        return res.json({ ok: true, transport: 'cloud', id, commands });
-      } catch (err) {
-        return res.status(502).json({
-          ok: false,
-          error: err instanceof Error ? err.message : 'Falha de comunicação com Tuya Cloud.',
-        });
-      }
-    }
-
-    // 3. Local LAN TCP 6668 path using saved device registry
-    const saved = await readStoredTuyaDevices();
-    const target = saved.find((d) => d.id === id);
-    if (!target || !target.ip || !target.local_key) {
-      return res.status(400).json({
+    if (!qrSession) {
+      return res.status(401).json({
         ok: false,
-        error:
-          'Conecte sua conta Smart Life pelo botão "Conectar QR Code" (usando seu Código do Usuário) ou configure o Tuya Cloud no servidor.',
+        error: 'Conecte sua conta Smart Life (US) pelo botão "Conectar QR Code" antes de enviar comandos.',
       });
     }
+
     try {
-      const dps: Record<string, boolean | number | string> = {};
-      commands.forEach((c, idx) => {
-        if (/^\d+$/.test(c.code)) dps[c.code] = c.value;
-        else if (['switch_led', 'switch_1', 'switch'].includes(c.code)) dps['1'] = Boolean(c.value);
-        else if (['bright_value_v2', 'bright_value'].includes(c.code)) dps['22'] = Number(c.value);
-        else if (['temp_value_v2', 'temp_value'].includes(c.code)) dps['23'] = Number(c.value);
-        else if (c.code === 'work_mode') dps['21'] = String(c.value);
-        else if (['countdown_1', 'countdown'].includes(c.code)) dps['9'] = Number(c.value);
-        else dps[String(idx + 1)] = c.value;
-      });
-      const ack = await sendTuyaLanDps(target.ip, id, target.local_key, dps, target.version || '3.3');
-      const statusMap = new Map((target.status || []).map((s) => [s.code, s.value]));
-      for (const c of commands) statusMap.set(c.code, c.value);
-      target.status = Array.from(statusMap.entries()).map(([code, value]) => ({ code, value }));
-      await writeStoredTuyaDevices(saved);
-      return res.json({ ok: true, transport: 'lan', id, commands, ack });
+      await tuyaSharingRequest(
+        qrSession,
+        'POST',
+        `/v1.1/m/thing/${encodeURIComponent(id)}/commands`,
+        undefined,
+        { commands }
+      );
+      return res.json({ ok: true, transport: 'smartlife', id, commands });
     } catch (err) {
       return res.status(502).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Dispositivo não respondeu na rede local (porta 6668).',
+        error: err instanceof Error ? err.message : 'Falha ao enviar comando via Smart Life (US).',
       });
     }
-  });
-
-  app.post('/api/tuya/local/register', async (req, res) => {
-    const body = req.body as {
-      id?: string;
-      name?: string;
-      room?: string;
-      category?: string;
-      ip?: string;
-      version?: string;
-    };
-    const id = String(body?.id || '').trim();
-    const ip = String(body?.ip || '').trim();
-    if (!TUYA_ID_RE.test(id)) {
-      return res.status(400).json({ ok: false, error: 'Device ID inválido (6 a 64 caracteres alfanuméricos).' });
-    }
-    if (ip && !isPrivateLanIpv4(ip)) {
-      return res.status(400).json({ ok: false, error: 'Informe um IP privado da sua rede Wi-Fi (ex: 192.168.0.50).' });
-    }
-    const name = String(body?.name || `Smart ${id.slice(-4)}`).trim().slice(0, 60);
-    const room = String(body?.room || 'Casa').trim().slice(0, 40);
-    const category = String(body?.category || 'cz').trim().toLowerCase().slice(0, 12);
-    const version = ['3.1', '3.2', '3.3', '3.4', '3.5'].includes(String(body?.version || '3.3'))
-      ? String(body?.version || '3.3')
-      : '3.3';
-
-    const saved = await readStoredTuyaDevices();
-    const existing = saved.find((d) => d.id === id);
-    if (existing) {
-      existing.name = name;
-      existing.room = room;
-      existing.category = category;
-      if (ip) existing.ip = ip;
-      existing.version = version;
-    } else {
-      saved.push({ id, name, room, category, ip, version, status: [] });
-    }
-    await writeStoredTuyaDevices(saved);
-    return res.json({ ok: true, id, name, room, category, ip, version });
-  });
-
-  app.delete('/api/tuya/local/:id', async (req, res) => {
-    const id = String(req.params.id || '').trim();
-    if (!TUYA_ID_RE.test(id)) return res.status(400).json({ ok: false, error: 'ID inválido.' });
-    const saved = await readStoredTuyaDevices();
-    const next = saved.filter((d) => d.id !== id);
-    await writeStoredTuyaDevices(next);
-    return res.json({ ok: true, removed: saved.length !== next.length });
   });
 
   if (process.env.NODE_ENV === 'production') {
@@ -6555,7 +6121,7 @@ async function createServer() {
   }
 
   app.listen(PORT, HOST, () => {
-    console.log(`KPlayer 2.1.8 (R36S) listening on http://${HOST}:${PORT}`);
+    console.log(`KPlayer 2.1.9 (R36S) listening on http://${HOST}:${PORT}`);
   });
 }
 

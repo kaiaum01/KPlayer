@@ -75,7 +75,7 @@ export function GameTrainerHud({
   repeatMode = 0,
   autoDucking = true,
   selectedRow,
-  modeSubtitle = 'Mini-Player nativo · v2.1.8',
+  modeSubtitle = 'Mini-Player nativo · v2.1.9',
   onSelectRow,
   onActivateRow,
   onVolumeDelta,
@@ -769,8 +769,8 @@ export function GameTrainerDemoStage({
             selectedRow={selectedRow}
             modeSubtitle={
               scene === 'es'
-                ? 'Sistema injetado (ES mudo) · v2.1.8'
-                : 'Port nativo (L3 + R3) · v2.1.8'
+                ? 'Sistema injetado (ES mudo) · v2.1.9'
+                : 'Port nativo (L3 + R3) · v2.1.9'
             }
             onSelectRow={onSelectRow}
             onActivateRow={onActivateRow}

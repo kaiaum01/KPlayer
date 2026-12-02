@@ -15,8 +15,6 @@ import {
   SlidersHorizontal,
   Thermometer,
   Wifi,
-  Plus,
-  Trash2,
   X,
   Activity,
   Clock,
@@ -83,15 +81,6 @@ const COUNTDOWN_OPTIONS = [
   { label: '2h', seconds: 7200 },
 ];
 
-const CATEGORY_OPTIONS = [
-  { code: 'dj', label: 'Lâmpada / Fita LED' },
-  { code: 'cz', label: 'Tomada / Interruptor' },
-  { code: 'pc', label: 'Régua Smart' },
-  { code: 'kt', label: 'Ar-Condicionado / Clima' },
-  { code: 'fs', label: 'Ventilador Smart' },
-  { code: 'wsdcg', label: 'Sensor Ambiente' },
-];
-
 function getDpValue<T extends boolean | number | string>(
   device: TuyaDevice,
   codes: string[],
@@ -126,13 +115,10 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
   function SmartHomeScreen({ theme, language, locationLabel, toast, onNotify, onBack }, ref) {
     const [devices, setDevices] = useState<TuyaDevice[]>([]);
     const [loading, setLoading] = useState(true);
-    const [cloudConfigured, setCloudConfigured] = useState(false);
     const [qrLinked, setQrLinked] = useState(false);
     const [qrUserCode, setQrUserCode] = useState('');
     const [qrUsername, setQrUsername] = useState('');
-    const [region, setRegion] = useState<'us' | 'eu' | 'cn' | 'in'>('us');
     const [cloudError, setCloudError] = useState<string | null>(null);
-    const [lanDiscovered, setLanDiscovered] = useState(0);
 
     const [filterIdx, setFilterIdx] = useState(0);
     const [selectedIdx, setSelectedIdx] = useState(0);
@@ -149,15 +135,6 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
     const [qrSecondsLeft, setQrSecondsLeft] = useState<number>(0);
     const [qrStatusText, setQrStatusText] = useState('Aguardando leitura no app Smart Life...');
 
-    const [addOpen, setAddOpen] = useState(false);
-    const [formId, setFormId] = useState('');
-    const [formName, setFormName] = useState('');
-    const [formRoom, setFormRoom] = useState('Sala');
-    const [formCategory, setFormCategory] = useState('dj');
-    const [formIp, setFormIp] = useState('');
-    const [formVersion, setFormVersion] = useState('3.3');
-    const [formSaving, setFormSaving] = useState(false);
-
     const listRef = useRef<HTMLDivElement>(null);
 
     const discover = useCallback(async () => {
@@ -168,18 +145,17 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
         const data = (await res.json()) as TuyaDiscoveryResponse;
         if (data.ok) {
           setDevices(Array.isArray(data.devices) ? data.devices : []);
-          setCloudConfigured(Boolean(data.cloudConfigured));
           setQrLinked(Boolean(data.qrLinked));
-          setQrUserCode(data.qrUserCode || '');
+          const savedCode = data.qrUserCode || '';
+          setQrUserCode(savedCode);
+          setQrInputCode((prev) => prev || savedCode);
           setQrUsername(data.qrUsername || '');
-          setRegion(data.region || 'us');
-          setLanDiscovered(Number(data.lanDiscovered || 0));
           setCloudError(data.cloudError || null);
         } else {
-          setCloudError('Não foi possível consultar dispositivos Tuya.');
+          setCloudError('Não foi possível sincronizar dispositivos Smart Life (US).');
         }
       } catch {
-        setCloudError('Falha de rede ao escanear dispositivos Tuya.');
+        setCloudError('Falha de rede ao consultar sua conta Smart Life (US).');
       } finally {
         setLoading(false);
       }
@@ -237,9 +213,9 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
           setQrActiveUserCode(data.userCode || code);
           setQrExpiresAt(Date.now() + ttl * 1000);
           setQrSecondsLeft(ttl);
-          setQrStatusText('Escaneie este QR Code no app Smart Life / Tuya Smart...');
+          setQrStatusText('Escaneie este QR Code no app Smart Life...');
         } catch {
-          setQrError('Erro de conexão ao gerar QR Code com o servidor Tuya.');
+          setQrError('Erro de conexão ao gerar QR Code no servidor Smart Life.');
         } finally {
           setQrLoading(false);
         }
@@ -251,8 +227,8 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
       try {
         await fetch('/api/tuya/qr/logout', { method: 'POST' });
         setQrLinked(false);
-        setQrUserCode('');
         setQrUsername('');
+        setDevices([]);
         onNotify('Conta Smart Life desconectada.');
         discover();
       } catch {
@@ -294,7 +270,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
           if (data.ok && data.confirmed) {
             setQrOpen(false);
             resetQrState();
-            onNotify(`Smart Life conectado (${data.userCode || qrActiveUserCode})!`);
+            onNotify(`Smart Life (US) conectado (${data.userCode || qrActiveUserCode})!`);
             discover();
             return;
           }
@@ -350,12 +326,11 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ commands }),
           });
-          const data = (await res.json()) as { ok?: boolean; error?: string; transport?: string };
+          const data = (await res.json()) as { ok?: boolean; error?: string };
           if (!res.ok || !data.ok) {
             onNotify(data.error || 'Não foi possível enviar comando ao dispositivo.');
             return;
           }
-          // Update local optimistic state to match accepted command
           setDevices((prev) =>
             prev.map((d) => {
               if (d.id !== device.id) return d;
@@ -394,74 +369,12 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
       [sendCommand]
     );
 
-    const handleRegisterLocal = useCallback(
-      async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!formId.trim()) {
-          onNotify('Informe o Device ID do dispositivo Tuya.');
-          return;
-        }
-        setFormSaving(true);
-        try {
-          const res = await fetch('/api/tuya/local/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              id: formId.trim(),
-              name: formName.trim() || undefined,
-              room: formRoom.trim() || 'Casa',
-              category: formCategory,
-              ip: formIp.trim() || undefined,
-              version: formVersion,
-            }),
-          });
-          const data = (await res.json()) as { ok?: boolean; error?: string };
-          if (!res.ok || !data.ok) {
-            onNotify(data.error || 'Erro ao salvar dispositivo.');
-            return;
-          }
-          setAddOpen(false);
-          setFormId('');
-          setFormName('');
-          setFormIp('');
-          onNotify('Dispositivo Tuya salvo na lista local.');
-          discover();
-        } catch {
-          onNotify('Erro de rede ao cadastrar dispositivo.');
-        } finally {
-          setFormSaving(false);
-        }
-      },
-      [formId, formName, formRoom, formCategory, formIp, formVersion, onNotify, discover]
-    );
-
-    const handleRemoveLocal = useCallback(
-      async (device: TuyaDevice) => {
-        try {
-          const res = await fetch(`/api/tuya/local/${encodeURIComponent(device.id)}`, {
-            method: 'DELETE',
-          });
-          if (res.ok) {
-            onNotify(`${device.name} removido da lista local.`);
-            discover();
-          }
-        } catch {
-          onNotify('Não foi possível remover o dispositivo.');
-        }
-      },
-      [discover, onNotify]
-    );
-
     useImperativeHandle(
       ref,
       () => ({
         handleButton: (btn: R36SButton) => {
           if (qrOpen) {
             if (btn === 'A') closeQrModal();
-            return;
-          }
-          if (addOpen) {
-            if (btn === 'A') setAddOpen(false);
             return;
           }
           if (btn === 'A') {
@@ -472,7 +385,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
             discover();
             return;
           }
-          if (btn === 'L2') {
+          if (btn === 'L2' || btn === 'X') {
             setQrOpen(true);
             return;
           }
@@ -496,14 +409,10 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
           }
           if (btn === 'B' && selectedDevice) {
             togglePower(selectedDevice);
-            return;
-          }
-          if (btn === 'X') {
-            setAddOpen(true);
           }
         },
       }),
-      [qrOpen, closeQrModal, addOpen, onBack, discover, filteredDevices.length, selectedDevice, togglePower]
+      [qrOpen, closeQrModal, onBack, discover, filteredDevices.length, selectedDevice, togglePower]
     );
 
     const activeBrightnessRaw = selectedDevice
@@ -537,9 +446,16 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
       return selectedDevice.status.filter(
         (s) =>
           !s.code.toLowerCase().includes('switch') &&
-          !['bright_value_v2', 'bright_value', 'temp_value_v2', 'temp_value', 'work_mode', 'colour_data_v2', 'countdown_1', 'countdown'].includes(
-            s.code
-          )
+          ![
+            'bright_value_v2',
+            'bright_value',
+            'temp_value_v2',
+            'temp_value',
+            'work_mode',
+            'colour_data_v2',
+            'countdown_1',
+            'countdown',
+          ].includes(s.code)
       );
     }, [selectedDevice]);
 
@@ -549,7 +465,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
         <HeaderBar theme={theme} section={tr('CASA SMART', language)} location={locationLabel} />
 
         <div className="relative z-10 flex-1 min-h-0 flex flex-col px-3.5 pt-2.5 pb-2 gap-2.5">
-          {/* Top bar: Title + Filter Tabs + Scan / Add buttons */}
+          {/* Top bar: Title + QR Login / Sync */}
           <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -557,7 +473,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                   style={{ color: theme.text }}
                   className="text-[19px] @min-[520px]:text-[21px] font-extrabold leading-none truncate"
                 >
-                  Casa Smart · Tuya IoT
+                  Casa Smart · Smart Life (US)
                 </h2>
               </div>
               <div
@@ -567,19 +483,15 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                 {qrLinked ? (
                   <span style={{ color: theme.accent }} className="inline-flex items-center gap-1 font-bold">
                     <CheckCircle2 className="w-3 h-3" />
-                    Smart Life ({qrUserCode || qrUsername || 'Conectado'})
+                    Conectado ({qrUserCode || qrUsername || 'Região US'})
                   </span>
                 ) : (
-                  <span>{cloudConfigured ? `Tuya Cloud (${region.toUpperCase()})` : 'Modo Rede Local (LAN)'}</span>
+                  <span>Login exclusivo por QR Code · Região US</span>
                 )}
                 <span aria-hidden="true">·</span>
-                <span>{devices.length} {devices.length === 1 ? 'dispositivo' : 'dispositivos'}</span>
-                {lanDiscovered > 0 && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>{lanDiscovered} via Wi-Fi LAN</span>
-                  </>
-                )}
+                <span>
+                  {devices.length} {devices.length === 1 ? 'dispositivo' : 'dispositivos'}
+                </span>
               </div>
             </div>
 
@@ -610,22 +522,9 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                   className="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 hover:opacity-95"
                 >
                   <QrCode className="w-3.5 h-3.5" />
-                  QR Smart Life
+                  Entrar com QR Code
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setAddOpen(true)}
-                style={{
-                  backgroundColor: theme.elevated,
-                  border: `1px solid ${themeHairline(theme)}`,
-                  color: theme.text,
-                }}
-                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 hover:opacity-90"
-              >
-                <Plus className="w-3.5 h-3.5" style={{ color: theme.accent }} />
-                LAN
-              </button>
               <button
                 type="button"
                 onClick={discover}
@@ -638,7 +537,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                 className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-                {loading ? 'Buscando...' : 'Escanear'}
+                {loading ? 'Atualizando...' : 'Atualizar'}
               </button>
             </div>
           </div>
@@ -677,11 +576,11 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
               }}
               className="px-3 py-1.5 rounded-lg text-[11px] shrink-0"
             >
-              Aviso Tuya Cloud: {cloudError}
+              Aviso Smart Life (US): {cloudError}
             </div>
           )}
 
-          {/* Main Workspace: 2 columns on wider screens, stacked on compact */}
+          {/* Main Workspace */}
           {loading && devices.length === 0 ? (
             <div
               style={modernPanelStyle(theme, 14)}
@@ -689,10 +588,10 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
             >
               <Wifi style={{ color: theme.accent }} className="w-7 h-7 animate-pulse" />
               <div style={{ color: theme.text }} className="text-[14px] font-bold">
-                Escaneando rede local (UDP 6666/6667) e Tuya Cloud...
+                Sincronizando dispositivos Smart Life (Região US)...
               </div>
               <div style={{ color: theme.muted }} className="text-[11.5px] max-w-[380px]">
-                Procurando lâmpadas, tomadas, interruptores, climatizadores e sensores compatíveis com Tuya Smart / Smart Life.
+                Consultando casas e aparelhos conectados à sua conta Smart Life.
               </div>
             </div>
           ) : filteredDevices.length === 0 ? (
@@ -707,54 +606,40 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                 }}
                 className="w-12 h-12 rounded-2xl flex items-center justify-center"
               >
-                <Wifi style={{ color: theme.accent }} className="w-6 h-6" />
+                <QrCode style={{ color: theme.accent }} className="w-6 h-6" />
               </div>
               <div style={{ color: theme.text }} className="text-[15px] font-extrabold">
-                Nenhum dispositivo Tuya encontrado nesta rede
+                {qrLinked
+                  ? 'Nenhum dispositivo encontrado nesta categoria'
+                  : 'Conecte sua conta Smart Life (Região US)'}
               </div>
               <p style={{ color: theme.muted }} className="text-[11.5px] leading-relaxed max-w-[440px]">
                 {qrLinked
-                  ? 'Sua conta Smart Life está conectada, mas nenhum dispositivo foi encontrado nesta categoria. Toque em Escanear para atualizar.'
-                  : cloudConfigured
-                    ? 'Sua conta Tuya Cloud está conectada, mas nenhum dispositivo foi retornado nesta categoria.'
-                    : 'Conecte sua conta Smart Life / Tuya Smart escaneando um QR Code com o seu Código do Usuário (em Conta e Segurança no app Smart Life) para puxar e controlar todos os seus dispositivos automaticamente.'}
+                  ? 'Sua conta Smart Life (US) está conectada. Se acabou de adicionar novos aparelhos no celular, toque em Atualizar.'
+                  : 'Informe seu Código do Usuário dentro do app e escaneie o QR Code no aplicativo Smart Life para carregar e controlar todos os seus dispositivos.'}
               </p>
               <div className="flex items-center gap-2 pt-1 flex-wrap justify-center">
-                {!qrLinked && (
+                {!qrLinked ? (
                   <button
                     type="button"
                     onClick={() => setQrOpen(true)}
                     style={{ backgroundColor: theme.accent, color: theme.bg }}
-                    className="px-3.5 py-2 rounded-lg text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="px-4 py-2 rounded-lg text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
                     <QrCode className="w-4 h-4" />
-                    Conectar via QR Code
+                    Entrar com QR Code (US)
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={discover}
+                    style={{ backgroundColor: theme.accent, color: theme.bg }}
+                    className="px-4 py-2 rounded-lg text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Atualizar dispositivos
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={discover}
-                  style={{
-                    backgroundColor: qrLinked ? theme.accent : theme.elevated,
-                    border: `1px solid ${qrLinked ? theme.accent : themeHairline(theme)}`,
-                    color: qrLinked ? theme.bg : theme.text,
-                  }}
-                  className="px-3.5 py-2 rounded-lg text-[11.5px] font-bold cursor-pointer whitespace-nowrap"
-                >
-                  Escanear novamente
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAddOpen(true)}
-                  style={{
-                    backgroundColor: theme.elevated,
-                    border: `1px solid ${themeHairline(theme)}`,
-                    color: theme.text,
-                  }}
-                  className="px-3.5 py-2 rounded-lg text-[11.5px] font-bold cursor-pointer whitespace-nowrap"
-                >
-                  Cadastrar por IP local
-                </button>
               </div>
             </div>
           ) : (
@@ -806,12 +691,6 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                             <span>{dev.room}</span>
                             <span aria-hidden="true">·</span>
                             <span>{dev.online ? (dev.powerOn ? 'Ligado' : 'Desligado') : 'Offline'}</span>
-                            {dev.ip && (
-                              <>
-                                <span aria-hidden="true">·</span>
-                                <span>{dev.ip}</span>
-                              </>
-                            )}
                           </div>
                         </div>
                       </div>
@@ -846,8 +725,10 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
               >
                 {selectedDevice ? (
                   <>
-                    {/* Device Header */}
-                    <div className="flex items-start justify-between gap-2 pb-2.5 border-b" style={{ borderColor: themeHairline(theme) }}>
+                    <div
+                      className="flex items-start justify-between gap-2 pb-2.5 border-b"
+                      style={{ borderColor: themeHairline(theme) }}
+                    >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <DeviceKindIcon
@@ -869,50 +750,27 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                           <span>{selectedDevice.room}</span>
                           <span aria-hidden="true">·</span>
                           <span>ID {selectedDevice.id.slice(0, 12)}</span>
-                          {selectedDevice.ip && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span>{selectedDevice.ip} (v{selectedDevice.version})</span>
-                            </>
-                          )}
                           <span aria-hidden="true">·</span>
-                          <span>{selectedDevice.source.toUpperCase()}</span>
+                          <span>SMART LIFE US</span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {selectedDevice.source === 'local' && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveLocal(selectedDevice)}
-                            style={{
-                              backgroundColor: theme.elevated,
-                              border: `1px solid ${themeHairline(theme)}`,
-                              color: theme.muted,
-                            }}
-                            className="p-2 rounded-lg cursor-pointer hover:text-red-400"
-                            title="Remover dispositivo local"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={busyId === selectedDevice.id}
-                          onClick={() => togglePower(selectedDevice)}
-                          style={{
-                            backgroundColor: selectedDevice.powerOn ? theme.accent : theme.elevated,
-                            color: selectedDevice.powerOn ? theme.bg : theme.text,
-                            border: `1px solid ${
-                              selectedDevice.powerOn ? theme.accent : themeHairline(theme)
-                            }`,
-                          }}
-                          className="px-3 py-1.5 rounded-lg text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <Power className="w-3.5 h-3.5" />
-                          {selectedDevice.powerOn ? 'Ligado' : 'Desligado'}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        disabled={busyId === selectedDevice.id}
+                        onClick={() => togglePower(selectedDevice)}
+                        style={{
+                          backgroundColor: selectedDevice.powerOn ? theme.accent : theme.elevated,
+                          color: selectedDevice.powerOn ? theme.bg : theme.text,
+                          border: `1px solid ${
+                            selectedDevice.powerOn ? theme.accent : themeHairline(theme)
+                          }`,
+                        }}
+                        className="px-3 py-1.5 rounded-lg text-[11.5px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Power className="w-3.5 h-3.5" />
+                        {selectedDevice.powerOn ? 'Ligado' : 'Desligado'}
+                      </button>
                     </div>
 
                     {/* Light Controls */}
@@ -1103,7 +961,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                       </div>
                     )}
 
-                    {/* Multi-channel switches (Power Strips / Multi-gang) */}
+                    {/* Multi-channel switches */}
                     {extraSwitches.length > 0 && (
                       <div>
                         <div style={{ color: theme.text }} className="text-[11.5px] font-bold mb-1.5">
@@ -1140,7 +998,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                       </div>
                     )}
 
-                    {/* Countdown Timer (for lights, plugs, climate) */}
+                    {/* Countdown Timer */}
                     {selectedDevice.kind !== 'sensor' && (
                       <div>
                         <div
@@ -1234,179 +1092,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
           )}
         </div>
 
-        {/* Local LAN Device Registration Modal (No Cloud API keys in UI) */}
-        {addOpen && (
-          <div className="absolute inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-            <form
-              onSubmit={handleRegisterLocal}
-              style={modernPanelStyle(theme, 16)}
-              className="w-full max-w-[420px] p-4 space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 style={{ color: theme.text }} className="text-[15px] font-extrabold">
-                  Cadastrar Dispositivo Tuya (LAN)
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setAddOpen(false)}
-                  style={{ color: theme.muted }}
-                  className="p-1 rounded-lg cursor-pointer"
-                  aria-label="Fechar"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <p style={{ color: theme.muted }} className="text-[11px] leading-snug">
-                Informe o Device ID e o IP privado na sua rede Wi-Fi para organizar ou controlar o aparelho pela rede local.
-              </p>
-
-              <div className="grid grid-cols-1 gap-2">
-                <label className="block">
-                  <span style={{ color: theme.muted }} className="text-[10.5px] font-bold">
-                    Device ID (Tuya / Smart Life)
-                  </span>
-                  <input
-                    type="text"
-                    required
-                    value={formId}
-                    onChange={(e) => setFormId(e.target.value)}
-                    placeholder="ex: eb92a4c01234567890abcd"
-                    style={{
-                      backgroundColor: theme.bg,
-                      border: `1px solid ${themeHairline(theme)}`,
-                      color: theme.text,
-                    }}
-                    className="mt-0.5 w-full px-2.5 py-1.5 rounded-lg text-[12px] font-mono outline-none"
-                  />
-                </label>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="block">
-                    <span style={{ color: theme.muted }} className="text-[10.5px] font-bold">
-                      Nome
-                    </span>
-                    <input
-                      type="text"
-                      value={formName}
-                      onChange={(e) => setFormName(e.target.value)}
-                      placeholder="ex: Luz da Sala"
-                      style={{
-                        backgroundColor: theme.bg,
-                        border: `1px solid ${themeHairline(theme)}`,
-                        color: theme.text,
-                      }}
-                      className="mt-0.5 w-full px-2.5 py-1.5 rounded-lg text-[12px] outline-none"
-                    />
-                  </label>
-                  <label className="block">
-                    <span style={{ color: theme.muted }} className="text-[10.5px] font-bold">
-                      Cômodo
-                    </span>
-                    <input
-                      type="text"
-                      value={formRoom}
-                      onChange={(e) => setFormRoom(e.target.value)}
-                      placeholder="ex: Quarto"
-                      style={{
-                        backgroundColor: theme.bg,
-                        border: `1px solid ${themeHairline(theme)}`,
-                        color: theme.text,
-                      }}
-                      className="mt-0.5 w-full px-2.5 py-1.5 rounded-lg text-[12px] outline-none"
-                    />
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="block">
-                    <span style={{ color: theme.muted }} className="text-[10.5px] font-bold">
-                      Tipo
-                    </span>
-                    <select
-                      value={formCategory}
-                      onChange={(e) => setFormCategory(e.target.value)}
-                      style={{
-                        backgroundColor: theme.bg,
-                        border: `1px solid ${themeHairline(theme)}`,
-                        color: theme.text,
-                      }}
-                      className="mt-0.5 w-full px-2 py-1.5 rounded-lg text-[12px] outline-none"
-                    >
-                      {CATEGORY_OPTIONS.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block">
-                    <span style={{ color: theme.muted }} className="text-[10.5px] font-bold">
-                      IP na Rede Local (opcional)
-                    </span>
-                    <input
-                      type="text"
-                      value={formIp}
-                      onChange={(e) => setFormIp(e.target.value)}
-                      placeholder="192.168.0.50"
-                      style={{
-                        backgroundColor: theme.bg,
-                        border: `1px solid ${themeHairline(theme)}`,
-                        color: theme.text,
-                      }}
-                      className="mt-0.5 w-full px-2.5 py-1.5 rounded-lg text-[12px] font-mono outline-none"
-                    />
-                  </label>
-                </div>
-
-                <label className="block">
-                  <span style={{ color: theme.muted }} className="text-[10.5px] font-bold">
-                    Versão do Protocolo Tuya
-                  </span>
-                  <select
-                    value={formVersion}
-                    onChange={(e) => setFormVersion(e.target.value)}
-                    style={{
-                      backgroundColor: theme.bg,
-                      border: `1px solid ${themeHairline(theme)}`,
-                      color: theme.text,
-                    }}
-                    className="mt-0.5 w-full px-2 py-1.5 rounded-lg text-[12px] outline-none"
-                  >
-                    <option value="3.3">3.3 (Padrão)</option>
-                    <option value="3.4">3.4</option>
-                    <option value="3.5">3.5</option>
-                    <option value="3.1">3.1 (Legado)</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setAddOpen(false)}
-                  style={{
-                    backgroundColor: theme.elevated,
-                    border: `1px solid ${themeHairline(theme)}`,
-                    color: theme.muted,
-                  }}
-                  className="px-3 py-1.5 rounded-lg text-[11.5px] font-bold cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={formSaving}
-                  style={{ backgroundColor: theme.accent, color: theme.bg }}
-                  className="px-3.5 py-1.5 rounded-lg text-[11.5px] font-extrabold cursor-pointer disabled:opacity-50"
-                >
-                  {formSaving ? 'Salvando...' : 'Salvar dispositivo'}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* Smart Life / Tuya QR Code Login Modal */}
+        {/* Smart Life QR Code Login Modal (US Region) */}
         {qrOpen && (
           <div className="absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
             <div
@@ -1417,7 +1103,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                 <div className="flex items-center gap-2 min-w-0">
                   <QrCode className="w-4 h-4 shrink-0" style={{ color: theme.accent }} />
                   <h3 style={{ color: theme.text }} className="text-[15px] font-extrabold truncate">
-                    Conectar Smart Life (QR Code)
+                    Entrar no Smart Life (QR Code · US)
                   </h3>
                 </div>
                 <button
@@ -1440,10 +1126,9 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                   className="space-y-3"
                 >
                   <p style={{ color: theme.muted }} className="text-[11.5px] leading-relaxed">
-                    No aplicativo <strong style={{ color: theme.text }}>Smart Life</strong> ou{' '}
-                    <strong style={{ color: theme.text }}>Tuya Smart</strong>, abra{' '}
+                    No app <strong style={{ color: theme.text }}>Smart Life</strong>, acesse{' '}
                     <strong style={{ color: theme.text }}>Eu → ⚙ → Conta e Segurança → Código do Usuário</strong> e
-                    digite-o abaixo para gerar o QR Code oficial de login.
+                    digite abaixo para gerar o QR Code (Região US).
                   </p>
 
                   <label className="block">
@@ -1459,7 +1144,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
                         setQrInputCode(e.target.value);
                         if (qrError) setQrError(null);
                       }}
-                      placeholder="Digite o Código do Usuário do Smart Life"
+                      placeholder="Digite seu Código do Usuário Smart Life"
                       style={{
                         backgroundColor: theme.bg,
                         border: `1px solid ${themeHairline(theme)}`,
@@ -1586,8 +1271,7 @@ export const SmartHomeScreen = forwardRef<SmartHomeHandle, SmartHomeScreenProps>
           hints={[
             { key: 'B', label: 'Ligar/Desligar' },
             { key: 'L2', label: 'QR Smart Life' },
-            { key: 'Y', label: 'Escanear' },
-            { key: 'X', label: 'LAN' },
+            { key: 'Y', label: 'Atualizar' },
             { key: 'A', label: 'Voltar' },
           ]}
         />

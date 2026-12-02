@@ -1374,11 +1374,11 @@ static void changelog_ensure_loaded(void) {
   }
   if (changelog_count == 0) {
     static const char *const builtin[] = {
-        "Nova Casa Smart (Tuya / Smart Life): conecte sua conta via QR Code com o Codigo do Usuario ou descubra na rede Wi-Fi (UDP 6666/6667) para ligar, desligar e configurar dispositivos.",
-        "Noticias & Placar da Bola unificados: navegue entre manchetes e jogos ao vivo com L1/R1, liberando espaco para a nova Casa Smart no menu.",
-        "Secao +18 nas Opcoes do IPTV com escolha entre PornHub e XVideos (API dedicada), protegida por aviso previo e PIN de 4 direcoes.",
-        "Mini-Player nativo (L3 + R3) mais estavel sem piscar nem conflitar com o EmulationStation, mantendo o audio continuo em segundo plano.",
-        "Players de Video e IPTV aprimorados: dock completo, zoom, velocidade, loop A-B, bloqueio, favoritos no topo, playlists .m3u, Wi-Fi Transfer e diagnostico.",
+        "Casa Smart limpa: login exclusivo via QR Code oficial do Smart Life (regiao US) com o Codigo do Usuario digitado no proprio app.",
+        "Corrigida a autenticacao criptografada e a listagem de dispositivos da conta Smart Life (US) apos o login por QR Code.",
+        "Mini-Player nativo (L3 + R3) corrigido para abrir sempre nos ports e no sistema (0 faixas, gamecontrollerdb, GLES/SDL/Surface e fallback /dev/fb0).",
+        "Noticias & Placar da Bola unificados com troca rapida via L1/R1 e secao +18 opcional nas Opcoes do IPTV com PIN de 4 direcoes.",
+        "Players de Video e IPTV aprimorados: dock completo, zoom, velocidade, loop A-B, bloqueio, favoritos no topo, playlists .m3u e Wi-Fi Transfer.",
     };
     int n = (int)(sizeof(builtin) / sizeof(builtin[0]));
     for (int i = 0; i < n && changelog_count < 6; i++)

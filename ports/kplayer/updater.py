@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -24,7 +25,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-CURRENT_FALLBACK = "2.1.8"
+CURRENT_FALLBACK = "2.1.9"
 UA = f"KPlayer-Updater/{CURRENT_FALLBACK}"
 ALLOWED_HOSTS = {
     "raw.githubusercontent.com",
@@ -56,8 +57,7 @@ PRESERVE_PREFIXES = (
     "kplayer/log.txt",
     "kplayer/.system-inject-state.json",
     "kplayer/system-audio.json",
-    "kplayer/tuya.cfg",
-    "kplayer/tuya_devices.json",
+    "kplayer/tuya_user.txt",
     "kplayer/tuya_session.json",
 )
 
@@ -652,6 +652,27 @@ def apply_update(gamedir: Path, force: bool = False) -> int:
         )
         try:
             ensure_stable_launcher(ports_dir, gamedir, new_ver or CURRENT_FALLBACK)
+        except Exception:
+            pass
+        # Sync updated libkp_overlay.so to /usr/local/lib and restart Mini-Player service if installed
+        try:
+            src_so = gamedir / "libkp_overlay.so"
+            dst_so = Path("/usr/local/lib/libkp_overlay.so")
+            if src_so.is_file() and dst_so.is_file() and os.access(dst_so.parent, os.W_OK):
+                src_bytes = src_so.read_bytes()
+                if src_bytes[:4] == b"\x7fELF" and src_bytes != dst_so.read_bytes():
+                    tmp_so = dst_so.with_name("libkp_overlay.so.upd")
+                    tmp_so.write_bytes(src_bytes)
+                    os.chmod(tmp_so, 0o755)
+                    os.replace(tmp_so, dst_so)
+            if shutil.which("systemctl") and Path("/etc/systemd/system/kplayer-miniplayer.service").is_file():
+                subprocess.run(
+                    ["systemctl", "try-restart", "kplayer-miniplayer.service"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    check=False,
+                )
         except Exception:
             pass
         write_progress(

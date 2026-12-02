@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "2.1.8",
-  "nextVersion": "2.1.9",
+  "version": "2.1.9",
+  "nextVersion": "2.1.10",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v2.1.8",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.1.8",
-  "releasedAt": "2026-11-30T12:25:37Z",
+  "releaseTag": "v2.1.9",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.1.9",
+  "releasedAt": "2026-12-01T15:00:00Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -18,6 +18,8 @@
     "preferences.cfg",
     "weather.cfg",
     "news.cfg",
+    "tuya_user.txt",
+    "tuya_session.json",
     "gamelist.xml",
     "history.txt",
     "favorites.txt",
@@ -25,24 +27,22 @@
     "resume.cfg"
   ],
   "notes": [
-    "Casa Smart (Tuya Smart / Smart Life) com Login por QR Code:",
-    "Conecte sua conta Smart Life / Tuya Smart usando seu Código do Usuário (Conta e Segurança → Código do Usuário) e escaneando o QR Code oficial diretamente na tela do KPlayer.",
-    "Identifica automaticamente lâmpadas, tomadas, réguas, ar-condicionado e sensores (via conta Smart Life, Tuya Cloud ou rede Wi-Fi local UDP 6666/6667) permitindo ligar/desligar e aj",
-    "Notícias & Placar da Bola Unificados (L1 / R1):",
-    "Manchetes e jogos ao vivo reunidos em um único atalho no menu principal, alternando rapidamente entre as abas com L1/R1.",
-    "IPTV +18 Opcional com PornHub e XVideos:"
+    "Casa Smart limpa e simplificada: login exclusivo via QR Code oficial do Smart Life na região US (apigw.tuyaus.com), removendo APIs antigas e cadastros manuais/LAN.",
+    "Código do Usuário digitado diretamente dentro do app (no teclado virtual do R36S e na Preview Web), sem precisar editar arquivos .cfg.",
+    "Corrigida a assinatura criptográfica e a listagem de dispositivos da conta Smart Life (US) após o login por QR Code, com renovação automática de token.",
+    "Mini-Player nativo (L3 + R3) corrigido para abrir sempre nos ports e no sistema (suporte a 0 faixas, leitura de gamecontrollerdb, carregamento GLES/SDL/Surface e fallback /dev/fb0 seguro)."
   ],
   "r36s": {
-    "filename": "KPlayer-v2.1.8-R36S.zip",
-    "path": "updates/v2.1.8/KPlayer-v2.1.8-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.8/KPlayer-v2.1.8-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.1.8/KPlayer-v2.1.8-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.8/KPlayer-v2.1.8-R36S.zip.sha256",
-    "sha256": "ec313d74a935707cda72f6bdcb095a589f89a6701be1844dcf85a0fe1482d1dd",
-    "sizeBytes": 18292719
+    "filename": "KPlayer-v2.1.9-R36S.zip",
+    "path": "updates/v2.1.9/KPlayer-v2.1.9-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.9/KPlayer-v2.1.9-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.1.9/KPlayer-v2.1.9-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.9/KPlayer-v2.1.9-R36S.zip.sha256",
+    "sha256": "",
+    "sizeBytes": 0
   },
   "web": {
-    "version": "2.1.8",
+    "version": "2.1.9",
     "reloadRequired": true
   }
 }
