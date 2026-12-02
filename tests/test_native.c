@@ -618,22 +618,46 @@ int main(void) {
   assert(home_layout_inverted != prev_inv);
   draw_home();
   home_layout_inverted = false;
-  /* Navigate to Mini-Player no Sistema Inteiro (27) and toggle + persist safely */
+  /* Navigate to Mini-Player no Sistema Inteiro (27): opens experimental warning (27), then disable notice (28) */
   setenv("KPLAYER_TEST_SYS_INJECT", "ok", 1);
+  setenv("KPLAYER_NO_REBOOT", "1", 1);
   opt_cursor = idx_sys_mp;
   opt_sync_option_id();
   assert(option == 27);
   bool prev_sys_mp = system_miniplayer_installed;
+  /* First press opens experimental risk/backup warning without modifying state yet */
   key(SDLK_RIGHT, false);
+  assert(mode == 10 && stream_notice_target == (prev_sys_mp ? 28 : 27));
+  draw_stream_notice();
+  /* Cancel keeps state unchanged */
+  key(SDLK_BACKSPACE, false);
+  assert(mode == 2);
+  assert(system_miniplayer_installed == prev_sys_mp);
+  /* Open again and confirm -> installs and sets kp_reboot_on_exit */
+  key(SDLK_RIGHT, false);
+  assert(mode == 10 && stream_notice_target == (prev_sys_mp ? 28 : 27));
+  kp_reboot_on_exit = false;
+  key(SDLK_RETURN, false);
+  assert(mode == 2);
   assert(system_miniplayer_installed != prev_sys_mp);
   assert(bg_audio_preview == system_miniplayer_installed);
+  assert(kp_reboot_on_exit == true);
   save_settings();
   bg_audio_preview = prev_sys_mp;
   load_settings();
   assert(bg_audio_preview != prev_sys_mp);
+  /* Toggle again -> opens uninstall/reboot confirmation (28) */
+  kp_reboot_on_exit = false;
   key(SDLK_RIGHT, false);
+  assert(mode == 10 && stream_notice_target == (prev_sys_mp ? 27 : 28));
+  draw_stream_notice();
+  key(SDLK_RETURN, false);
+  assert(mode == 2);
   assert(system_miniplayer_installed == prev_sys_mp);
+  assert(kp_reboot_on_exit == true);
+  kp_reboot_on_exit = false;
   unsetenv("KPLAYER_TEST_SYS_INJECT");
+  unsetenv("KPLAYER_NO_REBOOT");
   unlink("system-audio.json");
   save_settings();
   /* Navigate to Protetor de tela (25) -> opens OPT_SEC_SCREENSAVER */

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""System-wide KPlayer Mini-Player injector for R36S (dArkOS / ArkOS / PortMaster — v2.1.7).
+"""System-wide KPlayer Mini-Player injector for R36S (dArkOS / ArkOS / PortMaster — v2.1.9).
 
 Invoked exclusively from inside KPlayer (`SELECT -> Opções -> Mini-Player no Sistema Inteiro`):
   - `status`                  : Print JSON status of system-wide injection & daemon.
@@ -160,6 +160,12 @@ def discover_fallback_tracks(
         Path("/roms2/bgmusic"),
         Path("/roms/music"),
         Path("/roms2/music"),
+        Path("/roms/musicas"),
+        Path("/roms2/musicas"),
+        Path("/roms/midias"),
+        Path("/roms2/midias"),
+        Path("/roms/mp3"),
+        Path("/roms2/mp3"),
         gamedir / "midias",
     ]
     for mdir in dirs:
@@ -477,7 +483,7 @@ def _build_daemon_script(gamedir: Path, config_path: Path, system_audio_path: Pa
     cfg_str = str(config_path)
     sys_cfg_str = str(system_audio_path)
     return f"""#!/bin/bash
-# KPlayer v2.1.7 - System-Wide Native Mini-Player Daemon (R36S / dArkOS / PortMaster)
+# KPlayer v2.1.9 - System-Wide Native Mini-Player Daemon (R36S / dArkOS / PortMaster)
 set -u
 GAMEDIR="{gdir_str}"
 LOCAL_CFG="{cfg_str}"
@@ -658,6 +664,12 @@ if [ "$HAS_PULSE_SOCK" -eq 1 ] && [ "$HAS_PULSE_PLUGIN" -eq 1 ] && {{ [ -n "$DRO
     AOUT="pulse"
 fi
 
+# Only drop privileges when PulseAudio/PipeWire user session is active; on pure ALSA run cleanly like v2.1.7
+USE_DROP_PRIV=0
+if [ -n "$DROP_PRIV_CMD" ] && {{ [ "$AOUT" = "pulse" ] || [ "$HAS_PULSE_SOCK" -eq 1 ] || [ -S "${{RUNTIME_DIR:-/nonexistent}}/pipewire-0" ]; }}; then
+    USE_DROP_PRIV=1
+fi
+
 export KPLAYER_GAMEDIR="$GAMEDIR"
 export LD_LIBRARY_PATH="$GAMEDIR/lib${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
 export VLC_PLUGIN_PATH="/usr/lib/aarch64-linux-gnu/vlc/plugins"
@@ -668,7 +680,7 @@ export KPLAYER_OVERLAY_SHM="$SHM_PATH"
 export KPLAYER_SYSTEM_MODE="1"
 unset LD_PRELOAD
 
-if [ -n "$DROP_PRIV_CMD" ]; then
+if [ "$USE_DROP_PRIV" -eq 1 ]; then
     export HOME="${{SOCK_HOME:-/home/$SOCK_USER}}"
     export USER="$SOCK_USER"
     exec setpriv --reuid="$SOCK_UID" --regid="$SOCK_GID" --groups="$EXTRA_GIDS" \
@@ -681,7 +693,7 @@ exec "$GAMEDIR/kplayer" --bg-audio "$ACTIVE_CFG" 0
 
 def _build_systemd_unit(daemon_sh: Path) -> str:
     return f"""[Unit]
-Description=KPlayer v2.1.7 Native System-Wide Mini-Player (R36S)
+Description=KPlayer v2.1.9 Native System-Wide Mini-Player (R36S)
 After=local-fs.target sound.target multi-user.target
 Wants=sound.target
 
@@ -699,7 +711,7 @@ WantedBy=multi-user.target
 
 
 def _build_profile_script() -> str:
-    return f"""# KPlayer v2.1.7 System-Wide Native Mini-Player environment
+    return f"""# KPlayer v2.1.9 System-Wide Native Mini-Player environment
 export KPLAYER_OVERLAY_SHM="{SYSTEM_SHM_PATH}"
 export KPLAYER_SYSTEM_MINIPLAYER="1"
 """
@@ -709,10 +721,11 @@ def _build_alsa_dmix_text(hw_device: str) -> str:
     if not re.fullmatch(r"hw:\d+,\d+", hw_device):
         hw_device = "hw:0,0"
     return (
-        "# KPlayer v2.1.7 shared ALSA dmix (restored automatically on uninstall)\n"
+        "# KPlayer v2.1.9 shared ALSA dmix (restored automatically on uninstall)\n"
         "pcm.kp_dmix {\n"
         "    type dmix\n"
         "    ipc_key 56789\n"
+        "    ipc_key_add_uid false\n"
         "    ipc_perm 0666\n"
         "    slave {\n"
         f'        pcm "{hw_device}"\n'
@@ -880,17 +893,20 @@ def install_system_miniplayer(
     asound_modified = bool(prev_state.get("asound_modified", False))
     asound_existed = prev_state.get("asound_existed")
     asound_backup = prev_state.get("asound_backup")
-    if run_system_cmds and detect_audio_backend(os.environ) == "alsa":
+    if run_system_cmds and detect_audio_backend() == "alsa":
         asound_path = _root_path(root, SYSTEM_ASOUND_REL)
         existing_asound = (
             asound_path.read_text(encoding="utf-8", errors="ignore")
             if asound_path.is_file()
             else ""
         )
+        uncommented_asound = "\n".join(
+            ln for ln in existing_asound.splitlines() if not ln.lstrip().startswith("#")
+        )
         cfw_has_shared_mixer = bool(
-            existing_asound
+            uncommented_asound
             and "# KPlayer" not in existing_asound
-            and re.search(r"\b(dmix|pulse|pipewire)\b", existing_asound, re.IGNORECASE)
+            and re.search(r"\b(dmix|pulse|pipewire)\b", uncommented_asound, re.IGNORECASE)
         )
         if not cfw_has_shared_mixer:
             if not asound_modified:
@@ -1087,6 +1103,33 @@ def uninstall_system_miniplayer(
     }
 
 
+def schedule_system_reboot(delay_sec: float = 1.5, root: Path = Path("/")) -> dict[str, Any]:
+    """Flush filesystems and trigger a clean reboot on R36S after inject/uninstall."""
+    if root != Path("/") or os.environ.get("KP_NO_REBOOT") == "1" or os.environ.get("KPLAYER_NO_REBOOT") == "1":
+        return {"ok": True, "reboot_scheduled": False, "skipped": True}
+    try:
+        os.sync()
+    except (AttributeError, OSError):
+        pass
+    delay = max(0.5, min(5.0, float(delay_sec)))
+    reboot_cmd = (
+        f"sleep {delay:.1f}; sync; "
+        "systemctl reboot 2>/dev/null || /sbin/reboot 2>/dev/null || /usr/sbin/reboot 2>/dev/null || reboot"
+    )
+    try:
+        subprocess.Popen(
+            ["/bin/sh", "-c", reboot_cmd],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            close_fds=True,
+        )
+        return {"ok": True, "reboot_scheduled": True}
+    except OSError as exc:
+        return {"ok": False, "reboot_scheduled": False, "error": str(exc)}
+
+
 def _reexec_with_sudo_if_needed(argv: list[str]) -> None:
     if os.geteuid() == 0:
         return
@@ -1103,7 +1146,7 @@ def _reexec_with_sudo_if_needed(argv: list[str]) -> None:
 def main(argv: list[str]) -> int:
     if len(argv) < 2:
         sys.stderr.write(
-            "Uso: system_inject.py <status|install|uninstall|sync-audio|enforce-es-bgm-off> [audio.json]\n"
+            "Uso: system_inject.py <status|install|uninstall|sync-audio|enforce-es-bgm-off|reboot> [audio.json]\n"
         )
         return 2
 
@@ -1134,6 +1177,12 @@ def main(argv: list[str]) -> int:
         )
         print(json.dumps({"ok": True, "modified": res["modified_files"]}, ensure_ascii=False))
         return 0
+
+    if cmd == "reboot":
+        _reexec_with_sudo_if_needed(argv)
+        res = schedule_system_reboot()
+        print(json.dumps(res, ensure_ascii=False))
+        return 0 if res.get("ok") else 1
 
     if cmd in {"install", "uninstall"}:
         _reexec_with_sudo_if_needed(argv)

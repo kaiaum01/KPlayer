@@ -1560,13 +1560,9 @@ static void bg_mp_play_current(libvlc_instance_t *inst, libvlc_media_player_t *m
           st->current_index + 1, st->track_count, tr->title);
 }
 
-static libvlc_instance_t *bg_mp_create_vlc(void) {
-  const char *aout = getenv("KPLAYER_BG_AOUT");
+static libvlc_instance_t *bg_mp_create_vlc_for(const char *aout) {
   const char *alsa_dev = getenv("KPLAYER_BG_ALSA_DEV");
   if (!alsa_dev || !alsa_dev[0]) alsa_dev = "default";
-
-  char dev_arg[128];
-  snprintf(dev_arg, sizeof(dev_arg), "--alsa-audio-device=%.96s", alsa_dev);
 
   libvlc_instance_t *inst = NULL;
   if (aout && !strcmp(aout, "pulse")) {
@@ -1574,23 +1570,35 @@ static libvlc_instance_t *bg_mp_create_vlc(void) {
         "--no-video",
         "--quiet",
         "--no-xlib",
-        "--aout=pulse,alsa,any",
-        dev_arg,
+        "--aout=pulse",
         "--network-caching=1500",
         "--file-caching=500",
     };
     inst = libvlc_new((int)(sizeof(args) / sizeof(args[0])), args);
   } else {
+    char dev_arg[128];
+    snprintf(dev_arg, sizeof(dev_arg), "--alsa-audio-device=%.96s", alsa_dev);
     const char *args[] = {
         "--no-video",
         "--quiet",
         "--no-xlib",
-        "--aout=alsa,pulse,any",
+        "--aout=alsa",
         dev_arg,
         "--network-caching=1500",
         "--file-caching=500",
     };
     inst = libvlc_new((int)(sizeof(args) / sizeof(args[0])), args);
+    if (!inst) {
+      /* Exact match with KPlayer main player if --alsa-audio-device is unsupported */
+      const char *simple_args[] = {
+          "--no-video",
+          "--quiet",
+          "--no-xlib",
+          "--aout=alsa",
+      };
+      inst = libvlc_new((int)(sizeof(simple_args) / sizeof(simple_args[0])),
+                        simple_args);
+    }
   }
 
   if (!inst) {
@@ -1605,6 +1613,11 @@ static libvlc_instance_t *bg_mp_create_vlc(void) {
                       fallback_args);
   }
   return inst;
+}
+
+static libvlc_instance_t *bg_mp_create_vlc(void) {
+  const char *aout = getenv("KPLAYER_BG_AOUT");
+  return bg_mp_create_vlc_for((aout && aout[0]) ? aout : "alsa");
 }
 
 static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
@@ -1656,6 +1669,9 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
   int64_t last_err_retry_ms = 0;
   int64_t last_telemetry_ms = 0;
   int64_t last_bat_ms = 0;
+  bool using_pulse = (getenv("KPLAYER_BG_AOUT") && !strcmp(getenv("KPLAYER_BG_AOUT"), "pulse"));
+  bool alsa_fallback_done = false;
+  bool playing_vol_applied = false;
   int err_retry_count = 0;
   int vol_sync_ticks = 0;
 
@@ -1753,6 +1769,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         if (st.auto_play && st.track_count > 0) {
           st.started = true;
           st.paused = false;
+          playing_vol_applied = false;
           bg_mp_play_current(inst, mp, &st, st.initial_pos_ms);
           bg_mp_trigger_toast(&st, st.tracks[st.current_index].title, kp_ov_now_ms());
           vol_sync_ticks = 30;
@@ -1827,8 +1844,13 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
       libvlc_state_t vstate = libvlc_media_player_get_state(mp);
       if (vstate == libvlc_Playing) {
         err_retry_count = 0;
+        if (!playing_vol_applied) {
+          playing_vol_applied = true;
+          bg_mp_apply_volume(mp, st.volume_pct);
+        }
       } else if (vstate == libvlc_Ended) {
         err_retry_count = 0;
+        playing_vol_applied = false;
         if (st.repeat_mode == 1) {
           /* Repeat current track */
         } else if (st.shuffle && st.track_count > 1) {
@@ -1852,9 +1874,31 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         }
       } else if (vstate == libvlc_Error && (loop_now - last_err_retry_ms) >= 1500) {
         last_err_retry_ms = loop_now;
+        playing_vol_applied = false;
         err_retry_count++;
         fprintf(stderr, "bg_miniplayer: erro de audio VLC (tentativa %d), recuperando...\n",
                 err_retry_count);
+        if (using_pulse && !alsa_fallback_done) {
+          /* Automatic fallback from PulseAudio to ALSA matching KPlayer main player */
+          alsa_fallback_done = true;
+          using_pulse = false;
+          libvlc_instance_t *alsa_inst = bg_mp_create_vlc_for("alsa");
+          if (alsa_inst) {
+            libvlc_set_user_agent(alsa_inst, "KPlayer/2.1.9 (R36S Background)", "KPlayer/2.1.9");
+            libvlc_media_player_t *alsa_mp = libvlc_media_player_new(alsa_inst);
+            if (alsa_mp) {
+              libvlc_media_player_stop(mp);
+              libvlc_media_player_release(mp);
+              libvlc_release(inst);
+              inst = alsa_inst;
+              mp = alsa_mp;
+              err_retry_count = 0;
+              fprintf(stderr, "bg_miniplayer: alternando saida de audio para ALSA\n");
+            } else {
+              libvlc_release(alsa_inst);
+            }
+          }
+        }
         if (err_retry_count >= 2 && st.track_count > 1) {
           st.current_index = (st.current_index + 1) % st.track_count;
           err_retry_count = 0;
@@ -1876,6 +1920,16 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
     }
 
     if (act != BG_ACT_NONE) {
+      if (st.track_count == 0 && (act == BG_ACT_L3_R3 || act == BG_ACT_CONFIRM || act == BG_ACT_R2 || act == BG_ACT_L2)) {
+        BgMpState reloaded;
+        if (bg_mp_load_json_file(json_path, &reloaded) && reloaded.track_count > 0) {
+          bool was_open = st.overlay_open;
+          reloaded.overlay_open = was_open;
+          reloaded.battery_pct = st.battery_pct;
+          memcpy(reloaded.clock_hhmm, st.clock_hhmm, sizeof(reloaded.clock_hhmm));
+          st = reloaded;
+        }
+      }
       unsigned int flags = bg_mp_handle_action(&st, act);
       if (flags != BG_RES_NONE) {
         if (flags & BG_RES_OPEN_OVERLAY) {
@@ -1911,6 +1965,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         }
         if (flags & BG_RES_TRACK_CHANGED) {
           err_retry_count = 0;
+          playing_vol_applied = false;
           bg_mp_play_current(inst, mp, &st, 0);
           vol_sync_ticks = 30;
         }
@@ -1920,6 +1975,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
             if (cur_vs == libvlc_NothingSpecial || cur_vs == libvlc_Stopped ||
                 cur_vs == libvlc_Ended || cur_vs == libvlc_Error) {
               err_retry_count = 0;
+              playing_vol_applied = false;
               bg_mp_play_current(inst, mp, &st, 0);
               vol_sync_ticks = 30;
             } else {

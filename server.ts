@@ -5028,10 +5028,10 @@ async function createServer() {
           'Música de fundo do EmulationStation desativada (es_settings.cfg + serviços BGM)',
           'libkp_overlay.so copiada para /usr/local/lib/ e registrada em /etc/ld.so.preload',
           'Serviço persistente kplayer-miniplayer.service habilitado no boot do console',
-          'Mini-Player KPlayer (L3 + R3) injetado no sistema inteiro — desativação exclusiva pelo KPlayer',
+          'Reinicialização automática agendada no R36S para subir com o Mini-Player (L3 + R3) já ativo',
         ],
       };
-      return res.json({ ok: true, ...systemMiniPlayerState });
+      return res.json({ ok: true, rebootRequired: true, ...systemMiniPlayerState });
     }
     if (action === 'uninstall') {
       systemMiniPlayerState = {
@@ -5043,9 +5043,10 @@ async function createServer() {
           'Serviço kplayer-miniplayer.service parado e removido do boot',
           'Entrada /usr/local/lib/libkp_overlay.so removida de /etc/ld.so.preload',
           'Configuração original de música de fundo do EmulationStation restaurada',
+          'Reinicialização automática agendada no R36S para retornar ao sistema padrão',
         ],
       };
-      return res.json({ ok: true, ...systemMiniPlayerState });
+      return res.json({ ok: true, rebootRequired: true, ...systemMiniPlayerState });
     }
     return res.status(400).json({ ok: false, error: 'Ação inválida (use install ou uninstall)' });
   });
@@ -6114,7 +6115,7 @@ async function createServer() {
   } else {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
     });
     app.use(vite.middlewares);

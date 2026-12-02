@@ -2788,16 +2788,16 @@ static void draw_file_manager(void) {
     char ename[140];
     snprintf(ename, sizeof(ename), "%.96s", fm_exec_modal_name);
     label(ename, 98, my + 42, 13, textc, 444);
-    label("Mini-Player KPlayer nativo (L3 + R3) pronto para ports — escolha abaixo:",
-          98, my + 64, 11, (SDL_Color){74, 222, 128, 255}, 444);
+    label("Mini-Player (L3 + R3 · Em teste — use por sua conta e risco):",
+          98, my + 64, 11, (SDL_Color){245, 158, 11, 255}, 444);
     const char *sh_labels[4] = {
-        "Executar com Mini-Player KPlayer (L3 + R3)",
+        "Executar com Mini-Player KPlayer (L3 + R3 · Em teste)",
         "Executar sem Mini-Player (padrão)",
         "Abrir no Editor de Texto",
         "Cancelar"
     };
     const char *bin_labels[3] = {
-        "Executar com Mini-Player KPlayer (L3 + R3)",
+        "Executar com Mini-Player KPlayer (L3 + R3 · Em teste)",
         "Executar sem Mini-Player (padrão)",
         "Cancelar"
     };

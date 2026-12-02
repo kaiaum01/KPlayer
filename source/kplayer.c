@@ -452,6 +452,7 @@ static bool playlist_file(const char *s) {
 static bool home_layout_inverted = false;
 static bool bg_audio_preview = false;
 static bool system_miniplayer_installed = false;
+static bool kp_reboot_on_exit = false;
 static bool adult_section_unlocked = false;
 static bool tutorial_done = false;
 static bool tutorial_from_options = false;
@@ -2101,32 +2102,9 @@ static void change_option(int dir) {
     else sfx_release_device();
     notify(ui_sfx_enabled ? "Sons das teclas ativados" : "Sons das teclas desativados");
     break;
-  case 27: {
-    bool want_install = !system_miniplayer_installed;
-    if (want_install) {
-      kp_export_audio_payload("system-audio.json", "", false, true);
-      int rc = kp_sys_inject_run("install", "system-audio.json");
-      if (rc == 0) {
-        system_miniplayer_installed = true;
-        bg_audio_preview = true;
-        save_settings();
-        notify("Mini-Player injetado no sistema! Música do ES desativada (L3 + R3)");
-      } else {
-        notify("Falha ao injetar no sistema (requer R36S root e libkp_overlay.so)");
-      }
-    } else {
-      int rc = kp_sys_inject_run("uninstall", NULL);
-      if (rc == 0) {
-        system_miniplayer_installed = false;
-        bg_audio_preview = false;
-        save_settings();
-        notify("Mini-Player removido do sistema e música do EmulationStation restaurada");
-      } else {
-        notify("Falha ao remover injeção do sistema");
-      }
-    }
+  case 27:
+    open_stream_notice(system_miniplayer_installed ? 28 : 27, 2);
     break;
-  }
   case 28:
     if (!adult_section_unlocked) {
       open_stream_notice(18, 2);
@@ -2505,6 +2483,37 @@ static void key(SDL_Keycode k, bool repeat) {
           mode = stream_notice_return;
           notify("Seção +18 desbloqueada no serviço de IPTV");
         }
+      } else if (stream_notice_target == 27) {
+        kp_export_audio_payload("system-audio.json", "", false, true);
+        int rc = kp_sys_inject_run("install", "system-audio.json");
+        mode = stream_notice_return;
+        if (rc == 0) {
+          system_miniplayer_installed = true;
+          bg_audio_preview = true;
+          save_settings();
+          kp_reboot_on_exit = true;
+          notify("Mini-Player injetado! Reiniciando o aparelho com Mini-Player ativado...");
+          if (!preview_mode && !getenv("KPLAYER_TEST_SYS_INJECT") && !getenv("KPLAYER_NO_REBOOT")) {
+            running = 0;
+          }
+        } else {
+          notify("Falha ao injetar no sistema (requer R36S root e libkp_overlay.so)");
+        }
+      } else if (stream_notice_target == 28) {
+        int rc = kp_sys_inject_run("uninstall", NULL);
+        mode = stream_notice_return;
+        if (rc == 0) {
+          system_miniplayer_installed = false;
+          bg_audio_preview = false;
+          save_settings();
+          kp_reboot_on_exit = true;
+          notify("Mini-Player desativado! Reiniciando o aparelho...");
+          if (!preview_mode && !getenv("KPLAYER_TEST_SYS_INJECT") && !getenv("KPLAYER_NO_REBOOT")) {
+            running = 0;
+          }
+        } else {
+          notify("Falha ao remover injeção do sistema");
+        }
       } else {
         stream_notice_accepted = true;
         if (stream_notice_target == 7)
@@ -2512,7 +2521,7 @@ static void key(SDL_Keycode k, bool repeat) {
         else
           iptv_open();
       }
-    } else if (k == SDLK_m && !repeat) {
+    } else if (k == SDLK_m && !repeat && stream_notice_target != 27 && stream_notice_target != 28) {
       open_terms(10);
       terms_page = (stream_notice_target == 18) ? 4 : 1;
     } else if (k == SDLK_BACKSPACE && !repeat) {
@@ -3616,7 +3625,7 @@ int main(int argc, char **argv) {
   if (fm_exec_target_path[0] && fm_exec_use_handoff) {
     handoff_ready = kp_export_audio_payload(".bg-launch.json", fm_exec_target_path,
                                             fm_exec_is_script, fm_exec_keep_bg_audio);
-  } else if (!fm_exec_target_path[0] && system_miniplayer_installed) {
+  } else if (!fm_exec_target_path[0] && system_miniplayer_installed && !kp_reboot_on_exit) {
     if (kp_export_audio_payload("system-audio.json", "", false, true)) {
       (void)kp_sys_inject_run("sync-audio", "system-audio.json");
     }
@@ -3676,6 +3685,20 @@ int main(int argc, char **argv) {
       execv(fm_exec_target_path, bin_argv);
     }
     _exit(127);
+  }
+  if (kp_reboot_on_exit && !preview_mode && !getenv("KPLAYER_NO_REBOOT") &&
+      !getenv("KPLAYER_TEST_SYS_INJECT")) {
+    sync();
+    if (kp_sys_inject_run("reboot", NULL) != 0) {
+      extern char **environ;
+      char *r_argv[] = {"systemctl", "reboot", NULL};
+      pid_t rp = 0;
+      if (posix_spawnp(&rp, "systemctl", NULL, NULL, r_argv, environ) != 0) {
+        char *fb_argv[] = {"reboot", NULL};
+        (void)posix_spawnp(&rp, "reboot", NULL, NULL, fb_argv, environ);
+      }
+    }
+    return 0;
   }
   return kp_upd_exit_code ? kp_upd_exit_code : 0;
 }

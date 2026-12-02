@@ -371,7 +371,9 @@ export default function App() {
       return false;
     }
   });
-  const [pendingStreamTarget, setPendingStreamTarget] = useState<'radio' | 'iptv' | 'adult18'>('iptv');
+  const [pendingStreamTarget, setPendingStreamTarget] = useState<
+    'radio' | 'iptv' | 'adult18' | 'miniplayer_install' | 'miniplayer_uninstall' | 'miniplayer_demo'
+  >('iptv');
   const [noticeReturn, setNoticeReturn] = useState<ScreenMode>('home');
   const [dashFocus, setDashFocus] = useState(0);
 
@@ -1619,6 +1621,40 @@ export default function App() {
       notify('Seção +18 desbloqueada! A aba +18 agora aparece no serviço de IPTV.');
       return;
     }
+    if (pendingStreamTarget === 'miniplayer_install') {
+      setBgAudioPreview(true);
+      void fetch('/api/system-miniplayer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'install' }),
+      }).catch(() => {});
+      setScreen(noticeReturn);
+      notify(
+        'Mini-Player injetado! No R36S o aparelho reinicia automaticamente já com o Mini-Player ativado (L3 + R3).'
+      );
+      return;
+    }
+    if (pendingStreamTarget === 'miniplayer_uninstall') {
+      setBgAudioPreview(false);
+      void fetch('/api/system-miniplayer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'uninstall' }),
+      }).catch(() => {});
+      setScreen(noticeReturn);
+      notify(
+        'Mini-Player removido e música do EmulationStation restaurada! No R36S o aparelho reinicia automaticamente.'
+      );
+      return;
+    }
+    if (pendingStreamTarget === 'miniplayer_demo') {
+      setScreen(noticeReturn);
+      setEditionView('r36s');
+      setTrainerDemoActive(true);
+      setTrainerDemoOpen(true);
+      setTrainerDemoRow(0);
+      return;
+    }
     setStreamNoticeAccepted(true);
     try {
       sessionStorage.setItem('kp_stream_notice_ok', '1');
@@ -2072,7 +2108,12 @@ export default function App() {
       if (screen === 'notice') {
         if (btn === 'B') acceptStreamNotice();
         else if (btn === 'A') setScreen(noticeReturn);
-        else if (btn === 'Y') {
+        else if (
+          btn === 'Y' &&
+          pendingStreamTarget !== 'miniplayer_install' &&
+          pendingStreamTarget !== 'miniplayer_uninstall' &&
+          pendingStreamTarget !== 'miniplayer_demo'
+        ) {
           setTermsReturn('notice');
           setTermsPage(pendingStreamTarget === 'adult18' ? 4 : 1);
           setScreen('terms');
@@ -2465,9 +2506,9 @@ export default function App() {
                 setTrainerDemoActive(false);
               } else {
                 setEditionView('r36s');
-                setTrainerDemoActive(true);
-                setTrainerDemoOpen(true);
-                setTrainerDemoRow(0);
+                setPendingStreamTarget('miniplayer_demo');
+                setNoticeReturn(screen === 'notice' ? 'home' : screen);
+                setScreen('notice');
               }
             }}
             style={
@@ -3169,38 +3210,73 @@ export default function App() {
               </div>
             )}
 
-            {/* ==================== TRANSPARENCY / +18 PRIOR NOTICE ==================== */}
+            {/* ==================== TRANSPARENCY / +18 / MINI-PLAYER EXPERIMENTAL NOTICE ==================== */}
             {screen === 'notice' && (() => {
               const isAdultNotice = pendingStreamTarget === 'adult18';
+              const isMpInstall = pendingStreamTarget === 'miniplayer_install';
+              const isMpUninstall = pendingStreamTarget === 'miniplayer_uninstall';
+              const isMpDemo = pendingStreamTarget === 'miniplayer_demo';
+              const isMpNotice = isMpInstall || isMpUninstall || isMpDemo;
+              const badgeColor = isMpInstall || isMpDemo ? '#f59e0b' : theme.accent;
               return (
                 <div className="w-full h-full relative overflow-hidden flex flex-col">
                   <ModernBackdrop theme={theme} />
                   <HeaderBar
                     theme={theme}
-                    section={isAdultNotice ? 'AVISO PRÉVIO +18' : tr('TRANSPARÊNCIA', language)}
+                    section={
+                      isMpUninstall
+                        ? 'DESATIVAR MINI-PLAYER'
+                        : isMpNotice
+                        ? 'AVISO EXPERIMENTAL'
+                        : isAdultNotice
+                        ? 'AVISO PRÉVIO +18'
+                        : tr('TRANSPARÊNCIA', language)
+                    }
                     location={locationLabel}
                   />
                   <div className="relative z-10 flex-1 min-h-0 px-4 @min-[540px]:px-6 pt-3 pb-[54px] flex flex-col w-full max-w-[820px] mx-auto">
                     <div className="flex items-center justify-between gap-2 shrink-0">
                       <div className="min-w-0">
                         <h2 style={{ color: theme.text }} className="text-[19px] @min-[540px]:text-[22px] font-extrabold leading-tight truncate">
-                          {isAdultNotice ? 'Desbloquear Seção +18' : tr('Aviso de Transparência', language)}
+                          {isMpUninstall
+                            ? 'Remover Mini-Player do Sistema'
+                            : isMpDemo
+                            ? 'Mini-Player Global (Em Teste)'
+                            : isMpInstall
+                            ? 'Ativar Mini-Player no Sistema'
+                            : isAdultNotice
+                            ? 'Desbloquear Seção +18'
+                            : tr('Aviso de Transparência', language)}
                         </h2>
                         <div style={{ color: theme.muted }} className="text-[11px] @min-[540px]:text-[11.5px] mt-0.5 truncate">
-                          {isAdultNotice
+                          {isMpUninstall
+                            ? 'Reverte os arquivos injetados e reinicia o aparelho automaticamente'
+                            : isMpNotice
+                            ? 'Recurso experimental em teste — leia o aviso de backup e risco antes de continuar'
+                            : isAdultNotice
                             ? 'Leia atentamente o aviso prévio e os termos antes de desbloquear no IPTV'
                             : tr('Antes de acessar Rádio Online ou IPTV', language)}
                         </div>
                       </div>
                       <span
                         style={{
-                          backgroundColor: mixRgb(theme.elevated, theme.accent, 0.2),
-                          color: theme.accent,
-                          border: `1px solid ${rgbToRgba(theme.accent, 0.35)}`,
+                          backgroundColor: isMpInstall || isMpDemo
+                            ? 'rgba(245, 158, 11, 0.16)'
+                            : mixRgb(theme.elevated, theme.accent, 0.2),
+                          color: badgeColor,
+                          border: `1px solid ${
+                            isMpInstall || isMpDemo
+                              ? 'rgba(245, 158, 11, 0.45)'
+                              : rgbToRgba(theme.accent, 0.35)
+                          }`,
                         }}
                         className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0"
                       >
-                        {isAdultNotice
+                        {isMpUninstall
+                          ? 'REINICIAR'
+                          : isMpNotice
+                          ? 'EM TESTE · RISCO'
+                          : isAdultNotice
                           ? '+18 RESTRITO'
                           : pendingStreamTarget === 'iptv'
                           ? 'IPTV'
@@ -3212,7 +3288,55 @@ export default function App() {
                       style={{ ...modernPanelStyle(theme, 14) }}
                       className="mt-2.5 flex-1 min-h-0 p-4 flex flex-col justify-between gap-3 overflow-y-auto kp-scroll"
                     >
-                      {isAdultNotice ? (
+                      {isMpUninstall ? (
+                        <div className="space-y-2.5">
+                          <div>
+                            <div style={{ color: theme.accent }} className="text-[12.5px] font-bold">
+                              1. Reversão completa do Mini-Player no sistema
+                            </div>
+                            <p style={{ color: theme.text }} className="text-[12px] @min-[540px]:text-[12.5px] leading-[1.52] mt-0.5">
+                              Esta ação remove o serviço de áudio em segundo plano, desfaz a injeção em /etc/ld.so.preload e restaura as configurações originais de áudio e do EmulationStation.
+                            </p>
+                          </div>
+
+                          <div
+                            style={{ borderTop: `1px solid ${rgbToRgba(theme.text, 0.08)}` }}
+                            className="pt-2"
+                          >
+                            <div style={{ color: theme.accent }} className="text-[12.5px] font-bold">
+                              2. O aparelho será reiniciado automaticamente
+                            </div>
+                            <p style={{ color: theme.text }} className="text-[12px] @min-[540px]:text-[12.5px] leading-[1.52] mt-0.5">
+                              Após desativar no R36S, o console reiniciará automaticamente para limpar o overlay da memória e devolver o sistema ao estado normal.
+                            </p>
+                          </div>
+                        </div>
+                      ) : isMpNotice ? (
+                        <div className="space-y-2.5">
+                          <div>
+                            <div style={{ color: '#f59e0b' }} className="text-[12.5px] font-bold">
+                              1. Recurso em teste — faça backup antes (por sua conta e risco)
+                            </div>
+                            <p style={{ color: theme.text }} className="text-[12px] @min-[540px]:text-[12.5px] leading-[1.52] mt-0.5">
+                              O Mini-Player Global ainda está em fase de testes e injeta arquivos de sistema (/etc/ld.so.preload, serviço systemd e áudio ALSA/Pulse) que podem ocasionar erros ou instabilidades no seu aparelho. Se você não tiver capacidade de fazer backup completo do cartão SD, NÃO FAÇA — prossiga somente por sua conta e risco.
+                            </p>
+                          </div>
+
+                          <div
+                            style={{ borderTop: `1px solid ${rgbToRgba(theme.text, 0.08)}` }}
+                            className="pt-2"
+                          >
+                            <div style={{ color: theme.accent }} className="text-[12.5px] font-bold">
+                              2. Reinicialização automática ao injetar e ao desativar
+                            </div>
+                            <p style={{ color: theme.text }} className="text-[12px] @min-[540px]:text-[12.5px] leading-[1.52] mt-0.5">
+                              {isMpDemo
+                                ? 'No console R36S, após injetar o Mini-Player o aparelho reinicia automaticamente para já iniciar com ele ativado (abra com L3+R3). Ao desativar depois, ele também reinicia automaticamente. Aqui no navegador será aberta apenas a demonstração visual.'
+                                : 'Após injetar, o console R36S será reiniciado automaticamente para iniciar já com o Mini-Player ativado no sistema inteiro (use L3+R3). Quando você desativar depois nas Opções, o aparelho também reiniciará automaticamente.'}
+                            </p>
+                          </div>
+                        </div>
+                      ) : isAdultNotice ? (
                         <div className="space-y-2.5">
                           <div>
                             <div style={{ color: theme.accent }} className="text-[12.5px] font-bold">
@@ -3270,29 +3394,40 @@ export default function App() {
                         <button
                           type="button"
                           onClick={acceptStreamNotice}
-                          style={{ backgroundColor: theme.accent, color: theme.bg }}
+                          style={{
+                            backgroundColor: isMpInstall || isMpDemo ? '#f59e0b' : theme.accent,
+                            color: isMpInstall || isMpDemo ? '#111827' : theme.bg,
+                          }}
                           className="flex-1 min-w-[160px] py-2 px-3 rounded-xl text-[12px] font-extrabold cursor-pointer hover:brightness-110 transition-all"
                         >
-                          {isAdultNotice
+                          {isMpUninstall
+                            ? 'B • Desativar e reiniciar'
+                            : isMpDemo
+                            ? 'B • Entendi os riscos e abrir demo'
+                            : isMpInstall
+                            ? 'B • Assumo os riscos — Injetar e reiniciar'
+                            : isAdultNotice
                             ? 'B • Tenho +18 e aceito (Desbloquear)'
                             : `B • ${tr('Concordo e continuar', language)}`}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTermsReturn('notice');
-                            setTermsPage(isAdultNotice ? 4 : 1);
-                            setScreen('terms');
-                          }}
-                          style={{
-                            backgroundColor: theme.elevated,
-                            color: theme.text,
-                            border: `1px solid ${rgbToRgba(theme.text, 0.12)}`,
-                          }}
-                          className="py-2 px-3 rounded-xl text-[11.5px] font-bold cursor-pointer hover:brightness-110 transition-all"
-                        >
-                          Y • {isAdultNotice ? 'Ler Termos +18' : tr('Ler termos completos', language)}
-                        </button>
+                        {!isMpNotice && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTermsReturn('notice');
+                              setTermsPage(isAdultNotice ? 4 : 1);
+                              setScreen('terms');
+                            }}
+                            style={{
+                              backgroundColor: theme.elevated,
+                              color: theme.text,
+                              border: `1px solid ${rgbToRgba(theme.text, 0.12)}`,
+                            }}
+                            className="py-2 px-3 rounded-xl text-[11.5px] font-bold cursor-pointer hover:brightness-110 transition-all"
+                          >
+                            Y • {isAdultNotice ? 'Ler Termos +18' : tr('Ler termos completos', language)}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setScreen(noticeReturn)}
@@ -3302,7 +3437,7 @@ export default function App() {
                           }}
                           className="py-2 px-3 rounded-xl text-[11.5px] font-bold cursor-pointer hover:brightness-110 transition-all"
                         >
-                          A • {isAdultNotice ? 'Cancelar' : tr('Voltar', language)}
+                          A • {isMpNotice || isAdultNotice ? 'Cancelar' : tr('Voltar', language)}
                         </button>
                       </div>
                     </div>
@@ -3312,14 +3447,28 @@ export default function App() {
                     theme={theme}
                     themeIndex={themeIndex}
                     toast={toast}
-                    hints={[
-                      {
-                        key: 'B',
-                        label: isAdultNotice ? 'Tenho +18 e desbloquear' : tr('Concordo e continuar', language),
-                      },
-                      { key: 'Y', label: isAdultNotice ? 'Termos +18' : tr('Termos de uso', language) },
-                      { key: 'A', label: isAdultNotice ? 'Manter bloqueado' : tr('Voltar', language) },
-                    ]}
+                    hints={
+                      isMpNotice
+                        ? [
+                            {
+                              key: 'B',
+                              label: isMpUninstall
+                                ? 'Desativar e reiniciar'
+                                : isMpDemo
+                                ? 'Entendi e abrir'
+                                : 'Injetar e reiniciar',
+                            },
+                            { key: 'A', label: 'Cancelar' },
+                          ]
+                        : [
+                            {
+                              key: 'B',
+                              label: isAdultNotice ? 'Tenho +18 e desbloquear' : tr('Concordo e continuar', language),
+                            },
+                            { key: 'Y', label: isAdultNotice ? 'Termos +18' : tr('Termos de uso', language) },
+                            { key: 'A', label: isAdultNotice ? 'Manter bloqueado' : tr('Voltar', language) },
+                          ]
+                    }
                   />
                 </div>
               );
@@ -5078,18 +5227,9 @@ export default function App() {
                   });
                 }}
                 onToggleBgAudioPreview={() => {
-                  const next = !bgAudioPreview;
-                  setBgAudioPreview(next);
-                  void fetch('/api/system-miniplayer', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ action: next ? 'install' : 'uninstall' }),
-                  }).catch(() => {});
-                  notify(
-                    next
-                      ? 'Mini-Player injetado no sistema inteiro! Música do EmulationStation desativada e ativa mesmo após reiniciar (L3 + R3)'
-                      : 'Mini-Player removido do sistema e música do EmulationStation restaurada'
-                  );
+                  setPendingStreamTarget(bgAudioPreview ? 'miniplayer_uninstall' : 'miniplayer_install');
+                  setNoticeReturn('options');
+                  setScreen('notice');
                 }}
                 onToggleAdultSection={() => {
                   if (!adultSectionUnlocked) {

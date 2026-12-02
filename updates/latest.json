@@ -6,7 +6,7 @@
   "platform": "r36s",
   "releaseTag": "v2.1.9",
   "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.1.9",
-  "releasedAt": "2026-12-02T03:02:01Z",
+  "releasedAt": "2026-12-01T15:00:00Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -18,6 +18,8 @@
     "preferences.cfg",
     "weather.cfg",
     "news.cfg",
+    "tuya_user.txt",
+    "tuya_session.json",
     "gamelist.xml",
     "history.txt",
     "favorites.txt",
@@ -25,12 +27,10 @@
     "resume.cfg"
   ],
   "notes": [
-    "Casa Smart — Login Exclusivo por QR Code Smart Life (Região US):",
-    "Limpeza completa de credenciais antigas de API Tuya Cloud, tuya.cfg e cadastros manuais/LAN.",
-    "Digite seu Código do Usuário (Smart Life → Eu → Configurações → Conta e Segurança → Código do Usuário) diretamente dentro do próprio app (teclado virtual no R36S ou campo na Previe",
-    "Corrigida a criptografia da sessão e a busca de casas/dispositivos para exibir seus aparelhos imediatamente após o login, com renovação automática de token.",
-    "Mini-Player Nativo (L3 + R3) Corrigido no R36S:",
-    "Agora abre mesmo quando nenhuma música está tocando (0 faixas na fila) e busca faixas de fallback em /roms/bgmusic."
+    "Casa Smart limpa e simplificada: login exclusivo via QR Code oficial do Smart Life na região US (apigw.tuyaus.com), com Código do Usuário digitado dentro do app.",
+    "Mini-Player nativo (L3 + R3) restaurado para tocar músicas novamente (motor de áudio da v2.1.7 com --aout direto, ipc_key_add_uid false no ALSA dmix e fallback automático para ALSA).",
+    "Aviso experimental obrigatório antes de abrir/injetar o Mini-Player informando riscos, necessidade de backup e uso por conta e risco.",
+    "Reinicialização automática do R36S ao injetar o Mini-Player no sistema inteiro e ao desativar, garantindo inicialização limpa e reversão completa."
   ],
   "r36s": {
     "filename": "KPlayer-v2.1.9-R36S.zip",
@@ -38,8 +38,8 @@
     "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.9/KPlayer-v2.1.9-R36S.zip",
     "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.1.9/KPlayer-v2.1.9-R36S.zip",
     "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.1.9/KPlayer-v2.1.9-R36S.zip.sha256",
-    "sha256": "9edba9096c4428c1c53c38281c2aa5cc8f149dd171a3b849e9de95d3b66040f8",
-    "sizeBytes": 18293817
+    "sha256": "",
+    "sizeBytes": 0
   },
   "web": {
     "version": "2.1.9",

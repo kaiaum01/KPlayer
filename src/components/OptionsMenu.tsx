@@ -743,8 +743,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         {
           id: 'bg-audio-preview',
           label: 'Mini-Player no Sistema Inteiro',
-          value: bgAudioPreview ? 'Injetado no R36S' : 'Desativado',
-          badge: bgAudioPreview ? 'SISTEMA' : undefined,
+          value: bgAudioPreview ? 'Injetado no R36S' : 'Desativado (Em teste)',
+          badge: bgAudioPreview ? 'SISTEMA' : 'TESTE',
           selected: bgAudioPreview,
           onSelect: onToggleBgAudioPreview,
         },

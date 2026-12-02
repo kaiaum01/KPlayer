@@ -169,11 +169,21 @@ def detect_audio_backend(env: dict[str, str] | None = None) -> str:
     if xdg:
         candidates.append(Path(xdg) / "pulse" / "native")
         candidates.append(Path(xdg) / "pipewire-0")
+    sudo_uid = env_map.get("SUDO_UID", "").strip()
+    if sudo_uid.isdigit():
+        candidates.append(Path(f"/run/user/{sudo_uid}/pulse/native"))
+        candidates.append(Path(f"/run/user/{sudo_uid}/pipewire-0"))
     try:
         uid = os.getuid()
         candidates.append(Path(f"/run/user/{uid}/pulse/native"))
         candidates.append(Path(f"/run/user/{uid}/pipewire-0"))
-    except AttributeError:
+        if uid == 0 and env is None:
+            run_user = Path("/run/user")
+            if run_user.is_dir():
+                for udir in sorted(run_user.iterdir()):
+                    candidates.append(udir / "pulse" / "native")
+                    candidates.append(udir / "pipewire-0")
+    except (AttributeError, OSError):
         pass
     for sock in candidates:
         try:
@@ -215,6 +225,7 @@ def create_alsa_dmix_config(
         "pcm.kp_dmix {\n"
         "    type dmix\n"
         "    ipc_key 56789\n"
+        "    ipc_key_add_uid false\n"
         "    ipc_perm 0666\n"
         "    slave {\n"
         f'        pcm "{hw_device}"\n'
@@ -340,7 +351,7 @@ def build_audio_cmd(
     vol_pct = int(validated.get("volume_pct", 55))
     gain = max(0.10, min(1.0, vol_pct / 100.0))
     start_sec = int(validated.get("media_pos_ms", 0) // 1000)
-    aout_arg = "--aout=pulse,alsa,any" if backend == "pulse" else "--aout=alsa,pulse,any"
+    aout_arg = "--aout=pulse" if backend == "pulse" else "--aout=alsa"
 
     cvlc = which_fn("cvlc") or which_fn("vlc")
     if cvlc:
@@ -441,7 +452,17 @@ def run_handoff(payload_path: Path) -> int:
     if validated["bg_audio_enabled"] and not validated["tracks"]:
         audio_exts = {".mp3", ".ogg", ".flac", ".wav", ".m4a", ".aac", ".opus"}
         fallback_tracks: list[dict[str, str]] = []
-        for candidate_dir in (Path("/roms/bgmusic"), Path("/roms2/bgmusic"), gamedir / "midias"):
+        for candidate_dir in (
+            Path("/roms/bgmusic"),
+            Path("/roms2/bgmusic"),
+            Path("/roms/music"),
+            Path("/roms2/music"),
+            Path("/roms/musicas"),
+            Path("/roms2/musicas"),
+            Path("/roms/midias"),
+            Path("/roms2/midias"),
+            gamedir / "midias",
+        ):
             if not candidate_dir.is_dir():
                 continue
             try:

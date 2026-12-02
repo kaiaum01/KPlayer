@@ -10,10 +10,10 @@ Central de mídia portátil nativa para **R36S (dArkOS / PortMaster)** escrita e
   - Limpeza completa de credenciais antigas de API Tuya Cloud, `tuya.cfg` e cadastros manuais/LAN.
   - Digite seu **Código do Usuário** (`Smart Life → Eu → Configurações → Conta e Segurança → Código do Usuário`) diretamente **dentro do próprio app** (teclado virtual no R36S ou campo na Preview Web), escaneie o QR Code oficial e controle todos os dispositivos da sua conta na **região US (`apigw.tuyaus.com`)**.
   - Corrigida a criptografia da sessão e a busca de casas/dispositivos para exibir seus aparelhos imediatamente após o login, com renovação automática de token.
-- **Mini-Player Nativo (`L3 + R3`) Corrigido no R36S:**
-  - Agora abre mesmo quando nenhuma música está tocando (0 faixas na fila) e busca faixas de fallback em `/roms/bgmusic`.
-  - Detecta o mapeamento `L3 + R3` também via `SDL_GAMECONTROLLERCONFIG_FILE` e `gamecontrollerdb.txt` do PortMaster/dArkOS.
-  - Renderização mais compatível em jogos GLES/EGL, SDL2 com render targets, jogos em `SDL_UpdateWindowSurface` e fallback seguro `/dev/fb0` quando o processo ainda não recebeu o hook, mantendo `libkp_overlay.so` sempre sincronizado após atualizações.
+- **Mini-Player Nativo (`L3 + R3`) — Áudio Restaurado (Base v2.1.7), Aviso Experimental & Reinicialização Automática:**
+  - Restaurado o motor de áudio estável da v2.1.7 (`--aout=pulse` / `--aout=alsa` direto sem fallback mudo para `adummy`), `ipc_key_add_uid false` no `dmix` para compartilhar áudio entre `root` e `ark` sem erro `EBUSY`, detecção correta de PulseAudio/PipeWire sob `sudo` e recarga automática de músicas em `/roms/bgmusic`, `/roms/music`, `/roms/musicas` e `/roms/midias`.
+  - Adicionado **aviso experimental obrigatório** antes de abrir/injetar o Mini-Player alertando que o recurso está em teste, pode causar erros no aparelho e que o usuário só deve prosseguir se puder fazer backup do SD (por sua conta e risco).
+  - Após confirmar a injeção no sistema inteiro, o R36S **reinicia automaticamente** para iniciar já com o Mini-Player ativo; ao desativar, **reinicia novamente** restaurando o sistema original.
 
 ---
 

@@ -86,6 +86,8 @@ class BgAudioPreviewTest(unittest.TestCase):
             )
             assert cmd is not None
             self.assertEqual(cmd[0], "/usr/bin/cvlc")
+            self.assertIn("--aout=alsa", cmd)
+            self.assertNotIn("--aout=alsa,pulse,any", cmd)
             self.assertIn("--start-time=15", cmd)
             self.assertIn(str(song), cmd)
 
@@ -203,6 +205,7 @@ class BgAudioPreviewTest(unittest.TestCase):
             self.assertTrue(text.startswith("</usr/share/alsa/alsa.conf>"))
             self.assertIn('pcm "hw:1,2"', text)
             self.assertIn("type dmix", text)
+            self.assertIn("ipc_key_add_uid false", text)
 
             # Game env restores KPLAYER_ORIG_LD_LIBRARY_PATH, strips VLC env vars, and injects libkp_overlay.so
             fake_overlay = tmp_dir / "libkp_overlay.so"
@@ -296,11 +299,24 @@ class SystemInjectTest(unittest.TestCase):
             self.assertIn("for _w in $(seq 1 20)", daemon_txt)
             self.assertIn('RUNTIME_DIR="$(dirname "$sock")"', daemon_txt)
             self.assertIn("libpulse_plugin.so", daemon_txt)
+            self.assertIn("USE_DROP_PRIV=1", daemon_txt)
             self.assertIn("setpriv --reuid=", daemon_txt)
             self.assertIn("for _gname in input audio;", daemon_txt)
             self.assertIn('! cmp -s "$GAMEDIR/libkp_overlay.so" "/usr/local/lib/libkp_overlay.so"', daemon_txt)
             self.assertTrue((fake_root / "etc/systemd/system/kplayer-miniplayer.service").is_file())
             self.assertTrue((fake_root / "etc/profile.d/kplayer-miniplayer.sh").is_file())
+            # Isolated root reboot check must safely skip without touching host
+            rb_iso = system_inject.schedule_system_reboot(delay_sec=0.5, root=fake_root)
+            self.assertTrue(rb_iso["ok"])
+            self.assertTrue(rb_iso["skipped"])
+            # Also verify KP_NO_REBOOT=1 safely skips even with root=/
+            with mock.patch.dict(os.environ, {"KP_NO_REBOOT": "1"}):
+                rb_env = system_inject.schedule_system_reboot(delay_sec=0.5, root=Path("/"))
+                self.assertTrue(rb_env["ok"])
+                self.assertTrue(rb_env["skipped"])
+            # Verify generated ALSA dmix text shares ipc_key across root/ark
+            dmix_sys = system_inject._build_alsa_dmix_text("hw:0,0")
+            self.assertIn("ipc_key_add_uid false", dmix_sys)
 
             preload_lines = preload_file.read_text(encoding="utf-8").splitlines()
             self.assertIn("/usr/lib/other_existing.so", preload_lines)

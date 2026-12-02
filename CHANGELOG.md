@@ -6,11 +6,11 @@
   - Removido completamente todo o código legado de API Tuya Cloud OpenAPI (`TUYA_CLIENT_ID`/`SECRET`/`UID`), `tuya.cfg`, descoberta UDP 6666/6667, TCP 6668 e cadastro manual por IP/LAN.
   - Login oficial **somente por QR Code do Smart Life** fixado na **região US (`apigw.tuyaus.com`)**, com o **Código do Usuário** digitado diretamente dentro do app (teclado virtual nativo no R36S e campo integrado na Preview Web) e salvo automaticamente em `tuya_user.txt` (`0600`).
   - Corrigida a derivação de chave AES-128-GCM / HMAC-SHA256 (`tuya_sharing_secret`), cabeçalhos `GET` sem `Content-Type`, renovação automática de token expirado e fallback `/v1.0/m/life/ha/access/devices` para listar todos os dispositivos da conta após o login.
-- **Correção Definitiva do Mini-Player Nativo (`L3 + R3`) no R36S (`source/kp_overlay.c`, `source/bg_miniplayer.h`, `ports/kplayer/bg_audio.py`, `ports/kplayer/system_inject.py`, `ports/kplayer/updater.py`):**
-  - Mini-Player não fecha mais quando a fila tem 0 faixas (`bg_audio_enabled` preservado + busca automática em `/roms/bgmusic`).
-  - Leitura completa de `SDL_GAMECONTROLLERCONFIG_FILE` e `gamecontrollerdb.txt` do PortMaster/dArkOS, além de códigos adicionais de L3/R3.
-  - Carregamento GLES/EGL com nova tentativa (`RTLD_GLOBAL`), preservação de `SDL_RenderTarget` em `SDL_RenderPresent`, novo gancho `SDL_UpdateWindowSurface`, permissão `0666` na SHM e fallback seguro em `/dev/fb0` quando o processo ativo ainda não está com o gancho carregado.
-  - Atualização automática de `/usr/local/lib/libkp_overlay.so` por comparação de bytes (`cmp -s`) e reinício do serviço após updates.
+- **Correção Definitiva do Mini-Player Nativo (`L3 + R3`) no R36S (`source/kp_overlay.c`, `source/bg_miniplayer.h`, `source/onboarding.h`, `source/kplayer.c`, `ports/kplayer/bg_audio.py`, `ports/kplayer/system_inject.py`, `ports/kplayer/updater.py`):**
+  - **Áudio restaurado com o motor estável da v2.1.7:** removido `--aout=alsa,pulse,any` (que fazia a libVLC 3.x cair em `adummy` mudo) em favor de `--aout=pulse` / `--aout=alsa` direto com fallback automático para `alsa`, `ipc_key_add_uid false` no `dmix` (evitando erro `EBUSY` entre `root` e `ark`), detecção correta de PulseAudio/PipeWire sob `sudo` e queda condicional de privilégios apenas quando há servidor Pulse/PipeWire.
+  - **Aviso Experimental Obrigatório antes de abrir/injetar:** alerta explícito informando que o recurso está em teste, pode causar erros no aparelho e que quem não puder fazer backup do SD não deve prosseguir (uso por conta e risco).
+  - **Reinicialização Automática ao Injetar e ao Desativar:** ao confirmar a injeção do Mini-Player no sistema inteiro, o R36S reinicia automaticamente para já iniciar com o Mini-Player ativo; ao desativar, reinicia novamente para restaurar o sistema limpo.
+  - Mini-Player não fecha mais quando a fila tem 0 faixas (busca automática em `/roms/bgmusic`, `/roms/music`, `/roms/musicas`, `/roms/midias` e SD2), lê `SDL_GAMECONTROLLERCONFIG_FILE`/`gamecontrollerdb.txt` e mantém `/usr/local/lib/libkp_overlay.so` sempre sincronizado.
 
 ## v2.1.8 — Casa Smart (Tuya / Smart Life QR Code), Notícias & Placar Unificados, IPTV +18 & Players Aprimorados
 
