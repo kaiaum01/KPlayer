@@ -3199,7 +3199,7 @@ static bool kp_export_audio_payload(const char *out_path, const char *target_pat
   snprintf(accent_hex, sizeof(accent_hex), "#%02x%02x%02x", ac.r, ac.g, ac.b);
   bool ok = fm_write_bg_launch_json_ext(out_path, target_path ? target_path : "",
                                         is_script, keep_bg, auto_play,
-                                        mtype, muri, mpos, 55, mtitle, accent_hex,
+                                        mtype, muri, mpos, 85, mtitle, accent_hex,
                                         bg_tracks, bg_track_count, bg_track_index);
   for (int i = 0; i < bg_owned_count; i++) free(bg_owned_uris[i]);
   return ok;

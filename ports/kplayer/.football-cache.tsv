@@ -1,16 +1,7 @@
+Spanish LALIGA	Real Sociedad	0 - 0	Real Madrid	13'	Reale Arena	401882698	esp.1	in|EU	Posse 31.1% x 68.9% • No gol 0 x 0 • Escanteios 0 x 1
 Brazilian Serie B	Fortaleza	2 - 0	Criciúma	FIM	Arena Castelão	401912709	bra.2	post|BR	Gols: 27' M. dos Santos, 45'+4' L. Gazal • Posse 42.7% x 57.3% • No gol 5 x 1 • Escanteios 2 x 8
 CONMEBOL Libertadores	Palmeiras	1 - 0	Estudiantes	FIM	Estadio Centenario	401912519	conmebol.libertadores	post|BR	Gols: 52' R. Sosa • Posse 54.5% x 45.5% • No gol 4 x 3 • Escanteios 2 x 5
 CONMEBOL Sudamericana	Atlético-MG	0 - 2	Boca	FIM	Metropolitano Roberto Meléndez	401913961	conmebol.sudamericana	post|BR	Gols: 16' S. Ascacibar, 48' M. Merentiel • Posse 43.3% x 56.7% • No gol 2 x 7 • Escanteios 4 x 4
-English Premier League	Coventry	2 - 0	Ipswich	FIM	Coventry Building Society Arena	401879221	eng.1	post|EU	Gols: 42' B. Thomas-Asante, 88' B. Thomas-Asante • Posse 46.2% x 53.8% • No gol 8 x 2 • Escanteios 4 x 7
-UEFA Champions League	Sabah	1 - 4	Barcelona	FIM	Baku Olympic Stadium	401915378	uefa.champions	post|EU	Gols: 31' A. Gordon, 51' A. Gordon • Posse 28.6% x 71.4% • No gol 3 x 14 • Escanteios 4 x 6
-UEFA Champions League	Slavia Prague	0 - 1	Villarreal	FIM	Fortuna Arena	401915293	uefa.champions	post|EU	Gols: 62' T. Buchanan • Posse 51.9% x 48.1% • No gol 1 x 5 • Escanteios 13 x 0
-UEFA Champions League	Atlético	2 - 0	Viking FK	FIM	Riyadh Air Metropolitano	401915291	uefa.champions	post|EU	Gols: 19' A. Sørloth, 24' J. Álvarez • Posse 48.4% x 51.6% • No gol 9 x 1 • Escanteios 6 x 1
-UEFA Champions League	Club Brugge	0 - 3	Liverpool	FIM	Jan Breydel Stadium	401915292	uefa.champions	post|EU	Gols: 13' A. Isak, 79' F. Wirtz • Posse 53.5% x 46.5% • No gol 5 x 4 • Escanteios 8 x 4
-UEFA Champions League	Inter Milan	2 - 0	Stuttgart	FIM	San Siro	401915376	uefa.champions	post|EU	Gols: 57' P. Sucic, 74' L. Martínez • Posse 50.8% x 49.2% • No gol 5 x 2 • Escanteios 11 x 6
-UEFA Champions League	Lille	2 - 1	Bayern	FIM	Decathlon Arena - Stade Pierre-Mauroy	401915377	uefa.champions	post|EU	Gols: 15' D. Upamecano, 62' A. Ueda • Posse 35.2% x 64.8% • No gol 3 x 7 • Escanteios 3 x 4
-UEFA Champions League	PSG	2 - 2	AS Roma	FIM	Parc des Princes	401915374	uefa.champions	post|EU	Gols: 5' M. Hermoso, 31' I. Zabarnyi • Posse 66% x 34% • No gol 4 x 4 • Escanteios 3 x 4
-UEFA Champions League	Shakhtar	0 - 1	Fenerbahce	FIM	Stamford Bridge	401915375	uefa.champions	post|EU	Gols: 56' V. Muriqi • Posse 54.2% x 45.8% • No gol 2 x 5 • Escanteios 3 x 5
-UEFA Champions League	Sporting	2 - 2	Man Utd	FIM	Estádio José Alvalade	401915373	uefa.champions	post|EU	Gols: 33' L. Suárez, 48' B. Fernandes • Posse 50.8% x 49.2% • No gol 4 x 2 • Escanteios 3 x 2
 Brazilian Serie A	Athletico-PR	- : -	São Paulo	Agendado	Arena da Baixada	401841338	bra.1	pre|BR	B para estatísticas, eventos e escalações
 Brazilian Serie A	Bahia	- : -	Atlético-MG	Agendado	Arena Fonte Nova	401841339	bra.1	pre|BR	B para estatísticas, eventos e escalações
 Brazilian Serie A	Cruzeiro	- : -	Internacional	Agendado	Estadio Mineirão	401841340	bra.1	pre|BR	B para estatísticas, eventos e escalações
@@ -21,7 +12,23 @@ Brazilian Serie A	Bragantino	- : -	Fluminense	Agendado	Estádio Municipal Cicero
 Brazilian Serie A	Remo	- : -	Corinthians	Agendado	Mangueirão	401841345	bra.1	pre|BR	B para estatísticas, eventos e escalações
 Brazilian Serie A	Santos	- : -	Botafogo	Agendado	Estádio Vila Belmiro (Urbano Caldeira)	401841346	bra.1	pre|BR	B para estatísticas, eventos e escalações
 Brazilian Serie A	Vasco	- : -	Vitória	Agendado	Estádio São Januário	401841342	bra.1	pre|BR	B para estatísticas, eventos e escalações
-Spanish LALIGA	Real Sociedad	- : -	Real Madrid	Agendado	Reale Arena	401882698	esp.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Chelsea	- : -	C Palace	Agendado	Stamford Bridge	401879222	eng.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Hull	- : -	Nottm Forest	Agendado	The MKM Stadium	401879220	eng.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Liverpool	- : -	Sunderland	Agendado	Anfield	401879219	eng.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Man City	- : -	Leeds	Agendado	Etihad Stadium	401879218	eng.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Bournemouth	- : -	Brighton	Agendado	Vitality Stadium	401879223	eng.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Aston Villa	- : -	Everton	Agendado	Villa Park	401878751	eng.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Brentford	- : -	Arsenal	Agendado	Gtech Community Stadium	401878750	eng.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Newcastle	- : -	Man Utd	Agendado	St. James' Park	401879217	eng.1	pre|EU	B para estatísticas, eventos e escalações
 Spanish LALIGA	Barcelona	- : -	Atlético	Agendado	Spotify Camp Nou	401882700	esp.1	pre|EU	B para estatísticas, eventos e escalações
 Italian Serie A	Bologna	- : -	AS Roma	Agendado	Renato Dall'Ara	401874984	ita.1	pre|EU	B para estatísticas, eventos e escalações
 German Bundesliga	Bayern	- : -	Paderborn	Agendado	Allianz Arena	401884718	ger.1	pre|EU	B para estatísticas, eventos e escalações
+UEFA Champions League	Viking FK	- : -	Feyenoord	Agendado	Viking Stadion	401915290	uefa.champions	pre|EU	B para estatísticas, eventos e escalações
+UEFA Champions League	Villarreal	- : -	Sabah	Agendado	Estadio de la Cerámica	401915372	uefa.champions	pre|EU	B para estatísticas, eventos e escalações
+UEFA Champions League	AEK Athens	- : -	Galatasaray	Agendado	OPAP Arena	401915289	uefa.champions	pre|EU	B para estatísticas, eventos e escalações
+UEFA Champions League	AS Roma	- : -	Sporting	Agendado	Olimpico	401915288	uefa.champions	pre|EU	B para estatísticas, eventos e escalações
+UEFA Champions League	Aston Villa	- : -	PSG	Agendado	Villa Park	401915286	uefa.champions	pre|EU	B para estatísticas, eventos e escalações
+UEFA Champions League	Barcelona	- : -	Man City	Agendado	Spotify Camp Nou	401915285	uefa.champions	pre|EU	B para estatísticas, eventos e escalações
+UEFA Champions League	Bayern	- : -	Slavia Prague	Agendado	Allianz Arena	401915284	uefa.champions	pre|EU	B para estatísticas, eventos e escalações
+UEFA Champions League	Man Utd	- : -	RB Leipzig	Agendado	Old Trafford	401915371	uefa.champions	pre|EU	B para estatísticas, eventos e escalações
+UEFA Champions League	Napoli	- : -	Club Brugge	Agendado	Stadio Diego Armando Maradona	401915287	uefa.champions	pre|EU	B para estatísticas, eventos e escalações

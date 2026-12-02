@@ -194,9 +194,12 @@ class BgAudioPreviewTest(unittest.TestCase):
             )
             self.assertEqual(cmd, [str(fake_kplayer), "--bg-audio", str(payload_p), "4321"])
 
-            # ALSA dmix config must include /usr/share/alsa/alsa.conf and detected hw:1,2
+            # ALSA dmix config must include /usr/share/alsa/alsa.conf and skip dummy/loopback
             fake_pcm = tmp_dir / "pcm"
-            fake_pcm.write_text("01-02: RK3326 Audio : : playback 1\n", encoding="utf-8")
+            fake_pcm.write_text(
+                "00-00: Dummy PCM : : playback 1\n01-02: RK3326 Audio : : playback 1\n",
+                encoding="utf-8",
+            )
             hw = bg_audio.detect_alsa_hw_device(fake_pcm)
             self.assertEqual(hw, "hw:1,2")
             dmix_conf = bg_audio.create_alsa_dmix_config(hw, base_dir=tmp_dir)
@@ -206,6 +209,10 @@ class BgAudioPreviewTest(unittest.TestCase):
             self.assertIn('pcm "hw:1,2"', text)
             self.assertIn("type dmix", text)
             self.assertIn("ipc_key_add_uid false", text)
+            self.assertIn("period_time 0", text)
+            self.assertIn("buffer_size 8192", text)
+            self.assertIn("ctl.!default", text)
+            self.assertIn("card 1", text)
 
             # Game env restores KPLAYER_ORIG_LD_LIBRARY_PATH, strips VLC env vars, and injects libkp_overlay.so
             fake_overlay = tmp_dir / "libkp_overlay.so"
@@ -296,12 +303,12 @@ class SystemInjectTest(unittest.TestCase):
             self.assertTrue(daemon_sh_path.is_file())
             daemon_txt = daemon_sh_path.read_text(encoding="utf-8")
             self.assertNotIn('rm -f "$SHM_PATH"', daemon_txt)
-            self.assertIn("for _w in $(seq 1 20)", daemon_txt)
+            self.assertIn("for _w in $(seq 1 24)", daemon_txt)
             self.assertIn('RUNTIME_DIR="$(dirname "$sock")"', daemon_txt)
             self.assertIn("libpulse_plugin.so", daemon_txt)
             self.assertIn("USE_DROP_PRIV=1", daemon_txt)
             self.assertIn("setpriv --reuid=", daemon_txt)
-            self.assertIn("for _gname in input audio;", daemon_txt)
+            self.assertIn("for _gname in input audio video;", daemon_txt)
             self.assertIn('! cmp -s "$GAMEDIR/libkp_overlay.so" "/usr/local/lib/libkp_overlay.so"', daemon_txt)
             self.assertTrue((fake_root / "etc/systemd/system/kplayer-miniplayer.service").is_file())
             self.assertTrue((fake_root / "etc/profile.d/kplayer-miniplayer.sh").is_file())
@@ -314,9 +321,12 @@ class SystemInjectTest(unittest.TestCase):
                 rb_env = system_inject.schedule_system_reboot(delay_sec=0.5, root=Path("/"))
                 self.assertTrue(rb_env["ok"])
                 self.assertTrue(rb_env["skipped"])
-            # Verify generated ALSA dmix text shares ipc_key across root/ark
+            # Verify generated ALSA dmix text is RK817-safe & shares ipc_key across root/ark
             dmix_sys = system_inject._build_alsa_dmix_text("hw:0,0")
             self.assertIn("ipc_key_add_uid false", dmix_sys)
+            self.assertIn("period_time 0", dmix_sys)
+            self.assertIn("buffer_size 8192", dmix_sys)
+            self.assertIn("ctl.!default", dmix_sys)
 
             preload_lines = preload_file.read_text(encoding="utf-8").splitlines()
             self.assertIn("/usr/lib/other_existing.so", preload_lines)
@@ -386,6 +396,42 @@ class SystemInjectTest(unittest.TestCase):
                     run_system_cmds=True,
                 )
             self.assertEqual(asound.read_text(encoding="utf-8"), cfw_asound)
+
+    def test_system_inject_patches_and_restores_exclusive_user_asoundrc(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            fake_root = tmp_dir / "rootfs"
+            gamedir = tmp_dir / "ports" / "kplayer"
+            music_dir = tmp_dir / "bgmusic"
+            gamedir.mkdir(parents=True)
+            music_dir.mkdir(parents=True)
+            (gamedir / "libkp_overlay.so").write_bytes(b"\x7fELF" + b"\x02\x01\x01\x00" + b"\x00" * 64)
+            (music_dir / "a.mp3").write_bytes(b"ID3" + b"\x00" * 32)
+
+            ark_rc = fake_root / "home" / "ark" / ".asoundrc"
+            ark_rc.parent.mkdir(parents=True)
+            orig_rc = 'pcm.!default { type plug slave.pcm "hw:0,0" }\n'
+            ark_rc.write_text(orig_rc, encoding="utf-8")
+
+            with mock.patch.object(system_inject, "detect_audio_backend", return_value="alsa"), \
+                 mock.patch.object(system_inject, "disable_emulationstation_bgm",
+                                   return_value={"es_settings_backups": {}, "disabled_services": [], "modified_files": []}):
+                system_inject.install_system_miniplayer(
+                    gamedir,
+                    root=fake_root,
+                    music_dirs=[music_dir],
+                    run_system_cmds=True,
+                )
+            patched_rc = ark_rc.read_text(encoding="utf-8")
+            self.assertIn("pcm.kp_dmix", patched_rc)
+            self.assertIn("ipc_key_add_uid false", patched_rc)
+
+            system_inject.uninstall_system_miniplayer(
+                gamedir,
+                root=fake_root,
+                run_system_cmds=False,
+            )
+            self.assertEqual(ark_rc.read_text(encoding="utf-8"), orig_rc)
 
 
 class PdfOpsPdfCraftCompatTest(unittest.TestCase):

@@ -257,9 +257,9 @@ def normalize_system_audio_payload(
         track_index = 0
 
     try:
-        volume_pct = max(10, min(100, int(data.get("volume_pct", 55))))
+        volume_pct = max(10, min(100, int(data.get("volume_pct", 85))))
     except (TypeError, ValueError):
-        volume_pct = 55
+        volume_pct = 85
 
     try:
         media_pos_ms = max(0, int(data.get("media_pos_ms", 0)))
@@ -525,10 +525,14 @@ for candidate in /opt/system/Tools/PortMaster /opt/tools/PortMaster /roms/ports/
     fi
 done
 
-# Wait up to 10s on boot for user audio session (PulseAudio/PipeWire) before continuing
+# Wait up to 12s on boot for user audio session (PulseAudio/PipeWire) before continuing
 RUNTIME_DIR=""
 HAS_PULSE_SOCK=0
-for _w in $(seq 1 20); do
+HAS_AUDIO_DAEMON_BIN=0
+if command -v pipewire >/dev/null 2>&1 || command -v pulseaudio >/dev/null 2>&1; then
+    HAS_AUDIO_DAEMON_BIN=1
+fi
+for _w in $(seq 1 24); do
     for sock in /run/user/*/pulse/native /run/user/*/pipewire-0; do
         if [ -S "$sock" ]; then
             case "$sock" in
@@ -546,14 +550,14 @@ for _w in $(seq 1 20); do
             break 2
         fi
     done
-    # Stop waiting early once EmulationStation is already running without Pulse/PipeWire
-    if [ "$_w" -ge 4 ] && command -v pgrep >/dev/null 2>&1 && pgrep -x emulationstation >/dev/null 2>&1; then
+    # On pure-ALSA CFWs without pulseaudio/pipewire binaries, stop waiting once ES is up
+    if [ "$HAS_AUDIO_DAEMON_BIN" -eq 0 ] && [ "$_w" -ge 4 ] && command -v pgrep >/dev/null 2>&1 && pgrep -x emulationstation >/dev/null 2>&1; then
         break
     fi
     sleep 0.5
 done
 
-# Resolve console session user (e.g. ark UID 1000) so PipeWire/Pulse/ALSA auth succeeds
+# Resolve console session user (e.g. ark UID 1000) so PipeWire/Pulse AND ALSA dmix/.asoundrc match ES
 SOCK_UID=""
 SOCK_GID=""
 SOCK_USER=""
@@ -570,6 +574,23 @@ if [ -z "$SOCK_UID" ] || [ "$SOCK_UID" = "0" ]; then
                 SOCK_UID="$_es_uid"
             fi
         fi
+    fi
+fi
+if [ -z "$SOCK_UID" ] || [ "$SOCK_UID" = "0" ]; then
+    _ark_uid="$(id -u ark 2>/dev/null || true)"
+    if [ -n "$_ark_uid" ] && [ "$_ark_uid" != "0" ]; then
+        SOCK_UID="$_ark_uid"
+    else
+        for _udir in /run/user/*; do
+            if [ -d "$_udir" ]; then
+                _cand_uid="$(basename "$_udir")"
+                case "$_cand_uid" in
+                    ''|*[!0-9]*) ;;
+                    0) ;;
+                    *) SOCK_UID="$_cand_uid"; break ;;
+                esac
+            fi
+        done
     fi
 fi
 if [ -n "$SOCK_UID" ] && [ "$SOCK_UID" != "0" ]; then
@@ -612,12 +633,13 @@ fi
 # Preserve the existing SHM inode so EmulationStation stays attached across daemon restarts
 chmod 0666 "$SHM_PATH" 2>/dev/null || true
 
-# Drop privileges to the active console user when safe (keeps input/audio groups for L3+R3 & sound)
+# Drop privileges to the active console user (ark) when safe so UID, .asoundrc, ALSA dmix,
+# and PulseAudio/PipeWire session match EmulationStation/KPlayer/RetroArch identically
 DROP_PRIV_CMD=""
 EXTRA_GIDS=""
 if [ "$(id -u)" -eq 0 ] && [ -n "$SOCK_UID" ] && [ "$SOCK_UID" != "0" ] && [ -n "$SOCK_GID" ] && [ -n "$SOCK_USER" ] && command -v setpriv >/dev/null 2>&1; then
     _raw_gids="$SOCK_GID $(id -G "$SOCK_USER" 2>/dev/null || true)"
-    for _gname in input audio; do
+    for _gname in input audio video; do
         _gid="$(getent group "$_gname" 2>/dev/null | cut -d: -f3 || true)"
         [ -n "$_gid" ] && _raw_gids="$_raw_gids $_gid"
     done
@@ -664,9 +686,9 @@ if [ "$HAS_PULSE_SOCK" -eq 1 ] && [ "$HAS_PULSE_PLUGIN" -eq 1 ] && {{ [ -n "$DRO
     AOUT="pulse"
 fi
 
-# Only drop privileges when PulseAudio/PipeWire user session is active; on pure ALSA run cleanly like v2.1.7
+# Drop to console user whenever safe so ALSA dmix / .asoundrc / PulseAudio / PipeWire share the same UID
 USE_DROP_PRIV=0
-if [ -n "$DROP_PRIV_CMD" ] && {{ [ "$AOUT" = "pulse" ] || [ "$HAS_PULSE_SOCK" -eq 1 ] || [ -S "${{RUNTIME_DIR:-/nonexistent}}/pipewire-0" ]; }}; then
+if [ -n "$DROP_PRIV_CMD" ]; then
     USE_DROP_PRIV=1
 fi
 
@@ -718,8 +740,12 @@ export KPLAYER_SYSTEM_MINIPLAYER="1"
 
 
 def _build_alsa_dmix_text(hw_device: str) -> str:
-    if not re.fullmatch(r"hw:\d+,\d+", hw_device):
+    m = re.fullmatch(r"hw:(\d+),(\d+)", hw_device)
+    if not m:
         hw_device = "hw:0,0"
+        card_num = 0
+    else:
+        card_num = int(m.group(1))
     return (
         "# KPlayer v2.1.9 shared ALSA dmix (restored automatically on uninstall)\n"
         "pcm.kp_dmix {\n"
@@ -729,16 +755,38 @@ def _build_alsa_dmix_text(hw_device: str) -> str:
         "    ipc_perm 0666\n"
         "    slave {\n"
         f'        pcm "{hw_device}"\n'
-        "        rate 48000\n"
+        "        period_time 0\n"
         "        period_size 1024\n"
-        "        buffer_size 4096\n"
+        "        buffer_size 8192\n"
+        "        rate 48000\n"
+        "    }\n"
+        "    bindings {\n"
+        "        0 0\n"
+        "        1 1\n"
         "    }\n"
         "}\n\n"
         "pcm.!default {\n"
         "    type plug\n"
         '    slave.pcm "kp_dmix"\n'
+        "}\n\n"
+        "ctl.!default {\n"
+        "    type hw\n"
+        f"    card {card_num}\n"
         "}\n"
     )
+
+
+def _default_user_asoundrc_paths(root: Path) -> list[Path]:
+    candidates = [
+        _root_path(root, "home/ark/.asoundrc"),
+        _root_path(root, "root/.asoundrc"),
+    ]
+    home = os.environ.get("HOME", "").strip()
+    if home and root == Path("/"):
+        p = Path(home) / ".asoundrc"
+        if p not in candidates:
+            candidates.insert(0, p)
+    return candidates
 
 
 def _is_system_daemon_running() -> bool:
@@ -889,10 +937,13 @@ def install_system_miniplayer(
     _atomic_write_text(profile_path, _build_profile_script(), mode=0o644)
 
     # 5. Optional reversible shared ALSA dmix if no PulseAudio/PipeWire server is active
-    #    and the CFW does not already define a shared dmix/pulse/pipewire /etc/asound.conf
+    #    and the CFW does not already define a shared dmix/pulse/pipewire /etc/asound.conf.
+    #    Also reversibly patch user ~/.asoundrc if it forces exclusive hw:/plughw: access
+    #    (which otherwise overrides /etc/asound.conf for ark/EmulationStation and locks hw:0,0).
     asound_modified = bool(prev_state.get("asound_modified", False))
     asound_existed = prev_state.get("asound_existed")
     asound_backup = prev_state.get("asound_backup")
+    asoundrc_backups: dict[str, str] = dict(prev_state.get("asoundrc_backups") or {})
     if run_system_cmds and detect_audio_backend() == "alsa":
         asound_path = _root_path(root, SYSTEM_ASOUND_REL)
         existing_asound = (
@@ -908,13 +959,36 @@ def install_system_miniplayer(
             and "# KPlayer" not in existing_asound
             and re.search(r"\b(dmix|pulse|pipewire)\b", uncommented_asound, re.IGNORECASE)
         )
+        hw_dev = detect_alsa_hw_device()
+        dmix_txt = _build_alsa_dmix_text(hw_dev)
         if not cfw_has_shared_mixer:
             if not asound_modified:
                 asound_existed = asound_path.is_file()
                 asound_backup = existing_asound if asound_existed else None
-            hw_dev = detect_alsa_hw_device()
-            _atomic_write_text(asound_path, _build_alsa_dmix_text(hw_dev), mode=0o644)
+            _atomic_write_text(asound_path, dmix_txt, mode=0o644)
             asound_modified = True
+            for rc_path in _default_user_asoundrc_paths(root):
+                if not rc_path.is_file():
+                    continue
+                try:
+                    rc_text = rc_path.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                if "# KPlayer" in rc_text:
+                    continue
+                uncommented_rc = "\n".join(
+                    ln for ln in rc_text.splitlines() if not ln.lstrip().startswith("#")
+                )
+                if uncommented_rc and not re.search(
+                    r"\b(dmix|pulse|pipewire)\b", uncommented_rc, re.IGNORECASE
+                ):
+                    rc_key = str(rc_path)
+                    if rc_key not in asoundrc_backups:
+                        asoundrc_backups[rc_key] = rc_text
+                    try:
+                        _atomic_write_text(rc_path, dmix_txt, mode=0o644)
+                    except OSError:
+                        pass
 
     # 6. Install persistent daemon wrapper + systemd unit (with rc.local fallback)
     daemon_sh = _root_path(root, SYSTEM_DAEMON_SH_REL)
@@ -1001,6 +1075,7 @@ def install_system_miniplayer(
         "asound_modified": asound_modified,
         "asound_existed": asound_existed,
         "asound_backup": asound_backup,
+        "asoundrc_backups": asoundrc_backups,
         "rc_local_added": rc_local_added,
     }
     _atomic_write_text(state_file, json.dumps(state, ensure_ascii=False, indent=2) + "\n", mode=0o644)
@@ -1075,7 +1150,7 @@ def uninstall_system_miniplayer(
         except OSError:
             pass
 
-    # 3. Restore /etc/asound.conf if we modified it
+    # 3. Restore /etc/asound.conf and any patched user ~/.asoundrc files
     if state.get("asound_modified"):
         asound_path = _root_path(root, SYSTEM_ASOUND_REL)
         if state.get("asound_existed") and isinstance(state.get("asound_backup"), str):
@@ -1085,6 +1160,14 @@ def uninstall_system_miniplayer(
                 asound_path.unlink(missing_ok=True)
             except OSError:
                 pass
+    rc_backups = state.get("asoundrc_backups") or {}
+    if isinstance(rc_backups, dict):
+        for rc_str, rc_orig in rc_backups.items():
+            if isinstance(rc_orig, str):
+                try:
+                    _atomic_write_text(Path(rc_str), rc_orig, mode=0o644)
+                except OSError:
+                    pass
 
     # 4. Restore EmulationStation BGM settings & services (never touches gamelist.xml)
     es_restore = restore_emulationstation_bgm(state, run_system_cmds=run_system_cmds)

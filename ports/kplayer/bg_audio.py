@@ -132,11 +132,11 @@ def validate_launch_payload(payload: dict[str, Any]) -> dict[str, Any]:
     except (TypeError, ValueError):
         media_pos_ms = 0
 
-    raw_vol = payload.get("volume_pct", 55)
+    raw_vol = payload.get("volume_pct", 85)
     try:
         volume_pct = max(10, min(100, int(raw_vol)))
     except (TypeError, ValueError):
-        volume_pct = 55
+        volume_pct = 85
 
     theme_accent = str(payload.get("theme_accent") or "#1db954").strip()
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", theme_accent):
@@ -195,29 +195,39 @@ def detect_audio_backend(env: dict[str, str] | None = None) -> str:
 
 
 def detect_alsa_hw_device(pcm_path: Path = Path("/proc/asound/pcm")) -> str:
-    """Find the first ALSA playback hardware device (e.g. hw:0,0) on R36S."""
+    """Find the best ALSA playback hardware device (e.g. hw:0,0) on R36S, skipping dummy/loopback."""
+    first_any: str | None = None
     try:
         if pcm_path.is_file():
             for line in pcm_path.read_text(encoding="utf-8", errors="ignore").splitlines():
-                if "playback" not in line.lower():
+                low = line.lower()
+                if "playback" not in low:
                     continue
                 m = re.match(r"^\s*(\d+)-(\d+):", line)
-                if m:
-                    card = int(m.group(1))
-                    dev = int(m.group(2))
-                    return f"hw:{card},{dev}"
+                if not m:
+                    continue
+                cand = f"hw:{int(m.group(1))},{int(m.group(2))}"
+                if first_any is None:
+                    first_any = cand
+                if any(skip in low for skip in ("dummy", "loopback", "aloop")):
+                    continue
+                return cand
     except OSError:
         pass
-    return "hw:0,0"
+    return first_any or "hw:0,0"
 
 
 def create_alsa_dmix_config(
     hw_device: str = "hw:0,0",
     base_dir: Path | None = None,
 ) -> Path | None:
-    """Create a temporary ALSA config enabling shared dmix playback for game + KPlayer."""
-    if not re.fullmatch(r"hw:\d+,\d+", hw_device):
+    """Create a temporary RK817/R36S-safe ALSA config enabling shared dmix playback."""
+    m = re.fullmatch(r"hw:(\d+),(\d+)", hw_device)
+    if not m:
         hw_device = "hw:0,0"
+        card_num = 0
+    else:
+        card_num = int(m.group(1))
     dir_str = str(base_dir) if base_dir is not None else tempfile.gettempdir()
     conf_text = (
         "</usr/share/alsa/alsa.conf>\n"
@@ -229,15 +239,25 @@ def create_alsa_dmix_config(
         "    ipc_perm 0666\n"
         "    slave {\n"
         f'        pcm "{hw_device}"\n'
-        "        rate 48000\n"
+        "        period_time 0\n"
         "        period_size 1024\n"
-        "        buffer_size 4096\n"
+        "        buffer_size 8192\n"
+        "        rate 48000\n"
+        "    }\n"
+        "    bindings {\n"
+        "        0 0\n"
+        "        1 1\n"
         "    }\n"
         "}\n"
         "\n"
         "pcm.!default {\n"
         "    type plug\n"
         '    slave.pcm "kp_dmix"\n'
+        "}\n"
+        "\n"
+        "ctl.!default {\n"
+        "    type hw\n"
+        f"    card {card_num}\n"
         "}\n"
     )
     try:
@@ -348,7 +368,7 @@ def build_audio_cmd(
     if not validated.get("auto_play", True):
         return None
 
-    vol_pct = int(validated.get("volume_pct", 55))
+    vol_pct = int(validated.get("volume_pct", 85))
     gain = max(0.10, min(1.0, vol_pct / 100.0))
     start_sec = int(validated.get("media_pos_ms", 0) // 1000)
     aout_arg = "--aout=pulse" if backend == "pulse" else "--aout=alsa"
@@ -499,12 +519,24 @@ def run_handoff(payload_path: Path) -> int:
             overlay_shm_path = None
 
     if validated["bg_audio_enabled"] and backend == "alsa":
-        hw_dev = detect_alsa_hw_device()
-        alsa_conf = create_alsa_dmix_config(hw_dev)
-        if alsa_conf:
-            sys.stderr.write(
-                f"bg_audio: ALSA dmix ativado ({hw_dev}) em {alsa_conf}\n"
-            )
+        sys_asound = Path("/etc/asound.conf")
+        has_sys_dmix = False
+        try:
+            if sys_asound.is_file():
+                sys_txt = sys_asound.read_text(encoding="utf-8", errors="ignore")
+                if "kp_dmix" in sys_txt and "ipc_key_add_uid false" in sys_txt:
+                    has_sys_dmix = True
+        except OSError:
+            pass
+        if has_sys_dmix:
+            sys.stderr.write("bg_audio: usando ALSA kp_dmix do sistema (/etc/asound.conf)\n")
+        else:
+            hw_dev = detect_alsa_hw_device()
+            alsa_conf = create_alsa_dmix_config(hw_dev)
+            if alsa_conf:
+                sys.stderr.write(
+                    f"bg_audio: ALSA dmix ativado ({hw_dev}) em {alsa_conf}\n"
+                )
     elif validated["bg_audio_enabled"]:
         sys.stderr.write("bg_audio: servidor PulseAudio/PipeWire detectado (mixagem nativa)\n")
 
