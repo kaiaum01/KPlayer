@@ -57,6 +57,80 @@ export function HeaderBar({
   }, []);
 
   const sleepMin = updateCtx.sleepRemainingMin ?? 0;
+  const uiStyle = theme.uiStyle ?? 'original';
+
+  if (uiStyle !== 'original') {
+    const isCinema = uiStyle === 'cinema';
+    return (
+      <div
+        style={{
+          backgroundColor: isCinema ? rgbToRgba(theme.panel, 0.72) : theme.panel,
+          borderBottom: `1px solid ${themeHairline(theme)}`,
+          height: 38,
+          ...(isCinema ? { backdropFilter: 'blur(14px)' } : {}),
+        }}
+        className="w-full flex items-center justify-between gap-2 px-3.5 relative shrink-0 z-10"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            style={{
+              backgroundColor: theme.accent,
+              color: theme.accentFg ?? theme.bg,
+              borderRadius: uiStyle === 'hifi' ? 4 : 5,
+            }}
+            className="w-5 h-5 flex items-center justify-center text-[11px] font-black shrink-0 select-none"
+          >
+            K
+          </span>
+          <span
+            style={{ color: theme.text }}
+            className="text-[12.5px] font-bold tracking-tight truncate"
+          >
+            KPlayer
+          </span>
+          <span style={{ color: theme.muted }} className="text-[12px] shrink-0">
+            ·
+          </span>
+          <span
+            style={{ color: theme.muted }}
+            className="text-[12px] font-medium truncate"
+          >
+            {section}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-end gap-3 text-[11px] font-mono tabular-nums shrink-0">
+          {sleepMin > 0 && (
+            <span style={{ color: theme.accent }} className="font-bold whitespace-nowrap">
+              ZZZ {sleepMin}m
+            </span>
+          )}
+          {updateCtx.updateAvailable && (
+            <button
+              type="button"
+              onClick={() => updateCtx.onOpenUpdate?.()}
+              style={{
+                backgroundColor: theme.accent,
+                color: theme.accentFg ?? theme.bg,
+                borderRadius: 4,
+              }}
+              className="h-[20px] px-1.5 flex items-center text-[10px] font-bold shrink-0 cursor-pointer"
+              title={`Nova versão v${updateCtx.latestVersion} disponível`}
+            >
+              v{updateCtx.latestVersion}
+            </button>
+          )}
+          <span style={{ color: theme.muted }} className="hidden @min-[420px]:inline">
+            Wi-Fi
+          </span>
+          <span style={{ color: theme.text }} className="font-semibold">
+            {battery}%
+          </span>
+          <span style={{ color: theme.muted }}>{clock}</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

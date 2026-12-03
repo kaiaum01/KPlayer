@@ -27,10 +27,10 @@ export function mixRgb(rgbA: string, rgbB: string, t: number): string {
 
 export function themeHairline(theme: KpTheme): string {
   const s = theme.uiStyle ?? 'original';
-  if (s === 'editorial') return rgbToRgba(theme.text, 0.14);
-  if (s === 'blade') return rgbToRgba(theme.text, 0.13);
-  if (s === 'hifi') return rgbToRgba(theme.accent, 0.22);
-  if (s === 'cinema') return rgbToRgba(theme.text, 0.12);
+  if (s === 'editorial') return 'rgba(18, 21, 28, 0.10)';
+  if (s === 'blade') return 'rgba(255, 255, 255, 0.08)';
+  if (s === 'hifi') return 'rgba(245, 239, 228, 0.10)';
+  if (s === 'cinema') return 'rgba(255, 255, 255, 0.10)';
   return mixRgb(theme.panel, theme.text, 0.1);
 }
 
@@ -38,35 +38,31 @@ export function modernPanelStyle(theme: KpTheme, radius = 16): React.CSSProperti
   const s = theme.uiStyle ?? 'original';
   if (s === 'blade') {
     return {
-      borderRadius: Math.min(radius, 4),
+      borderRadius: Math.min(radius, 10),
       border: `1px solid ${themeHairline(theme)}`,
       background: theme.panel,
-      boxShadow: `inset 0 1px 0 ${rgbToRgba(theme.text, 0.05)}`,
     };
   }
   if (s === 'hifi') {
     return {
-      borderRadius: Math.min(radius, 8),
-      border: `1px solid ${rgbToRgba(theme.accent, 0.24)}`,
-      background: `linear-gradient(180deg, ${mixRgb(theme.panel, theme.elevated, 0.55)} 0%, ${theme.panel} 100%)`,
-      boxShadow: `inset 0 1px 0 ${rgbToRgba(theme.accent, 0.12)}`,
+      borderRadius: Math.min(radius, 6),
+      border: `1px solid ${themeHairline(theme)}`,
+      background: theme.panel,
     };
   }
   if (s === 'editorial') {
     return {
-      borderRadius: Math.min(radius, 6),
-      border: `1px solid ${rgbToRgba(theme.text, 0.14)}`,
+      borderRadius: Math.min(radius, 8),
+      border: `1px solid ${themeHairline(theme)}`,
       background: theme.panel,
-      boxShadow: '0 2px 8px rgba(22, 21, 20, 0.05)',
     };
   }
   if (s === 'cinema') {
     return {
-      borderRadius: Math.max(radius, 14),
-      border: `1px solid ${rgbToRgba(theme.text, 0.14)}`,
-      background: `linear-gradient(160deg, ${rgbToRgba(theme.elevated, 0.82)} 0%, ${rgbToRgba(theme.panel, 0.72)} 100%)`,
-      backdropFilter: 'blur(12px)',
-      boxShadow: `inset 0 1px 0 ${rgbToRgba(theme.text, 0.12)}`,
+      borderRadius: Math.min(radius, 12),
+      border: `1px solid ${themeHairline(theme)}`,
+      background: rgbToRgba(theme.panel, 0.78),
+      backdropFilter: 'blur(14px)',
     };
   }
   return {
@@ -84,71 +80,22 @@ export function modernCardStyle(
 ): React.CSSProperties {
   const base = baseColor ?? theme.panel;
   const s = theme.uiStyle ?? 'original';
-  if (s === 'blade') {
-    const r = Math.min(radius, 3);
-    if (focus) {
-      return {
-        borderRadius: r,
-        border: `2px solid ${theme.accent}`,
-        borderLeft: `5px solid ${theme.accent}`,
-        backgroundColor: mixRgb(theme.elevated, theme.accent, 0.12),
-        boxShadow: `0 0 0 1px ${rgbToRgba(theme.accent, 0.25)}`,
-      };
-    }
-    return {
-      borderRadius: r,
-      border: `1px solid ${rgbToRgba(theme.text, 0.1)}`,
-      backgroundColor: base,
-    };
-  }
-  if (s === 'hifi') {
-    const r = Math.min(radius, 6);
+  if (s === 'blade' || s === 'hifi' || s === 'editorial' || s === 'cinema') {
+    const r = s === 'hifi' ? Math.min(radius, 6) : s === 'editorial' ? Math.min(radius, 8) : s === 'blade' ? Math.min(radius, 10) : Math.min(radius, 12);
+    const isCinema = s === 'cinema';
     if (focus) {
       return {
         borderRadius: r,
         border: `1.5px solid ${theme.accent}`,
-        borderLeft: `4px solid ${theme.accent}`,
-        backgroundColor: mixRgb(theme.elevated, theme.accent, 0.14),
-        boxShadow: `0 0 12px ${rgbToRgba(theme.accent, 0.24)}`,
+        backgroundColor: isCinema ? rgbToRgba(theme.elevated, 0.9) : mixRgb(theme.elevated, theme.accent, 0.1),
+        ...(isCinema ? { backdropFilter: 'blur(12px)' } : {}),
       };
     }
     return {
       borderRadius: r,
-      border: `1px solid ${rgbToRgba(theme.accent, 0.16)}`,
-      backgroundColor: base,
-    };
-  }
-  if (s === 'editorial') {
-    const r = Math.min(radius, 5);
-    if (focus) {
-      return {
-        borderRadius: r,
-        border: `2px solid ${theme.text}`,
-        borderLeft: `5px solid ${theme.accent}`,
-        backgroundColor: theme.panel,
-        boxShadow: '2px 2px 0 rgba(22, 21, 20, 0.14)',
-      };
-    }
-    return {
-      borderRadius: r,
-      border: `1px solid ${rgbToRgba(theme.text, 0.14)}`,
-      backgroundColor: base,
-    };
-  }
-  if (s === 'cinema') {
-    const r = Math.max(radius, 12);
-    if (focus) {
-      return {
-        borderRadius: r,
-        border: `1.5px solid ${theme.accent}`,
-        background: `linear-gradient(150deg, ${rgbToRgba(theme.accent, 0.24)} 0%, ${rgbToRgba(theme.elevated, 0.85)} 100%)`,
-        boxShadow: `0 6px 20px ${rgbToRgba(theme.accent, 0.28)}, inset 0 1px 0 ${rgbToRgba(theme.text, 0.18)}`,
-      };
-    }
-    return {
-      borderRadius: r,
-      border: `1px solid ${rgbToRgba(theme.text, 0.11)}`,
-      backgroundColor: rgbToRgba(base, 0.72),
+      border: `1px solid ${themeHairline(theme)}`,
+      backgroundColor: isCinema ? rgbToRgba(base, 0.78) : base,
+      ...(isCinema ? { backdropFilter: 'blur(12px)' } : {}),
     };
   }
   if (focus) {
@@ -168,71 +115,52 @@ export function modernCardStyle(
 
 export function modernPillStyle(theme: KpTheme, active: boolean): React.CSSProperties {
   const s = theme.uiStyle ?? 'original';
-  const radius = s === 'blade' ? 2 : s === 'hifi' ? 4 : s === 'editorial' ? 4 : 9999;
+  const radius = s === 'hifi' ? 6 : s === 'editorial' ? 8 : s === 'blade' ? 8 : s === 'cinema' ? 10 : 9999;
   if (active) {
     return {
       borderRadius: radius,
       backgroundColor: theme.accent,
       color: theme.accentFg ?? theme.bg,
-      boxShadow:
-        s === 'blade' || s === 'editorial'
-          ? undefined
-          : `0 0 10px ${rgbToRgba(theme.accent, 0.35)}`,
+      border: `1px solid ${theme.accent}`,
+      boxShadow: s === 'original' ? `0 0 10px ${rgbToRgba(theme.accent, 0.35)}` : undefined,
     };
   }
   return {
     borderRadius: radius,
-    backgroundColor: theme.elevated,
+    backgroundColor: s === 'cinema' ? rgbToRgba(theme.elevated, 0.85) : theme.elevated,
     color: theme.muted,
-    border: s === 'editorial' ? `1px solid ${rgbToRgba(theme.text, 0.12)}` : undefined,
+    border: s !== 'original' ? `1px solid ${themeHairline(theme)}` : undefined,
   };
 }
 
-export function ModernBackdrop({ theme }: { theme: KpTheme }) {
+export function ModernBackdrop({ theme, artUrl }: { theme: KpTheme; artUrl?: string }) {
   const s = theme.uiStyle ?? 'original';
-  if (s === 'blade') {
+  if (s === 'blade' || s === 'hifi' || s === 'editorial') {
     return (
       <div
         className="absolute inset-0 pointer-events-none overflow-hidden"
-        style={{
-          backgroundColor: theme.bg,
-          backgroundImage: `linear-gradient(180deg, ${rgbToRgba(theme.accent, 0.08)} 0%, transparent 28%), linear-gradient(90deg, ${rgbToRgba(theme.text, 0.03)} 1px, transparent 1px), linear-gradient(${rgbToRgba(theme.text, 0.03)} 1px, transparent 1px)`,
-          backgroundSize: '100% 100%, 24px 24px, 24px 24px',
-        }}
-      />
-    );
-  }
-  if (s === 'hifi') {
-    return (
-      <div
-        className="absolute inset-0 pointer-events-none overflow-hidden"
-        style={{
-          backgroundColor: theme.bg,
-          backgroundImage: `radial-gradient(ellipse 75% 55% at 15% 0%, ${rgbToRgba(theme.accent, 0.16)} 0%, transparent 65%), repeating-linear-gradient(180deg, transparent 0px, transparent 3px, rgba(0,0,0,0.12) 3px, rgba(0,0,0,0.12) 4px)`,
-        }}
-      />
-    );
-  }
-  if (s === 'editorial') {
-    return (
-      <div
-        className="absolute inset-0 pointer-events-none overflow-hidden"
-        style={{
-          backgroundColor: theme.bg,
-          backgroundImage: `radial-gradient(circle at 100% 0%, ${rgbToRgba(theme.accent, 0.09)} 0%, transparent 45%)`,
-        }}
+        style={{ backgroundColor: theme.bg }}
       />
     );
   }
   if (s === 'cinema') {
+    const bgArt = artUrl || '/assets/previews/album_midnight.jpg';
     return (
       <div
         className="absolute inset-0 pointer-events-none overflow-hidden"
-        style={{
-          backgroundColor: theme.bg,
-          backgroundImage: `radial-gradient(ellipse 90% 60% at 50% -10%, ${rgbToRgba(theme.accent, 0.34)} 0%, transparent 68%), radial-gradient(ellipse 65% 55% at 95% 100%, rgba(139, 92, 246, 0.22) 0%, transparent 65%)`,
-        }}
-      />
+        style={{ backgroundColor: theme.bg }}
+      >
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: `url(${bgArt})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            filter: 'blur(26px) saturate(1.15) brightness(0.32)',
+            transform: 'scale(1.12)',
+          }}
+        />
+      </div>
     );
   }
   return (

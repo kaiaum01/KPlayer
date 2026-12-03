@@ -36,6 +36,9 @@ from datetime import datetime, timezone
 
 CANAIS_BASE = "https://canais-saimo.pages.dev/"
 RAMYS_CANAIS_URL = "https://raw.githubusercontent.com/Ramys/Iptv-Brasil-2026/master/Canais.m3u8"
+IPTV_ORG_INDEX_URL = "https://iptv-org.github.io/iptv/index.m3u"
+IPTV_ORG_LANG_URL = "https://iptv-org.github.io/iptv/index.language.m3u"
+IPTV_ORG_BR_URL = "https://iptv-org.github.io/iptv/countries/br.m3u"
 EPG_BR_URLS = (
     "https://epgshare01.online/epgshare01/epg_ripper_BR1.xml.gz",
     "https://www.open-epg.com/files/brazil1.xml.gz",
@@ -995,6 +998,183 @@ def load_canais_entries(refresh: bool = False) -> list[dict[str, str]]:
     return entries
 
 
+IPTV_LANG_PT_NAMES: dict[str, str] = {
+    "Portuguese": "Português • Brasil (Saimo + IPTV-Org)",
+    "English": "Inglês (English)",
+    "Spanish": "Espanhol (Español)",
+    "French": "Francês (Français)",
+    "Italian": "Italiano",
+    "German": "Alemão (Deutsch)",
+    "Russian": "Russo (Русский)",
+    "Arabic": "Árabe (العربية)",
+    "Chinese": "Chinês (中文)",
+    "Mandarin": "Mandarim",
+    "Japanese": "Japonês (日本語)",
+    "Korean": "Coreano (한국어)",
+    "Hindi": "Hindi (हिन्दी)",
+    "Turkish": "Turco (Türkçe)",
+    "Dutch": "Holandês (Nederlands)",
+    "Polish": "Polonês (Polski)",
+    "Ukrainian": "Ucraniano (Українська)",
+    "Romanian": "Romeno (Română)",
+    "Persian": "Persa (فارسی)",
+    "Indonesian": "Indonésio",
+    "Vietnamese": "Vietnamita",
+    "Thai": "Tailandês",
+    "Greek": "Grego (Ελληνικά)",
+    "Swedish": "Sueco (Svenska)",
+    "Norwegian": "Norueguês",
+    "Danish": "Dinamarquês",
+    "Finnish": "Finlandês",
+    "Czech": "Tcheco",
+    "Hungarian": "Húngaro",
+    "Bulgarian": "Búlgaro",
+    "Hebrew": "Hebraico",
+    "Catalan": "Catalão",
+    "Serbian": "Sérvio",
+    "Croatian": "Croata",
+    "Albanian": "Albanês",
+    "Slovak": "Eslovaco",
+    "Slovenian": "Esloveno",
+    "Bengali": "Bengali",
+    "Tamil": "Tâmil",
+    "Telugu": "Telugu",
+    "Malayalam": "Malaiala",
+    "Kannada": "Canarês",
+    "Panjabi": "Punjabi",
+    "Urdu": "Urdu",
+    "Kazakh": "Cazaque",
+    "Kurdish": "Curdo",
+    "Uzbek": "Uzbeque",
+    "Mongolian": "Mongol",
+    "Macedonian": "Macedônio",
+    "Bosnian": "Bósnio",
+    "Georgian": "Georgiano",
+    "Armenian": "Armênio",
+    "Azerbaijani": "Azerbaijano",
+    "Lithuanian": "Lituano",
+    "Latvian": "Letão",
+    "Estonian": "Estoniano",
+    "Icelandic": "Islandês",
+    "Malay": "Malaio",
+    "Tagalog": "Tagalo",
+    "Swahili": "Suaíli",
+    "Afrikaans": "Africâner",
+    "Undefined": "Outros idiomas",
+}
+
+
+def format_iptv_lang_label(raw_lang: str) -> str:
+    return IPTV_LANG_PT_NAMES.get(raw_lang, raw_lang)
+
+
+def load_iptv_org_by_language(refresh: bool = False) -> tuple[dict[str, list[dict[str, str]]], list[dict[str, str]]]:
+    txt = ""
+    try:
+        txt = fetch_text_cached(
+            IPTV_ORG_LANG_URL,
+            "iptv_org_index_language.m3u",
+            ttl_seconds=1800,
+            refresh=refresh,
+            timeout=24,
+        )
+    except Exception:
+        txt = ""
+
+    by_lang: dict[str, list[dict[str, str]]] = {}
+    all_entries: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+    if not txt:
+        return by_lang, all_entries
+
+    for item in parse_m3u_entries(txt, default_group="Undefined"):
+        raw_grp = (item.get("group") or "Undefined").strip()
+        langs = [s.strip() for s in raw_grp.split(";") if s.strip()] or ["Undefined"]
+        base_item = {
+            "name": item["name"],
+            "url": item["url"],
+            "logo": item.get("logo", ""),
+            "group": raw_grp,
+            "id": item.get("id") or "IPTV-Org",
+        }
+        if base_item["url"] not in seen_urls:
+            seen_urls.add(base_item["url"])
+            all_entries.append(base_item)
+        for lang in langs:
+            copy_item = dict(base_item)
+            copy_item["group"] = format_iptv_lang_label(lang)
+            by_lang.setdefault(lang, []).append(copy_item)
+    return by_lang, all_entries
+
+
+def load_iptv_org_index(refresh: bool = False) -> list[dict[str, str]]:
+    try:
+        txt = fetch_text_cached(
+            IPTV_ORG_INDEX_URL,
+            "iptv_org_index.m3u",
+            ttl_seconds=1800,
+            refresh=refresh,
+            timeout=24,
+        )
+        entries = parse_m3u_entries(txt, default_group="IPTV-Org")
+        if entries:
+            return entries
+    except Exception:
+        pass
+    _, all_lang = load_iptv_org_by_language(refresh)
+    return all_lang
+
+
+def load_iptv_org_br(refresh: bool = False) -> list[dict[str, str]]:
+    try:
+        txt = fetch_text_cached(
+            IPTV_ORG_BR_URL,
+            "iptv_org_br.m3u",
+            ttl_seconds=1800,
+            refresh=refresh,
+            timeout=16,
+        )
+        return parse_m3u_entries(txt, default_group="Brasil • IPTV-Org")
+    except Exception:
+        return []
+
+
+def build_brazilian_portuguese_entries(
+    saimo: list[dict[str, str]],
+    by_lang: dict[str, list[dict[str, str]]],
+    br_org: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    merged: list[dict[str, str]] = []
+    seen_url: set[str] = set()
+    seen_norm: dict[str, dict[str, str]] = {}
+
+    for e in saimo:
+        copy = dict(e)
+        merged.append(copy)
+        seen_url.add(copy["url"])
+        nk = _norm_canais_key(copy["name"])
+        if nk and nk not in seen_norm:
+            seen_norm[nk] = copy
+
+    pt_org = by_lang.get("Portuguese", [])
+    for e in br_org + pt_org:
+        if e["url"] in seen_url:
+            continue
+        seen_url.add(e["url"])
+        nk = _norm_canais_key(e["name"])
+        if nk and nk in seen_norm:
+            if not seen_norm[nk].get("logo") and e.get("logo"):
+                seen_norm[nk]["logo"] = e["logo"]
+            continue
+        copy = dict(e)
+        if not copy.get("group"):
+            copy["group"] = "Brasil • IPTV-Org"
+        merged.append(copy)
+        if nk:
+            seen_norm[nk] = copy
+    return merged
+
+
 def load_user_playlists_meta() -> list[tuple[str, str]]:
     """Return list of (label, url) from iptv_usuario/playlists.txt."""
     USER_DIR.mkdir(parents=True, exist_ok=True)
@@ -1191,11 +1371,47 @@ def load_series_letter_file(letter: str, refresh: bool = False) -> list[tuple[st
 
 def cmd_categories(source: str, out_path: Path, refresh: bool = False) -> bool:
     rows: list[tuple[str, str, int]] = []
-    if source in ("canais", "usuario"):
-        entries = load_canais_entries(refresh) if source == "canais" else load_user_entries(refresh)
+    if source == "canais":
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            f_saimo = ex.submit(load_canais_entries, refresh)
+            f_lang = ex.submit(load_iptv_org_by_language, refresh)
+            f_br = ex.submit(load_iptv_org_br, refresh)
+            saimo_entries = f_saimo.result()
+            by_lang, all_org = f_lang.result()
+            br_org = f_br.result()
+
+        br_merged = build_brazilian_portuguese_entries(saimo_entries, by_lang, br_org)
+
+        # 1) FIRST: ALL supported TV languages (Português/Brasil with Saimo first!)
+        rows.append(("lang:Portuguese", format_iptv_lang_label("Portuguese"), len(br_merged)))
+        other_langs = [
+            (lang, lst)
+            for lang, lst in by_lang.items()
+            if lang not in ("Portuguese", "Undefined") and lst
+        ]
+        other_langs.sort(key=lambda kv: (-len(kv[1]), kv[0].lower()))
+        for lang, lst in other_langs:
+            rows.append((f"lang:{lang}", format_iptv_lang_label(lang), len(lst)))
+        if by_lang.get("Undefined"):
+            rows.append(("lang:Undefined", format_iptv_lang_label("Undefined"), len(by_lang["Undefined"])))
+
+        # 2) Brasil (Saimo + Ramys) categories
+        rows.append(("br:saimo", "Brasil • Lista Saimo Completa", len(saimo_entries)))
+        br_counts: dict[str, int] = {}
+        for item in saimo_entries:
+            g = item["group"] or "Canais"
+            br_counts[g] = br_counts.get(g, 0) + 1
+        for grp in sorted(br_counts.keys(), key=lambda s: s.lower()):
+            rows.append((f"grp:{grp}", f"Brasil • {grp}", br_counts[grp]))
+
+        # 3) Global IPTV-Org (index.m3u)
+        rows.append(("org:all", "IPTV-Org • Mundial (index.m3u)", len(all_org)))
+        rows.append(("all", "Todos os canais (Brasil + IPTV-Org)", len(saimo_entries) + len(all_org)))
+    elif source == "usuario":
+        entries = load_user_entries(refresh)
         counts: dict[str, int] = {}
         for item in entries:
-            g = item["group"] or ("Canais" if source == "canais" else "Minha Lista")
+            g = item["group"] or "Minha Lista"
             counts[g] = counts.get(g, 0) + 1
         rows.append(("all", "Todos os canais", len(entries)))
         for grp in sorted(counts.keys(), key=lambda s: s.lower()):
@@ -1263,8 +1479,35 @@ def cmd_categories(source: str, out_path: Path, refresh: bool = False) -> bool:
 def cmd_list(source: str, cat_id: str, out_path: Path, refresh: bool = False) -> bool:
     entries: list[dict[str, str]] = []
 
-    if source in ("canais", "usuario"):
-        all_items = load_canais_entries(refresh) if source == "canais" else load_user_entries(refresh)
+    if source == "canais":
+        if cat_id == "lang:Portuguese":
+            with ThreadPoolExecutor(max_workers=3) as ex:
+                f_saimo = ex.submit(load_canais_entries, refresh)
+                f_lang = ex.submit(load_iptv_org_by_language, refresh)
+                f_br = ex.submit(load_iptv_org_br, refresh)
+                entries = build_brazilian_portuguese_entries(f_saimo.result(), f_lang.result()[0], f_br.result())
+        elif cat_id.startswith("lang:"):
+            target_lang = cat_id[5:]
+            by_lang, _ = load_iptv_org_by_language(refresh)
+            entries = by_lang.get(target_lang, [])
+        elif cat_id == "br:saimo":
+            entries = load_canais_entries(refresh)
+        elif cat_id.startswith("grp:"):
+            target = cat_id[4:]
+            entries = [e for e in load_canais_entries(refresh) if (e["group"] or "") == target]
+        elif cat_id == "org:all":
+            entries = load_iptv_org_index(refresh)
+        else:
+            saimo_items = load_canais_entries(refresh)
+            org_items = load_iptv_org_index(refresh)
+            seen = {e["url"] for e in saimo_items}
+            entries = list(saimo_items)
+            for e in org_items:
+                if e["url"] not in seen:
+                    seen.add(e["url"])
+                    entries.append(e)
+    elif source == "usuario":
+        all_items = load_user_entries(refresh)
         if cat_id == "all":
             entries = all_items
         elif cat_id.startswith("grp:"):

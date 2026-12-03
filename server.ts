@@ -1372,6 +1372,217 @@ async function loadSaimoCanais(force = false): Promise<IptvChannel[]> {
   return channels.length > 0 ? channels : cached?.data ?? [];
 }
 
+const IPTV_ORG_INDEX_URL = 'https://iptv-org.github.io/iptv/index.m3u';
+const IPTV_ORG_LANG_URL = 'https://iptv-org.github.io/iptv/index.language.m3u';
+const IPTV_ORG_BR_URL = 'https://iptv-org.github.io/iptv/countries/br.m3u';
+
+const IPTV_LANG_PT_NAMES: Record<string, string> = {
+  Portuguese: 'Português · Brasil (Saimo + IPTV-Org)',
+  English: 'Inglês (English)',
+  Spanish: 'Espanhol (Español)',
+  French: 'Francês (Français)',
+  Italian: 'Italiano',
+  German: 'Alemão (Deutsch)',
+  Russian: 'Russo (Русский)',
+  Arabic: 'Árabe (العربية)',
+  Chinese: 'Chinês (中文)',
+  Mandarin: 'Mandarim',
+  Japanese: 'Japonês (日本語)',
+  Korean: 'Coreano (한국어)',
+  Hindi: 'Hindi (हिन्दी)',
+  Turkish: 'Turco (Türkçe)',
+  Dutch: 'Holandês (Nederlands)',
+  Polish: 'Polonês (Polski)',
+  Ukrainian: 'Ucraniano (Українська)',
+  Romanian: 'Romeno (Română)',
+  Persian: 'Persa (فارسی)',
+  Indonesian: 'Indonésio',
+  Vietnamese: 'Vietnamita',
+  Thai: 'Tailandês',
+  Greek: 'Grego (Ελληνικά)',
+  Swedish: 'Sueco (Svenska)',
+  Norwegian: 'Norueguês',
+  Danish: 'Dinamarquês',
+  Finnish: 'Finlandês',
+  Czech: 'Tcheco',
+  Hungarian: 'Húngaro',
+  Bulgarian: 'Búlgaro',
+  Hebrew: 'Hebraico',
+  Catalan: 'Catalão',
+  Serbian: 'Sérvio',
+  Croatian: 'Croata',
+  Albanian: 'Albanês',
+  Slovak: 'Eslovaco',
+  Slovenian: 'Esloveno',
+  Bengali: 'Bengali',
+  Tamil: 'Tâmil',
+  Telugu: 'Telugu',
+  Malayalam: 'Malaiala',
+  Kannada: 'Canarês',
+  Panjabi: 'Punjabi',
+  Urdu: 'Urdu',
+  Kazakh: 'Cazaque',
+  Kurdish: 'Curdo',
+  Uzbek: 'Uzbeque',
+  Mongolian: 'Mongol',
+  Macedonian: 'Macedônio',
+  Bosnian: 'Bósnio',
+  Georgian: 'Georgiano',
+  Armenian: 'Armênio',
+  Azerbaijani: 'Azerbaijano',
+  Lithuanian: 'Lituano',
+  Latvian: 'Letão',
+  Estonian: 'Estoniano',
+  Icelandic: 'Islandês',
+  Malay: 'Malaio',
+  Tagalog: 'Tagalo',
+  Swahili: 'Suaíli',
+  Afrikaans: 'Africâner',
+  Undefined: 'Outros idiomas',
+};
+
+function formatIptvLangLabel(rawLang: string): string {
+  return IPTV_LANG_PT_NAMES[rawLang] || rawLang;
+}
+
+interface IptvOrgLangIndex {
+  ts: number;
+  byLang: Map<string, IptvChannel[]>;
+  all: IptvChannel[];
+}
+
+let iptvOrgLangCache: IptvOrgLangIndex | null = null;
+let iptvOrgIndexCache: { ts: number; data: IptvChannel[] } | null = null;
+let iptvOrgBrCache: { ts: number; data: IptvChannel[] } | null = null;
+
+async function loadIptvOrgByLanguage(force = false): Promise<IptvOrgLangIndex> {
+  if (!force && iptvOrgLangCache && Date.now() - iptvOrgLangCache.ts < 20 * 60_000) {
+    return iptvOrgLangCache;
+  }
+  const text = await fetchTextTimeout(IPTV_ORG_LANG_URL, 24_000).catch(() => '');
+  const byLang = new Map<string, IptvChannel[]>();
+  const seenGlobal = new Set<string>();
+  const all: IptvChannel[] = [];
+
+  if (text) {
+    const parsed = parseIptvM3u(text, 'Undefined');
+    for (const ch of parsed) {
+      const rawGroup = (ch.group || 'Undefined').trim();
+      const langs = rawGroup
+        .split(';')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const effectiveLangs = langs.length > 0 ? langs : ['Undefined'];
+      const baseChannel: IptvChannel = {
+        ...ch,
+        mediaType: 'live',
+        id: ch.id || 'IPTV-Org',
+      };
+      if (!seenGlobal.has(baseChannel.url)) {
+        seenGlobal.add(baseChannel.url);
+        all.push(baseChannel);
+      }
+      for (const lang of effectiveLangs) {
+        let arr = byLang.get(lang);
+        if (!arr) {
+          arr = [];
+          byLang.set(lang, arr);
+        }
+        arr.push({ ...baseChannel, group: formatIptvLangLabel(lang) });
+      }
+    }
+  }
+
+  if (all.length > 0) {
+    iptvOrgLangCache = { ts: Date.now(), byLang, all };
+    return iptvOrgLangCache;
+  }
+  return iptvOrgLangCache ?? { ts: Date.now(), byLang, all };
+}
+
+async function loadIptvOrgIndex(force = false): Promise<IptvChannel[]> {
+  if (!force && iptvOrgIndexCache && Date.now() - iptvOrgIndexCache.ts < 20 * 60_000) {
+    return iptvOrgIndexCache.data;
+  }
+  const text = await fetchTextTimeout(IPTV_ORG_INDEX_URL, 24_000).catch(() => '');
+  if (text) {
+    const parsed = parseIptvM3u(text, 'IPTV-Org').map((ch) => ({
+      ...ch,
+      mediaType: 'live' as const,
+      id: ch.id || 'IPTV-Org',
+    }));
+    if (parsed.length > 0) {
+      iptvOrgIndexCache = { ts: Date.now(), data: parsed };
+      return parsed;
+    }
+  }
+  if (iptvOrgIndexCache?.data.length) return iptvOrgIndexCache.data;
+  const fallback = await loadIptvOrgByLanguage(force);
+  return fallback.all;
+}
+
+async function loadIptvOrgBr(force = false): Promise<IptvChannel[]> {
+  if (!force && iptvOrgBrCache && Date.now() - iptvOrgBrCache.ts < 20 * 60_000) {
+    return iptvOrgBrCache.data;
+  }
+  const text = await fetchTextTimeout(IPTV_ORG_BR_URL, 16_000).catch(() => '');
+  if (text) {
+    const parsed = parseIptvM3u(text, 'Brasil · IPTV-Org').map((ch) => ({
+      ...ch,
+      mediaType: 'live' as const,
+      id: ch.id || 'IPTV-Org BR',
+    }));
+    if (parsed.length > 0) {
+      iptvOrgBrCache = { ts: Date.now(), data: parsed };
+      return parsed;
+    }
+  }
+  return iptvOrgBrCache?.data ?? [];
+}
+
+async function buildBrazilianPortugueseList(force = false): Promise<IptvChannel[]> {
+  const [saimo, brOrg, langIdx] = await Promise.all([
+    loadSaimoCanais(force),
+    loadIptvOrgBr(force),
+    loadIptvOrgByLanguage(force),
+  ]);
+  const ptOrg = langIdx.byLang.get('Portuguese') ?? [];
+  const merged: IptvChannel[] = [];
+  const seenUrl = new Set<string>();
+  const byNorm = new Map<string, IptvChannel>();
+
+  for (const ch of saimo) {
+    const copy: IptvChannel = { ...ch, fallbackUrls: [...(ch.fallbackUrls ?? [])] };
+    merged.push(copy);
+    seenUrl.add(copy.url);
+    const nk = normalizeCanaisKey(copy.name);
+    if (nk && !byNorm.has(nk)) byNorm.set(nk, copy);
+  }
+
+  for (const ch of [...brOrg, ...ptOrg]) {
+    if (seenUrl.has(ch.url)) continue;
+    seenUrl.add(ch.url);
+    const nk = normalizeCanaisKey(ch.name);
+    const existing = nk ? byNorm.get(nk) : undefined;
+    if (existing) {
+      const allUrls = [existing.url, ...(existing.fallbackUrls ?? [])];
+      if (!allUrls.includes(ch.url) && allUrls.length < 8) {
+        existing.fallbackUrls = [...(existing.fallbackUrls ?? []), ch.url];
+      }
+      if (!existing.logo && ch.logo) existing.logo = ch.logo;
+    } else {
+      const added: IptvChannel = {
+        ...ch,
+        mediaType: 'live',
+        group: ch.group || 'Brasil · IPTV-Org',
+      };
+      merged.push(added);
+      if (nk) byNorm.set(nk, added);
+    }
+  }
+  return merged;
+}
+
 // ==================== LIVE XMLTV EPG ENGINE (BRASIL + USER URL-TVG) ====================
 
 const DEFAULT_EPG_FEEDS = [
@@ -1944,19 +2155,98 @@ async function getIptvCategories(
   categories: IptvCategory[];
   userPlaylists?: UserPlaylistSource[];
 }> {
-  if (source === 'canais' || source === 'usuario') {
-    let entries: IptvChannel[] = [];
-    let userPlaylists: UserPlaylistSource[] | undefined;
-    if (source === 'canais') {
-      entries = await loadSaimoCanais(force);
-    } else {
-      const u = await loadUserIptvAll(force);
-      entries = u.channels;
-      userPlaylists = u.playlists;
+  if (source === 'canais') {
+    const [saimoEntries, orgLang, brMerged] = await Promise.all([
+      loadSaimoCanais(force),
+      loadIptvOrgByLanguage(force),
+      buildBrazilianPortugueseList(force),
+    ]);
+
+    const categories: IptvCategory[] = [];
+
+    // 1) FIRST: ALL supported TV languages (Português / Brasil with Saimo first!)
+    categories.push({
+      id: 'lang:Portuguese',
+      name: formatIptvLangLabel('Portuguese'),
+      count: brMerged.length,
+      section: 'Idiomas de TV',
+    });
+
+    const otherLangs = Array.from(orgLang.byLang.entries())
+      .filter(([lang, list]) => lang !== 'Portuguese' && lang !== 'Undefined' && list.length > 0)
+      .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt-BR'));
+
+    for (const [lang, list] of otherLangs) {
+      categories.push({
+        id: `lang:${lang}`,
+        name: formatIptvLangLabel(lang),
+        count: list.length,
+        section: 'Idiomas de TV',
+      });
     }
+
+    const undefList = orgLang.byLang.get('Undefined') ?? [];
+    if (undefList.length > 0) {
+      categories.push({
+        id: 'lang:Undefined',
+        name: formatIptvLangLabel('Undefined'),
+        count: undefList.length,
+        section: 'Idiomas de TV',
+      });
+    }
+
+    // 2) Brazilian Saimo + Ramys categories (kept inside Brasil section)
+    categories.push({
+      id: 'br:saimo',
+      name: 'Brasil · Lista Saimo Completa',
+      count: saimoEntries.length,
+      section: 'Brasil (Saimo)',
+    });
+
+    const brCounts = new Map<string, number>();
+    for (const ch of saimoEntries) {
+      const g = ch.group || 'Canais';
+      brCounts.set(g, (brCounts.get(g) ?? 0) + 1);
+    }
+    for (const [g, count] of Array.from(brCounts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))) {
+      categories.push({
+        id: `grp:${g}`,
+        name: `Brasil · ${g}`,
+        count,
+        section: 'Brasil (Saimo)',
+      });
+    }
+
+    // 3) Global IPTV-Org repository (https://iptv-org.github.io/iptv/index.m3u)
+    const orgTotal = orgLang.all.length;
+    categories.push({
+      id: 'org:all',
+      name: 'IPTV-Org · Mundial (index.m3u)',
+      count: orgTotal,
+      section: 'Repositório Global',
+    });
+    categories.push({
+      id: 'all',
+      name: 'Todos os canais (Brasil + IPTV-Org)',
+      count: saimoEntries.length + orgTotal,
+      section: 'Repositório Global',
+    });
+
+    return {
+      source,
+      sourceUrl: IPTV_ORG_INDEX_URL,
+      totalCount: saimoEntries.length + orgTotal,
+      categories,
+    };
+  }
+
+  if (source === 'usuario') {
+    const u = await loadUserIptvAll(force);
+    const entries = u.channels;
+    const userPlaylists = u.playlists;
     const counts = new Map<string, number>();
     for (const ch of entries) {
-      const g = ch.group || (source === 'canais' ? 'Canais' : 'Minha Lista');
+      const g = ch.group || 'Minha Lista';
       counts.set(g, (counts.get(g) ?? 0) + 1);
     }
     const categories: IptvCategory[] = [
@@ -1967,10 +2257,10 @@ async function getIptvCategories(
     ];
     return {
       source,
-      sourceUrl: source === 'canais' ? SAIMO_CANAIS_BASE : 'ports/kplayer/iptv_usuario/',
+      sourceUrl: 'ports/kplayer/iptv_usuario/',
       totalCount: entries.length,
       categories,
-      ...(userPlaylists ? { userPlaylists } : {}),
+      userPlaylists,
     };
   }
 
@@ -2035,8 +2325,41 @@ async function getIptvCategoryItems(
   catId: string,
   force = false
 ): Promise<IptvChannel[]> {
-  if (source === 'canais' || source === 'usuario') {
-    const all = source === 'canais' ? await loadSaimoCanais(force) : (await loadUserIptvAll(force)).channels;
+  if (source === 'canais') {
+    if (catId === 'lang:Portuguese') {
+      return buildBrazilianPortugueseList(force);
+    }
+    if (catId.startsWith('lang:')) {
+      const targetLang = catId.slice(5);
+      const langIdx = await loadIptvOrgByLanguage(force);
+      return langIdx.byLang.get(targetLang) ?? [];
+    }
+    if (catId === 'br:saimo') {
+      return loadSaimoCanais(force);
+    }
+    if (catId.startsWith('grp:')) {
+      const target = catId.slice(4);
+      const saimo = await loadSaimoCanais(force);
+      return saimo.filter((c) => (c.group || '') === target);
+    }
+    if (catId === 'org:all') {
+      return loadIptvOrgIndex(force);
+    }
+    // 'all' or default: Brazilian Saimo first + full iptv-org index.m3u deduplicated
+    const [saimo, orgAll] = await Promise.all([loadSaimoCanais(force), loadIptvOrgIndex(force)]);
+    const seen = new Set<string>(saimo.map((c) => c.url));
+    const merged = [...saimo];
+    for (const ch of orgAll) {
+      if (!seen.has(ch.url)) {
+        seen.add(ch.url);
+        merged.push(ch);
+      }
+    }
+    return merged;
+  }
+
+  if (source === 'usuario') {
+    const all = (await loadUserIptvAll(force)).channels;
     if (!catId || catId === 'all') return all;
     if (catId.startsWith('grp:')) {
       const target = catId.slice(4);

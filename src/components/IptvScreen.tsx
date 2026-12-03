@@ -50,7 +50,7 @@ interface IptvScreenProps {
 }
 
 const BASE_SOURCES: Array<{ key: IptvSourceKey; label: string; subtitle: string }> = [
-  { key: 'canais', label: 'Canais', subtitle: 'https://canais-saimo.pages.dev/' },
+  { key: 'canais', label: 'Canais', subtitle: 'IPTV-Org (Idiomas) • Brasil (Saimo)' },
   { key: 'filmes', label: 'Filmes', subtitle: 'https://filmes-saimo.pages.dev/' },
   { key: 'series', label: 'Séries', subtitle: 'https://filmes-saimo.pages.dev/' },
   { key: 'usuario', label: 'Usuário', subtitle: 'ports/kplayer/iptv_usuario/ • Teclado' },

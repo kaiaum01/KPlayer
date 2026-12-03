@@ -63,6 +63,7 @@ import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScr
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
+import { RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
 import { BootSplashScreen, type BootPreloadStatus } from './components/BootSplashScreen';
 import { AndroidPlayerApp } from './components/AndroidPlayerApp';
 import {
@@ -1753,6 +1754,44 @@ export default function App() {
     [screen, prevScreen]
   );
 
+  // Open 8-tile Hub item for redesigned HTML themes (Console Blade, Hi-Fi Deck, Editorial Claro, Cinema Glass)
+  const openRedesignedHubItem = useCallback(
+    (idx: number) => {
+      const safe = ((idx % 8) + 8) % 8;
+      setDashFocus(safe);
+      if (safe === 0) {
+        setLibFavoritesOnly(false);
+        setLibLocationsView(false);
+        setLibFilter(1);
+        setLibSelected(0);
+        setScreen('library');
+      } else if (safe === 1) {
+        setLibFavoritesOnly(false);
+        setLibLocationsView(false);
+        setLibFilter(2);
+        setLibSelected(0);
+        setScreen('library');
+      } else if (safe === 2) {
+        openStreamingScreen('radio', 'home');
+      } else if (safe === 3) {
+        openStreamingScreen('iptv', 'home');
+      } else if (safe === 4) {
+        setScreen('news');
+      } else if (safe === 5) {
+        setScreen('smarthome');
+      } else if (safe === 6) {
+        setScreen('filemanager');
+      } else if (safe === 7) {
+        if (weatherData) {
+          openWeatherScreen('auto');
+        } else {
+          openOptionsScreen('root');
+        }
+      }
+    },
+    [openStreamingScreen, weatherData, openWeatherScreen, openOptionsScreen]
+  );
+
   // Automatic Screensaver idle trigger when playing Music or Radio
   useEffect(() => {
     const touch = () => {
@@ -2196,10 +2235,20 @@ export default function App() {
       }
 
       if (screen === 'home') {
-        if (theme.uiStyle === 'hifi') {
-          if (btn === 'UP' || btn === 'LEFT') setDashFocus((f) => (f + 5) % 6);
-          else if (btn === 'DOWN' || btn === 'RIGHT') setDashFocus((f) => (f + 1) % 6);
-          else if (btn === 'B') openDashboardCard(dashFocus);
+        const style = theme.uiStyle ?? 'original';
+        if (style === 'hifi') {
+          if (btn === 'UP' || btn === 'LEFT') setDashFocus((f) => (f + 7) % 8);
+          else if (btn === 'DOWN' || btn === 'RIGHT') setDashFocus((f) => (f + 1) % 8);
+          else if (btn === 'B') openRedesignedHubItem(dashFocus);
+          else if (btn === 'X') openWeatherScreen('auto');
+          else if (btn === 'Y') openOptionsScreen('root');
+          return;
+        }
+        if (style !== 'original') {
+          if (btn === 'LEFT') setDashFocus((f) => (f % 4 === 0 ? f + 3 : f - 1));
+          else if (btn === 'RIGHT') setDashFocus((f) => (f % 4 === 3 ? f - 3 : f + 1));
+          else if (btn === 'UP' || btn === 'DOWN') setDashFocus((f) => (f + 4) % 8);
+          else if (btn === 'B') openRedesignedHubItem(dashFocus);
           else if (btn === 'X') openWeatherScreen('auto');
           else if (btn === 'Y') openOptionsScreen('root');
           return;
@@ -2363,6 +2412,7 @@ export default function App() {
       termsReturn,
       dashFocus,
       openDashboardCard,
+      openRedesignedHubItem,
       openWeatherScreen,
       activeRadio,
       libLocationsView,
@@ -3556,6 +3606,46 @@ export default function App() {
                 ? activeTrack.artist || tr('Reprodução local', language)
                 : tr('Pronto para dar o play', language);
 
+              const uiStyle = theme.uiStyle ?? 'original';
+              if (uiStyle !== 'original') {
+                return (
+                  <div className="w-full h-full relative overflow-hidden flex flex-col kp-screen-enter">
+                    <ModernBackdrop
+                      theme={theme}
+                      artUrl={activeTrack?.coverUrl || activeRadio?.favicon || undefined}
+                    />
+                    <HeaderBar
+                      theme={theme}
+                      section={tr('Início', language)}
+                      location={locationLabel}
+                    />
+                    <RedesignedHomeView
+                      theme={theme}
+                      language={language}
+                      dashFocus={dashFocus}
+                      setDashFocus={setDashFocus}
+                      onOpenHubItem={(i) => {
+                        playUiSfx('confirm');
+                        openRedesignedHubItem(i);
+                      }}
+                      onOpenNowPlaying={() => {
+                        playUiSfx('confirm');
+                        setScreen(activeRadio ? 'radio' : 'music');
+                      }}
+                      activeTrack={activeTrack}
+                      activeRadio={activeRadio}
+                      isPlaying={isPlaying}
+                      isPaused={isPaused}
+                      currentMs={currentMs}
+                      durationMs={durationMs}
+                      formatTime={formatTime}
+                      weatherData={weatherData}
+                      toast={toast}
+                    />
+                  </div>
+                );
+              }
+
               return (
               <div className="w-full h-full relative overflow-hidden flex flex-col kp-screen-enter">
                 <ModernBackdrop theme={theme} />
@@ -4493,8 +4583,44 @@ export default function App() {
               </div>
             )}
 
-            {/* ==================== MUSIC PLAYER (ADAPTIVE MODERN SKIN) ==================== */}
-            {screen === 'music' && (
+            {/* ==================== MUSIC PLAYER (ADAPTIVE MODERN SKIN + REDESIGNED HTML UI) ==================== */}
+            {screen === 'music' && (theme.uiStyle && theme.uiStyle !== 'original' ? (
+              <div className="w-full h-full relative overflow-hidden flex flex-col kp-screen-enter">
+                <ModernBackdrop theme={theme} artUrl={activeTrack?.coverUrl || undefined} />
+                <HeaderBar
+                  theme={theme}
+                  section={tr('Músicas', language)}
+                  location={locationLabel}
+                />
+                <RedesignedMusicView
+                  theme={theme}
+                  language={language}
+                  activeTrack={activeTrack}
+                  audioTracks={audioTracks}
+                  audioPanel={audioPanel}
+                  setAudioPanel={setAudioPanel}
+                  queueCursor={queueCursor}
+                  setQueueCursor={setQueueCursor}
+                  activeLyricIndex={activeLyricIndex}
+                  isPlaying={isPlaying}
+                  isPaused={isPaused}
+                  currentMs={currentMs}
+                  durationMs={durationMs}
+                  volume={bgAudioVolume}
+                  formatTime={formatTime}
+                  onTogglePlayPause={togglePlayPause}
+                  onStepTrack={stepTrack}
+                  onSeekRatio={(ratio) => {
+                    if (!audioRef.current || !durationMs) return;
+                    const nextMs = Math.round(ratio * durationMs);
+                    audioRef.current.currentTime = nextMs / 1000;
+                    setCurrentMs(nextMs);
+                  }}
+                  onPlayTrack={playMediaTrack}
+                  toast={toast}
+                />
+              </div>
+            ) : (
               <div className="w-full h-full relative overflow-hidden flex flex-col">
                 <ModernBackdrop theme={theme} />
                 <HeaderBar
@@ -4878,7 +5004,7 @@ export default function App() {
                   ]}
                 />
               </div>
-            )}
+            ))}
 
             {/* ==================== VIDEO & IPTV PLAYER ==================== */}
             {screen === 'video' && (

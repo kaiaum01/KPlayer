@@ -10,6 +10,13 @@ enum {
   KP_STYLE_CINEMA = 4
 };
 static int ui_style = KP_STYLE_ORIGINAL;
+static const char *ui_style_label(void) {
+  if (ui_style == KP_STYLE_BLADE) return "Console Blade";
+  if (ui_style == KP_STYLE_HIFI) return "Hi-Fi Deck";
+  if (ui_style == KP_STYLE_EDITORIAL) return "Editorial Claro";
+  if (ui_style == KP_STYLE_CINEMA) return "Cinema Glass";
+  return "Original";
+}
 static SDL_Color accent_fg = {18, 18, 18, 255};
 static SDL_Color elevated = {36, 36, 36, 255}, dim = {117, 117, 117, 255};
 
@@ -25,10 +32,10 @@ static SDL_Color alpha(SDL_Color c, int a) {
 }
 /* Subtle 1px outline color for cards on the current theme. */
 static SDL_Color hairline(void) {
-  if (ui_style == KP_STYLE_EDITORIAL) return mix(panel, textc, 0.16f);
-  if (ui_style == KP_STYLE_HIFI) return mix(panel, accent, 0.24f);
-  if (ui_style == KP_STYLE_BLADE) return mix(panel, textc, 0.14f);
-  if (ui_style == KP_STYLE_CINEMA) return mix(panel, textc, 0.14f);
+  if (ui_style == KP_STYLE_EDITORIAL) return mix(panel, textc, 0.12f);
+  if (ui_style == KP_STYLE_HIFI) return mix(panel, textc, 0.11f);
+  if (ui_style == KP_STYLE_BLADE) return mix(panel, textc, 0.09f);
+  if (ui_style == KP_STYLE_CINEMA) return mix(panel, textc, 0.11f);
   return mix(panel, textc, 0.10f);
 }
 static SDL_Color track_color(void) { return mix(elevated, textc, 0.14f); }
@@ -154,31 +161,14 @@ static void glow_circle(int cx, int cy, int radius, SDL_Color c, int size) {
 }
 /* Panel card: adapts geometry & surface to active ui_style (original preserved). */
 static void panel_card(int x, int y, int w, int h, int r) {
-  if (ui_style == KP_STYLE_BLADE) {
-    int rr = r > 4 ? 4 : r;
-    rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, panel);
+  if (ui_style != KP_STYLE_ORIGINAL) {
+    int rr = ui_style == KP_STYLE_HIFI      ? (r > 6 ? 6 : r)
+             : ui_style == KP_STYLE_EDITORIAL ? (r > 8 ? 8 : r)
+             : ui_style == KP_STYLE_BLADE     ? (r > 10 ? 10 : r)
+                                              : (r > 12 ? 12 : r);
+    SDL_Color fill_c = (ui_style == KP_STYLE_CINEMA) ? alpha(panel, 200) : panel;
+    rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, fill_c);
     rounded_outline(x, y, w, h, rr, hairline());
-    return;
-  }
-  if (ui_style == KP_STYLE_HIFI) {
-    int rr = r > 8 ? 8 : r;
-    rounded_gradient(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0,
-                     mix(panel, elevated, 0.55f), panel);
-    rounded_outline(x, y, w, h, rr, hairline());
-    return;
-  }
-  if (ui_style == KP_STYLE_EDITORIAL) {
-    int rr = r > 6 ? 6 : r;
-    rounded(x + 2, y + 2, w, h, rr, alpha(textc, 18));
-    rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, panel);
-    rounded_outline(x, y, w, h, rr, hairline());
-    return;
-  }
-  if (ui_style == KP_STYLE_CINEMA) {
-    int rr = r < 14 ? 14 : r;
-    rounded_gradient(x + 1, y + 1, w - 2, h - 2, rr - 1,
-                     alpha(elevated, 210), alpha(panel, 190));
-    rounded_outline(x, y, w, h, rr, alpha(textc, 36));
     return;
   }
   rounded_gradient(x + 1, y + 1, w - 2, h - 2, r > 1 ? r - 1 : 0,
@@ -234,57 +224,20 @@ static void ui_trans_overlay(void) {
 
 /* Focusable row/tile: adapts per ui_style while keeping original identical. */
 static void card(int x, int y, int w, int h, int r, bool focus, SDL_Color base) {
-  if (ui_style == KP_STYLE_BLADE) {
-    int rr = r > 3 ? 3 : r;
+  if (ui_style != KP_STYLE_ORIGINAL) {
+    int rr = ui_style == KP_STYLE_HIFI      ? (r > 6 ? 6 : r)
+             : ui_style == KP_STYLE_EDITORIAL ? (r > 8 ? 8 : r)
+             : ui_style == KP_STYLE_BLADE     ? (r > 10 ? 10 : r)
+                                              : (r > 12 ? 12 : r);
     if (focus) {
-      rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, mix(elevated, accent, 0.14f));
+      SDL_Color fc = (ui_style == KP_STYLE_CINEMA) ? alpha(elevated, 232) : mix(elevated, accent, 0.12f);
+      rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, fc);
       rounded_outline(x, y, w, h, rr, accent);
       rounded_outline(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, accent);
-      rect(x + 2, y + 2, 4, h - 4, accent);
     } else {
-      rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, base);
-      rounded_outline(x, y, w, h, rr, mix(base, textc, 0.10f));
-    }
-    return;
-  }
-  if (ui_style == KP_STYLE_HIFI) {
-    int rr = r > 6 ? 6 : r;
-    if (focus) {
-      glow_rect(x, y, w, h, rr, alpha(accent, 145), 3);
-      rounded_gradient(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0,
-                       mix(elevated, accent, 0.16f), mix(panel, accent, 0.05f));
-      rounded_outline(x, y, w, h, rr, accent);
-      rect(x + 2, y + 3, 4, h - 6, accent);
-    } else {
-      rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, base);
-      rounded_outline(x, y, w, h, rr, mix(base, accent, 0.18f));
-    }
-    return;
-  }
-  if (ui_style == KP_STYLE_EDITORIAL) {
-    int rr = r > 5 ? 5 : r;
-    if (focus) {
-      rounded(x + 2, y + 2, w, h, rr, alpha(textc, 42));
-      rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, panel);
-      rounded_outline(x, y, w, h, rr, textc);
-      rounded_outline(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, textc);
-      rect(x + 2, y + 2, 4, h - 4, accent);
-    } else {
-      rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, base);
-      rounded_outline(x, y, w, h, rr, mix(base, textc, 0.14f));
-    }
-    return;
-  }
-  if (ui_style == KP_STYLE_CINEMA) {
-    int rr = r < 12 ? 12 : r;
-    if (focus) {
-      glow_rect(x, y, w, h, rr, alpha(accent, 195), 4);
-      rounded_gradient(x + 1, y + 1, w - 2, h - 2, rr - 1,
-                       mix(elevated, accent, 0.28f), alpha(panel, 215));
-      rounded_outline(x, y, w, h, rr, accent);
-    } else {
-      rounded(x + 1, y + 1, w - 2, h - 2, rr - 1, alpha(base, 190));
-      rounded_outline(x, y, w, h, rr, alpha(textc, 30));
+      SDL_Color bc = (ui_style == KP_STYLE_CINEMA) ? alpha(base, 200) : base;
+      rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, bc);
+      rounded_outline(x, y, w, h, rr, hairline());
     }
     return;
   }
@@ -312,16 +265,17 @@ static void card(int x, int y, int w, int h, int r, bool focus, SDL_Color base) 
 }
 /* Pill tab: adapts corner radius & glow to active ui_style. */
 static void pill(int x, int y, int w, int h, bool on) {
-  int pr = ui_style == KP_STYLE_BLADE       ? 2
-           : ui_style == KP_STYLE_HIFI      ? 4
-           : ui_style == KP_STYLE_EDITORIAL ? 4
+  int pr = ui_style == KP_STYLE_HIFI        ? 6
+           : ui_style == KP_STYLE_EDITORIAL ? 8
+           : ui_style == KP_STYLE_BLADE     ? 8
+           : ui_style == KP_STYLE_CINEMA    ? 10
                                             : h / 2;
-  if (on && ui_style != KP_STYLE_BLADE && ui_style != KP_STYLE_EDITORIAL) {
+  if (on && ui_style == KP_STYLE_ORIGINAL) {
     float p = preview_mode ? 0.5f : (0.5f + 0.5f * sinf((float)SDL_GetTicks() * 0.0045f));
     glow_rect(x, y, w, h, pr, alpha(accent, (int)(185.0f + p * 65.0f)), 3);
   }
   rounded(x, y, w, h, pr, on ? accent : elevated);
-  if (!on && ui_style == KP_STYLE_EDITORIAL)
+  if (!on && ui_style != KP_STYLE_ORIGINAL)
     rounded_outline(x, y, w, h, pr, hairline());
 }
 

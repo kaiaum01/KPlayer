@@ -1093,11 +1093,12 @@ static const KpTheme themes[] = {
   {"Meia-noite Neon",  {11,11,26,255},   {19,19,42,255},   {31,31,66,255},   {242,248,255,255}, {166,178,214,255}, {45,212,191,255},  {122,134,172,255}, KP_STYLE_ORIGINAL, {11,11,26,255}},
   {"Retrô Game Boy",   {155,188,15,255}, {139,172,15,255}, {122,156,16,255}, {15,56,15,255},    {40,86,36,255},    {15,56,15,255},    {48,98,48,255},    KP_STYLE_ORIGINAL, {155,188,15,255}},
   {"Oceano Profundo",  {7,19,32,255},    {12,31,52,255},   {20,46,74,255},   {240,249,255,255}, {158,192,220,255}, {56,189,248,255},  {114,150,180,255}, KP_STYLE_ORIGINAL, {7,19,32,255}},
-  /* 4 secret redesigned UI themes (unlocked via UP, UP, DOWN, DOWN, L1, R1) */
-  {"Console Blade",    {10,11,13,255},   {19,21,26,255},   {28,31,38,255},   {244,246,248,255}, {152,161,173,255}, {198,255,62,255},  {106,115,128,255}, KP_STYLE_BLADE,    {10,12,10,255}},
-  {"Hi-Fi Deck",       {21,18,15,255},   {33,28,24,255},   {47,40,34,255},   {245,237,226,255}, {184,166,144,255}, {245,165,36,255},  {138,121,102,255}, KP_STYLE_HIFI,     {21,16,10,255}},
-  {"Editorial Claro",  {246,242,235,255},{255,253,249,255},{235,229,218,255},{22,21,20,255},    {98,92,84,255},    {228,69,43,255},   {135,127,116,255}, KP_STYLE_EDITORIAL,{255,253,249,255}},
-  {"Cinema Glass",     {9,13,24,255},    {17,24,42,255},   {27,38,66,255},   {242,246,255,255}, {164,180,212,255}, {59,130,246,255},  {112,129,166,255}, KP_STYLE_CINEMA,   {255,255,255,255}}
+  /* 4 secret redesigned UI themes (unlocked via UP, UP, DOWN, DOWN, L1, R1)
+   * Exact palettes from public/kplayer-ui-previews.html */
+  {"Console Blade",    {12,14,19,255},   {21,25,34,255},   {28,33,45,255},   {244,246,250,255}, {143,153,173,255}, {29,185,84,255},   {100,110,130,255}, KP_STYLE_BLADE,    {5,17,9,255}},
+  {"Hi-Fi Deck",       {19,18,16,255},   {28,26,23,255},   {37,34,30,255},   {245,239,228,255}, {163,154,140,255}, {245,158,11,255},  {122,113,100,255}, KP_STYLE_HIFI,     {20,13,2,255}},
+  {"Editorial Claro",  {243,241,235,255},{255,255,255,255},{233,229,220,255},{18,21,28,255},    {91,98,112,255},   {37,99,235,255},   {120,128,142,255}, KP_STYLE_EDITORIAL,{255,255,255,255}},
+  {"Cinema Glass",     {8,8,12,255},     {20,20,28,255},   {32,32,44,255},   {248,247,250,255}, {167,163,180,255}, {225,29,72,255},   {120,116,136,255}, KP_STYLE_CINEMA,   {255,255,255,255}}
 };
 #define THEME_COUNT ((int)(sizeof(themes) / sizeof(themes[0])))
 #define PUBLIC_THEME_COUNT 14
@@ -2688,6 +2689,60 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (mode == 3) {
+    if (ui_style != KP_STYLE_ORIGINAL) {
+      if (ui_style == KP_STYLE_HIFI) {
+        if (k == SDLK_UP || k == SDLK_LEFT)
+          dash_focus = (dash_focus + 7) % 8;
+        else if (k == SDLK_DOWN || k == SDLK_RIGHT)
+          dash_focus = (dash_focus + 1) % 8;
+      } else {
+        if (k == SDLK_LEFT)
+          dash_focus = (dash_focus % 4 == 0) ? (dash_focus + 3) : (dash_focus - 1);
+        else if (k == SDLK_RIGHT)
+          dash_focus = (dash_focus % 4 == 3) ? (dash_focus - 3) : (dash_focus + 1);
+        else if (k == SDLK_UP || k == SDLK_DOWN)
+          dash_focus = (dash_focus + 4) % 8;
+      }
+      if (k == SDLK_RETURN && !repeat) {
+        int df = ((dash_focus % 8) + 8) % 8;
+        favorites_view = false;
+        menu_search[0] = 0;
+        menu_search_kb = false;
+        if (df == 0) {
+          category = 1;
+          scan_automatic_media();
+        } else if (df == 1) {
+          category = 2;
+          scan_automatic_media();
+        } else if (df == 2) {
+          if (stream_notice_accepted)
+            radio_open();
+          else
+            open_stream_notice(7, 3);
+        } else if (df == 3) {
+          if (stream_notice_accepted)
+            iptv_open();
+          else
+            open_stream_notice(8, 3);
+        } else if (df == 4) {
+          news_open();
+        } else if (df == 5) {
+          tuya_open();
+        } else if (df == 6) {
+          fm_open();
+        } else if (df == 7) {
+          weather_open(3);
+        }
+      } else if (k == SDLK_SPACE && !repeat) {
+        weather_open(3);
+      } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
+        mode = playing_audio ? 4 : 1;
+      } else if (k == SDLK_m && !repeat) {
+        open_options();
+      }
+      return;
+    }
+    if (dash_focus >= 6) dash_focus = 0;
     if (k == SDLK_LEFT || k == SDLK_UP)
       dash_focus = (dash_focus + 5) % 6;
     else if (k == SDLK_RIGHT || k == SDLK_DOWN)
