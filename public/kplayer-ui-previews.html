@@ -1,0 +1,2543 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KPlayer R36S — Prévias da Nova Interface</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --studio-bg: #08090c;
+      --studio-surface: #111319;
+      --studio-surface-2: #171a22;
+      --studio-border: rgba(255, 255, 255, 0.09);
+      --studio-border-strong: rgba(255, 255, 255, 0.16);
+      --studio-text: #f4f5f7;
+      --studio-muted: #98a0b0;
+      --studio-accent: #1db954;
+      --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+      --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--studio-bg);
+      color: var(--studio-text);
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    button:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--studio-accent);
+      outline-offset: 2px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==================== TOP BAR (STRICT 3-ZONE CONTRACT) ==================== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(8, 9, 12, 0.88);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--studio-border);
+    }
+
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+
+    .brand {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--studio-text);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .topnav {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .topnav a {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--studio-muted);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+      padding-bottom: 2px;
+      border-bottom: 1px solid transparent;
+      transition: color 160ms ease, border-color 160ms ease;
+    }
+
+    .topnav a:hover {
+      color: var(--studio-text);
+      border-bottom-color: rgba(255, 255, 255, 0.35);
+    }
+
+    .topbar-cta {
+      padding: 9px 18px;
+      border-radius: 8px;
+      background: var(--studio-accent);
+      color: #06120b;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease;
+    }
+
+    .topbar-cta:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    /* ==================== MAIN CONTAINER ==================== */
+    .page {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 36px 24px 80px;
+    }
+
+    /* ==================== HERO HEADER ==================== */
+    .hero {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      padding-bottom: 28px;
+      border-bottom: 1px solid var(--studio-border);
+    }
+
+    .hero-copy {
+      max-width: 680px;
+    }
+
+    .hero-meta {
+      font-size: 13px;
+      color: var(--studio-muted);
+      margin-bottom: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-family: var(--font-display);
+      font-size: clamp(28px, 3.4vw, 42px);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      text-wrap: balance;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--studio-muted);
+      font-size: 15px;
+      max-width: 62ch;
+    }
+
+    .view-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--studio-surface);
+      border: 1px solid var(--studio-border);
+      flex-shrink: 0;
+    }
+
+    .seg-btn {
+      padding: 8px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--studio-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 160ms ease, color 160ms ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--studio-text);
+    }
+
+    .seg-btn.active {
+      background: var(--studio-text);
+      color: #090a0d;
+    }
+
+    /* ==================== WORKSPACE TOOLBAR ==================== */
+    .toolbar {
+      margin-top: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .concept-tabs,
+    .screen-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--studio-surface);
+      border: 1px solid var(--studio-border);
+    }
+
+    .concept-tab {
+      padding: 8px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--studio-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background-color 160ms ease, color 160ms ease;
+    }
+
+    .concept-tab:hover {
+      color: var(--studio-text);
+    }
+
+    .concept-tab.active {
+      background: var(--studio-surface-2);
+      color: var(--studio-text);
+      box-shadow: inset 0 0 0 1px var(--studio-border-strong);
+    }
+
+    .swatch-sq {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    /* ==================== FOCUS STAGE (1440px SPLIT) ==================== */
+    .focus-stage {
+      margin-top: 28px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);
+      gap: 32px;
+      align-items: start;
+    }
+
+    .device-stage {
+      background: var(--studio-surface);
+      border: 1px solid var(--studio-border);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .stage-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--studio-muted);
+    }
+
+    .stage-title {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 15px;
+      color: var(--studio-text);
+    }
+
+    .bezel-toggle {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--studio-muted);
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--studio-border);
+      white-space: nowrap;
+      transition: color 150ms ease, border-color 150ms ease;
+    }
+
+    .bezel-toggle:hover {
+      color: var(--studio-text);
+      border-color: var(--studio-border-strong);
+    }
+
+    /* Authentic 640x480 4:3 R36S Screen Wrapper */
+    .r36s-shell {
+      width: 100%;
+      max-width: 688px;
+      padding: 18px;
+      border-radius: 22px;
+      background: #17191f;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      transition: padding 180ms ease, border-radius 180ms ease, background-color 180ms ease;
+    }
+
+    .r36s-shell.bare {
+      padding: 0;
+      border-radius: 10px;
+      background: transparent;
+      border-color: transparent;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48);
+    }
+
+    .r36s-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #000;
+      user-select: none;
+    }
+
+    .r36s-scaler {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 640px;
+      height: 480px;
+      transform-origin: top left;
+    }
+
+    /* Interactive Virtual R36S Controller Bar */
+    .gamepad-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid var(--studio-border);
+    }
+
+    .pad-cluster {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pad-btn {
+      min-width: 38px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      background: var(--studio-surface-2);
+      border: 1px solid var(--studio-border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--studio-text);
+      white-space: nowrap;
+      transition: transform 120ms ease, border-color 120ms ease, background-color 120ms ease;
+    }
+
+    .pad-btn:hover {
+      border-color: var(--studio-border-strong);
+      background: #20242e;
+    }
+
+    .pad-btn:active {
+      transform: scale(0.95);
+    }
+
+    .pad-btn.accent {
+      border-color: rgba(29, 185, 84, 0.45);
+      color: #6ee79c;
+    }
+
+    .pad-hint {
+      font-size: 12px;
+      color: var(--studio-muted);
+    }
+
+    /* ==================== DESIGN SPEC SIDEBAR ==================== */
+    .spec-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .spec-block {
+      padding-bottom: 22px;
+      border-bottom: 1px solid var(--studio-border);
+    }
+
+    .spec-block:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .spec-kicker {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--studio-muted);
+      margin-bottom: 6px;
+    }
+
+    .spec-heading {
+      margin: 0 0 8px;
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .spec-desc {
+      margin: 0;
+      font-size: 14px;
+      color: var(--studio-muted);
+      line-height: 1.6;
+    }
+
+    .palette-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .palette-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .palette-chip {
+      height: 36px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .palette-label {
+      font-size: 11px;
+      color: var(--studio-muted);
+    }
+
+    .palette-hex {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--studio-text);
+    }
+
+    .spec-list {
+      margin: 12px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .spec-list li {
+      font-size: 14px;
+      color: #d5dae3;
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .spec-idx {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--studio-muted);
+      flex-shrink: 0;
+    }
+
+    .spec-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .btn-secondary {
+      padding: 9px 15px;
+      border-radius: 8px;
+      background: var(--studio-surface-2);
+      border: 1px solid var(--studio-border);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--studio-text);
+      white-space: nowrap;
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--studio-border-strong);
+      background: #1d212b;
+    }
+
+    /* ==================== 2x2 COMPARISON GRID ==================== */
+    .compare-section {
+      margin-top: 44px;
+      padding-top: 36px;
+      border-top: 1px solid var(--studio-border);
+    }
+
+    .compare-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .compare-head h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .compare-head p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--studio-muted);
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+    }
+
+    .compare-card {
+      background: var(--studio-surface);
+      border: 1px solid var(--studio-border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: border-color 160ms ease, transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .compare-card:hover {
+      border-color: var(--studio-border-strong);
+    }
+
+    .compare-card.selected {
+      border-color: rgba(29, 185, 84, 0.55);
+    }
+
+    .compare-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .compare-card-title {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 16px;
+      color: var(--studio-text);
+    }
+
+    .compare-card-meta {
+      font-size: 12px;
+      color: var(--studio-muted);
+    }
+
+    .compare-open-btn {
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--studio-border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--studio-text);
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .compare-open-btn:hover {
+      background: var(--studio-surface-2);
+      border-color: var(--studio-border-strong);
+    }
+
+    /* ==================== R36S 640x480 SCREEN SYSTEM ==================== */
+    .kp-screen {
+      width: 640px;
+      height: 480px;
+      position: relative;
+      overflow: hidden;
+      font-family: var(--kp-body, 'Plus Jakarta Sans', sans-serif);
+      color: var(--kp-fg);
+      background: var(--kp-bg);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Concept 1: Console Blade (XMB Carbon + Emerald) */
+    .kp-theme-blade {
+      --kp-bg: #0c0e13;
+      --kp-surface: #151922;
+      --kp-surface-2: #1c212d;
+      --kp-border: rgba(255, 255, 255, 0.09);
+      --kp-fg: #f4f6fa;
+      --kp-muted: #8f99ad;
+      --kp-accent: #1db954;
+      --kp-accent-fg: #051109;
+      --kp-accent-soft: rgba(29, 185, 84, 0.16);
+      --kp-display: 'Outfit', sans-serif;
+      --kp-body: 'Plus Jakarta Sans', sans-serif;
+      --kp-radius: 10px;
+    }
+
+    /* Concept 2: Hi-Fi Deck (Anodized Titanium + Amber) */
+    .kp-theme-hifi {
+      --kp-bg: #131210;
+      --kp-surface: #1c1a17;
+      --kp-surface-2: #25221e;
+      --kp-border: rgba(245, 232, 208, 0.12);
+      --kp-fg: #f5efe4;
+      --kp-muted: #a39a8c;
+      --kp-accent: #f59e0b;
+      --kp-accent-fg: #140d02;
+      --kp-accent-soft: rgba(245, 158, 11, 0.16);
+      --kp-display: 'Outfit', sans-serif;
+      --kp-body: 'Plus Jakarta Sans', sans-serif;
+      --kp-radius: 6px;
+    }
+
+    /* Concept 3: Editorial Light (Daylight Alabaster + Cobalt) */
+    .kp-theme-light {
+      --kp-bg: #f3f1eb;
+      --kp-surface: #ffffff;
+      --kp-surface-2: #e9e5dc;
+      --kp-border: rgba(18, 21, 28, 0.12);
+      --kp-fg: #12151c;
+      --kp-muted: #5b6270;
+      --kp-accent: #2563eb;
+      --kp-accent-fg: #ffffff;
+      --kp-accent-soft: rgba(37, 99, 235, 0.12);
+      --kp-display: 'Outfit', sans-serif;
+      --kp-body: 'Plus Jakarta Sans', sans-serif;
+      --kp-radius: 8px;
+    }
+
+    /* Concept 4: Cinema Glass (OLED Ambient + Crimson) */
+    .kp-theme-cinema {
+      --kp-bg: #08080c;
+      --kp-surface: rgba(20, 20, 28, 0.78);
+      --kp-surface-2: rgba(32, 32, 44, 0.85);
+      --kp-border: rgba(255, 255, 255, 0.12);
+      --kp-fg: #f8f7fa;
+      --kp-muted: #a7a3b4;
+      --kp-accent: #e11d48;
+      --kp-accent-fg: #ffffff;
+      --kp-accent-soft: rgba(225, 29, 72, 0.22);
+      --kp-display: 'Outfit', sans-serif;
+      --kp-body: 'Plus Jakarta Sans', sans-serif;
+      --kp-radius: 12px;
+    }
+
+    /* Ambient Cinema Backdrop */
+    .kp-cinema-bg {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      filter: blur(26px) saturate(1.15) brightness(0.32);
+      transform: scale(1.12);
+      pointer-events: none;
+    }
+
+    /* R36S Top Status Strip (38px) */
+    .kp-status {
+      position: relative;
+      z-index: 2;
+      height: 38px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--kp-border);
+      flex-shrink: 0;
+    }
+
+    .kp-brand-word {
+      font-family: var(--kp-display);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kp-brand-mark {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      background: var(--kp-accent);
+      color: var(--kp-accent-fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .kp-status-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--kp-muted);
+    }
+
+    .kp-status-right strong {
+      color: var(--kp-fg);
+      font-weight: 600;
+    }
+
+    /* R36S Screen Content Area */
+    .kp-body {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      min-height: 0;
+      padding: 14px 18px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* R36S Footer Key Hints (32px) */
+    .kp-footer {
+      position: relative;
+      z-index: 2;
+      height: 32px;
+      padding: 0 18px;
+      border-top: 1px solid var(--kp-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--kp-muted);
+      flex-shrink: 0;
+    }
+
+    .kp-keys {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .kp-key-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .kp-key-cap {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--kp-border);
+      background: var(--kp-surface);
+      color: var(--kp-fg);
+    }
+
+    /* ==================== SCREEN 1: HOME HUB ==================== */
+    .home-hero-strip {
+      display: grid;
+      grid-template-columns: 1fr 188px;
+      gap: 12px;
+      height: 152px;
+    }
+
+    .home-spotlight {
+      position: relative;
+      border-radius: var(--kp-radius);
+      overflow: hidden;
+      border: 1px solid var(--kp-border);
+      background: var(--kp-surface);
+      display: flex;
+      align-items: flex-end;
+      padding: 14px 16px;
+    }
+
+    .home-spotlight img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .home-spotlight-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(6, 7, 10, 0.14) 0%, rgba(6, 7, 10, 0.86) 100%);
+    }
+
+    .home-spotlight-content {
+      position: relative;
+      z-index: 2;
+      color: #f6f7fa;
+      width: 100%;
+    }
+
+    .home-spotlight-kicker {
+      font-size: 11px;
+      color: rgba(246, 247, 250, 0.78);
+      margin-bottom: 3px;
+    }
+
+    .home-spotlight-title {
+      font-family: var(--kp-display);
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+
+    .home-spotlight-sub {
+      font-size: 12px;
+      color: rgba(246, 247, 250, 0.78);
+      margin-top: 3px;
+    }
+
+    .home-now-card {
+      border-radius: var(--kp-radius);
+      border: 1px solid var(--kp-border);
+      background: var(--kp-surface);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .home-now-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .home-now-art {
+      width: 44px;
+      height: 44px;
+      border-radius: 6px;
+      object-fit: cover;
+      flex-shrink: 0;
+      border: 1px solid var(--kp-border);
+    }
+
+    .home-now-meta {
+      min-width: 0;
+    }
+
+    .home-now-label {
+      font-size: 10px;
+      color: var(--kp-accent);
+      font-weight: 700;
+    }
+
+    .home-now-track {
+      font-family: var(--kp-display);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .home-now-artist {
+      font-size: 11px;
+      color: var(--kp-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kp-progress-track {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--kp-border);
+      overflow: hidden;
+    }
+
+    .kp-progress-fill {
+      height: 100%;
+      background: var(--kp-accent);
+      border-radius: 2px;
+      transition: width 180ms linear;
+    }
+
+    .home-now-foot {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--kp-muted);
+      margin-top: 4px;
+    }
+
+    /* Hub Grid (8 apps in 4x2 clean console grid) */
+    .hub-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      flex: 1;
+    }
+
+    .hub-tile {
+      border-radius: var(--kp-radius);
+      border: 1px solid var(--kp-border);
+      background: var(--kp-surface);
+      padding: 12px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms ease, background-color 140ms ease;
+    }
+
+    .hub-tile.focused {
+      background: var(--kp-accent);
+      color: var(--kp-accent-fg);
+      border-color: var(--kp-accent);
+      transform: translateY(-2px);
+    }
+
+    .hub-tile.focused .hub-tile-sub,
+    .hub-tile.focused .hub-tile-icon {
+      color: var(--kp-accent-fg);
+      opacity: 0.85;
+    }
+
+    .hub-tile-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .hub-tile-icon {
+      color: var(--kp-accent);
+      width: 20px;
+      height: 20px;
+    }
+
+    .hub-tile-num {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      opacity: 0.55;
+    }
+
+    .hub-tile-name {
+      font-family: var(--kp-display);
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .hub-tile-sub {
+      font-size: 11px;
+      color: var(--kp-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Hi-Fi Deck Horizontal Rail Variant for Home */
+    .hifi-home-layout {
+      display: grid;
+      grid-template-columns: 205px 1fr;
+      gap: 14px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .hifi-rail {
+      border-right: 1px solid var(--kp-border);
+      padding-right: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .hifi-item {
+      padding: 8px 10px;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--kp-muted);
+      text-align: left;
+    }
+
+    .hifi-item.focused {
+      background: var(--kp-accent);
+      color: var(--kp-accent-fg);
+    }
+
+    .hifi-item-count {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      opacity: 0.72;
+    }
+
+    .hifi-deck-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .hifi-vu-box {
+      border: 1px solid var(--kp-border);
+      border-radius: 6px;
+      background: var(--kp-surface);
+      padding: 12px 14px;
+    }
+
+    .vu-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 54px;
+      margin-top: 10px;
+    }
+
+    .vu-bar {
+      flex: 1;
+      border-radius: 2px 2px 0 0;
+      background: var(--kp-accent);
+      opacity: 0.85;
+      transition: height 180ms ease;
+    }
+
+    /* ==================== SCREEN 2: NOW PLAYING ==================== */
+    .np-layout {
+      display: grid;
+      grid-template-columns: 224px 1fr;
+      gap: 20px;
+      flex: 1;
+      align-items: center;
+    }
+
+    .np-art-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .np-cover {
+      width: 224px;
+      height: 224px;
+      border-radius: var(--kp-radius);
+      object-fit: cover;
+      border: 1px solid var(--kp-border);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.38);
+    }
+
+    .np-specs {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--kp-muted);
+    }
+
+    .np-info {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .np-kicker {
+      font-size: 12px;
+      color: var(--kp-accent);
+      font-weight: 600;
+    }
+
+    .np-title {
+      font-family: var(--kp-display);
+      font-size: 26px;
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .np-artist {
+      font-size: 14px;
+      color: var(--kp-muted);
+      margin-top: -6px;
+    }
+
+    .np-lyrics {
+      border-top: 1px solid var(--kp-border);
+      border-bottom: 1px solid var(--kp-border);
+      padding: 10px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .np-lyric-line {
+      font-size: 12px;
+      color: var(--kp-muted);
+      opacity: 0.65;
+    }
+
+    .np-lyric-line.active {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--kp-fg);
+      opacity: 1;
+    }
+
+    .np-transport {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .np-btns {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .np-btn {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--kp-border);
+      background: var(--kp-surface);
+      color: var(--kp-fg);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .np-btn.primary {
+      background: var(--kp-accent);
+      border-color: var(--kp-accent);
+      color: var(--kp-accent-fg);
+      padding: 0 18px;
+    }
+
+    .np-eq-mini {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      height: 22px;
+    }
+
+    .np-eq-mini span {
+      width: 4px;
+      border-radius: 2px;
+      background: var(--kp-accent);
+      transition: height 160ms ease;
+    }
+
+    /* ==================== SCREEN 3: RADIO & IPTV ==================== */
+    .media-split {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .media-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .media-row {
+      padding: 10px 12px;
+      border-radius: var(--kp-radius);
+      border: 1px solid var(--kp-border);
+      background: var(--kp-surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+    }
+
+    .media-row.focused {
+      background: var(--kp-accent);
+      border-color: var(--kp-accent);
+      color: var(--kp-accent-fg);
+    }
+
+    .media-row.focused .media-row-sub {
+      color: var(--kp-accent-fg);
+      opacity: 0.82;
+    }
+
+    .media-row-name {
+      font-family: var(--kp-display);
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .media-row-sub {
+      font-size: 11px;
+      color: var(--kp-muted);
+    }
+
+    .media-preview {
+      border-radius: var(--kp-radius);
+      border: 1px solid var(--kp-border);
+      background: var(--kp-surface);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .media-preview-img {
+      position: relative;
+      height: 196px;
+      background: #0b0d12;
+      overflow: hidden;
+    }
+
+    .media-preview-img img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .media-preview-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, transparent 40%, rgba(6, 7, 10, 0.85) 100%);
+    }
+
+    .media-preview-cap {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 10px;
+      color: #f6f7fa;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .media-preview-info {
+      padding: 12px 14px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* ==================== SCREEN 4: CASA SMART ==================== */
+    .smart-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .smart-heading {
+      font-family: var(--kp-display);
+      font-size: 19px;
+      font-weight: 700;
+    }
+
+    .smart-meta {
+      font-size: 12px;
+      color: var(--kp-muted);
+    }
+
+    .smart-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      flex: 1;
+    }
+
+    .smart-card {
+      border-radius: var(--kp-radius);
+      border: 1px solid var(--kp-border);
+      background: var(--kp-surface);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      text-align: left;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+
+    .smart-card.focused {
+      border-color: var(--kp-accent);
+      box-shadow: inset 0 0 0 1px var(--kp-accent);
+    }
+
+    .smart-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .smart-dev-name {
+      font-family: var(--kp-display);
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .smart-dev-room {
+      font-size: 11px;
+      color: var(--kp-muted);
+      margin-top: 2px;
+    }
+
+    .smart-state {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 5px;
+      border: 1px solid var(--kp-border);
+      color: var(--kp-muted);
+    }
+
+    .smart-state.on {
+      background: var(--kp-accent);
+      border-color: var(--kp-accent);
+      color: var(--kp-accent-fg);
+    }
+
+    .smart-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--kp-muted);
+      padding-top: 10px;
+      border-top: 1px solid var(--kp-border);
+    }
+
+    /* ==================== SCREEN 5: MINI-PLAYER OVERLAY (L3+R3) ==================== */
+    .game-backdrop {
+      position: absolute;
+      inset: 0;
+      background-image: url('/assets/previews/cinema_still.jpg');
+      background-size: cover;
+      background-position: center;
+      filter: brightness(0.45) contrast(1.06);
+    }
+
+    .game-hud-top {
+      position: relative;
+      z-index: 2;
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    .mp-overlay-stage {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      padding: 8px 18px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .mp-win {
+      width: 296px;
+      border-radius: var(--kp-radius);
+      border: 1px solid var(--kp-border);
+      background: var(--kp-bg);
+      box-shadow: 0 22px 44px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .mp-win-head {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--kp-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--kp-display);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .mp-win-body {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .mp-row {
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--kp-fg);
+      background: transparent;
+      text-align: left;
+    }
+
+    .mp-row.focused {
+      background: var(--kp-accent);
+      color: var(--kp-accent-fg);
+    }
+
+    .mp-row-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      opacity: 0.85;
+    }
+
+    .mp-dual-vol {
+      margin-top: 4px;
+      padding: 8px 10px;
+      border-top: 1px solid var(--kp-border);
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--kp-muted);
+    }
+
+    /* ==================== FOOTER ==================== */
+    .page-footer {
+      margin-top: 56px;
+      padding-top: 24px;
+      border-top: 1px solid var(--studio-border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--studio-muted);
+    }
+
+    @media (max-width: 1060px) {
+      .focus-stage {
+        grid-template-columns: 1fr;
+      }
+      .compare-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .topnav {
+        display: none;
+      }
+      .topbar-inner {
+        padding: 12px 16px;
+      }
+      .page {
+        padding: 24px 16px 56px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- TOP BAR (3-ZONE CONTRACT) -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#topo" class="brand">KPlayer · Prévias UI</a>
+      <nav class="topnav" aria-label="Navegação das prévias">
+        <a href="#palco">Palco 640×480</a>
+        <a href="#comparar">Comparar Todos</a>
+        <a href="#palco" data-jump-screen="nowplaying">Tocando Agora</a>
+        <a href="#palco" data-jump-screen="miniplayer">Mini-Player</a>
+      </nav>
+      <button type="button" class="topbar-cta" id="btnDownloadHtml">Baixar HTML</button>
+    </div>
+  </header>
+
+  <main class="page" id="topo">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="hero-meta">
+          <span>R36S 640×480 (4:3)</span>
+          <span aria-hidden="true">·</span>
+          <span>4 propostas visuais interativas</span>
+          <span aria-hidden="true">·</span>
+          <span>Player original intacto</span>
+        </div>
+        <h1>Prévias para a nova interface do KPlayer</h1>
+        <p>
+          Explore quatro direções visuais desenhadas para a tela de 3,5&Prime; do R36S. Teste cada tela com o mouse ou teclado (setas, Enter, Espaço e teclas 1 a 5) antes de decidir qual aplicar no player nativo.
+        </p>
+      </div>
+      <div class="view-switch" role="tablist" aria-label="Modo de visualização">
+        <button type="button" class="seg-btn active" id="modeFocusBtn" role="tab" aria-selected="true">Palco Interativo</button>
+        <button type="button" class="seg-btn" id="modeGridBtn" role="tab" aria-selected="false">Comparar 4 Lado a Lado</button>
+      </div>
+    </section>
+
+    <!-- TOOLBAR -->
+    <div class="toolbar" id="palco">
+      <div class="concept-tabs" role="tablist" aria-label="Conceito visual" id="conceptTabs"></div>
+      <div class="screen-tabs" role="tablist" aria-label="Tela do KPlayer" id="screenTabs"></div>
+    </div>
+
+    <!-- FOCUS STAGE -->
+    <section class="focus-stage" id="focusSection">
+      <div class="device-stage">
+        <div class="stage-bar">
+          <div>
+            <span class="stage-title" id="stageConceptTitle">01. Console Blade</span>
+            <span aria-hidden="true"> · </span>
+            <span class="mono" id="stageScreenLabel">Início · 640×480</span>
+          </div>
+          <button type="button" class="bezel-toggle" id="btnToggleBezel">Ocultar moldura R36S</button>
+        </div>
+
+        <div class="r36s-shell" id="mainShell">
+          <div class="r36s-viewport" id="mainViewport">
+            <div class="r36s-scaler" id="mainScaler"></div>
+          </div>
+        </div>
+
+        <div class="gamepad-bar">
+          <div class="pad-cluster" aria-label="Controle virtual D-Pad">
+            <button type="button" class="pad-btn" data-pad="left" title="Esquerda (←)">←</button>
+            <button type="button" class="pad-btn" data-pad="up" title="Cima (↑)">↑</button>
+            <button type="button" class="pad-btn" data-pad="down" title="Baixo (↓)">↓</button>
+            <button type="button" class="pad-btn" data-pad="right" title="Direita (→)">→</button>
+            <button type="button" class="pad-btn accent" data-pad="confirm" title="Confirmar (B / Enter)">B · OK</button>
+            <button type="button" class="pad-btn" data-pad="play" title="Play / Pausar (Espaço)">▶ / ❚❚</button>
+          </div>
+          <div class="pad-cluster">
+            <button type="button" class="pad-btn" data-pad="prev-screen">L1 Tela</button>
+            <button type="button" class="pad-btn" data-pad="next-screen">R1 Tela</button>
+          </div>
+        </div>
+      </div>
+
+      <aside class="spec-panel" id="specPanel"></aside>
+    </section>
+
+    <!-- 2x2 COMPARISON GRID -->
+    <section class="compare-section" id="comparar">
+      <div class="compare-head">
+        <div>
+          <h2>Comparação direta dos 4 conceitos</h2>
+          <p>Todas as prévias abaixo exibem a tela ativa em sincronia — clique em qualquer opção para abrir no palco interativo.</p>
+        </div>
+        <div class="screen-tabs" id="compareScreenTabs" aria-label="Tela na comparação"></div>
+      </div>
+      <div class="compare-grid" id="compareGrid"></div>
+    </section>
+
+    <footer class="page-footer">
+      <span>KPlayer R36S · Protótipo HTML independente (nenhum arquivo do player nativo foi modificado)</span>
+      <span class="mono">640×480 · 4:3 · SDL2 / OpenGL ES</span>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const CONCEPTS = [
+        {
+          id: 'blade',
+          themeClass: 'kp-theme-blade',
+          num: '01',
+          name: 'Console Blade',
+          shortTag: 'Carbono & Esmeralda',
+          summary: 'Evolução direta da identidade KPlayer: grade limpa 4×2 com cartão de destaque cinematográfico, foco de alto contraste em esmeralda e zero ruído visual na tela de 3,5 polegadas.',
+          highlights: [
+            'Leitura instantânea no D-Pad com foco sólido de alto contraste',
+            'Cartão principal combina capa em destaque + status do player ao lado',
+            'Rodapé fixo enxuto com os atalhos reais do R36S (B, A, L1/R1, L3+R3)',
+            'Levíssimo em SDL2/C — renderiza com retângulos, texturas e 1 fonte geométrica'
+          ],
+          palette: [
+            { label: 'Fundo', hex: '#0C0E13' },
+            { label: 'Superfície', hex: '#151922' },
+            { label: 'Texto', hex: '#F4F6FA' },
+            { label: 'Foco', hex: '#1DB954' }
+          ],
+          accent: '#1db954'
+        },
+        {
+          id: 'hifi',
+          themeClass: 'kp-theme-hifi',
+          num: '02',
+          name: 'Hi-Fi Deck',
+          shortTag: 'Titânio & Âmbar',
+          summary: 'Inspirado em equipamentos de áudio portáteis de estúdio (Dieter Rams / DAC Hi-Res): menu lateral vertical rápido, medidor VU animado em tempo real e telemetria tabular precisa.',
+          highlights: [
+            'Navegação em lista vertical única à esquerda — zero confusão de grade',
+            'Medidor de espectro/VU dedicado e dados de áudio (FLAC · 48 kHz · 16-bit)',
+            'Paleta quente titânio + âmbar cansa menos os olhos à noite',
+            'Mini-Player com visual de visor digital compacto de deck portátil'
+          ],
+          palette: [
+            { label: 'Chassi', hex: '#131210' },
+            { label: 'Painel', hex: '#1C1A17' },
+            { label: 'Marfim', hex: '#F5EFE4' },
+            { label: 'Âmbar', hex: '#F59E0B' }
+          ],
+          accent: '#f59e0b'
+        },
+        {
+          id: 'light',
+          themeClass: 'kp-theme-light',
+          num: '03',
+          name: 'Editorial Claro',
+          shortTag: 'Papel & Cobalto',
+          summary: 'Interface clara de altíssimo contraste pensada para uso externo e ambientes iluminados no IPS do R36S: fundo alabastro fosco, tipografia limpa e foco em azul cobalto.',
+          highlights: [
+            'Excelente visibilidade sob luz solar ou ambiente claro',
+            'Separação por linhas sutis de 1px sem sombras pesadas',
+            'Foco em azul cobalto com contraste acima de 7:1 no texto selecionado',
+            'Ótimo complemento como tema "Dia" junto de um tema escuro padrão'
+          ],
+          palette: [
+            { label: 'Papel', hex: '#F3F1EB' },
+            { label: 'Cartão', hex: '#FFFFFF' },
+            { label: 'Tinta', hex: '#12151C' },
+            { label: 'Cobalto', hex: '#2563EB' }
+          ],
+          accent: '#2563eb'
+        },
+        {
+          id: 'cinema',
+          themeClass: 'kp-theme-cinema',
+          num: '04',
+          name: 'Cinema Glass',
+          shortTag: 'OLED & Carmesim',
+          summary: 'Foco total na arte da mídia: fundo difuso dinâmico extraído da capa ou filme atual, painéis translúcidos escuros e destaque carmesim inspirado em centrais de cinema modernas.',
+          highlights: [
+            'A capa do álbum ou pôster do canal dita a atmosfera de toda a tela',
+            'Letras sincronizadas (.LRC) ganham protagonismo no Tocando Agora',
+            'Painéis escuros translúcidos preservam legibilidade em qualquer capa',
+            'Ideal para quem usa o R36S como central de filmes, IPTV e música'
+          ],
+          palette: [
+            { label: 'OLED', hex: '#08080C' },
+            { label: 'Vidro', hex: '#14141C' },
+            { label: 'Branco', hex: '#F8F7FA' },
+            { label: 'Carmesim', hex: '#E11D48' }
+          ],
+          accent: '#e11d48'
+        }
+      ];
+
+      const SCREENS = [
+        { id: 'home', label: 'Início' },
+        { id: 'nowplaying', label: 'Tocando Agora' },
+        { id: 'radio', label: 'Rádio & IPTV' },
+        { id: 'smart', label: 'Casa Smart' },
+        { id: 'miniplayer', label: 'Mini-Player (L3+R3)' }
+      ];
+
+      const HUB_APPS = [
+        { name: 'Músicas', sub: '148 faixas · FLAC', icon: 'music', target: 'nowplaying' },
+        { name: 'Vídeos', sub: '24 filmes locais', icon: 'video', target: 'radio' },
+        { name: 'Rádio Online', sub: 'Brasil · Favoritas', icon: 'radio', target: 'radio' },
+        { name: 'IPTV', sub: 'Canais · Filmes', icon: 'tv', target: 'radio' },
+        { name: 'Notícias', sub: 'Brasil & Placar', icon: 'news', target: 'home' },
+        { name: 'Casa Smart', sub: '4 dispositivos US', icon: 'bulb', target: 'smart' },
+        { name: 'Arquivos', sub: 'SD1 · /roms/ports', icon: 'folder', target: 'home' },
+        { name: 'Mini-Player', sub: 'L3+R3 no sistema', icon: 'sliders', target: 'miniplayer' }
+      ];
+
+      const TRACKS = [
+        {
+          title: 'Prism Midnight',
+          artist: 'Estação R36S · Sessão Analógica',
+          album: 'Noite em 48 kHz',
+          format: 'FLAC · 48 kHz · 912 kbps',
+          duration: 244,
+          cover: '/assets/previews/album_midnight.jpg',
+          lyrics: [
+            'Luz de âmbar atravessa o vidro escuro',
+            'O grave sustenta o ritmo pela madrugada',
+            'Cada faixa toca livre enquanto o jogo roda'
+          ]
+        },
+        {
+          title: 'Tokyo Rain Drive',
+          artist: 'K-Wave Collective',
+          album: 'Chuva de Neon (Edição 35mm)',
+          format: 'MP3 · 320 kbps · Estéreo',
+          duration: 212,
+          cover: '/assets/previews/cinema_still.jpg',
+          lyrics: [
+            'Gotas no para-brisa sob postes quentes',
+            'Faróis borrados refletem no asfalto molhado',
+            'Sintetizador calmo na pista vazia'
+          ]
+        },
+        {
+          title: 'FM 104.5 Acústico',
+          artist: 'Estúdio Broadcast Brasil',
+          album: 'Transmissão ao Vivo',
+          format: 'AAC · 128 kbps · Ao Vivo',
+          duration: 300,
+          cover: '/assets/previews/radio_dial.jpg',
+          lyrics: [
+            'Sinal estéreo estável em alta definição',
+            'Seleção noturna sem interrupções',
+            'Áudio mixado em paralelo com seus jogos'
+          ]
+        }
+      ];
+
+      const MEDIA_CHANNELS = [
+        {
+          kind: 'Rádio Brasil',
+          name: 'Antena 1 · 94.7 FM',
+          meta: 'AAC 128 kbps · São Paulo',
+          program: 'Clássicos Internacionais — Ao Vivo',
+          progress: 64,
+          image: '/assets/previews/radio_dial.jpg'
+        },
+        {
+          kind: 'IPTV Cinema',
+          name: 'Cine Noite HD',
+          meta: 'HLS 720p · Áudio Dublado',
+          program: 'Corrida na Chuva (2024) · 01h18 / 01h52',
+          progress: 70,
+          image: '/assets/previews/cinema_still.jpg'
+        },
+        {
+          kind: 'Rádio Brasil',
+          name: 'Jovem Pan News',
+          meta: 'MP3 128 kbps · Jornalismo',
+          program: 'Resumo do Dia & Esportes',
+          progress: 42,
+          image: '/assets/previews/radio_dial.jpg'
+        },
+        {
+          kind: 'IPTV Música',
+          name: 'Lo-Fi Visual 24h',
+          meta: 'HLS 480p · Estéreo Limpo',
+          program: 'Sessão Contínua para Jogos Portáteis',
+          progress: 85,
+          image: '/assets/previews/album_midnight.jpg'
+        }
+      ];
+
+      const state = {
+        conceptId: 'blade',
+        screenId: 'home',
+        viewMode: 'focus', // 'focus' | 'grid'
+        showBezel: true,
+        homeFocus: 0,
+        trackIdx: 0,
+        playing: true,
+        elapsedSec: 86,
+        mediaFocus: 0,
+        smartFocus: 0,
+        smartDevices: [
+          { name: 'Luminária Sala', room: 'Sala de Estar', on: true, detail: 'Brilho 75% · Quente' },
+          { name: 'Fita LED TV', room: 'Estante Gamer', on: true, detail: 'Modo Ambiente' },
+          { name: 'Ventilador', room: 'Quarto', on: false, detail: 'Velocidade 2' },
+          { name: 'Tomada Dock', room: 'Mesa R36S', on: true, detail: '14,2 W ativos' }
+        ],
+        mpFocus: 0,
+        mpShowTuya: true,
+        mpPlayerVol: 70,
+        mpSysVol: 85,
+        vuTick: 0
+      };
+
+      const ICONS = {
+        music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+        video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>',
+        radio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>',
+        tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>',
+        news: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>',
+        bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>',
+        folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>',
+        sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/></svg>'
+      };
+
+      function fmtTime(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+      }
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function vuHeight(index) {
+        if (!state.playing) return 10;
+        const v = Math.sin(state.vuTick * 0.55 + index * 0.78) * 0.5 + 0.5;
+        const v2 = Math.cos(state.vuTick * 0.32 - index * 0.45) * 0.5 + 0.5;
+        return Math.round(14 + (v * 0.65 + v2 * 0.35) * 38);
+      }
+
+      function renderScreenHTML(concept, screenId, interactive) {
+        const trk = TRACKS[state.trackIdx];
+        const pct = Math.min(100, Math.round((state.elapsedSec / trk.duration) * 100));
+        const ch = MEDIA_CHANNELS[state.mediaFocus];
+        const isCinema = concept.id === 'cinema';
+        const isHifi = concept.id === 'hifi';
+        const attr = interactive ? '' : ' tabindex="-1"';
+
+        if (screenId === 'miniplayer') {
+          const mpRows = [
+            { label: state.playing ? 'Pausar música' : 'Continuar música', val: state.playing ? 'TOCANDO' : 'PAUSADO', action: 'mp-play' },
+            { label: 'Próxima faixa', val: trk.title.slice(0, 14), action: 'mp-next' },
+            { label: 'Volume do Player', val: state.mpPlayerVol + '%', action: 'mp-vol' },
+            { label: 'Rádio Brasil', val: 'Antena 1 FM', action: 'mp-radio' },
+            { label: state.mpShowTuya ? 'Ocultar Casa Smart' : 'Mostrar Casa Smart', val: state.mpShowTuya ? 'VISÍVEL' : 'OCULTA', action: 'mp-tuya-vis' }
+          ];
+
+          return `
+            <div class="kp-screen ${concept.themeClass}">
+              <div class="game-backdrop"></div>
+              <div class="game-hud-top">
+                <span>JOGO EM EXECUÇÃO · 60 FPS</span>
+                <span>ÁUDIO MIXADO · L3+R3 OVERLAY</span>
+              </div>
+              <div class="mp-overlay-stage">
+                <div class="mp-win" style="width:${state.mpShowTuya ? '294px' : '372px'};">
+                  <div class="mp-win-head">
+                    <span>KPlayer Mini-Player</span>
+                    <span class="mono" data-live-mp-clock style="font-size:11px;color:var(--kp-accent);">${state.playing ? '▶' : '❚❚'} ${fmtTime(state.elapsedSec)}</span>
+                  </div>
+                  <div class="mp-win-body">
+                    ${mpRows.map((r, i) => `
+                      <button type="button" class="mp-row ${state.mpFocus === i ? 'focused' : ''}" data-action="${r.action}" data-idx="${i}"${attr}>
+                        <span>${esc(r.label)}</span>
+                        <span class="mp-row-val">${esc(r.val)}</span>
+                      </button>
+                    `).join('')}
+                    <div class="mp-dual-vol">
+                      <span>PLAYER: ${state.mpPlayerVol}%</span>
+                      <span>SISTEMA/JOGO: ${state.mpSysVol}%</span>
+                    </div>
+                  </div>
+                </div>
+                ${state.mpShowTuya ? `
+                  <div class="mp-win" style="width:274px;">
+                    <div class="mp-win-head">
+                      <span>Casa Smart (US)</span>
+                      <span class="mono" style="font-size:10px;color:var(--kp-muted);">SMART LIFE</span>
+                    </div>
+                    <div class="mp-win-body">
+                      ${state.smartDevices.map((d, i) => `
+                        <button type="button" class="mp-row" data-action="smart-toggle" data-idx="${i}"${attr}>
+                          <span>${esc(d.name)}</span>
+                          <span class="mp-row-val" style="color:${d.on ? 'var(--kp-accent)' : 'var(--kp-muted)'};">${d.on ? 'LIGADO' : 'OFF'}</span>
+                        </button>
+                      `).join('')}
+                      <div class="mp-dual-vol">
+                        <span>B: Alternar dispositivo</span>
+                        <span>Somente Mini-Player</span>
+                      </div>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }
+
+        const bgCover = screenId === 'radio' ? ch.image : trk.cover;
+        const cinemaLayer = isCinema
+          ? `<div class="kp-cinema-bg" style="background-image:url('${bgCover}');"></div>`
+          : '';
+
+        let bodyHtml = '';
+
+        if (screenId === 'home') {
+          if (isHifi) {
+            const focusedApp = HUB_APPS[state.homeFocus];
+            const bars = Array.from({ length: 18 }, (_, i) =>
+              `<div class="vu-bar" style="height:${vuHeight(i)}px;"></div>`
+            ).join('');
+            bodyHtml = `
+              <div class="hifi-home-layout">
+                <div class="hifi-rail">
+                  ${HUB_APPS.map((app, idx) => `
+                    <button type="button" class="hifi-item ${state.homeFocus === idx ? 'focused' : ''}" data-action="home-pick" data-idx="${idx}"${attr}>
+                      <span>${esc(app.name)}</span>
+                      <span class="hifi-item-count">0${idx + 1}</span>
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="hifi-deck-panel">
+                  <div class="home-spotlight" style="height:178px;">
+                    <img src="${trk.cover}" alt="${esc(trk.title)}" referrerPolicy="no-referrer" onerror="this.style.display='none'" />
+                    <div class="home-spotlight-scrim"></div>
+                    <div class="home-spotlight-content">
+                      <div class="home-spotlight-kicker">${esc(focusedApp.name)} · ${esc(focusedApp.sub)}</div>
+                      <div class="home-spotlight-title">${esc(trk.title)}</div>
+                      <div class="home-spotlight-sub">${esc(trk.artist)}</div>
+                    </div>
+                  </div>
+                  <div class="hifi-vu-box">
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--kp-muted);">
+                      <span class="mono">${esc(trk.format)}</span>
+                      <span class="mono" data-live-hifi-clock style="color:var(--kp-accent);">${state.playing ? 'TOCANDO' : 'PAUSADO'} · ${fmtTime(state.elapsedSec)}</span>
+                    </div>
+                    <div class="vu-bars">${bars}</div>
+                  </div>
+                </div>
+              </div>
+            `;
+          } else {
+            const focusedApp = HUB_APPS[state.homeFocus];
+            bodyHtml = `
+              <div class="home-hero-strip">
+                <div class="home-spotlight">
+                  <img src="${screenId === 'home' && state.homeFocus === 1 ? '/assets/previews/cinema_still.jpg' : (state.homeFocus === 2 ? '/assets/previews/radio_dial.jpg' : trk.cover)}" alt="Destaque KPlayer" referrerPolicy="no-referrer" onerror="this.style.display='none'" />
+                  <div class="home-spotlight-scrim"></div>
+                  <div class="home-spotlight-content">
+                    <div class="home-spotlight-kicker">Selecionado · ${esc(focusedApp.sub)}</div>
+                    <div class="home-spotlight-title">${esc(focusedApp.name)}</div>
+                    <div class="home-spotlight-sub">Pressione B para abrir · L3+R3 abre o Mini-Player em qualquer jogo</div>
+                  </div>
+                </div>
+                <div class="home-now-card">
+                  <div class="home-now-top">
+                    <img class="home-now-art" src="${trk.cover}" alt="${esc(trk.title)}" referrerPolicy="no-referrer" onerror="this.style.opacity='0'" />
+                    <div class="home-now-meta">
+                      <div class="home-now-label">${state.playing ? 'TOCANDO' : 'PAUSADO'}</div>
+                      <div class="home-now-track">${esc(trk.title)}</div>
+                      <div class="home-now-artist">${esc(trk.artist)}</div>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="kp-progress-track">
+                      <div class="kp-progress-fill" data-live-progress style="width:${pct}%;"></div>
+                    </div>
+                    <div class="home-now-foot">
+                      <span data-live-time>${fmtTime(state.elapsedSec)}</span>
+                      <span>${fmtTime(trk.duration)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="hub-grid">
+                ${HUB_APPS.map((app, idx) => `
+                  <button type="button" class="hub-tile ${state.homeFocus === idx ? 'focused' : ''}" data-action="home-pick" data-idx="${idx}"${attr}>
+                    <div class="hub-tile-top">
+                      <span class="hub-tile-icon">${ICONS[app.icon]}</span>
+                      <span class="hub-tile-num">0${idx + 1}</span>
+                    </div>
+                    <div>
+                      <div class="hub-tile-name">${esc(app.name)}</div>
+                      <div class="hub-tile-sub">${esc(app.sub)}</div>
+                    </div>
+                  </button>
+                `).join('')}
+              </div>
+            `;
+          }
+        } else if (screenId === 'nowplaying') {
+          const miniBars = Array.from({ length: 8 }, (_, i) =>
+            `<span style="height:${Math.max(4, Math.round(vuHeight(i) * 0.42))}px;"></span>`
+          ).join('');
+          bodyHtml = `
+            <div class="np-layout">
+              <div class="np-art-wrap">
+                <img class="np-cover" src="${trk.cover}" alt="${esc(trk.title)}" referrerPolicy="no-referrer" onerror="this.style.opacity='0.2'" />
+                <div class="np-specs">
+                  <span>Faixa ${state.trackIdx + 1}/${TRACKS.length}</span>
+                  <span>Vol ${state.mpPlayerVol}%</span>
+                </div>
+              </div>
+              <div class="np-info">
+                <div class="np-kicker">${esc(trk.album)} · ${esc(trk.format)}</div>
+                <div class="np-title">${esc(trk.title)}</div>
+                <div class="np-artist">${esc(trk.artist)}</div>
+                <div class="np-lyrics">
+                  <div class="np-lyric-line">${esc(trk.lyrics[0])}</div>
+                  <div class="np-lyric-line active">${esc(trk.lyrics[1])}</div>
+                  <div class="np-lyric-line">${esc(trk.lyrics[2])}</div>
+                </div>
+                <div>
+                  <div class="kp-progress-track">
+                    <div class="kp-progress-fill" data-live-progress style="width:${pct}%;"></div>
+                  </div>
+                  <div class="home-now-foot">
+                    <span data-live-time>${fmtTime(state.elapsedSec)}</span>
+                    <span>${fmtTime(trk.duration)}</span>
+                  </div>
+                </div>
+                <div class="np-transport">
+                  <div class="np-btns">
+                    <button type="button" class="np-btn" data-action="track-prev"${attr}>Anterior</button>
+                    <button type="button" class="np-btn primary" data-action="track-play"${attr}>${state.playing ? 'Pausar' : 'Tocar'}</button>
+                    <button type="button" class="np-btn" data-action="track-next"${attr}>Próxima</button>
+                  </div>
+                  <div class="np-eq-mini" aria-hidden="true">${miniBars}</div>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (screenId === 'radio') {
+          bodyHtml = `
+            <div class="media-split">
+              <div class="media-list">
+                ${MEDIA_CHANNELS.map((item, idx) => `
+                  <button type="button" class="media-row ${state.mediaFocus === idx ? 'focused' : ''}" data-action="media-pick" data-idx="${idx}"${attr}>
+                    <div style="min-width:0;">
+                      <div class="media-row-name">${esc(item.name)}</div>
+                      <div class="media-row-sub">${esc(item.kind)} · ${esc(item.meta)}</div>
+                    </div>
+                  </button>
+                `).join('')}
+              </div>
+              <div class="media-preview">
+                <div class="media-preview-img">
+                  <img src="${ch.image}" alt="${esc(ch.name)}" referrerPolicy="no-referrer" onerror="this.style.display='none'" />
+                  <div class="media-preview-scrim"></div>
+                  <div class="media-preview-cap">
+                    <strong style="font-family:var(--kp-display);font-size:17px;">${esc(ch.name)}</strong>
+                    <span class="mono" style="font-size:11px;">AO VIVO</span>
+                  </div>
+                </div>
+                <div class="media-preview-info">
+                  <div>
+                    <div style="font-size:11px;color:var(--kp-accent);font-weight:700;">${esc(ch.kind)}</div>
+                    <div style="font-size:14px;font-weight:600;margin-top:2px;">${esc(ch.program)}</div>
+                    <div style="font-size:12px;color:var(--kp-muted);margin-top:2px;">${esc(ch.meta)}</div>
+                  </div>
+                  <div>
+                    <div class="kp-progress-track">
+                      <div class="kp-progress-fill" style="width:${ch.progress}%;"></div>
+                    </div>
+                    <div class="home-now-foot">
+                      <span>Guia EPG em tempo real</span>
+                      <span>${ch.progress}%</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (screenId === 'smart') {
+          const activeCount = state.smartDevices.filter((d) => d.on).length;
+          bodyHtml = `
+            <div class="smart-top">
+              <div class="smart-heading">Casa Smart · Smart Life (US)</div>
+              <div class="smart-meta">${activeCount} de ${state.smartDevices.length} ligados · Sessão QR Code ativa</div>
+            </div>
+            <div class="smart-grid">
+              ${state.smartDevices.map((dev, idx) => `
+                <button type="button" class="smart-card ${state.smartFocus === idx ? 'focused' : ''}" data-action="smart-toggle" data-idx="${idx}"${attr}>
+                  <div class="smart-card-top">
+                    <div>
+                      <div class="smart-dev-name">${esc(dev.name)}</div>
+                      <div class="smart-dev-room">${esc(dev.room)}</div>
+                    </div>
+                    <span class="smart-state ${dev.on ? 'on' : ''}">${dev.on ? 'LIGADO' : 'DESLIGADO'}</span>
+                  </div>
+                  <div class="smart-card-foot">
+                    <span>${esc(dev.detail)}</span>
+                    <span class="mono">B · Alternar</span>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+          `;
+        }
+
+        const screenTitle = SCREENS.find((s) => s.id === screenId)?.label || 'Início';
+        return `
+          <div class="kp-screen ${concept.themeClass}">
+            ${cinemaLayer}
+            <div class="kp-status">
+              <div class="kp-brand-word">
+                <span class="kp-brand-mark">K</span>
+                <span>KPlayer</span>
+                <span style="font-weight:400;font-size:12px;color:var(--kp-muted);">· ${esc(screenTitle)}</span>
+              </div>
+              <div class="kp-status-right">
+                <span>Wi-Fi</span>
+                <span>84%</span>
+                <strong>21:40</strong>
+              </div>
+            </div>
+            <div class="kp-body">
+              ${bodyHtml}
+            </div>
+            <div class="kp-footer">
+              <div class="kp-keys">
+                <span class="kp-key-item"><span class="kp-key-cap">D-Pad</span> Navegar</span>
+                <span class="kp-key-item"><span class="kp-key-cap">B</span> Abrir</span>
+                <span class="kp-key-item"><span class="kp-key-cap">L1/R1</span> Telas</span>
+                <span class="kp-key-item"><span class="kp-key-cap">L3+R3</span> Mini-Player</span>
+              </div>
+              <span class="mono">R36S · ${esc(concept.name)}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      function scaleViewport(viewportEl, scalerEl) {
+        if (!viewportEl || !scalerEl) return;
+        const w = viewportEl.clientWidth;
+        if (!w) return;
+        const factor = w / 640;
+        scalerEl.style.transform = 'scale(' + factor.toFixed(4) + ')';
+      }
+
+      function scaleAll() {
+        scaleViewport(document.getElementById('mainViewport'), document.getElementById('mainScaler'));
+        document.querySelectorAll('.compare-vp').forEach((vp) => {
+          scaleViewport(vp, vp.querySelector('.r36s-scaler'));
+        });
+      }
+
+      function renderTabs() {
+        const cTabs = document.getElementById('conceptTabs');
+        cTabs.innerHTML = CONCEPTS.map((c) => `
+          <button type="button" class="concept-tab ${state.conceptId === c.id ? 'active' : ''}" data-select-concept="${c.id}" role="tab" aria-selected="${state.conceptId === c.id}">
+            <span class="swatch-sq" style="background:${c.accent};"></span>
+            <span>${c.num}. ${esc(c.name)}</span>
+          </button>
+        `).join('');
+
+        const sHtml = SCREENS.map((s) => `
+          <button type="button" class="seg-btn ${state.screenId === s.id ? 'active' : ''}" data-select-screen="${s.id}" role="tab" aria-selected="${state.screenId === s.id}">
+            ${esc(s.label)}
+          </button>
+        `).join('');
+
+        document.getElementById('screenTabs').innerHTML = sHtml;
+        document.getElementById('compareScreenTabs').innerHTML = sHtml;
+      }
+
+      function renderSpecPanel(concept) {
+        const panel = document.getElementById('specPanel');
+        panel.innerHTML = `
+          <div class="spec-block">
+            <div class="spec-kicker">Conceito ${concept.num} · ${esc(concept.shortTag)}</div>
+            <h2 class="spec-heading">${esc(concept.name)}</h2>
+            <p class="spec-desc">${esc(concept.summary)}</p>
+          </div>
+          <div class="spec-block">
+            <div class="spec-kicker">Paleta 60-30-10 para tela IPS 3,5&Prime;</div>
+            <div class="palette-row">
+              ${concept.palette.map((p) => `
+                <div class="palette-item">
+                  <div class="palette-chip" style="background:${p.hex};"></div>
+                  <span class="palette-label">${esc(p.label)}</span>
+                  <span class="palette-hex">${p.hex}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          <div class="spec-block">
+            <div class="spec-kicker">Por que funciona bem no R36S</div>
+            <ul class="spec-list">
+              ${concept.highlights.map((h, i) => `
+                <li><span class="spec-idx">0${i + 1}.</span><span>${esc(h)}</span></li>
+              `).join('')}
+            </ul>
+            <div class="spec-actions">
+              <button type="button" class="btn-secondary" data-cycle-concept="prev">← Conceito anterior</button>
+              <button type="button" class="btn-secondary" data-cycle-concept="next">Próximo conceito →</button>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderMainAndGrid() {
+        const concept = CONCEPTS.find((c) => c.id === state.conceptId) || CONCEPTS[0];
+        const screenObj = SCREENS.find((s) => s.id === state.screenId) || SCREENS[0];
+
+        document.getElementById('stageConceptTitle').textContent = `${concept.num}. ${concept.name}`;
+        document.getElementById('stageScreenLabel').textContent = `${screenObj.label} · 640×480`;
+
+        const shell = document.getElementById('mainShell');
+        shell.classList.toggle('bare', !state.showBezel);
+        document.getElementById('btnToggleBezel').textContent = state.showBezel
+          ? 'Ocultar moldura R36S'
+          : 'Mostrar moldura R36S';
+
+        document.getElementById('mainScaler').innerHTML = renderScreenHTML(concept, state.screenId, true);
+        renderSpecPanel(concept);
+
+        const grid = document.getElementById('compareGrid');
+        grid.innerHTML = CONCEPTS.map((c) => `
+          <article class="compare-card ${c.id === state.conceptId ? 'selected' : ''}">
+            <div class="compare-card-head">
+              <div>
+                <div class="compare-card-title">${c.num}. ${esc(c.name)}</div>
+                <div class="compare-card-meta">${esc(c.shortTag)} · ${esc(screenObj.label)}</div>
+              </div>
+              <button type="button" class="compare-open-btn" data-focus-concept="${c.id}">Testar no palco</button>
+            </div>
+            <div class="r36s-viewport compare-vp" data-focus-concept="${c.id}" style="cursor:pointer;">
+              <div class="r36s-scaler">${renderScreenHTML(c, state.screenId, false)}</div>
+            </div>
+          </article>
+        `).join('');
+
+        const focusSec = document.getElementById('focusSection');
+        const modeFocusBtn = document.getElementById('modeFocusBtn');
+        const modeGridBtn = document.getElementById('modeGridBtn');
+        focusSec.style.display = state.viewMode === 'focus' ? 'grid' : 'none';
+        modeFocusBtn.classList.toggle('active', state.viewMode === 'focus');
+        modeFocusBtn.setAttribute('aria-selected', String(state.viewMode === 'focus'));
+        modeGridBtn.classList.toggle('active', state.viewMode === 'grid');
+        modeGridBtn.setAttribute('aria-selected', String(state.viewMode === 'grid'));
+
+        renderTabs();
+        requestAnimationFrame(scaleAll);
+      }
+
+      function handleScreenAction(action, idx) {
+        if (action === 'home-pick') {
+          if (state.homeFocus === idx) {
+            const target = HUB_APPS[idx]?.target;
+            if (target && target !== 'home') state.screenId = target;
+          } else {
+            state.homeFocus = idx;
+          }
+        } else if (action === 'track-prev') {
+          state.trackIdx = (state.trackIdx - 1 + TRACKS.length) % TRACKS.length;
+          state.elapsedSec = 18;
+        } else if (action === 'track-next') {
+          state.trackIdx = (state.trackIdx + 1) % TRACKS.length;
+          state.elapsedSec = 12;
+        } else if (action === 'track-play') {
+          state.playing = !state.playing;
+        } else if (action === 'media-pick') {
+          state.mediaFocus = idx;
+        } else if (action === 'smart-toggle') {
+          state.smartFocus = idx;
+          if (state.smartDevices[idx]) {
+            state.smartDevices[idx].on = !state.smartDevices[idx].on;
+          }
+        } else if (action === 'mp-play') {
+          state.mpFocus = 0;
+          state.playing = !state.playing;
+        } else if (action === 'mp-next') {
+          state.mpFocus = 1;
+          state.trackIdx = (state.trackIdx + 1) % TRACKS.length;
+          state.elapsedSec = 10;
+        } else if (action === 'mp-vol') {
+          state.mpFocus = 2;
+          state.mpPlayerVol = state.mpPlayerVol >= 100 ? 20 : state.mpPlayerVol + 10;
+        } else if (action === 'mp-radio') {
+          state.mpFocus = 3;
+          state.trackIdx = 2;
+        } else if (action === 'mp-tuya-vis') {
+          state.mpFocus = 4;
+          state.mpShowTuya = !state.mpShowTuya;
+        }
+        renderMainAndGrid();
+      }
+
+      function handlePad(cmd) {
+        const sIdx = SCREENS.findIndex((s) => s.id === state.screenId);
+        if (cmd === 'prev-screen') {
+          state.screenId = SCREENS[(sIdx - 1 + SCREENS.length) % SCREENS.length].id;
+        } else if (cmd === 'next-screen') {
+          state.screenId = SCREENS[(sIdx + 1) % SCREENS.length].id;
+        } else if (cmd === 'play') {
+          state.playing = !state.playing;
+        } else if (state.screenId === 'home') {
+          const isHifi = state.conceptId === 'hifi';
+          if (cmd === 'left') state.homeFocus = (state.homeFocus - 1 + HUB_APPS.length) % HUB_APPS.length;
+          else if (cmd === 'right') state.homeFocus = (state.homeFocus + 1) % HUB_APPS.length;
+          else if (cmd === 'up') state.homeFocus = (state.homeFocus - (isHifi ? 1 : 4) + HUB_APPS.length) % HUB_APPS.length;
+          else if (cmd === 'down') state.homeFocus = (state.homeFocus + (isHifi ? 1 : 4)) % HUB_APPS.length;
+          else if (cmd === 'confirm') {
+            const target = HUB_APPS[state.homeFocus]?.target;
+            if (target && target !== 'home') state.screenId = target;
+          }
+        } else if (state.screenId === 'nowplaying') {
+          if (cmd === 'left') {
+            state.trackIdx = (state.trackIdx - 1 + TRACKS.length) % TRACKS.length;
+            state.elapsedSec = 15;
+          } else if (cmd === 'right') {
+            state.trackIdx = (state.trackIdx + 1) % TRACKS.length;
+            state.elapsedSec = 15;
+          } else if (cmd === 'up') {
+            state.mpPlayerVol = Math.min(100, state.mpPlayerVol + 10);
+          } else if (cmd === 'down') {
+            state.mpPlayerVol = Math.max(0, state.mpPlayerVol - 10);
+          } else if (cmd === 'confirm') {
+            state.playing = !state.playing;
+          }
+        } else if (state.screenId === 'radio') {
+          if (cmd === 'up' || cmd === 'left') state.mediaFocus = (state.mediaFocus - 1 + MEDIA_CHANNELS.length) % MEDIA_CHANNELS.length;
+          else if (cmd === 'down' || cmd === 'right') state.mediaFocus = (state.mediaFocus + 1) % MEDIA_CHANNELS.length;
+        } else if (state.screenId === 'smart') {
+          const n = state.smartDevices.length;
+          if (cmd === 'left') state.smartFocus = (state.smartFocus - 1 + n) % n;
+          else if (cmd === 'right') state.smartFocus = (state.smartFocus + 1) % n;
+          else if (cmd === 'up') state.smartFocus = (state.smartFocus - 2 + n) % n;
+          else if (cmd === 'down') state.smartFocus = (state.smartFocus + 2) % n;
+          else if (cmd === 'confirm') state.smartDevices[state.smartFocus].on = !state.smartDevices[state.smartFocus].on;
+        } else if (state.screenId === 'miniplayer') {
+          if (cmd === 'up') state.mpFocus = (state.mpFocus - 1 + 5) % 5;
+          else if (cmd === 'down') state.mpFocus = (state.mpFocus + 1) % 5;
+          else if (cmd === 'left' && state.mpFocus === 2) state.mpPlayerVol = Math.max(0, state.mpPlayerVol - 10);
+          else if (cmd === 'right' && state.mpFocus === 2) state.mpPlayerVol = Math.min(100, state.mpPlayerVol + 10);
+          else if (cmd === 'confirm') {
+            const acts = ['mp-play', 'mp-next', 'mp-vol', 'mp-radio', 'mp-tuya-vis'];
+            handleScreenAction(acts[state.mpFocus], state.mpFocus);
+            return;
+          }
+        }
+        renderMainAndGrid();
+      }
+
+      document.addEventListener('click', (ev) => {
+        const target = ev.target instanceof Element ? ev.target : null;
+        if (!target) return;
+
+        const cBtn = target.closest('[data-select-concept]');
+        if (cBtn) {
+          state.conceptId = cBtn.getAttribute('data-select-concept');
+          renderMainAndGrid();
+          return;
+        }
+
+        const focusCard = target.closest('[data-focus-concept]');
+        if (focusCard) {
+          state.conceptId = focusCard.getAttribute('data-focus-concept');
+          state.viewMode = 'focus';
+          renderMainAndGrid();
+          document.getElementById('palco').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+
+        const sBtn = target.closest('[data-select-screen]');
+        if (sBtn) {
+          state.screenId = sBtn.getAttribute('data-select-screen');
+          renderMainAndGrid();
+          return;
+        }
+
+        const jump = target.closest('[data-jump-screen]');
+        if (jump) {
+          state.screenId = jump.getAttribute('data-jump-screen');
+          state.viewMode = 'focus';
+          renderMainAndGrid();
+          return;
+        }
+
+        const cyc = target.closest('[data-cycle-concept]');
+        if (cyc) {
+          const idx = CONCEPTS.findIndex((c) => c.id === state.conceptId);
+          const dir = cyc.getAttribute('data-cycle-concept') === 'next' ? 1 : -1;
+          state.conceptId = CONCEPTS[(idx + dir + CONCEPTS.length) % CONCEPTS.length].id;
+          renderMainAndGrid();
+          return;
+        }
+
+        const pad = target.closest('[data-pad]');
+        if (pad) {
+          handlePad(pad.getAttribute('data-pad'));
+          return;
+        }
+
+        const act = target.closest('[data-action]');
+        if (act) {
+          handleScreenAction(act.getAttribute('data-action'), Number(act.getAttribute('data-idx') || 0));
+          return;
+        }
+      });
+
+      document.getElementById('modeFocusBtn').addEventListener('click', () => {
+        state.viewMode = 'focus';
+        renderMainAndGrid();
+      });
+
+      document.getElementById('modeGridBtn').addEventListener('click', () => {
+        state.viewMode = 'grid';
+        renderMainAndGrid();
+      });
+
+      document.getElementById('btnToggleBezel').addEventListener('click', () => {
+        state.showBezel = !state.showBezel;
+        renderMainAndGrid();
+      });
+
+      document.getElementById('btnDownloadHtml').addEventListener('click', () => {
+        const html = '<!doctype html>\n' + document.documentElement.outerHTML;
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'kplayer-r36s-ui-previews.html';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+
+      document.addEventListener('keydown', (ev) => {
+        if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+        if (ev.key === 'ArrowLeft') { ev.preventDefault(); handlePad('left'); }
+        else if (ev.key === 'ArrowRight') { ev.preventDefault(); handlePad('right'); }
+        else if (ev.key === 'ArrowUp') { ev.preventDefault(); handlePad('up'); }
+        else if (ev.key === 'ArrowDown') { ev.preventDefault(); handlePad('down'); }
+        else if (ev.key === 'Enter') { ev.preventDefault(); handlePad('confirm'); }
+        else if (ev.key === ' ') { ev.preventDefault(); handlePad('play'); }
+        else if (ev.key >= '1' && ev.key <= '5') {
+          state.screenId = SCREENS[Number(ev.key) - 1].id;
+          renderMainAndGrid();
+        }
+      });
+
+      window.addEventListener('resize', scaleAll);
+
+      // Gentle in-place live progress & VU meter heartbeat (no innerHTML flicker)
+      setInterval(() => {
+        state.vuTick += 1;
+        const trk = TRACKS[state.trackIdx];
+        if (state.playing && state.vuTick % 5 === 0) {
+          state.elapsedSec = (state.elapsedSec + 1) % trk.duration;
+        }
+        const pct = Math.min(100, Math.round((state.elapsedSec / trk.duration) * 100));
+        const timeStr = fmtTime(state.elapsedSec);
+
+        document.querySelectorAll('.vu-bars').forEach((wrap) => {
+          const bars = wrap.querySelectorAll('.vu-bar');
+          bars.forEach((bar, i) => {
+            bar.style.height = vuHeight(i) + 'px';
+          });
+        });
+
+        document.querySelectorAll('.np-eq-mini').forEach((wrap) => {
+          const spans = wrap.querySelectorAll('span');
+          spans.forEach((sp, i) => {
+            sp.style.height = Math.max(4, Math.round(vuHeight(i) * 0.42)) + 'px';
+          });
+        });
+
+        document.querySelectorAll('[data-live-progress]').forEach((el) => {
+          el.style.width = pct + '%';
+        });
+
+        document.querySelectorAll('[data-live-time]').forEach((el) => {
+          el.textContent = timeStr;
+        });
+
+        document.querySelectorAll('[data-live-mp-clock]').forEach((el) => {
+          el.textContent = (state.playing ? '▶ ' : '❚❚ ') + timeStr;
+        });
+
+        document.querySelectorAll('[data-live-hifi-clock]').forEach((el) => {
+          el.textContent = (state.playing ? 'TOCANDO · ' : 'PAUSADO · ') + timeStr;
+        });
+      }, 220);
+
+      renderMainAndGrid();
+    })();
+  </script>
+</body>
+</html>
