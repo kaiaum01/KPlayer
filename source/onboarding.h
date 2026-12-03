@@ -71,10 +71,11 @@ static void draw_welcome(void) {
     centered(language_names[i], sx + 4, 270, 136, 13, chosen ? bg : muted);
   }
 
-  /* Row 1: Slim Theme color selector dots ("bolinhas" — 14 R36S themes) */
+  /* Row 1: Slim Theme color selector dots ("bolinhas" — 14 public themes, 18 when unlocked) */
+  int vc = visible_theme_count();
   char theme_hdr[96];
   snprintf(theme_hdr, sizeof(theme_hdr), "%s (%d/%d)  •  %s", tr("Tema"),
-           theme_index + 1, THEME_COUNT, tr(themes[theme_index].name));
+           theme_index + 1, vc, tr(themes[theme_index].name));
   centered(theme_hdr, 20, 314, 600, 11, welcome_focus == 1 ? accent : muted);
   if (welcome_focus == 1) {
     glow_rect(54, 332, 532, 46, 23, accent, 3);
@@ -83,13 +84,13 @@ static void draw_welcome(void) {
   } else {
     panel_card(54, 332, 532, 46, 23);
   }
-  int dot_step = THEME_COUNT > 1 ? 468 / (THEME_COUNT - 1) : 44;
-  int dot_start = (W - dot_step * (THEME_COUNT - 1)) / 2;
-  for (int i = 0; i < THEME_COUNT; i++) {
+  int dot_step = vc > 1 ? 468 / (vc - 1) : 44;
+  int dot_start = (W - dot_step * (vc - 1)) / 2;
+  for (int i = 0; i < vc; i++) {
     int dcx = dot_start + i * dot_step;
     int dcy = 355;
     bool chosen = i == theme_index;
-    bool is_light = (i == 2 || i == 3 || i == 12);
+    bool is_light = (i == 2 || i == 3 || i == 12 || i == 16);
     SDL_Color outer = is_light ? themes[i].background : themes[i].highlight;
     SDL_Color inner = is_light ? themes[i].highlight : themes[i].background;
     if (chosen) {

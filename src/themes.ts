@@ -1,3 +1,5 @@
+export type KpUiStyle = 'original' | 'blade' | 'hifi' | 'editorial' | 'cinema';
+
 export interface KpTheme {
   id: number;
   name: string;
@@ -9,9 +11,18 @@ export interface KpTheme {
   accent: string;
   dim: string;
   isLight?: boolean;
+  uiStyle?: KpUiStyle;
+  accentFg?: string;
+  secret?: boolean;
 }
 
-// 14 R36S themes matching source/kplayer.c themes[] 1:1 (v2.1.0)
+export const PUBLIC_THEME_COUNT = 14;
+
+export function getVisibleThemes(secretUnlocked: boolean): KpTheme[] {
+  return secretUnlocked ? KP_THEMES : KP_THEMES.slice(0, PUBLIC_THEME_COUNT);
+}
+
+// 14 public R36S themes + 4 secret UI themes matching source/kplayer.c themes[] 1:1
 export const KP_THEMES: KpTheme[] = [
   {
     id: 0,
@@ -169,5 +180,63 @@ export const KP_THEMES: KpTheme[] = [
     muted: 'rgb(158, 192, 220)',
     accent: 'rgb(56, 189, 248)',
     dim: 'rgb(114, 150, 180)',
+  },
+  // 4 secret redesigned UI themes (unlocked via UP, UP, DOWN, DOWN, L1, R1)
+  {
+    id: 14,
+    name: 'Console Blade',
+    bg: 'rgb(10, 11, 13)',
+    panel: 'rgb(19, 21, 26)',
+    elevated: 'rgb(28, 31, 38)',
+    text: 'rgb(244, 246, 248)',
+    muted: 'rgb(152, 161, 173)',
+    accent: 'rgb(198, 255, 62)',
+    dim: 'rgb(106, 115, 128)',
+    uiStyle: 'blade',
+    accentFg: 'rgb(10, 12, 10)',
+    secret: true,
+  },
+  {
+    id: 15,
+    name: 'Hi-Fi Deck',
+    bg: 'rgb(21, 18, 15)',
+    panel: 'rgb(33, 28, 24)',
+    elevated: 'rgb(47, 40, 34)',
+    text: 'rgb(245, 237, 226)',
+    muted: 'rgb(184, 166, 144)',
+    accent: 'rgb(245, 165, 36)',
+    dim: 'rgb(138, 121, 102)',
+    uiStyle: 'hifi',
+    accentFg: 'rgb(21, 16, 10)',
+    secret: true,
+  },
+  {
+    id: 16,
+    name: 'Editorial Claro',
+    bg: 'rgb(246, 242, 235)',
+    panel: 'rgb(255, 253, 249)',
+    elevated: 'rgb(235, 229, 218)',
+    text: 'rgb(22, 21, 20)',
+    muted: 'rgb(98, 92, 84)',
+    accent: 'rgb(228, 69, 43)',
+    dim: 'rgb(135, 127, 116)',
+    isLight: true,
+    uiStyle: 'editorial',
+    accentFg: 'rgb(255, 253, 249)',
+    secret: true,
+  },
+  {
+    id: 17,
+    name: 'Cinema Glass',
+    bg: 'rgb(9, 13, 24)',
+    panel: 'rgb(17, 24, 42)',
+    elevated: 'rgb(27, 38, 66)',
+    text: 'rgb(242, 246, 255)',
+    muted: 'rgb(164, 180, 212)',
+    accent: 'rgb(59, 130, 246)',
+    dim: 'rgb(112, 129, 166)',
+    uiStyle: 'cinema',
+    accentFg: 'rgb(255, 255, 255)',
+    secret: true,
   },
 ];

@@ -228,63 +228,157 @@ static void draw_home(void) {
              *tags[] = {tr("LRC & Cinema"), tr("Gerenciador"), tr("Radio Browser"),
                         tr("TV & EPG"), tr("Brasil • Ao vivo"), tr("Tuya IoT")};
   static const int tile_sprite_col[6] = {0, 2, 3, 4, -1, -2};
-  static float home_aura_x = -1.0f, home_aura_y = -1.0f;
-  float target_ax = (float)(16 + (dash_focus % 3) * 208);
-  float target_ay = (float)(104 + (dash_focus / 3) * 112);
-  if (preview_mode || home_aura_x < 0.0f) {
-    home_aura_x = target_ax;
-    home_aura_y = target_ay;
-  } else {
-    home_aura_x += (target_ax - home_aura_x) * 0.34f;
-    home_aura_y += (target_ay - home_aura_y) * 0.34f;
-    if (fabsf(target_ax - home_aura_x) > 0.6f || fabsf(target_ay - home_aura_y) > 0.6f)
-      ui_anim_kick(160);
-  }
-  float home_pulse = preview_mode ? 0.5f : (0.5f + 0.5f * sinf((float)SDL_GetTicks() * 0.0055f));
-  glow_rect((int)lroundf(home_aura_x), (int)lroundf(home_aura_y) - 2, 192, 102, 16,
-            alpha(accent, (int)(185.0f + home_pulse * 70.0f)), 7);
-  for (int i = 0; i < 6; i++) {
-    int x = 16 + (i % 3) * 208;
-    bool focus = i == dash_focus;
-    int lift = (focus && !preview_mode) ? -2 : 0;
-    int y = 104 + (i / 3) * 112 + lift;
-    rounded_gradient(x + (focus ? 2 : 1), y + (focus ? 2 : 1), 192 - (focus ? 4 : 2),
-                     102 - (focus ? 4 : 2), focus ? 14 : 15,
-                     mix(elevated, accent, focus ? (0.22f + home_pulse * 0.06f) : 0.10f), panel);
-    if (focus) {
-      SDL_Color fc = mix(accent, textc, home_pulse * 0.14f);
-      rounded_outline(x, y, 192, 102, 16, fc);
-      rounded_outline(x + 1, y + 1, 190, 100, 15, fc);
-    } else {
-      rounded_outline(x, y, 192, 102, 16, hairline());
+  if (ui_style == KP_STYLE_HIFI) {
+    /* Hi-Fi Deck: vertical channel rail (left) + analog spotlight & live VU (right) */
+    for (int i = 0; i < 6; i++) {
+      int ry = 104 + i * 37;
+      bool focus = i == dash_focus;
+      card(16, ry, 286, 33, 6, focus, panel);
+      char ch[8];
+      snprintf(ch, sizeof(ch), "0%d", i + 1);
+      label(ch, 26, ry + 10, 11, focus ? accent : dim, 24);
+      label(names[i], 52, ry + 8, 14, focus ? textc : muted, 162);
+      label(tags[i], 216, ry + 11, 10, focus ? accent : dim, 80);
     }
-    rounded(x + 13, y + 13, 36, 36, 11, alpha(bg, 165));
-    rounded_outline(x + 12, y + 12, 38, 38, 12, mix(panel, textc, 0.10f));
-    if (i == 4) {
-      /* Crisp custom vector newspaper icon for Notícias & Placar */
-      int ix = x + 20, iy = y + 20;
+    int sx = 314, sy = 104, sw = 310, sh = 218;
+    panel_card(sx, sy, sw, sh, 8);
+    int fi = (dash_focus >= 0 && dash_focus < 6) ? dash_focus : 0;
+    rounded(sx + 14, sy + 14, 44, 44, 8, alpha(accent, 42));
+    rounded_outline(sx + 14, sy + 14, 44, 44, 8, alpha(accent, 130));
+    if (fi == 4) {
+      int ix = sx + 25, iy = sy + 26;
       rounded_outline(ix, iy, 22, 20, 4, accent);
-      rounded_outline(ix + 1, iy + 1, 20, 18, 3, accent);
       rect(ix + 4, iy + 5, 7, 6, accent);
       rect(ix + 13, iy + 5, 5, 2, accent);
-      rect(ix + 13, iy + 9, 5, 2, accent);
-      rect(ix + 4, iy + 13, 14, 2, mix(accent, textc, 0.25f));
-    } else if (i == 5) {
-      /* Crisp custom vector Smart Home lightbulb icon for Casa Smart (Tuya IoT) */
-      int cx = x + 31, cy = y + 28;
+      rect(ix + 4, iy + 13, 14, 2, textc);
+    } else if (fi == 5) {
+      int cx = sx + 36, cy = sy + 33;
       ring(cx, cy, 8, 6, accent);
       rect(cx - 4, cy + 7, 8, 3, accent);
-      rect(cx - 3, cy + 11, 6, 2, mix(accent, textc, 0.3f));
       rect(cx - 1, cy - 3, 2, 5, accent);
-    } else if (tile_sprite_col[i] < 0 ||
-               !kp_sprite(KP_SPR_CATEGORIES, tile_sprite_col[i], x + 18, y + 18, 26, 26)) {
-      icon(i == 1 ? 2 : i == 3 ? 1 : 0, x + 19, y + 19, 24, accent);
+    } else if (tile_sprite_col[fi] < 0 ||
+               !kp_sprite(KP_SPR_CATEGORIES, tile_sprite_col[fi], sx + 23, sy + 23, 26, 26)) {
+      icon(fi == 1 ? 2 : fi == 3 ? 1 : 0, sx + 24, sy + 24, 24, accent);
     }
-    label(tags[i], x + 60, y + 15, 11, accent, 104);
-    int arrow_shift = (focus && !preview_mode) ? (int)(home_pulse * 2.5f) : 0;
-    tile_arrow(x + 170 + arrow_shift, y + 14 - arrow_shift, focus ? accent : dim);
-    label(names[i], x + 14, y + 56, 17, textc, 168);
-    label(desc[i], x + 14, y + 80, 11, muted, 168);
+    char ch_badge[48];
+    snprintf(ch_badge, sizeof(ch_badge), "CH 0%d • %.24s", fi + 1, tags[fi]);
+    rounded(sx + 70, sy + 16, 168, 22, 4, accent);
+    centered(ch_badge, sx + 72, sy + 21, 164, 10, accent_fg);
+    label(names[fi], sx + 16, sy + 72, 21, textc, sw - 32);
+    label(desc[fi], sx + 16, sy + 102, 13, muted, sw - 32);
+    rect(sx + 16, sy + 150, sw - 32, 1, hairline());
+    label("VU LEVEL", sx + 16, sy + 160, 10, dim, 120);
+    label("B • Abrir", sx + sw - 78, sy + 160, 11, accent, 64);
+    visualizer(sx + 16, sy + 180, sw - 32, 24, 28, active && !paused);
+  } else {
+    static float home_aura_x = -1.0f, home_aura_y = -1.0f;
+    float target_ax = (float)(16 + (dash_focus % 3) * 208);
+    float target_ay = (float)(104 + (dash_focus / 3) * 112);
+    if (preview_mode || home_aura_x < 0.0f) {
+      home_aura_x = target_ax;
+      home_aura_y = target_ay;
+    } else {
+      home_aura_x += (target_ax - home_aura_x) * 0.34f;
+      home_aura_y += (target_ay - home_aura_y) * 0.34f;
+      if (fabsf(target_ax - home_aura_x) > 0.6f || fabsf(target_ay - home_aura_y) > 0.6f)
+        ui_anim_kick(160);
+    }
+    float home_pulse = preview_mode ? 0.5f : (0.5f + 0.5f * sinf((float)SDL_GetTicks() * 0.0055f));
+    int tile_r = ui_style == KP_STYLE_BLADE       ? 4
+                 : ui_style == KP_STYLE_EDITORIAL ? 6
+                 : ui_style == KP_STYLE_CINEMA    ? 18
+                                                  : 16;
+    if (ui_style == KP_STYLE_ORIGINAL || ui_style == KP_STYLE_CINEMA) {
+      glow_rect((int)lroundf(home_aura_x), (int)lroundf(home_aura_y) - 2, 192, 102, tile_r,
+                alpha(accent, (int)(185.0f + home_pulse * 70.0f)), 7);
+    }
+    for (int i = 0; i < 6; i++) {
+      int x = 16 + (i % 3) * 208;
+      bool focus = i == dash_focus;
+      int lift = (focus && !preview_mode) ? -2 : 0;
+      int y = 104 + (i / 3) * 112 + lift;
+      bool solid_focus = focus && (ui_style == KP_STYLE_BLADE ||
+                                   ui_style == KP_STYLE_EDITORIAL ||
+                                   ui_style == KP_STYLE_CINEMA);
+      if (ui_style == KP_STYLE_BLADE) {
+        if (focus) {
+          rounded(x, y, 192, 102, tile_r, accent);
+          rounded_outline(x, y, 192, 102, tile_r, accent);
+        } else {
+          rounded(x + 1, y + 1, 190, 100, tile_r - 1, panel);
+          rounded_outline(x, y, 192, 102, tile_r, hairline());
+        }
+      } else if (ui_style == KP_STYLE_EDITORIAL) {
+        if (focus) {
+          rounded(x + 3, y + 3, 192, 102, tile_r, alpha(textc, 210));
+          rounded(x, y, 192, 102, tile_r, accent);
+          rounded_outline(x, y, 192, 102, tile_r, textc);
+          rounded_outline(x + 1, y + 1, 190, 100, tile_r - 1, textc);
+        } else {
+          rounded(x + 1, y + 1, 190, 100, tile_r - 1, panel);
+          rounded_outline(x, y, 192, 102, tile_r, hairline());
+        }
+      } else if (ui_style == KP_STYLE_CINEMA) {
+        if (focus) {
+          rounded_gradient(x + 1, y + 1, 190, 100, tile_r - 1,
+                           accent, mix(accent, bg, 0.35f));
+          rounded_outline(x, y, 192, 102, tile_r, alpha(textc, 110));
+        } else {
+          rounded_gradient(x + 1, y + 1, 190, 100, tile_r - 1,
+                           alpha(elevated, 190), alpha(panel, 165));
+          rounded_outline(x, y, 192, 102, tile_r, alpha(textc, 34));
+        }
+      } else {
+        rounded_gradient(x + (focus ? 2 : 1), y + (focus ? 2 : 1), 192 - (focus ? 4 : 2),
+                         102 - (focus ? 4 : 2), focus ? 14 : 15,
+                         mix(elevated, accent, focus ? (0.22f + home_pulse * 0.06f) : 0.10f), panel);
+        if (focus) {
+          SDL_Color fc = mix(accent, textc, home_pulse * 0.14f);
+          rounded_outline(x, y, 192, 102, 16, fc);
+          rounded_outline(x + 1, y + 1, 190, 100, 15, fc);
+        } else {
+          rounded_outline(x, y, 192, 102, 16, hairline());
+        }
+      }
+      int box_r = ui_style == KP_STYLE_BLADE ? 3 : ui_style == KP_STYLE_EDITORIAL ? 5 : 11;
+      SDL_Color ic_tint = solid_focus ? accent_fg : accent;
+      SDL_Color title_c = solid_focus ? accent_fg : textc;
+      SDL_Color desc_c = solid_focus ? alpha(accent_fg, 200) : muted;
+      SDL_Color tag_c = solid_focus ? accent_fg : accent;
+      SDL_Color arr_c = solid_focus ? accent_fg : (focus ? accent : dim);
+
+      rounded(x + 13, y + 13, 36, 36, box_r,
+              solid_focus ? alpha(accent_fg, 36) : alpha(bg, 165));
+      rounded_outline(x + 12, y + 12, 38, 38, box_r + 1,
+                      solid_focus ? alpha(accent_fg, 72) : mix(panel, textc, 0.10f));
+      if (i == 4) {
+        /* Crisp custom vector newspaper icon for Notícias & Placar */
+        int ix = x + 20, iy = y + 20;
+        rounded_outline(ix, iy, 22, 20, 4, ic_tint);
+        rounded_outline(ix + 1, iy + 1, 20, 18, 3, ic_tint);
+        rect(ix + 4, iy + 5, 7, 6, ic_tint);
+        rect(ix + 13, iy + 5, 5, 2, ic_tint);
+        rect(ix + 13, iy + 9, 5, 2, ic_tint);
+        rect(ix + 4, iy + 13, 14, 2, solid_focus ? accent_fg : mix(accent, textc, 0.25f));
+      } else if (i == 5) {
+        /* Crisp custom vector Smart Home lightbulb icon for Casa Smart (Tuya IoT) */
+        int cx = x + 31, cy = y + 28;
+        ring(cx, cy, 8, 6, ic_tint);
+        rect(cx - 4, cy + 7, 8, 3, ic_tint);
+        rect(cx - 3, cy + 11, 6, 2, solid_focus ? accent_fg : mix(accent, textc, 0.3f));
+        rect(cx - 1, cy - 3, 2, 5, ic_tint);
+      } else if (solid_focus) {
+        icon(i == 1 ? 2 : i == 3 ? 1 : 0, x + 19, y + 19, 24, ic_tint);
+      } else if (tile_sprite_col[i] < 0 ||
+                 !kp_sprite(KP_SPR_CATEGORIES, tile_sprite_col[i], x + 18, y + 18, 26, 26)) {
+        icon(i == 1 ? 2 : i == 3 ? 1 : 0, x + 19, y + 19, 24, ic_tint);
+      }
+      label(tags[i], x + 60, y + 15, 11, tag_c, 104);
+      int arrow_shift = (focus && !preview_mode) ? (int)(home_pulse * 2.5f) : 0;
+      tile_arrow(x + 170 + arrow_shift, y + 14 - arrow_shift, arr_c);
+      label(names[i], x + 14, y + 56, 17, title_c, 168);
+      label(desc[i], x + 14, y + 80, 11, desc_c, 168);
+    }
   }
   /* Bottom large section: Weather (v2.0.6 default) or Full Player (inverted). */
   if (home_layout_inverted)

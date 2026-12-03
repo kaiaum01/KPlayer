@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KP_THEMES } from './themes';
+import { getVisibleThemes, KP_THEMES, PUBLIC_THEME_COUNT } from './themes';
 import { LANGUAGE_NAMES, TERMS_PAGES, tr } from './i18n';
 import type {
   AppUpdateStatus,
@@ -162,7 +162,17 @@ export default function App() {
   // Persisted preferences matching KPlayer R36S settings.cfg & preferences.cfg
   const [language, setLanguage] = useState<LanguageCode>(() => loadStorage('kp_lang', 0));
   const [onboarded, setOnboarded] = useState<boolean>(() => loadStorage('kp_onboarded', false));
-  const [themeIndex, setThemeIndex] = useState<number>(() => loadStorage('kp_theme', 0));
+  const [secretThemesUnlocked, setSecretThemesUnlocked] = useState<boolean>(() =>
+    loadStorage('kp_secret_themes', false)
+  );
+  const [themeIndex, setThemeIndex] = useState<number>(() => {
+    const unlocked = loadStorage('kp_secret_themes', false);
+    const saved = loadStorage('kp_theme', 0);
+    const max = unlocked ? KP_THEMES.length : PUBLIC_THEME_COUNT;
+    return typeof saved === 'number' && saved >= 0 && saved < max ? saved : 0;
+  });
+  const secretCodeBufRef = useRef<R36SButton[]>([]);
+  const secretCodeLastTsRef = useRef<number>(0);
   const [welcomeFocus, setWelcomeFocus] = useState<0 | 1>(0);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>(() => loadStorage('kp_repeat', 0));
   const [shuffle, setShuffle] = useState<boolean>(() => loadStorage('kp_shuffle', false));
@@ -357,7 +367,13 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  const theme = KP_THEMES[themeIndex] ?? KP_THEMES[0];
+  const visibleThemes = useMemo(
+    () => getVisibleThemes(secretThemesUnlocked),
+    [secretThemesUnlocked]
+  );
+  const effectiveThemeIndex =
+    themeIndex >= 0 && themeIndex < visibleThemes.length ? themeIndex : 0;
+  const theme = visibleThemes[effectiveThemeIndex] ?? KP_THEMES[0];
 
   // Screen navigation — always starts on animated boot splash screen every time player turns on
   const [screen, setScreen] = useState<ScreenMode>('boot');
@@ -508,7 +524,8 @@ export default function App() {
     try {
       localStorage.setItem('kp_lang', JSON.stringify(language));
       localStorage.setItem('kp_onboarded', JSON.stringify(onboarded));
-      localStorage.setItem('kp_theme', JSON.stringify(themeIndex));
+      localStorage.setItem('kp_theme', JSON.stringify(effectiveThemeIndex));
+      localStorage.setItem('kp_secret_themes', JSON.stringify(secretThemesUnlocked));
       localStorage.setItem('kp_repeat', JSON.stringify(repeatMode));
       localStorage.setItem('kp_shuffle', JSON.stringify(shuffle));
       localStorage.setItem('kp_ip_loc', JSON.stringify(weatherMode === 'ip'));
@@ -527,7 +544,8 @@ export default function App() {
   }, [
     language,
     onboarded,
-    themeIndex,
+    effectiveThemeIndex,
+    secretThemesUnlocked,
     repeatMode,
     shuffle,
     weatherMode,
@@ -1132,7 +1150,8 @@ export default function App() {
       exportedAt: new Date().toISOString(),
       data: {
         language,
-        themeIndex,
+        themeIndex: effectiveThemeIndex,
+        secretThemesUnlocked,
         repeatMode,
         shuffle,
         brightnessPct,
@@ -1157,7 +1176,8 @@ export default function App() {
     notify('Backup exportado com sucesso');
   }, [
     language,
-    themeIndex,
+    effectiveThemeIndex,
+    secretThemesUnlocked,
     repeatMode,
     shuffle,
     brightnessPct,
@@ -1182,7 +1202,14 @@ export default function App() {
           return;
         }
         const d = parsed.data;
-        if (typeof d.themeIndex === 'number' && d.themeIndex >= 0 && d.themeIndex < KP_THEMES.length) {
+        const restoredSecret =
+          d.secretThemesUnlocked === true ||
+          (typeof d.themeIndex === 'number' && d.themeIndex >= PUBLIC_THEME_COUNT);
+        if (restoredSecret) {
+          setSecretThemesUnlocked(true);
+        }
+        const maxTheme = restoredSecret || secretThemesUnlocked ? KP_THEMES.length : PUBLIC_THEME_COUNT;
+        if (typeof d.themeIndex === 'number' && d.themeIndex >= 0 && d.themeIndex < maxTheme) {
           setThemeIndex(d.themeIndex);
         }
         if (d.language === 0 || d.language === 1 || d.language === 2) setLanguage(d.language);
@@ -1886,6 +1913,31 @@ export default function App() {
       lastActivityRef.current = Date.now();
       playSfxForButton(btn);
 
+      // Secret unlock sequence: UP, UP, DOWN, DOWN, L1, R1 (unlocks 4 redesigned UI themes)
+      {
+        const now = Date.now();
+        if (now - secretCodeLastTsRef.current > 5000) {
+          secretCodeBufRef.current = [];
+        }
+        secretCodeLastTsRef.current = now;
+        const seq: R36SButton[] = ['UP', 'UP', 'DOWN', 'DOWN', 'L1', 'R1'];
+        const buf = secretCodeBufRef.current;
+        buf.push(btn);
+        if (buf.length > seq.length) buf.shift();
+        if (buf.length === seq.length && seq.every((b, idx) => buf[idx] === b)) {
+          secretCodeBufRef.current = [];
+          if (!secretThemesUnlocked) {
+            setSecretThemesUnlocked(true);
+            playUiSfx('confirm');
+            notify('4 novos temas liberados em Opções › Tema!');
+          } else {
+            playUiSfx('confirm');
+            notify('Temas especiais já liberados em Opções › Tema');
+          }
+          return;
+        }
+      }
+
       if (screenOffActive) {
         setScreenOffActive(false);
         notify('Tela reativada');
@@ -2077,16 +2129,16 @@ export default function App() {
           setWelcomeFocus((f) => (f === 0 ? 1 : 0));
         } else if (btn === 'LEFT') {
           if (welcomeFocus === 0) setLanguage(((language + 2) % 3) as LanguageCode);
-          else setThemeIndex((t) => (t + KP_THEMES.length - 1) % KP_THEMES.length);
+          else setThemeIndex((t) => (t + visibleThemes.length - 1) % visibleThemes.length);
         } else if (btn === 'RIGHT') {
           if (welcomeFocus === 0) setLanguage(((language + 1) % 3) as LanguageCode);
-          else setThemeIndex((t) => (t + 1) % KP_THEMES.length);
+          else setThemeIndex((t) => (t + 1) % visibleThemes.length);
         } else if (btn === 'L1') {
           setWelcomeFocus(1);
-          setThemeIndex((t) => (t + KP_THEMES.length - 1) % KP_THEMES.length);
+          setThemeIndex((t) => (t + visibleThemes.length - 1) % visibleThemes.length);
         } else if (btn === 'R1') {
           setWelcomeFocus(1);
-          setThemeIndex((t) => (t + 1) % KP_THEMES.length);
+          setThemeIndex((t) => (t + 1) % visibleThemes.length);
         } else if (btn === 'B') {
           setOnboarded(true);
           if (!tutorialDone) {
@@ -2144,6 +2196,14 @@ export default function App() {
       }
 
       if (screen === 'home') {
+        if (theme.uiStyle === 'hifi') {
+          if (btn === 'UP' || btn === 'LEFT') setDashFocus((f) => (f + 5) % 6);
+          else if (btn === 'DOWN' || btn === 'RIGHT') setDashFocus((f) => (f + 1) % 6);
+          else if (btn === 'B') openDashboardCard(dashFocus);
+          else if (btn === 'X') openWeatherScreen('auto');
+          else if (btn === 'Y') openOptionsScreen('root');
+          return;
+        }
         if (btn === 'LEFT') setDashFocus((f) => (f % 3 === 0 ? f + 2 : f - 1));
         else if (btn === 'RIGHT') setDashFocus((f) => (f % 3 === 2 ? f - 2 : f + 1));
         else if (btn === 'UP' || btn === 'DOWN') setDashFocus((f) => (f + 3) % 6);
@@ -2343,6 +2403,9 @@ export default function App() {
       pinModalMode,
       playlistsModalOpen,
       stepBrightness,
+      secretThemesUnlocked,
+      visibleThemes.length,
+      theme.uiStyle,
     ]
   );
 
@@ -2874,7 +2937,7 @@ export default function App() {
                       style={{ color: welcomeFocus === 1 ? theme.accent : theme.muted }}
                       className="text-[10px] font-bold tracking-wider uppercase mb-1.5 transition-colors"
                     >
-                      {tr('Tema', language)} • {tr(theme.name, language)} ({themeIndex + 1}/{KP_THEMES.length})
+                      {tr('Tema', language)} • {tr(theme.name, language)} ({effectiveThemeIndex + 1}/{visibleThemes.length})
                     </div>
                     <div
                       style={{
@@ -2891,9 +2954,9 @@ export default function App() {
                       }}
                       className="w-full max-w-[532px] px-2.5 py-1.5 flex items-center justify-between gap-1 flex-wrap transition-all"
                     >
-                      {KP_THEMES.map((tItem, idx) => {
-                        const chosen = idx === themeIndex;
-                        const isLight = idx === 2 || idx === 3 || idx === 12;
+                      {visibleThemes.map((tItem, idx) => {
+                        const chosen = idx === effectiveThemeIndex;
+                        const isLight = Boolean(tItem.isLight);
                         const outerColor = isLight ? tItem.bg : tItem.accent;
                         const innerColor = isLight ? tItem.accent : tItem.bg;
                         return (
@@ -3648,131 +3711,341 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Adaptive Category Card Grid */}
-                  <div className="grid grid-cols-2 @min-[520px]:grid-cols-3 gap-2.5 @min-[520px]:gap-3.5 flex-1 content-center">
-                    {(
-                      [
-                        {
-                          kind: 'media',
-                          spriteCol: 0,
-                          tag: tr('LRC & Cinema', language),
-                          name: tr('Músicas e Vídeos', language),
-                          desc: tr('Áudio, vídeo e letras', language),
-                        },
-                        {
-                          kind: 'folder',
-                          spriteCol: 2,
-                          tag: 'Gerenciador',
-                          name: tr('Arquivos', language),
-                          desc: 'Raiz, Editor, .sh e 7-Zip',
-                        },
-                        {
-                          kind: 'radio',
-                          spriteCol: 3,
-                          tag: tr('Radio Browser', language),
-                          name: tr('Rádio Online', language),
-                          desc: tr('Estações do mundo', language),
-                        },
-                        {
-                          kind: 'iptv',
-                          spriteCol: 4,
-                          tag: tr('TV Online', language),
-                          name: tr('IPTV', language),
-                          desc: tr('Canais ao vivo', language),
-                        },
-                        {
-                          kind: 'news',
-                          spriteCol: -1,
-                          tag: tr('Brasil · Ao vivo', language),
-                          name: tr('Notícias & Placar', language),
-                          desc: tr('Últimas do dia e jogos', language),
-                        },
-                        {
-                          kind: 'smarthome',
-                          spriteCol: -2,
-                          tag: 'Tuya Smart IoT',
-                          name: tr('Casa Smart', language),
-                          desc: tr('Luzes, tomadas e sensores', language),
-                        },
-                      ] as const
-                    ).map((cardItem, i) => {
-                      const focused = i === dashFocus;
-                      const gradTop = mixRgb(theme.elevated, theme.accent, focused ? 0.22 : 0.1);
+                  {/* Adaptive Category Card Area (Original Grid + 4 Redesigned Secret UI Styles) */}
+                  {(() => {
+                    const homeCards = [
+                      {
+                        kind: 'media',
+                        spriteCol: 0,
+                        tag: tr('LRC & Cinema', language),
+                        name: tr('Músicas e Vídeos', language),
+                        desc: tr('Áudio, vídeo e letras', language),
+                      },
+                      {
+                        kind: 'folder',
+                        spriteCol: 2,
+                        tag: 'Gerenciador',
+                        name: tr('Arquivos', language),
+                        desc: 'Raiz, Editor, .sh e 7-Zip',
+                      },
+                      {
+                        kind: 'radio',
+                        spriteCol: 3,
+                        tag: tr('Radio Browser', language),
+                        name: tr('Rádio Online', language),
+                        desc: tr('Estações do mundo', language),
+                      },
+                      {
+                        kind: 'iptv',
+                        spriteCol: 4,
+                        tag: tr('TV Online', language),
+                        name: tr('IPTV', language),
+                        desc: tr('Canais ao vivo', language),
+                      },
+                      {
+                        kind: 'news',
+                        spriteCol: -1,
+                        tag: tr('Brasil · Ao vivo', language),
+                        name: tr('Notícias & Placar', language),
+                        desc: tr('Últimas do dia e jogos', language),
+                      },
+                      {
+                        kind: 'smarthome',
+                        spriteCol: -2,
+                        tag: 'Tuya Smart IoT',
+                        name: tr('Casa Smart', language),
+                        desc: tr('Luzes, tomadas e sensores', language),
+                      },
+                    ] as const;
+
+                    const uiStyle = theme.uiStyle ?? 'original';
+
+                    if (uiStyle === 'hifi') {
+                      const activeCard = homeCards[dashFocus] ?? homeCards[0];
                       return (
-                        <button
-                          key={cardItem.kind}
-                          type="button"
-                          onMouseEnter={() => setDashFocus(i)}
-                          onClick={() => {
-                            playUiSfx('confirm');
-                            openDashboardCard(i);
-                          }}
-                          style={{
-                            borderRadius: 16,
-                            border: focused
-                              ? `2px solid ${theme.accent}`
-                              : `1px solid ${themeHairline(theme)}`,
-                            background: `linear-gradient(180deg, ${gradTop} 0%, ${theme.panel} 100%)`,
-                            boxShadow: focused
-                              ? `0 6px 22px ${rgbToRgba(theme.accent, 0.38)}`
-                              : undefined,
-                          }}
-                          className={`relative text-left p-2.5 @min-[520px]:p-3 min-h-[86px] @min-[520px]:min-h-[96px] @min-[820px]:min-h-[112px] flex flex-col justify-between cursor-pointer kp-tile-anim active:scale-[0.98] ${
-                            focused ? '-translate-y-[2px]' : 'hover:-translate-y-[1px]'
-                          }`}
-                        >
-                          <div className="flex items-start gap-2 @min-[520px]:gap-2.5">
-                            <div
-                              style={{
-                                width: 36,
-                                height: 36,
-                                borderRadius: 12,
-                                backgroundColor: rgbToRgba(theme.bg, 0.65),
-                                border: `1px solid ${mixRgb(theme.panel, theme.text, 0.09)}`,
-                              }}
-                              className="flex items-center justify-center shrink-0"
-                            >
-                              {cardItem.spriteCol === -1 ? (
-                                <Newspaper style={{ color: theme.accent }} className="w-5 h-5" />
-                              ) : cardItem.spriteCol === -2 ? (
-                                <Lightbulb style={{ color: theme.accent }} className="w-5 h-5" />
-                              ) : (
-                                <KpSprite
-                                  sheet="categorias"
-                                  col={cardItem.spriteCol}
-                                  themeIndex={themeIndex}
-                                  size={24}
-                                />
-                              )}
-                            </div>
-                            <div className="min-w-0 flex-1 pt-0.5">
-                              <div
-                                style={{ color: theme.accent }}
-                                className="text-[10px] @min-[520px]:text-[10.5px] font-bold leading-tight truncate pr-4"
-                              >
-                                {cardItem.tag}
-                              </div>
-                            </div>
-                            <div className="absolute right-2.5 top-2.5 @min-[520px]:right-3 @min-[520px]:top-3">
-                              <TileArrow color={focused ? theme.accent : theme.dim} size={11} />
-                            </div>
+                        <div className="grid grid-cols-1 @min-[480px]:grid-cols-[1.15fr_1fr] gap-2.5 flex-1 min-h-0 items-stretch">
+                          {/* Hi-Fi Vertical Source Rail */}
+                          <div className="flex flex-col justify-between gap-1.5">
+                            {homeCards.map((cardItem, i) => {
+                              const focused = i === dashFocus;
+                              return (
+                                <button
+                                  key={cardItem.kind}
+                                  type="button"
+                                  onMouseEnter={() => setDashFocus(i)}
+                                  onClick={() => {
+                                    playUiSfx('confirm');
+                                    openDashboardCard(i);
+                                  }}
+                                  style={modernCardStyle(theme, focused, 6, theme.panel)}
+                                  className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-all"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span
+                                      style={{
+                                        color: focused ? theme.accent : theme.dim,
+                                      }}
+                                      className="text-[10px] font-mono font-bold tabular-nums shrink-0"
+                                    >
+                                      0{i + 1}
+                                    </span>
+                                    <span
+                                      style={{ color: focused ? theme.text : theme.muted }}
+                                      className="text-[13px] font-extrabold truncate"
+                                    >
+                                      {cardItem.name}
+                                    </span>
+                                  </div>
+                                  <span
+                                    style={{ color: focused ? theme.accent : theme.dim }}
+                                    className="text-[9.5px] font-bold uppercase tracking-wider shrink-0"
+                                  >
+                                    {cardItem.tag}
+                                  </span>
+                                </button>
+                              );
+                            })}
                           </div>
 
-                          <div className="mt-2">
-                            <div
-                              style={{ color: theme.text }}
-                              className="text-[15.5px] @min-[520px]:text-[17px] font-extrabold leading-tight truncate"
-                            >
-                              {cardItem.name}
+                          {/* Hi-Fi Analog Spotlight + VU Console */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playUiSfx('confirm');
+                              openDashboardCard(dashFocus);
+                            }}
+                            style={modernPanelStyle(theme, 8)}
+                            className="p-3.5 flex flex-col justify-between text-left cursor-pointer transition-all hover:brightness-105"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div
+                                style={{
+                                  width: 44,
+                                  height: 44,
+                                  borderRadius: 8,
+                                  backgroundColor: rgbToRgba(theme.accent, 0.16),
+                                  border: `1px solid ${rgbToRgba(theme.accent, 0.4)}`,
+                                }}
+                                className="flex items-center justify-center shrink-0"
+                              >
+                                {activeCard.spriteCol === -1 ? (
+                                  <Newspaper style={{ color: theme.accent }} className="w-6 h-6" />
+                                ) : activeCard.spriteCol === -2 ? (
+                                  <Lightbulb style={{ color: theme.accent }} className="w-6 h-6" />
+                                ) : (
+                                  <KpSprite
+                                    sheet="categorias"
+                                    col={activeCard.spriteCol}
+                                    themeIndex={effectiveThemeIndex}
+                                    size={26}
+                                  />
+                                )}
+                              </div>
+                              <span
+                                style={{
+                                  backgroundColor: theme.accent,
+                                  color: theme.accentFg ?? theme.bg,
+                                  borderRadius: 4,
+                                }}
+                                className="px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider"
+                              >
+                                CH 0{dashFocus + 1} · {activeCard.tag}
+                              </span>
                             </div>
-                            <div style={{ color: theme.muted }} className="text-[10.5px] truncate mt-0.5">
-                              {cardItem.desc}
+
+                            <div className="my-2">
+                              <div
+                                style={{ color: theme.text }}
+                                className="text-[19px] font-black tracking-tight leading-tight"
+                              >
+                                {activeCard.name}
+                              </div>
+                              <div
+                                style={{ color: theme.muted }}
+                                className="text-[11.5px] mt-1 leading-snug"
+                              >
+                                {activeCard.desc}
+                              </div>
                             </div>
-                          </div>
-                        </button>
+
+                            <div className="pt-2 border-t" style={{ borderColor: rgbToRgba(theme.accent, 0.2) }}>
+                              <div className="flex items-center justify-between mb-1.5">
+                                <span
+                                  style={{ color: theme.dim }}
+                                  className="text-[9px] font-mono uppercase tracking-widest"
+                                >
+                                  VU LEVEL
+                                </span>
+                                <span
+                                  style={{ color: theme.accent }}
+                                  className="text-[10px] font-extrabold uppercase"
+                                >
+                                  B · Abrir
+                                </span>
+                              </div>
+                              <AudioVisualizer
+                                theme={theme}
+                                bars={24}
+                                active={isPlaying && !isPaused}
+                                width={196}
+                                height={16}
+                              />
+                            </div>
+                          </button>
+                        </div>
                       );
-                    })}
-                  </div>
+                    }
+
+                    return (
+                      <div className="grid grid-cols-2 @min-[520px]:grid-cols-3 gap-2.5 @min-[520px]:gap-3.5 flex-1 content-center">
+                        {homeCards.map((cardItem, i) => {
+                          const focused = i === dashFocus;
+                          const isSolidFocus =
+                            focused &&
+                            (uiStyle === 'blade' ||
+                              uiStyle === 'editorial' ||
+                              uiStyle === 'cinema');
+                          const accentFg = theme.accentFg ?? theme.bg;
+                          const tileRadius =
+                            uiStyle === 'blade'
+                              ? 4
+                              : uiStyle === 'editorial'
+                              ? 6
+                              : uiStyle === 'cinema'
+                              ? 18
+                              : 16;
+                          const gradTop = mixRgb(theme.elevated, theme.accent, focused ? 0.22 : 0.1);
+                          const tileStyle: React.CSSProperties =
+                            uiStyle === 'blade'
+                              ? focused
+                                ? {
+                                    borderRadius: tileRadius,
+                                    border: `2px solid ${theme.accent}`,
+                                    backgroundColor: theme.accent,
+                                    boxShadow: `0 0 0 1px ${theme.accent}`,
+                                  }
+                                : {
+                                    borderRadius: tileRadius,
+                                    border: `1px solid ${rgbToRgba(theme.text, 0.12)}`,
+                                    backgroundColor: theme.panel,
+                                  }
+                              : uiStyle === 'editorial'
+                              ? focused
+                                ? {
+                                    borderRadius: tileRadius,
+                                    border: `2px solid ${theme.text}`,
+                                    backgroundColor: theme.accent,
+                                    boxShadow: '3px 3px 0 rgba(22, 21, 20, 0.85)',
+                                  }
+                                : {
+                                    borderRadius: tileRadius,
+                                    border: `1px solid ${rgbToRgba(theme.text, 0.16)}`,
+                                    backgroundColor: theme.panel,
+                                  }
+                              : uiStyle === 'cinema'
+                              ? focused
+                                ? {
+                                    borderRadius: tileRadius,
+                                    border: `1.5px solid ${rgbToRgba(theme.text, 0.36)}`,
+                                    background: `linear-gradient(145deg, ${theme.accent} 0%, ${mixRgb(theme.accent, theme.bg, 0.35)} 100%)`,
+                                    boxShadow: `0 10px 26px ${rgbToRgba(theme.accent, 0.42)}`,
+                                  }
+                                : {
+                                    borderRadius: tileRadius,
+                                    border: `1px solid ${rgbToRgba(theme.text, 0.13)}`,
+                                    background: `linear-gradient(160deg, ${rgbToRgba(theme.elevated, 0.72)} 0%, ${rgbToRgba(theme.panel, 0.58)} 100%)`,
+                                  }
+                              : {
+                                  borderRadius: tileRadius,
+                                  border: focused
+                                    ? `2px solid ${theme.accent}`
+                                    : `1px solid ${themeHairline(theme)}`,
+                                  background: `linear-gradient(180deg, ${gradTop} 0%, ${theme.panel} 100%)`,
+                                  boxShadow: focused
+                                    ? `0 6px 22px ${rgbToRgba(theme.accent, 0.38)}`
+                                    : undefined,
+                                };
+
+                          const titleColor = isSolidFocus ? accentFg : theme.text;
+                          const subColor = isSolidFocus ? rgbToRgba(accentFg, 0.78) : theme.muted;
+                          const tagColor = isSolidFocus ? accentFg : theme.accent;
+                          const arrowColor = isSolidFocus ? accentFg : focused ? theme.accent : theme.dim;
+                          const iconTint = isSolidFocus ? accentFg : theme.accent;
+
+                          return (
+                            <button
+                              key={cardItem.kind}
+                              type="button"
+                              onMouseEnter={() => setDashFocus(i)}
+                              onClick={() => {
+                                playUiSfx('confirm');
+                                openDashboardCard(i);
+                              }}
+                              style={tileStyle}
+                              className={`relative text-left p-2.5 @min-[520px]:p-3 min-h-[86px] @min-[520px]:min-h-[96px] @min-[820px]:min-h-[112px] flex flex-col justify-between cursor-pointer kp-tile-anim active:scale-[0.98] ${
+                                focused ? '-translate-y-[2px]' : 'hover:-translate-y-[1px]'
+                              }`}
+                            >
+                              <div className="flex items-start gap-2 @min-[520px]:gap-2.5">
+                                <div
+                                  style={{
+                                    width: 36,
+                                    height: 36,
+                                    borderRadius: uiStyle === 'blade' ? 3 : uiStyle === 'editorial' ? 5 : 12,
+                                    backgroundColor: isSolidFocus
+                                      ? rgbToRgba(accentFg, 0.14)
+                                      : rgbToRgba(theme.bg, 0.65),
+                                    border: `1px solid ${
+                                      isSolidFocus
+                                        ? rgbToRgba(accentFg, 0.25)
+                                        : mixRgb(theme.panel, theme.text, 0.09)
+                                    }`,
+                                  }}
+                                  className="flex items-center justify-center shrink-0"
+                                >
+                                  {cardItem.spriteCol === -1 ? (
+                                    <Newspaper style={{ color: iconTint }} className="w-5 h-5" />
+                                  ) : cardItem.spriteCol === -2 ? (
+                                    <Lightbulb style={{ color: iconTint }} className="w-5 h-5" />
+                                  ) : (
+                                    <KpSprite
+                                      sheet="categorias"
+                                      col={cardItem.spriteCol}
+                                      themeIndex={isSolidFocus ? (uiStyle === 'blade' ? 2 : 0) : effectiveThemeIndex}
+                                      size={24}
+                                    />
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1 pt-0.5">
+                                  <div
+                                    style={{ color: tagColor }}
+                                    className="text-[10px] @min-[520px]:text-[10.5px] font-bold leading-tight truncate pr-4"
+                                  >
+                                    {cardItem.tag}
+                                  </div>
+                                </div>
+                                <div className="absolute right-2.5 top-2.5 @min-[520px]:right-3 @min-[520px]:top-3">
+                                  <TileArrow color={arrowColor} size={11} />
+                                </div>
+                              </div>
+
+                              <div className="mt-2">
+                                <div
+                                  style={{ color: titleColor }}
+                                  className="text-[15.5px] @min-[520px]:text-[17px] font-extrabold leading-tight truncate"
+                                >
+                                  {cardItem.name}
+                                </div>
+                                <div style={{ color: subColor }} className="text-[10.5px] truncate mt-0.5">
+                                  {cardItem.desc}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
 
                   {/* Bottom Large Area: DEFAULT = Large Open-Meteo Weather Card | INVERTED = Full Now Playing Player */}
                   {!homeLayoutInverted ? (
@@ -5161,7 +5434,8 @@ export default function App() {
               <OptionsMenu
                 ref={optionsRef}
                 theme={theme}
-                themeIndex={themeIndex}
+                themeIndex={effectiveThemeIndex}
+                secretThemesUnlocked={secretThemesUnlocked}
                 language={language}
                 locationLabel={locationLabel}
                 toast={toast}
@@ -5515,8 +5789,9 @@ export default function App() {
           const androidNode = (
             <AndroidPlayerApp
               theme={theme}
-              themeIndex={themeIndex}
+              themeIndex={effectiveThemeIndex}
               setThemeIndex={setThemeIndex}
+              secretThemesUnlocked={secretThemesUnlocked}
               language={language}
               setLanguage={setLanguage}
               audioTracks={audioTracks}

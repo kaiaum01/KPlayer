@@ -35,7 +35,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { KP_THEMES, type KpTheme } from '../themes';
+import { getVisibleThemes, type KpTheme } from '../themes';
 import { LANGUAGE_NAMES, TERMS_PAGES, tr } from '../i18n';
 import type {
   AppUpdateStatus,
@@ -63,6 +63,7 @@ export interface AndroidPlayerAppProps {
   theme: KpTheme;
   themeIndex: number;
   setThemeIndex: (idx: number) => void;
+  secretThemesUnlocked?: boolean;
   language: LanguageCode;
   setLanguage: (lang: LanguageCode) => void;
   audioTracks: MediaTrack[];
@@ -130,6 +131,7 @@ export const AndroidPlayerApp: React.FC<AndroidPlayerAppProps> = ({
   theme,
   themeIndex,
   setThemeIndex,
+  secretThemesUnlocked = false,
   language,
   setLanguage,
   audioTracks,
@@ -250,7 +252,7 @@ export const AndroidPlayerApp: React.FC<AndroidPlayerAppProps> = ({
   const [detailTab, setDetailTab] = useState<'stats' | 'events' | 'lineups'>('stats');
   const [detailLoading, setDetailLoading] = useState(false);
 
-  const isLightTheme = themeIndex === 2 || themeIndex === 3;
+  const isLightTheme = Boolean(theme.isLight);
   const subtleBorder = isLightTheme ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.08)';
   const surfaceGlass = rgbToRgba(theme.panel, isLightTheme ? 0.94 : 0.9);
 
@@ -2077,21 +2079,23 @@ export const AndroidPlayerApp: React.FC<AndroidPlayerAppProps> = ({
                 )}
               </section>
 
-              {/* 7 Theme Swatches */}
+              {/* Theme Swatches */}
               <section>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[13.5px] font-bold">7 Temas de Cores</span>
+                  <span className="text-[13.5px] font-bold">
+                    {getVisibleThemes(secretThemesUnlocked).length} Temas
+                  </span>
                   <span className="text-[12px]" style={{ color: theme.accent }}>
                     {tr(theme.name, language)}
                   </span>
                 </div>
                 <div
-                  className="p-3 rounded-2xl flex items-center justify-between"
+                  className="p-3 rounded-2xl flex items-center flex-wrap gap-2"
                   style={{ backgroundColor: theme.panel, border: `1px solid ${subtleBorder}` }}
                 >
-                  {KP_THEMES.map((tItem, idx) => {
+                  {getVisibleThemes(secretThemesUnlocked).map((tItem, idx) => {
                     const chosen = idx === themeIndex;
-                    const light = idx === 2 || idx === 3;
+                    const light = Boolean(tItem.isLight);
                     return (
                       <button
                         key={tItem.id}

@@ -1,5 +1,5 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
-import { KP_THEMES, type KpTheme } from '../themes';
+import { getVisibleThemes, type KpTheme } from '../themes';
 import { LANGUAGE_NAMES, tr } from '../i18n';
 import type {
   AppUpdateStatus,
@@ -58,6 +58,7 @@ export type OptionSectionId =
 export interface OptionsMenuProps {
   theme: KpTheme;
   themeIndex: number;
+  secretThemesUnlocked?: boolean;
   language: LanguageCode;
   locationLabel: string;
   toast: string | null;
@@ -177,6 +178,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
   const {
     theme,
     themeIndex,
+    secretThemesUnlocked = false,
     language,
     locationLabel,
     toast,
@@ -957,10 +959,11 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     }
 
     if (section === 'theme') {
-      return KP_THEMES.map((t, idx) => ({
+      return getVisibleThemes(secretThemesUnlocked).map((t, idx) => ({
         id: `theme-${idx}`,
         label: tr(t.name, language),
         accentDot: t.accent,
+        badge: t.secret ? 'NOVA UI' : undefined,
         selected: idx === themeIndex,
         value: idx === themeIndex ? 'Ativo' : undefined,
         onSelect: () => onSetThemeIndex(idx),
@@ -1054,6 +1057,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     theme.name,
     theme.accent,
     themeIndex,
+    secretThemesUnlocked,
     language,
     activeDisplayLabel,
     weatherSummary,
