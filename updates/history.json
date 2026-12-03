@@ -5,9 +5,9 @@
     {
       "version": "2.1.9",
       "releaseTag": "v2.1.9",
-      "releasedAt": "2026-12-02T23:18:44Z",
+      "releasedAt": "2026-12-03T05:01:07Z",
       "r36s": "updates/v2.1.9/KPlayer-v2.1.9-R36S.zip",
-      "sha256": "cc0eff4fb947cf4e1bd9d6c213f336ccf74702de17be6b29477a1d707cb2cd4b",
+      "sha256": "dbbf87e8d8ef5a021888d4b8ab040e97b5db68670754dcc48fb6584fba5dbfa4",
       "notes": [
         "Casa Smart — Login Exclusivo por QR Code Smart Life (Região US):",
         "Limpeza completa de credenciais antigas de API Tuya Cloud, tuya.cfg e cadastros manuais/LAN.",
