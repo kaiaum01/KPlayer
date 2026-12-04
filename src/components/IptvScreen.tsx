@@ -16,7 +16,7 @@ import type {
   UserPlaylistSource,
 } from '../types';
 import type { KpTheme } from '../themes';
-import { tr } from '../i18n';
+import { getRegionForLanguage, tr } from '../i18n';
 import { HeaderBar } from './HeaderBar';
 import {
   FooterBar,
@@ -136,8 +136,8 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
 
   const [view, setView] = useState<IptvView>('categories');
 
-  // Categories per source (cached client-side to keep tab switches instant)
-  const catCacheRef = useRef<Map<IptvSourceKey, CategoriesPayload>>(new Map());
+  // Categories per source+lang (cached client-side to keep tab switches instant)
+  const catCacheRef = useRef<Map<string, CategoriesPayload>>(new Map());
   const [categories, setCategories] = useState<IptvCategory[]>([]);
   const [totalSourceCount, setTotalSourceCount] = useState<number>(0);
   const [userPlaylists, setUserPlaylists] = useState<UserPlaylistSource[]>([]);
@@ -237,7 +237,9 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
   }, []);
 
   const loadCategories = useCallback(async (src: IptvSourceKey, force = false) => {
-    const cached = catCacheRef.current.get(src);
+    const apiLang = getRegionForLanguage(language).apiLang;
+    const cacheKey = src === 'canais' ? `${src}:${apiLang}` : src;
+    const cached = catCacheRef.current.get(cacheKey);
     if (!force && cached) {
       setCategories(cached.categories);
       setTotalSourceCount(cached.totalCount);
@@ -247,7 +249,8 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
     }
     setCatLoading(true);
     try {
-      const r = await fetch(`/api/iptv/categories?source=${src}${force ? '&refresh=1' : ''}`);
+      const langParam = src === 'canais' ? `&lang=${apiLang}` : '';
+      const r = await fetch(`/api/iptv/categories?source=${src}${langParam}${force ? '&refresh=1' : ''}`);
       const d = (await r.json()) as CategoriesPayload;
       const payload: CategoriesPayload = {
         source: src,
@@ -256,7 +259,7 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
         categories: Array.isArray(d.categories) ? d.categories : [],
         userPlaylists: Array.isArray(d.userPlaylists) ? d.userPlaylists : [],
       };
-      catCacheRef.current.set(src, payload);
+      catCacheRef.current.set(cacheKey, payload);
       setCategories(payload.categories);
       setTotalSourceCount(payload.totalCount);
       setUserPlaylists(payload.userPlaylists ?? []);
@@ -266,7 +269,7 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
     } finally {
       setCatLoading(false);
     }
-  }, []);
+  }, [language]);
 
   const selectAdultProvider = useCallback((prov: 'pornhub' | 'xvideos') => {
     setAdultProvider(prov);

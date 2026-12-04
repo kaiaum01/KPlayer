@@ -842,7 +842,7 @@ async function fetchTextTimeout(url: string, timeoutMs = 14_000): Promise<string
   try {
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'KPlayer-R36S/2.1.9' },
+      headers: { 'User-Agent': 'KPlayer-R36S/2.2.0' },
     });
     clearTimeout(timer);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -1708,7 +1708,7 @@ async function fetchXmltvTextBounded(url: string, timeoutMs = 15_000): Promise<s
   try {
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'KPlayer-EPG/2.1.9' },
+      headers: { 'User-Agent': 'KPlayer-EPG/2.2.0' },
     });
     clearTimeout(timer);
     if (!res.ok) return '';
@@ -2147,7 +2147,8 @@ async function loadSaimoSeriesShard(
 
 async function getIptvCategories(
   source: 'canais' | 'filmes' | 'series' | 'usuario',
-  force = false
+  force = false,
+  preferredLang = 'pt'
 ): Promise<{
   source: string;
   sourceUrl: string;
@@ -2163,17 +2164,50 @@ async function getIptvCategories(
     ]);
 
     const categories: IptvCategory[] = [];
+    const prefMap: Record<string, string> = {
+      pt: 'Portuguese',
+      en: 'English',
+      es: 'Spanish',
+      ru: 'Russian',
+      fr: 'French',
+      de: 'German',
+    };
+    const primaryLang = prefMap[preferredLang.toLowerCase()] ?? 'Portuguese';
+    const langSectionTitle: Record<string, string> = {
+      pt: 'Idiomas de TV',
+      en: 'TV Languages',
+      es: 'Idiomas de TV',
+      ru: 'Языки ТВ',
+      fr: 'Langues TV',
+      de: 'TV-Sprachen',
+    };
+    const sectionLabel = langSectionTitle[preferredLang.toLowerCase()] ?? 'Idiomas de TV';
 
-    // 1) FIRST: ALL supported TV languages (Português / Brasil with Saimo first!)
+    // 1) FIRST: User's regional language, then Português / Brasil (Saimo + IPTV-Org), then ALL supported TV languages
+    if (primaryLang !== 'Portuguese') {
+      const primaryList = orgLang.byLang.get(primaryLang) ?? [];
+      if (primaryList.length > 0) {
+        categories.push({
+          id: `lang:${primaryLang}`,
+          name: formatIptvLangLabel(primaryLang),
+          count: primaryList.length,
+          section: sectionLabel,
+        });
+      }
+    }
+
     categories.push({
       id: 'lang:Portuguese',
       name: formatIptvLangLabel('Portuguese'),
       count: brMerged.length,
-      section: 'Idiomas de TV',
+      section: sectionLabel,
     });
 
     const otherLangs = Array.from(orgLang.byLang.entries())
-      .filter(([lang, list]) => lang !== 'Portuguese' && lang !== 'Undefined' && list.length > 0)
+      .filter(
+        ([lang, list]) =>
+          lang !== 'Portuguese' && lang !== primaryLang && lang !== 'Undefined' && list.length > 0
+      )
       .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], 'pt-BR'));
 
     for (const [lang, list] of otherLangs) {
@@ -2181,7 +2215,7 @@ async function getIptvCategories(
         id: `lang:${lang}`,
         name: formatIptvLangLabel(lang),
         count: list.length,
-        section: 'Idiomas de TV',
+        section: sectionLabel,
       });
     }
 
@@ -2191,7 +2225,7 @@ async function getIptvCategories(
         id: 'lang:Undefined',
         name: formatIptvLangLabel('Undefined'),
         count: undefList.length,
-        section: 'Idiomas de TV',
+        section: sectionLabel,
       });
     }
 
@@ -2599,7 +2633,7 @@ async function fetchJsonWithFallback(paths: string[], timeoutMs = 8000): Promise
     try {
       const res = await fetch(url, {
         signal: controller.signal,
-        headers: { 'User-Agent': 'KPlayer-R36S/2.1.9' },
+        headers: { 'User-Agent': 'KPlayer-R36S/2.2.0' },
       });
       clearTimeout(timer);
       if (res.ok) return await res.json();
@@ -2620,7 +2654,7 @@ async function createServer() {
   app.use('/sprites', express.static(path.join(__dirname, 'ports', 'kplayer', 'sprites')));
   app.use('/fonts', express.static(path.join(__dirname, 'extras', 'fontes-modernas')));
 
-  const r36sZipFilename = 'KPlayer-v2.1.9-R36S.zip';
+  const r36sZipFilename = 'KPlayer-v2.2.0-R36S.zip';
   const r36sZipPath = path.join(__dirname, 'releases', r36sZipFilename);
   const r36sShaPath = `${r36sZipPath}.sha256`;
 
@@ -2635,14 +2669,14 @@ async function createServer() {
       }
       return res.json({
         ready: true,
-        version: '2.1.9',
+        version: '2.2.0',
         filename: r36sZipFilename,
         sizeBytes: stat.size,
         sha256,
         arch: 'ARM64 (aarch64-linux-gnu / dArkOS / PortMaster)',
       });
     } catch {
-      return res.status(404).json({ ready: false, version: '2.1.9', filename: r36sZipFilename });
+      return res.status(404).json({ ready: false, version: '2.2.0', filename: r36sZipFilename });
     }
   });
 
@@ -2727,7 +2761,7 @@ async function createServer() {
     } catch {
       // Fallback below
     }
-    return '2.1.9';
+    return '2.2.0';
   }
 
   async function readLocalUpdateManifest(): Promise<Record<string, unknown> | null> {
@@ -3089,13 +3123,16 @@ async function createServer() {
 
   app.get('/api/radio', async (req, res) => {
     const cat = String(req.query.category ?? '0');
-    const cached = radioCache.get(cat);
+    const rawCountry = String(req.query.country ?? 'BR').trim().toUpperCase();
+    const country = /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : 'BR';
+    const cacheKey = cat === '0' ? `0:${country}` : cat;
+    const cached = radioCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < 5 * 60_000) {
       return res.json({ stations: cached.data });
     }
 
     const endpoints: Record<string, string> = {
-      '0': '/json/stations/bycountrycodeexact/BR?order=clickcount&reverse=true&limit=40&hidebroken=true',
+      '0': `/json/stations/bycountrycodeexact/${country}?order=clickcount&reverse=true&limit=40&hidebroken=true`,
       '1': '/json/stations/topclick/40?hidebroken=true',
       '2': '/json/stations/bytag/pop?order=clickcount&reverse=true&limit=40&hidebroken=true',
       '3': '/json/stations/bytag/rock?order=clickcount&reverse=true&limit=40&hidebroken=true',
@@ -3123,7 +3160,7 @@ async function createServer() {
         }))
         .filter((s) => s.url.startsWith('http://') || s.url.startsWith('https://'));
 
-      radioCache.set(cat, { ts: Date.now(), data: stations });
+      radioCache.set(cacheKey, { ts: Date.now(), data: stations });
       return res.json({ stations });
     } catch {
       return res.status(502).json({ stations: cached?.data ?? [], error: 'offline' });
@@ -3143,6 +3180,7 @@ async function createServer() {
         ? 'adult18'
         : 'canais';
     const force = req.query.refresh === '1';
+    const preferredLang = String(req.query.lang ?? 'pt').trim().toLowerCase().slice(0, 4);
     try {
       if (source === 'adult18') {
         const payload = await getAdultCategories(force);
@@ -3152,7 +3190,7 @@ async function createServer() {
         const payload = await getXVideosCategories(force);
         return res.json(payload);
       }
-      const payload = await getIptvCategories(source, force);
+      const payload = await getIptvCategories(source, force, preferredLang);
       if (source === 'canais' || source === 'usuario') {
         // Warm XMLTV EPG index in background so live channel items resolve instantly
         void loadEpgIndex(false).catch(() => {});
@@ -3484,7 +3522,7 @@ async function createServer() {
         try {
           const r = await fetch(
             `https://site.api.espn.com/apis/site/v2/sports/soccer/${lg.id}/scoreboard`,
-            { signal: controller.signal, headers: { 'User-Agent': 'KPlayer-R36S/2.1.9' } }
+            { signal: controller.signal, headers: { 'User-Agent': 'KPlayer-R36S/2.2.0' } }
           );
           clearTimeout(timer);
           if (!r.ok) return;
@@ -3595,7 +3633,7 @@ async function createServer() {
     try {
       const r = await fetch(
         `https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/summary?event=${id}`,
-        { signal: controller.signal, headers: { 'User-Agent': 'KPlayer-R36S/2.1.9' } }
+        { signal: controller.signal, headers: { 'User-Agent': 'KPlayer-R36S/2.2.0' } }
       );
       clearTimeout(timer);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -3793,7 +3831,7 @@ async function createServer() {
     try {
       const r = await fetch('https://ipwho.is/', {
         signal: controller.signal,
-        headers: { 'User-Agent': 'KPlayer-Weather/2.1.9' },
+        headers: { 'User-Agent': 'KPlayer-Weather/2.2.0' },
       });
       const data = (await r.json()) as {
         success?: boolean;
@@ -3888,7 +3926,7 @@ async function createServer() {
       const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=pt&format=json`;
       const upstream = await fetch(url, {
         signal: controller.signal,
-        headers: { 'User-Agent': 'KPlayer-Weather/2.1.9' },
+        headers: { 'User-Agent': 'KPlayer-Weather/2.2.0' },
       });
       clearTimeout(timer);
       if (!upstream.ok) return res.status(502).json({ results: [], error: 'geocoding_unavailable' });
@@ -3951,7 +3989,7 @@ async function createServer() {
         `&timezone=auto&forecast_days=7`;
       const upstream = await fetch(apiUrl, {
         signal: controller.signal,
-        headers: { 'User-Agent': 'KPlayer-Weather/2.1.9' },
+        headers: { 'User-Agent': 'KPlayer-Weather/2.2.0' },
       });
       clearTimeout(timer);
       if (!upstream.ok) return res.status(502).json({ error: 'weather_unavailable' });
@@ -4218,7 +4256,7 @@ async function createServer() {
         });
         const upstream = await fetch(`https://newsdata.io/api/1/latest?${params.toString()}`, {
           signal: controller.signal,
-          headers: { 'User-Agent': 'KPlayer-R36S/2.1.9', Accept: 'application/json' },
+          headers: { 'User-Agent': 'KPlayer-R36S/2.2.0', Accept: 'application/json' },
         });
         clearTimeout(timer);
         if (upstream.ok) {
@@ -4495,19 +4533,19 @@ async function createServer() {
 
       await writeIfMissing(
         'roms/ports/kplayer/settings.cfg',
-        'theme=0\nvisualizer=0\nkey_sfx=1\nbg_audio=0\nversion=2.1.9\n'
+        'theme=0\nvisualizer=0\nkey_sfx=1\nbg_audio=0\nversion=2.2.0\n'
       );
       await writeIfMissing(
         'roms/ports/kplayer/changelog.txt',
-        'KPlayer v2.1.9 (R36S)\n- Casa Smart: login exclusivo via QR Code Smart Life (regiao US) com Codigo do Usuario digitado no proprio app\n- Mini-Player nativo corrigido (L3 + R3) com suporte a 0 faixas, gamecontrollerdb e fallback seguro\n- Central unificada Noticias & Esporte (Placar da Bola + Noticias)\n'
+        'KPlayer v2.2.0 (R36S)\n- 6 idiomas completos: Portugues (BR), English, Espanol, Russkii, Francais e Deutsch com deteccao regional\n- Correcoes completas de traducao em ingles e espanhol + radios e canais IPTV adaptados por regiao\n- Repositorio IPTV-Org (index.m3u) com todos os idiomas de TV suportados e lista brasileira Saimo\n'
       );
       await writeIfMissing(
         'roms/ports/kplayer/guia.html',
-        '<!DOCTYPE html>\n<html lang="pt-BR">\n<head>\n  <meta charset="UTF-8" />\n  <title>Guia R36S — KPlayer v2.1.9</title>\n</head>\n<body>\n  <h1>KPlayer R36S v2.1.9</h1>\n  <p>Casa Smart (Smart Life via QR Code US), Noticias &amp; Esporte unificados e Mini-Player nativo nos ports (L3 + R3).</p>\n</body>\n</html>\n'
+        '<!DOCTYPE html>\n<html lang="pt-BR">\n<head>\n  <meta charset="UTF-8" />\n  <title>Guia R36S — KPlayer v2.2.0</title>\n</head>\n<body>\n  <h1>KPlayer R36S v2.2.0</h1>\n  <p>6 idiomas com adaptacao regional, IPTV-Org multi-idiomas + Brasil Saimo, Casa Smart e Mini-Player nativo nos ports (L3 + R3).</p>\n</body>\n</html>\n'
       );
       await writeIfMissing(
         'roms/ports/gamelist.xml',
-        '<?xml version="1.0" encoding="UTF-8"?>\n<gameList>\n  <game>\n    <path>./KPlayer.sh</path>\n    <name>KPlayer</name>\n    <desc>Player de mídia, rádio, IPTV, notícias, placar, Casa Smart e gerenciador de arquivos para R36S.</desc>\n  </game>\n  <game>\n    <path>./IniciarJogo.sh</path>\n    <name>Demo PortMaster R36S</name>\n    <desc>Script .sh de exemplo para testar abertura com ou sem Mini-Player KPlayer v2.1.9.</desc>\n  </game>\n</gameList>\n'
+        '<?xml version="1.0" encoding="UTF-8"?>\n<gameList>\n  <game>\n    <path>./KPlayer.sh</path>\n    <name>KPlayer</name>\n    <desc>Player de mídia, rádio, IPTV, notícias, placar, Casa Smart e gerenciador de arquivos para R36S.</desc>\n  </game>\n  <game>\n    <path>./IniciarJogo.sh</path>\n    <name>Demo PortMaster R36S</name>\n    <desc>Script .sh de exemplo para testar abertura com ou sem Mini-Player KPlayer v2.2.0.</desc>\n  </game>\n</gameList>\n'
       );
       await writeIfMissing(
         'roms/ports/IniciarJogo.sh',
@@ -4535,7 +4573,7 @@ async function createServer() {
       );
       await writeIfMissing(
         'home/ark/Downloads/LEIA-ME-SENHA.txt',
-        'Arquivos de teste do Gerenciador de Arquivos KPlayer v2.1.9:\n' +
+        'Arquivos de teste do Gerenciador de Arquivos KPlayer v2.2.0:\n' +
           '- Manual-KPlayer-R36S.pdf (Documento PDF multi-pagina compativel com PdfCraft R36S)\n' +
           '- pacote-temas-r36s.zip (ZIP padrão, sem senha)\n' +
           '- backup-protegido.zip (ZIP protegido por senha -> senha: r36s)\n'
@@ -4563,13 +4601,13 @@ async function createServer() {
           ];
           return ops.join('\n') + '\n';
         };
-        const p1 = makePageStream('KPlayer v2.1.9 - Manual R36S (Pagina 1/2)', [
+        const p1 = makePageStream('KPlayer v2.2.0 - Manual R36S (Pagina 1/2)', [
           'Leitor de PDF compativel com PdfCraft R36S (kaiaum01/PdfReader-R36s).',
           ' ',
-          'Novidades da versao 2.1.9:',
-          '1. Casa Smart: login exclusivo Smart Life QR Code (regiao US) no proprio app.',
-          '2. Mini-Player nativo corrigido (L3 + R3) nos ports e no sistema.',
-          '3. Central Noticias & Esporte unificada e player de video aprimorado.',
+          'Novidades da versao 2.2.0:',
+          '1. 6 idiomas completos: PT-BR, English, Espanol, Russkii, Francais e Deutsch.',
+          '2. Correcoes de ingles/espanhol e adaptacao regional de radios e IPTV.',
+          '3. IPTV-Org (index.m3u) com todos os idiomas de TV + lista Brasil Saimo.',
           '4. Leitor PDF integrado com paginas (L1/R1), zoom (X) e modo texto (Y).',
         ]);
         const p2 = makePageStream('Compatibilidade PdfCraft R36S (Pagina 2/2)', [
@@ -4589,7 +4627,7 @@ async function createServer() {
           '5 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R >>\nendobj\n',
           `6 0 obj\n<< /Length ${Buffer.byteLength(p2, 'latin1')} >>\nstream\n${p2}endstream\nendobj\n`,
           '7 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
-          '8 0 obj\n<< /Title (Manual KPlayer R36S v2.1.9) /Author (KPlayer R36S) >>\nendobj\n',
+          '8 0 obj\n<< /Title (Manual KPlayer R36S v2.2.0) /Author (KPlayer R36S) >>\nendobj\n',
         ];
         let body = '%PDF-1.4\n';
         const offsets: number[] = [0];
@@ -5738,7 +5776,7 @@ async function createServer() {
         };
       }
       const headers: Record<string, string> = {
-        'User-Agent': hostMeta?.userAgent || 'KPlayer-R36S/2.1.9',
+        'User-Agent': hostMeta?.userAgent || 'KPlayer-R36S/2.2.0',
         Accept: '*/*',
       };
       if (hostMeta?.referer) {
@@ -6445,7 +6483,7 @@ async function createServer() {
   }
 
   app.listen(PORT, HOST, () => {
-    console.log(`KPlayer 2.1.9 (R36S) listening on http://${HOST}:${PORT}`);
+    console.log(`KPlayer 2.2.0 (R36S) listening on http://${HOST}:${PORT}`);
   });
 }
 

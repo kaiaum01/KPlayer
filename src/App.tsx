@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getVisibleThemes, KP_THEMES, PUBLIC_THEME_COUNT } from './themes';
-import { LANGUAGE_NAMES, TERMS_PAGES, tr } from './i18n';
+import { detectRegionalLanguage, getRegionForLanguage, LANGUAGE_NAMES, TERMS_PAGES, tr } from './i18n';
 import type {
   AppUpdateStatus,
   EqPresetName,
@@ -81,12 +81,12 @@ import scraperBoxartImg from './assets/images/kplayer_boxart_disc_v208_179539140
 import scraperMarqueeImg from './assets/images/kplayer_marquee_transparent_v208.png';
 import scraperFanartImg from './assets/images/kplayer_fanart_disc_v208_1795391408989.jpg';
 
-const APP_VERSION = '2.1.9';
+const APP_VERSION = '2.2.0';
 const DEFAULT_CHANGELOG_NOTES: string[] = [
-  'Casa Smart limpa: login exclusivo via QR Code oficial do Smart Life (região US), com o Código do Usuário digitado dentro do próprio app.',
-  'Corrigida a comunicação criptografada e listagem de dispositivos da conta Smart Life (US) após o login por QR Code.',
-  'Mini-Player nativo (L3 + R3) corrigido para abrir sempre nos ports e no sistema (suporte a 0 faixas, gamecontrollerdb, GLES/SDL/Surface e fallback /dev/fb0).',
-  'Notícias & Placar da Bola unificados (L1/R1), seção +18 opcional nas Opções do IPTV e Players aprimorados.',
+  'Suporte completo a 6 idiomas: Português (BR), English, Español, Русский, Français e Deutsch.',
+  'Correções completas de tradução em inglês e espanhol, com adaptação automática do idioma, rádios e canais IPTV para a sua região.',
+  'Repositório IPTV-Org (index.m3u) integrado com todos os idiomas de TV suportados no topo e lista brasileira Saimo preservada na categoria Brasil.',
+  'Mini-Player nativo (L3 + R3), Casa Smart via QR Code Smart Life e Gerenciador de Arquivos mantidos e atualizados para a v2.2.0.',
 ];
 
 const TRAINER_DEMO_FALLBACK_TRACKS = [
@@ -161,7 +161,20 @@ function loadStorage<T>(key: string, fallback: T): T {
 
 export default function App() {
   // Persisted preferences matching KPlayer R36S settings.cfg & preferences.cfg
-  const [language, setLanguage] = useState<LanguageCode>(() => loadStorage('kp_lang', 0));
+  const [language, setLanguage] = useState<LanguageCode>(() => {
+    try {
+      const raw = localStorage.getItem('kp_lang');
+      if (raw !== null) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed === 'number' && parsed >= 0 && parsed < LANGUAGE_NAMES.length) {
+          return parsed as LanguageCode;
+        }
+      }
+    } catch {
+      // Fall back to regional auto-detection
+    }
+    return detectRegionalLanguage();
+  });
   const [onboarded, setOnboarded] = useState<boolean>(() => loadStorage('kp_onboarded', false));
   const [secretThemesUnlocked, setSecretThemesUnlocked] = useState<boolean>(() =>
     loadStorage('kp_secret_themes', false)
@@ -913,9 +926,10 @@ export default function App() {
       setBootStep('Preparando rádios, IPTV e Placar da Bola');
       setBootProgress(52);
 
+      const bootRegion = getRegionForLanguage(language);
       const radioTask = Promise.all([
         fetchUserRadios(),
-        fetch('/api/radio?category=0')
+        fetch(`/api/radio?category=0&country=${bootRegion.radioCountryCode}`)
           .then((r) => (r.ok ? r.json() : { stations: [] }))
           .then((d: { stations?: RadioStation[] }) => d.stations ?? [])
           .catch(() => [] as RadioStation[]),
@@ -931,7 +945,7 @@ export default function App() {
         setBootProgress((p) => Math.max(p, 68));
       });
 
-      const iptvTask = fetch('/api/iptv/categories?source=canais')
+      const iptvTask = fetch(`/api/iptv/categories?source=canais&lang=${bootRegion.apiLang}`)
         .then((r) => (r.ok ? r.json() : { totalCount: 0 }))
         .then((d: { totalCount?: number }) => Number(d.totalCount ?? 0))
         .catch(() => 0)
@@ -1453,7 +1467,9 @@ export default function App() {
         setRadioStations(favoriteRadios);
         return;
       }
-      const cached = radioCacheRef.current.get(cat);
+      const region = getRegionForLanguage(language);
+      const cacheKey = cat === 0 ? -100 - language : cat;
+      const cached = radioCacheRef.current.get(cacheKey);
       if (!force && cached && cached.length > 0) {
         setRadioStations(cached);
         setRadioLoading(false);
@@ -1461,10 +1477,11 @@ export default function App() {
       }
       setRadioLoading(true);
       try {
-        const r = await fetch(`/api/radio?category=${cat}`);
+        const countryParam = cat === 0 ? `&country=${region.radioCountryCode}` : '';
+        const r = await fetch(`/api/radio?category=${cat}${countryParam}`);
         const d = (await r.json()) as { stations?: RadioStation[]; error?: string };
         const list = d.stations ?? [];
-        if (list.length > 0) radioCacheRef.current.set(cat, list);
+        if (list.length > 0) radioCacheRef.current.set(cacheKey, list);
         setRadioStations(list);
         if (d.error && list.length === 0) {
           setRadioError(tr('Rádio indisponível', language));
@@ -2167,11 +2184,17 @@ export default function App() {
         if (btn === 'UP' || btn === 'DOWN') {
           setWelcomeFocus((f) => (f === 0 ? 1 : 0));
         } else if (btn === 'LEFT') {
-          if (welcomeFocus === 0) setLanguage(((language + 2) % 3) as LanguageCode);
-          else setThemeIndex((t) => (t + visibleThemes.length - 1) % visibleThemes.length);
+          if (welcomeFocus === 0) {
+            setLanguage(((language + LANGUAGE_NAMES.length - 1) % LANGUAGE_NAMES.length) as LanguageCode);
+          } else {
+            setThemeIndex((t) => (t + visibleThemes.length - 1) % visibleThemes.length);
+          }
         } else if (btn === 'RIGHT') {
-          if (welcomeFocus === 0) setLanguage(((language + 1) % 3) as LanguageCode);
-          else setThemeIndex((t) => (t + 1) % visibleThemes.length);
+          if (welcomeFocus === 0) {
+            setLanguage(((language + 1) % LANGUAGE_NAMES.length) as LanguageCode);
+          } else {
+            setThemeIndex((t) => (t + 1) % visibleThemes.length);
+          }
         } else if (btn === 'L1') {
           setWelcomeFocus(1);
           setThemeIndex((t) => (t + visibleThemes.length - 1) % visibleThemes.length);
@@ -2913,29 +2936,28 @@ export default function App() {
                       }}
                       className="mt-1.5 px-3 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider"
                     >
-                      v2.1.9 • R36S
+                      v2.2.0 • R36S
                     </div>
                   </div>
 
-                  <div className="mt-2.5 kp-boot-rise" style={{ animationDelay: '130ms' }}>
+                  <div className="mt-2 kp-boot-rise" style={{ animationDelay: '130ms' }}>
                     <AudioVisualizer theme={theme} bars={24} width={220} height={14} active={true} />
                   </div>
 
-                  {/* Row 0: Slim Unified Segmented Language Capsule */}
+                  {/* Row 0: Slim Unified 6-Language Capsule (2x3) */}
                   <div
-                    className="mt-3.5 w-full flex flex-col items-center kp-boot-rise"
+                    className="mt-3 w-full flex flex-col items-center kp-boot-rise"
                     style={{ animationDelay: '190ms' }}
                   >
                     <div
                       style={{ color: welcomeFocus === 0 ? theme.accent : theme.muted }}
                       className="text-[10px] font-bold tracking-wider uppercase mb-1.5 transition-colors"
                     >
-                      {tr('Idioma', language)}
+                      {tr('Idioma', language)} • {LANGUAGE_NAMES[language]}
                     </div>
                     <div
                       style={{
-                        ...modernPanelStyle(theme, 19),
-                        height: 38,
+                        ...modernPanelStyle(theme, 16),
                         borderColor:
                           welcomeFocus === 0
                             ? rgbToRgba(theme.accent, 0.65)
@@ -2945,7 +2967,7 @@ export default function App() {
                             ? `0 0 14px ${rgbToRgba(theme.accent, 0.22)}`
                             : undefined,
                       }}
-                      className="w-full max-w-[448px] p-1 grid grid-cols-3 gap-1 items-center transition-all"
+                      className="w-full max-w-[468px] p-1 grid grid-cols-3 gap-1 items-center transition-all"
                     >
                       {LANGUAGE_NAMES.map((name, idx) => {
                         const chosen = idx === language;
@@ -2969,7 +2991,7 @@ export default function App() {
                                     color: theme.muted,
                                   }
                             }
-                            className="h-[30px] rounded-full text-[11px] @min-[420px]:text-[12.5px] font-bold flex items-center justify-center cursor-pointer transition-all hover:brightness-115 truncate px-1"
+                            className="h-[26px] rounded-full text-[10.5px] @min-[420px]:text-[11.5px] font-bold flex items-center justify-center cursor-pointer transition-all hover:brightness-115 truncate px-1.5"
                           >
                             {name}
                           </button>
@@ -5183,7 +5205,9 @@ export default function App() {
                     >
                       <div className="flex items-center justify-between gap-2 shrink-0">
                         <div style={{ color: theme.text }} className="text-[15.5px] @min-[520px]:text-[16px] font-extrabold truncate">
-                          {tr(RADIO_CATEGORIES[radioCategory], language)}
+                          {radioCategory === 0
+                            ? getRegionForLanguage(language).radioRegionLabel
+                            : tr(RADIO_CATEGORIES[radioCategory], language)}
                         </div>
                         <div style={{ color: theme.muted }} className="text-[11px] tabular-nums shrink-0">
                           {visibleRadioStations.length} {tr('estações', language)}
@@ -5223,6 +5247,8 @@ export default function App() {
                       <div className="flex gap-1 mt-1.5 overflow-x-auto pb-1 shrink-0">
                         {RADIO_CATEGORIES.map((cat, idx) => {
                           const activeCat = idx === radioCategory;
+                          const tabLabel =
+                            idx === 0 ? getRegionForLanguage(language).radioRegionLabel : tr(cat, language);
                           return (
                             <button
                               key={cat}
@@ -5231,7 +5257,7 @@ export default function App() {
                               style={modernPillStyle(theme, activeCat)}
                               className="px-2.5 py-1 text-[9.5px] font-bold whitespace-nowrap cursor-pointer shrink-0 transition-all"
                             >
-                              {tr(cat, language)}
+                              {tabLabel}
                             </button>
                           );
                         })}
@@ -5584,7 +5610,11 @@ export default function App() {
                 activeTrack={activeTrack}
                 favoriteTrackIds={favoriteTrackIds}
                 history={playbackHistory}
-                radioCategoryLabel={tr(RADIO_CATEGORIES[radioCategory] ?? 'Brasil', language)}
+                radioCategoryLabel={
+                  radioCategory === 0
+                    ? getRegionForLanguage(language).radioRegionLabel
+                    : tr(RADIO_CATEGORIES[radioCategory] ?? 'Brasil', language)
+                }
                 updateStatus={updateStatus}
                 updateChecking={updateChecking}
                 updateApplying={updateApplying}
@@ -6054,7 +6084,7 @@ export default function App() {
                   Pacote Compilado ARM64 • R36S
                 </div>
                 <h2 className="text-xl font-extrabold mt-0.5">
-                  KPlayer v2.1.9 — Edição R36S
+                  KPlayer v2.2.0 — Edição R36S
                 </h2>
               </div>
               <button
@@ -6070,7 +6100,7 @@ export default function App() {
               <div className="w-[144px] shrink-0 rounded-xl overflow-hidden border border-white/15 bg-[radial-gradient(circle_at_center,rgba(29,185,84,0.18),rgba(10,12,16,0.96))] p-2 flex items-center justify-center shadow-lg">
                 <img
                   src={scraperCoverImg}
-                  alt="Capa transparente KPlayer v2.1.9 para R36S dArkOS"
+                  alt="Capa transparente KPlayer v2.2.0 para R36S dArkOS"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain"
                 />
@@ -6079,13 +6109,13 @@ export default function App() {
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Arquivo</span>
                   <span className="font-semibold text-zinc-100 truncate">
-                    {r36sInfo?.filename ?? 'KPlayer-v2.1.9-R36S.zip'}
+                    {r36sInfo?.filename ?? 'KPlayer-v2.2.0-R36S.zip'}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Lançador .sh</span>
                   <span className="font-medium text-[#1db954] truncate">
-                    KPlayer.sh (v2.1.9 estável)
+                    KPlayer.sh (v2.2.0 estável)
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -6149,7 +6179,7 @@ export default function App() {
             <div className="mt-3 text-xs text-zinc-300 space-y-1.5">
               <div className="font-bold text-zinc-100">Como instalar no R36S (dArkOS / PortMaster):</div>
               <ol className="list-decimal list-inside space-y-1 text-zinc-300">
-                <li>Baixe e extraia <code className="text-zinc-100">KPlayer-v2.1.9-R36S.zip</code>.</li>
+                <li>Baixe e extraia <code className="text-zinc-100">KPlayer-v2.2.0-R36S.zip</code>.</li>
                 <li>
                   Copie <code className="text-zinc-100">KPlayer.sh</code> e a pasta{' '}
                   <code className="text-zinc-100">kplayer/</code> para{' '}
@@ -6162,22 +6192,22 @@ export default function App() {
                 </li>
               </ol>
               <p className="text-[11px] text-zinc-400 pt-1">
-                Inclui binário ARM64 nativo v2.1.9 + Casa Smart (Smart Life QR Code US no próprio app) + Notícias & Placar unificados + Mini-Player nativo corrigido (libkp_overlay.so + system_inject.py) + Transferência Wi-Fi + Leitor de PDF, Editor de Texto, M3U8/rádios e 7-Zip.
+                Inclui binário ARM64 nativo v2.2.0 + 6 idiomas (PT-BR, EN, ES, RU, FR, DE) com adaptação regional + IPTV-Org multi-idiomas + Brasil Saimo + Casa Smart + Mini-Player nativo (L3 + R3) + Transferência Wi-Fi + Leitor de PDF, Editor de Texto e 7-Zip.
               </p>
             </div>
 
             <div className="mt-4 flex items-center gap-2.5">
               <a
                 href="/api/r36s/download"
-                download="KPlayer-v2.1.9-R36S.zip"
+                download="KPlayer-v2.2.0-R36S.zip"
                 style={{ backgroundColor: theme.accent, color: theme.bg }}
                 className="flex-1 py-2.5 px-4 rounded-xl text-center text-sm font-extrabold hover:brightness-110 transition-all"
               >
-                ⬇ Baixar KPlayer-v2.1.9-R36S.zip
+                ⬇ Baixar KPlayer-v2.2.0-R36S.zip
               </a>
               <a
                 href="/api/r36s/sha256"
-                download="KPlayer-v2.1.9-R36S.zip.sha256"
+                download="KPlayer-v2.2.0-R36S.zip.sha256"
                 className="py-2.5 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-zinc-200 transition-colors"
               >
                 .sha256

@@ -1226,7 +1226,7 @@ export const FileManagerScreen = forwardRef<FileManagerScreenHandle, FileManager
             {
               id: 'launch-sh-mp',
               label: 'Executar com Mini-Player KPlayer (L3 + R3)',
-              desc: 'Modo nativo v2.1.9 com overlay L3 + R3 e fila de áudio pronta',
+              desc: 'Modo nativo v2.2.0 com overlay L3 + R3 e fila de áudio pronta',
               run: () => void launchR36sTarget(target.path, true),
             },
             {

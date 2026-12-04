@@ -1,4 +1,4 @@
-export type LanguageCode = 0 | 1 | 2; // 0 = pt-BR, 1 = en, 2 = es
+export type LanguageCode = 0 | 1 | 2 | 3 | 4 | 5; // 0 = pt-BR, 1 = en, 2 = es, 3 = ru, 4 = fr, 5 = de
 
 export type ScreenMode =
   | 'boot'

@@ -2062,7 +2062,7 @@ static void change_option(int dir) {
     break;
   case 5: {
     int old = language;
-    language = (language + dir + 3) % 3;
+    language = (language + dir + LANGUAGE_COUNT) % LANGUAGE_COUNT;
     if (!save_preferences(onboarding_done)) {
       language = old;
       notify(tr("Não foi possível salvar. Verifique o cartão."));
@@ -2528,12 +2528,12 @@ static void key(SDL_Keycode k, bool repeat) {
       welcome_focus = 1 - welcome_focus;
     else if (k == SDLK_LEFT) {
       if (welcome_focus == 0)
-        language = (language + 2) % 3;
+        language = (language + LANGUAGE_COUNT - 1) % LANGUAGE_COUNT;
       else
         apply_theme((theme_index + vc - 1) % vc);
     } else if (k == SDLK_RIGHT) {
       if (welcome_focus == 0)
-        language = (language + 1) % 3;
+        language = (language + 1) % LANGUAGE_COUNT;
       else
         apply_theme((theme_index + 1) % vc);
     } else if (k == SDLK_PAGEUP) {
@@ -3437,7 +3437,7 @@ int main(int argc, char **argv) {
     preview_mode = true;
     if (argc > 3) {
       int l = atoi(argv[3]);
-      if (l >= 0 && l < 3)
+      if (l >= 0 && l < LANGUAGE_COUNT)
         language = l;
     }
     snprintf(folder, sizeof(folder), "midias");

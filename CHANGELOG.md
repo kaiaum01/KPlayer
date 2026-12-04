@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.2.0 — 6 Idiomas (PT-BR, EN, ES, RU, FR, DE), Correções Regionais & IPTV-Org Multi-Idiomas
+
+- **Suporte Completo a 6 Idiomas (`source/i18n.h`, `source/onboarding.h`, `source/kplayer.c`, `src/i18n.ts`, `src/App.tsx`, `src/components/OptionsMenu.tsx`):**
+  - Adicionados os idiomas **Русский (Russo)**, **Français (Francês)** e **Deutsch (Alemão)** completos no app nativo R36S e na Preview Web, com seletor 2×3 na tela inicial e menu dedicado nas Opções.
+  - Revisão completa e correções de tradução em **English (Inglês)** e **Español (Espanhol)** em telas de navegação, Placar ao Vivo, Rádio, IPTV, Opções e Termos de Uso.
+- **Adaptação Automática do Idioma para a sua Região (`source/i18n.h`, `source/radio.h`, `source/iptv.h`, `ports/kplayer/iptv_fetch.py`, `server.ts`, `src/i18n.ts`):**
+  - Detecção automática do idioma inicial de acordo com a região do navegador/sistema (`navigator.languages` na Web e `LC_ALL`/`LANG` no R36S na primeira abertura), mantendo escolha manual salva.
+  - **Rádio Online regional:** a primeira aba adapta país e estações ao idioma ativo (`Brasil`, `USA`, `España`, `Россия`, `France`, `Deutschland`).
+  - **IPTV-Org (`index.m3u`) multi-idiomas + Brasil (Saimo):** prioriza os canais no idioma da sua região no topo da lista de `Idiomas de TV`, mantendo todos os idiomas de TV suportados e a lista brasileira **Saimo** preservada na categoria Brasil.
+
 ## v2.1.9 — Smart Life QR Code (Região US) no Próprio App & Correção Definitiva do Mini-Player (`L3 + R3`)
 
 - **Casa Smart Exclusiva por QR Code Smart Life — Região US (`source/tuya.h`, `ports/kplayer/tuya_ctl.py`, `src/components/SmartHomeScreen.tsx`, `server.ts`):**

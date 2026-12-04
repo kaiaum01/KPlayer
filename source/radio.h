@@ -478,13 +478,20 @@ static int radio_read_user_folder(const char *folder_path, RadioStation *out,
 }
 
 static const char *radio_path_for_filter(int filter) {
+  static char region_path[128];
+  if (filter <= 0) {
+    snprintf(region_path, sizeof(region_path),
+             "/json/stations/bycountrycodeexact/%s?hidebroken=true&order=clickcount&reverse=true&limit=40",
+             language_region_country_code());
+    return region_path;
+  }
   static const char *paths[] = {
       "/json/stations/bycountrycodeexact/BR?hidebroken=true&order=clickcount&reverse=true&limit=40",
       "/json/stations/topclick/40?hidebroken=true",
       "/json/stations/bytagexact/pop?hidebroken=true&order=clickcount&reverse=true&limit=40",
       "/json/stations/bytagexact/rock?hidebroken=true&order=clickcount&reverse=true&limit=40",
       "/json/stations/bytagexact/news?hidebroken=true&order=clickcount&reverse=true&limit=40"};
-  return paths[filter >= 0 && filter < 5 ? filter : 0];
+  return paths[filter < 5 ? filter : 0];
 }
 
 static void radio_save_cache(const RadioStation *stations, int count) {
@@ -933,7 +940,8 @@ static void draw_radio(void) {
   for (int i = 0; i < 7; i++) {
     int x = 264 + i * 49;
     pill(x, 80, 46, 24, i == radio_filter);
-    centered(tr(radio_filter_names[i]), x + 1, 86, 44, i == 5 ? 7 : 9,
+    centered(i == 0 ? language_region_radio_label() : tr(radio_filter_names[i]),
+             x + 1, 86, 44, i == 5 ? 7 : 9,
              i == radio_filter ? bg : muted);
   }
   if (loading) {

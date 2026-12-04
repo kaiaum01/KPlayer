@@ -2799,7 +2799,7 @@ static bool bg_mp_rebuild_vlc(libvlc_instance_t **inst_io, libvlc_media_player_t
                               const char *aout, const char *alsa_dev) {
   libvlc_instance_t *new_inst = bg_mp_create_vlc_for(aout, alsa_dev);
   if (!new_inst) return false;
-  libvlc_set_user_agent(new_inst, "KPlayer/2.1.9 (R36S Background)", "KPlayer/2.1.9");
+  libvlc_set_user_agent(new_inst, "KPlayer/2.2.0 (R36S Background)", "KPlayer/2.2.0");
   libvlc_media_player_t *new_mp = libvlc_media_player_new(new_inst);
   if (!new_mp) {
     libvlc_release(new_inst);
@@ -2865,7 +2865,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
     bg_mp_log_close();
     return 1;
   }
-  libvlc_set_user_agent(inst, "KPlayer/2.1.9 (R36S Background)", "KPlayer/2.1.9");
+  libvlc_set_user_agent(inst, "KPlayer/2.2.0 (R36S Background)", "KPlayer/2.2.0");
   libvlc_media_player_t *mp = libvlc_media_player_new(inst);
   if (!mp) {
     libvlc_release(inst);

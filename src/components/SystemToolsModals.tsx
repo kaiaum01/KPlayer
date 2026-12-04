@@ -428,7 +428,7 @@ export function DiagnosticsScreen({
     { label: 'Backend de áudio', value: 'Web Audio / PipeWire · ALSA dmix' },
     { label: 'Brilho atual da tela', value: `${brightnessPct}%` },
     { label: 'Biblioteca indexada', value: `${trackCount} mídias · ${favCount} favoritos · ${playlistCount} playlists` },
-    { label: 'Versão instalada', value: 'KPlayer v2.1.9' },
+    { label: 'Versão instalada', value: 'KPlayer v2.2.0' },
   ];
 
   return (

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""System-wide KPlayer Mini-Player injector for R36S (dArkOS / ArkOS / PortMaster — v2.1.9).
+"""System-wide KPlayer Mini-Player injector for R36S (dArkOS / ArkOS / PortMaster — v2.2.0).
 
 Invoked exclusively from inside KPlayer (`SELECT -> Opções -> Mini-Player no Sistema Inteiro`):
   - `status`                  : Print JSON status of system-wide injection & daemon.
@@ -484,7 +484,7 @@ def _build_daemon_script(gamedir: Path, config_path: Path, system_audio_path: Pa
     cfg_str = str(config_path)
     sys_cfg_str = str(system_audio_path)
     return f"""#!/bin/bash
-# KPlayer v2.1.9 - System-Wide Native Mini-Player Daemon (R36S / dArkOS / PortMaster)
+# KPlayer v2.2.0 - System-Wide Native Mini-Player Daemon (R36S / dArkOS / PortMaster)
 set -u
 GAMEDIR="{gdir_str}"
 LOCAL_CFG="{cfg_str}"
@@ -720,7 +720,7 @@ exec "$GAMEDIR/kplayer" --bg-audio "$ACTIVE_CFG" 0
 
 def _build_systemd_unit(daemon_sh: Path) -> str:
     return f"""[Unit]
-Description=KPlayer v2.1.9 Native System-Wide Mini-Player (R36S)
+Description=KPlayer v2.2.0 Native System-Wide Mini-Player (R36S)
 After=local-fs.target sound.target multi-user.target
 Wants=sound.target
 
@@ -738,7 +738,7 @@ WantedBy=multi-user.target
 
 
 def _build_profile_script() -> str:
-    return f"""# KPlayer v2.1.9 System-Wide Native Mini-Player environment
+    return f"""# KPlayer v2.2.0 System-Wide Native Mini-Player environment
 export KPLAYER_OVERLAY_SHM="{SYSTEM_SHM_PATH}"
 export KPLAYER_SYSTEM_MINIPLAYER="1"
 """
@@ -752,7 +752,7 @@ def _build_alsa_dmix_text(hw_device: str) -> str:
     else:
         card_num = int(m.group(1))
     return (
-        "# KPlayer v2.1.9 shared ALSA dmix (restored automatically on uninstall)\n"
+        "# KPlayer v2.2.0 shared ALSA dmix (restored automatically on uninstall)\n"
         "pcm.kp_dmix {\n"
         "    type dmix\n"
         "    ipc_key 56789\n"
@@ -884,7 +884,7 @@ def get_status(
         "daemon_running": daemon_running,
         "es_bgm_muted": bool(state.get("installed")),
         "tracks_count": tracks_count,
-        "version": "2.1.9",
+        "version": "2.2.0",
     }
 
 
@@ -1071,7 +1071,7 @@ def install_system_miniplayer(
         try:
             _atomic_write_text(
                 pulse_conf,
-                "# KPlayer v2.1.9 - independent Mini-Player volume (restored on uninstall)\n"
+                "# KPlayer v2.2.0 - independent Mini-Player volume (restored on uninstall)\n"
                 "flat-volumes = no\n",
                 mode=0o644,
             )
@@ -1091,7 +1091,7 @@ def install_system_miniplayer(
                             user_pulse_confs[u_key] = u_txt
                         new_u_txt = (
                             u_txt.rstrip("\n")
-                            + "\n# KPlayer v2.1.9 - independent Mini-Player volume (restored on uninstall)\n"
+                            + "\n# KPlayer v2.2.0 - independent Mini-Player volume (restored on uninstall)\n"
                             "flat-volumes = no\n"
                         )
                         _atomic_write_text(u_conf, new_u_txt, mode=0o644)
@@ -1104,7 +1104,7 @@ def install_system_miniplayer(
                     _match_owner(u_pulse_dir, hdir)
                     _atomic_write_text(
                         u_conf,
-                        "# KPlayer v2.1.9 - independent Mini-Player volume (restored on uninstall)\n"
+                        "# KPlayer v2.2.0 - independent Mini-Player volume (restored on uninstall)\n"
                         ".include /etc/pulse/daemon.conf\n"
                         "flat-volumes = no\n",
                         mode=0o644,
@@ -1187,7 +1187,7 @@ def install_system_miniplayer(
         )
     )
     state = {
-        "version": "2.1.9",
+        "version": "2.2.0",
         "installed": True,
         "gamedir": str(gamedir),
         "preload_existed_before": prev_state.get(

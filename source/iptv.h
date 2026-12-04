@@ -533,7 +533,7 @@ static void *iptv_job_worker(void *raw) {
   mkdir("iptv", 0755);
   mkdir(IPTV_USER_DIR, 0755);
 
-  char *argv[9] = {0};
+  char *argv[12] = {0};
   int ac = 0;
   argv[ac++] = "python3";
   argv[ac++] = "./iptv_fetch.py";
@@ -542,6 +542,8 @@ static void *iptv_job_worker(void *raw) {
     argv[ac++] = "categories";
     argv[ac++] = (char *)iptv_source_slug(spec->source);
     argv[ac++] = spec->out_path;
+    argv[ac++] = "--lang";
+    argv[ac++] = (char *)language_api_code();
     if (spec->refresh) argv[ac++] = "--refresh";
   } else if (spec->job == IPTV_JOB_ITEMS) {
     argv[ac++] = "list";

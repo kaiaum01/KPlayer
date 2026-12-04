@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "2.1.9",
+  "latest": "2.2.0",
   "releases": [
+    {
+      "version": "2.2.0",
+      "releaseTag": "v2.2.0",
+      "releasedAt": "2026-12-04T11:30:00Z",
+      "r36s": "updates/v2.2.0/KPlayer-v2.2.0-R36S.zip",
+      "sha256": "",
+      "notes": [
+        "Suporte completo a 6 idiomas: Português (BR), English, Español, Русский, Français e Deutsch no R36S e na Preview Web.",
+        "Correções completas de tradução em inglês e espanhol em menus, players, placar ao vivo, opções e termos de uso.",
+        "Adaptação automática do idioma e da região: detecção regional inicial, Rádio Online por país da sua região e IPTV priorizando seu idioma.",
+        "Repositório IPTV-Org (index.m3u) integrado com todos os idiomas de TV suportados no topo e lista brasileira Saimo preservada em Brasil."
+      ]
+    },
     {
       "version": "2.1.9",
       "releaseTag": "v2.1.9",

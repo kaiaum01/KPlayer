@@ -52,23 +52,29 @@ static void draw_welcome(void) {
 
   visualizer(210, 212 + slide_y / 2, 220, 14, 24, true);
 
-  /* Row 0: Slim unified segmented Language capsule */
-  centered(tr("Idioma"), 20, 240, 600, 11, welcome_focus == 0 ? accent : muted);
+  /* Row 0: Slim unified 6-language capsule (2 rows x 3 cols) */
+  char lang_hdr[96];
+  snprintf(lang_hdr, sizeof(lang_hdr), "%s  •  %s", tr("Idioma"),
+           language_names[language >= 0 && language < LANGUAGE_COUNT ? language : 0]);
+  centered(lang_hdr, 20, 232, 600, 11, welcome_focus == 0 ? accent : muted);
   if (welcome_focus == 0) {
-    glow_rect(96, 258, 448, 38, 19, accent, 3);
-    rounded_gradient(97, 259, 446, 36, 18, mix(panel, textc, 0.03f), panel);
-    rounded_outline(96, 258, 448, 38, 19, alpha(accent, 185));
+    glow_rect(76, 248, 488, 66, 16, accent, 3);
+    rounded_gradient(77, 249, 486, 64, 15, mix(panel, textc, 0.03f), panel);
+    rounded_outline(76, 248, 488, 66, 16, alpha(accent, 185));
   } else {
-    panel_card(96, 258, 448, 38, 19);
+    panel_card(76, 248, 488, 66, 16);
   }
-  for (int i = 0; i < 3; i++) {
-    int sx = 100 + i * 148;
+  for (int i = 0; i < LANGUAGE_COUNT; i++) {
+    int col = i % 3;
+    int row = i / 3;
+    int sx = 82 + col * 160;
+    int sy = 253 + row * 30;
     bool chosen = i == language;
     if (chosen) {
-      glow_rect(sx, 262, 144, 30, 15, accent, 2);
-      rounded(sx, 262, 144, 30, 15, accent);
+      glow_rect(sx, sy, 156, 26, 13, accent, 2);
+      rounded(sx, sy, 156, 26, 13, accent);
     }
-    centered(language_names[i], sx + 4, 270, 136, 13, chosen ? bg : muted);
+    centered(language_names[i], sx + 4, sy + 6, 148, 12, chosen ? bg : muted);
   }
 
   /* Row 1: Slim Theme color selector dots ("bolinhas" — 14 public themes, 18 when unlocked) */
@@ -76,19 +82,19 @@ static void draw_welcome(void) {
   char theme_hdr[96];
   snprintf(theme_hdr, sizeof(theme_hdr), "%s (%d/%d)  •  %s", tr("Tema"),
            theme_index + 1, vc, tr(themes[theme_index].name));
-  centered(theme_hdr, 20, 314, 600, 11, welcome_focus == 1 ? accent : muted);
+  centered(theme_hdr, 20, 326, 600, 11, welcome_focus == 1 ? accent : muted);
   if (welcome_focus == 1) {
-    glow_rect(54, 332, 532, 46, 23, accent, 3);
-    rounded_gradient(55, 333, 530, 44, 22, mix(panel, textc, 0.03f), panel);
-    rounded_outline(54, 332, 532, 46, 23, alpha(accent, 185));
+    glow_rect(54, 344, 532, 46, 23, accent, 3);
+    rounded_gradient(55, 345, 530, 44, 22, mix(panel, textc, 0.03f), panel);
+    rounded_outline(54, 344, 532, 46, 23, alpha(accent, 185));
   } else {
-    panel_card(54, 332, 532, 46, 23);
+    panel_card(54, 344, 532, 46, 23);
   }
   int dot_step = vc > 1 ? 468 / (vc - 1) : 44;
   int dot_start = (W - dot_step * (vc - 1)) / 2;
   for (int i = 0; i < vc; i++) {
     int dcx = dot_start + i * dot_step;
-    int dcy = 355;
+    int dcy = 367;
     bool chosen = i == theme_index;
     bool is_light = (i == 2 || i == 3 || i == 12 || i == 16);
     SDL_Color outer = is_light ? themes[i].background : themes[i].highlight;
@@ -104,7 +110,7 @@ static void draw_welcome(void) {
 
   /* Minimal borderless pulsing prompt (R36S physical button only — no touch) */
   int hint_a = (int)(120.0f + 95.0f * (0.5f + 0.5f * sinf(elapsed_s * 2.6f)));
-  centered(tr("Pressione B para continuar"), 20, 418, 600, 12,
+  centered(tr("Pressione B para continuar"), 20, 424, 600, 12,
            alpha(muted, hint_a));
 }
 #define TERMS_COUNT 5

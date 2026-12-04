@@ -55,7 +55,7 @@ ADULT_ALLOWED_HOST_SUFFIXES = (
     "xvideos-cdn.com",
     "xnxx-cdn.com",
 )
-UA = "KPlayer-R36S/2.1.9"
+UA = "KPlayer-R36S/2.2.0"
 BROWSER_UA = (
     "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -1369,7 +1369,7 @@ def load_series_letter_file(letter: str, refresh: bool = False) -> list[tuple[st
     return out
 
 
-def cmd_categories(source: str, out_path: Path, refresh: bool = False) -> bool:
+def cmd_categories(source: str, out_path: Path, refresh: bool = False, preferred_lang: str = "pt") -> bool:
     rows: list[tuple[str, str, int]] = []
     if source == "canais":
         with ThreadPoolExecutor(max_workers=3) as ex:
@@ -1382,12 +1382,25 @@ def cmd_categories(source: str, out_path: Path, refresh: bool = False) -> bool:
 
         br_merged = build_brazilian_portuguese_entries(saimo_entries, by_lang, br_org)
 
-        # 1) FIRST: ALL supported TV languages (Português/Brasil with Saimo first!)
+        pref_map = {
+            "pt": "Portuguese",
+            "en": "English",
+            "es": "Spanish",
+            "ru": "Russian",
+            "fr": "French",
+            "de": "German",
+        }
+        primary_lang = pref_map.get((preferred_lang or "pt").strip().lower(), "Portuguese")
+
+        # 1) FIRST: User's regional language, then Português/Brasil (Saimo + IPTV-Org), then ALL supported TV languages
+        if primary_lang != "Portuguese" and by_lang.get(primary_lang):
+            rows.append((f"lang:{primary_lang}", format_iptv_lang_label(primary_lang), len(by_lang[primary_lang])))
+
         rows.append(("lang:Portuguese", format_iptv_lang_label("Portuguese"), len(br_merged)))
         other_langs = [
             (lang, lst)
             for lang, lst in by_lang.items()
-            if lang not in ("Portuguese", "Undefined") and lst
+            if lang not in ("Portuguese", primary_lang, "Undefined") and lst
         ]
         other_langs.sort(key=lambda kv: (-len(kv[1]), kv[0].lower()))
         for lang, lst in other_langs:
@@ -1891,12 +1904,30 @@ def cmd_epg(channel_name: str, tvg_id: str, out_path: Path, refresh: bool = Fals
 
 
 def main() -> int:
-    args = [a for a in sys.argv[1:] if a != "--refresh"]
-    refresh = "--refresh" in sys.argv[1:]
+    raw_argv = sys.argv[1:]
+    refresh = "--refresh" in raw_argv
+    preferred_lang = "pt"
+    args: list[str] = []
+    idx = 0
+    while idx < len(raw_argv):
+        tok = raw_argv[idx]
+        if tok == "--refresh":
+            idx += 1
+            continue
+        if tok == "--lang" and idx + 1 < len(raw_argv):
+            preferred_lang = raw_argv[idx + 1]
+            idx += 2
+            continue
+        if tok.startswith("--lang="):
+            preferred_lang = tok.split("=", 1)[1]
+            idx += 1
+            continue
+        args.append(tok)
+        idx += 1
     if not args:
         sys.stderr.write(
             "Usage:\n"
-            "  iptv_fetch.py categories <canais|filmes|series|usuario|adult18> <out_tsv> [--refresh]\n"
+            "  iptv_fetch.py categories <canais|filmes|series|usuario|adult18> <out_tsv> [--lang pt|en|es|ru|fr|de] [--refresh]\n"
             "  iptv_fetch.py list <canais|filmes|series|usuario|adult18> <cat_id> <out_m3u8> [--refresh]\n"
             "  iptv_fetch.py episodes <letter> <shard> <title> <out_m3u8> [--refresh]\n"
             "  iptv_fetch.py resolve-adult <video_id> <out_txt>\n"
@@ -1908,7 +1939,7 @@ def main() -> int:
     cmd = args[0]
     try:
         if cmd == "categories" and len(args) == 3:
-            return 0 if cmd_categories(args[1], Path(args[2]), refresh=refresh) else 1
+            return 0 if cmd_categories(args[1], Path(args[2]), refresh=refresh, preferred_lang=preferred_lang) else 1
         if cmd == "list" and len(args) == 4:
             return 0 if cmd_list(args[1], args[2], Path(args[3]), refresh=refresh) else 1
         if cmd == "episodes" and len(args) == 5:

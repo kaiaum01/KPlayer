@@ -35,8 +35,8 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       id: 'music',
       num: '01',
       name: tr('Músicas', language),
-      sub: 'FLAC · MP3 · Letras',
-      tag: 'Biblioteca de áudio',
+      sub: `FLAC · MP3 · ${tr('Letras', language)}`,
+      tag: tr('Biblioteca de áudio', language),
       heroImg: '/assets/previews/album_midnight.jpg',
       icon: 'music',
     },
@@ -44,8 +44,8 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       id: 'video',
       num: '02',
       name: tr('Vídeos', language),
-      sub: 'MP4 · MKV · Legendas',
-      tag: 'Cinema local',
+      sub: `MP4 · MKV · ${tr('Legenda', language)}`,
+      tag: tr('Cinema local', language),
       heroImg: '/assets/previews/cinema_still.jpg',
       icon: 'video',
     },
@@ -53,7 +53,7 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       id: 'radio',
       num: '03',
       name: tr('Rádio Online', language),
-      sub: 'Estações ao vivo',
+      sub: tr('Estações ao vivo', language),
       tag: 'Radio Browser',
       heroImg: '/assets/previews/radio_dial.jpg',
       icon: 'radio',
@@ -62,8 +62,8 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       id: 'iptv',
       num: '04',
       name: 'IPTV',
-      sub: 'Idiomas · Brasil Saimo',
-      tag: 'TV ao vivo & VOD',
+      sub: tr('Idiomas · Brasil Saimo', language),
+      tag: tr('TV ao vivo & VOD', language),
       heroImg: '/assets/previews/cinema_still.jpg',
       icon: 'iptv',
     },
@@ -71,8 +71,8 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       id: 'news',
       num: '05',
       name: tr('Notícias', language),
-      sub: 'Manchetes & Placar',
-      tag: 'Brasil · Ao vivo',
+      sub: tr('Manchetes & Placar', language),
+      tag: tr('Ao vivo · Região', language),
       heroImg: '/assets/previews/radio_dial.jpg',
       icon: 'news',
     },
@@ -80,7 +80,7 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       id: 'smart',
       num: '06',
       name: tr('Casa Smart', language),
-      sub: 'Tuya · Luzes & Tomadas',
+      sub: tr('Tuya · Luzes & Tomadas', language),
       tag: 'Smart Life IoT',
       heroImg: '/assets/previews/album_midnight.jpg',
       icon: 'smart',
@@ -89,19 +89,19 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       id: 'files',
       num: '07',
       name: tr('Arquivos', language),
-      sub: 'Raiz · Editor · 7-Zip',
-      tag: 'Gerenciador',
+      sub: tr('Raiz · Editor · 7-Zip', language),
+      tag: tr('Gerenciador', language),
       heroImg: '/assets/previews/cinema_still.jpg',
       icon: 'files',
     },
     {
       id: 'options',
       num: '08',
-      name: weatherTemp != null ? `Clima · ${Math.round(weatherTemp)}°C` : tr('Opções', language),
-      sub: weatherTemp != null ? 'Previsão & Ajustes' : 'Temas · Áudio · Sistema',
-      tag: 'Sistema & Clima',
+      name: weatherTemp != null ? `${tr('Clima', language)} · ${Math.round(weatherTemp)}°C` : tr('Opções', language),
+      sub: weatherTemp != null ? tr('Previsão & Ajustes', language) : tr('Temas · Áudio · Sistema', language),
+      tag: tr('Sistema & Clima', language),
       heroImg: '/assets/previews/radio_dial.jpg',
-      icon: weatherTemp != null ? 'options' : 'options',
+      icon: 'options',
     },
   ];
 }
@@ -258,7 +258,7 @@ export function RedesignedHomeView({
     ? activeTrack.title
     : 'Midnight Drive';
   const nowSub = activeRadio
-    ? `${activeRadio.country || 'Online'} · Ao vivo`
+    ? `${activeRadio.country || 'Online'} · ${tr('Ao vivo', language)}`
     : activeTrack
     ? activeTrack.artist || tr('Reprodução local', language)
     : tr('Pronto para dar o play', language);
@@ -269,10 +269,10 @@ export function RedesignedHomeView({
       : focusedApp.heroImg;
 
   const hints = [
-    { k: 'D-Pad', l: 'Navegar' },
-    { k: 'B', l: 'Abrir' },
-    { k: 'X', l: 'Clima' },
-    { k: 'SELECT', l: 'Opções' },
+    { k: 'D-Pad', l: tr('Navegar', language) },
+    { k: 'B', l: tr('Abrir', language) },
+    { k: 'X', l: tr('Clima', language) },
+    { k: 'SELECT', l: tr('Opções', language) },
   ];
 
   // ==================== HI-FI DECK: SPLIT VERTICAL RAIL + SPOTLIGHT + VU METER ====================
@@ -353,13 +353,13 @@ export function RedesignedHomeView({
                   style={{ color: theme.accent }}
                   className="text-[10px] font-mono font-bold uppercase tracking-widest"
                 >
-                  Canal {focusedApp.num} · {focusedApp.tag}
+                  {tr('Canal', language)} {focusedApp.num} · {focusedApp.tag}
                 </div>
                 <div className="text-[20px] font-bold tracking-tight text-white leading-tight mt-0.5 truncate">
                   {focusedApp.name}
                 </div>
                 <div className="text-[11px] text-white/75 mt-1 truncate">
-                  Pressione B para abrir · {focusedApp.sub}
+                  {tr('Pressione B para abrir', language)} · {focusedApp.sub}
                 </div>
               </div>
             </button>
@@ -384,7 +384,11 @@ export function RedesignedHomeView({
                   style={{ color: isPlayingActive ? theme.accent : theme.muted }}
                   className="text-[10px] font-mono font-bold uppercase tracking-wider shrink-0"
                 >
-                  {isPlayingActive ? `TOCANDO · ${formatTime(currentMs)}` : isPaused ? 'PAUSADO' : 'DECK PRONTO'}
+                  {isPlayingActive
+                    ? `${tr('TOCANDO', language)} · ${formatTime(currentMs)}`
+                    : isPaused
+                    ? tr('PAUSADO', language)
+                    : tr('DECK PRONTO', language)}
                 </span>
               </div>
               <div className="w-full overflow-hidden">
@@ -438,13 +442,13 @@ export function RedesignedHomeView({
                 style={{ color: theme.accent }}
                 className="text-[10px] font-bold uppercase tracking-widest"
               >
-                Selecionado · {focusedApp.tag}
+                {tr('Selecionado', language)} · {focusedApp.tag}
               </div>
               <div className="text-[19px] @min-[560px]:text-[21px] font-bold tracking-tight text-white leading-tight mt-0.5 truncate">
                 {focusedApp.name}
               </div>
               <div className="text-[11px] text-white/75 mt-1 truncate">
-                Pressione B para abrir · {focusedApp.sub}
+                {tr('Pressione B para abrir', language)} · {focusedApp.sub}
               </div>
             </div>
           </button>
@@ -471,7 +475,7 @@ export function RedesignedHomeView({
                   style={{ color: isPlayingActive ? theme.accent : theme.muted }}
                   className="text-[9.5px] font-bold uppercase tracking-wider"
                 >
-                  {isPlayingActive ? 'TOCANDO' : isPaused ? 'PAUSADO' : 'PLAYER'}
+                  {isPlayingActive ? tr('TOCANDO', language) : isPaused ? tr('PAUSADO', language) : tr('PLAYER', language)}
                 </div>
                 <div style={{ color: theme.text }} className="text-[12.5px] font-bold truncate leading-tight mt-0.5">
                   {nowTitle}
@@ -499,7 +503,7 @@ export function RedesignedHomeView({
                 style={{ color: theme.muted }}
                 className="flex items-center justify-between text-[9.5px] font-mono tabular-nums"
               >
-                <span>{activeRadio ? 'AO VIVO' : formatTime(currentMs)}</span>
+                <span>{activeRadio ? tr('AO VIVO', language) : formatTime(currentMs)}</span>
                 <span>{activeRadio ? 'FM' : formatTime(durationMs)}</span>
               </div>
             </div>
@@ -631,10 +635,10 @@ export function RedesignedMusicView({
       : tr('Adicione um arquivo .lrc na pasta da música', language);
 
   const hints = [
-    { k: 'B', l: isPlayingActive ? 'Pausar' : 'Tocar' },
-    { k: 'L1/R1', l: 'Faixa' },
-    { k: 'X', l: 'Aba' },
-    { k: 'A', l: 'Voltar' },
+    { k: 'B', l: isPlayingActive ? tr('Pausar', language) : tr('Tocar', language) },
+    { k: 'L1/R1', l: tr('Faixa', language) },
+    { k: 'X', l: tr('Aba', language) },
+    { k: 'A', l: tr('Voltar', language) },
   ];
 
   return (
@@ -663,7 +667,7 @@ export function RedesignedMusicView({
             className="w-full flex flex-col @min-[540px]:flex-row @min-[540px]:justify-between text-[10.5px] font-mono tabular-nums gap-0.5"
           >
             <span>
-              Faixa {audioTracks.length ? trackIdx + 1 : 0}/{audioTracks.length}
+              {tr('Faixa', language)} {audioTracks.length ? trackIdx + 1 : 0}/{audioTracks.length}
             </span>
             <span>Vol {volume}%</span>
           </div>
@@ -826,7 +830,7 @@ export function RedesignedMusicView({
                   className="px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   <SkipBack className="w-3.5 h-3.5" />
-                  <span className="hidden @min-[420px]:inline">Anterior</span>
+                  <span className="hidden @min-[420px]:inline">{tr('Anterior', language)}</span>
                 </button>
                 <button
                   type="button"
@@ -839,7 +843,7 @@ export function RedesignedMusicView({
                   className="px-3.5 py-1.5 text-[11.5px] font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   {isPlayingActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  <span>{isPlayingActive ? 'Pausar' : 'Tocar'}</span>
+                  <span>{isPlayingActive ? tr('Pausar', language) : tr('Tocar', language)}</span>
                 </button>
                 <button
                   type="button"
@@ -852,7 +856,7 @@ export function RedesignedMusicView({
                   }}
                   className="px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
-                  <span className="hidden @min-[420px]:inline">Próxima</span>
+                  <span className="hidden @min-[420px]:inline">{tr('Próxima', language)}</span>
                   <SkipForward className="w-3.5 h-3.5" />
                 </button>
               </div>
