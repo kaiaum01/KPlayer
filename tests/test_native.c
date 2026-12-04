@@ -355,7 +355,7 @@ int main(void) {
   unlink(prefpath);
   rmdir(prefdir);
   preferences_path = saved_preferences_path;
-  for (int lang = 0; lang < 3; lang++) {
+  for (int lang = 0; lang < LANGUAGE_COUNT; lang++) {
     language = lang;
     draw_welcome();
     assert(measure(tr("Y  Termos de uso"), 11) <= 168);

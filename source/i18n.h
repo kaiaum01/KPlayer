@@ -20,21 +20,6 @@ static const char *language_api_code(void) {
   static const char *codes[LANGUAGE_COUNT] = {"pt", "en", "es", "ru", "fr", "de"};
   return codes[language >= 0 && language < LANGUAGE_COUNT ? language : 0];
 }
-static int detect_regional_language(void) {
-  const char *env = getenv("LC_ALL");
-  if (!env || !env[0]) env = getenv("LC_MESSAGES");
-  if (!env || !env[0]) env = getenv("LANG");
-  if (!env || !env[0]) return 0;
-  char a = (char)tolower((unsigned char)env[0]);
-  char b = env[1] ? (char)tolower((unsigned char)env[1]) : 0;
-  if (a == 'p' && b == 't') return 0;
-  if (a == 'e' && b == 'n') return 1;
-  if (a == 'e' && b == 's') return 2;
-  if ((a == 'r' && b == 'u') || (a == 'u' && b == 'k') || (a == 'b' && b == 'e')) return 3;
-  if (a == 'f' && b == 'r') return 4;
-  if (a == 'd' && b == 'e') return 5;
-  return 0;
-}
 
 typedef struct {
   const char *pt, *en, *es, *ru, *fr, *de;
@@ -418,7 +403,7 @@ static const Translation translations[] = {
     {"Bem-vindo ao seu player", "Welcome to your player", "Bienvenido a tu reproductor", "Добро пожаловать в плеер", "Bienvenue sur votre lecteur", "Willkommen in deinem Player"},
     {"Escolha seu idioma", "Choose your language", "Elige tu idioma", "Выберите язык", "Choisissez votre langue", "Sprache wählen"},
     {"A  Iniciar K PLAYER", "A  Start K PLAYER", "A  Iniciar K PLAYER", "A  Запустить K PLAYER", "A  Lancer K PLAYER", "A  K PLAYER starten"},
-    {"Y  Termos de uso", "Y  Terms of use", "Y  Términos de uso", "Y  Условия использования", "Y  Conditions d’utilisation", "Y  Nutzungsbedingungen"},
+    {"Y  Termos de uso", "Y  Terms of use", "Y  Términos de uso", "Y  Условия", "Y  Conditions", "Y  Bedingungen"},
     {"Termos de uso", "Terms of use", "Términos de uso", "Условия использования", "Conditions d’utilisation", "Nutzungsbedingungen"},
     {"Idioma", "Language", "Idioma", "Язык", "Langue", "Sprache"},
     {"Pressione B para continuar", "Press B to continue", "Pulsa B para continuar", "Нажмите B для продолжения", "Appuyez sur B pour continuer", "B drücken zum Fortfahren"},
@@ -508,7 +493,7 @@ static const char *tr(const char *pt) {
 }
 
 static void load_preferences(void) {
-  language = detect_regional_language();
+  language = 0;
   onboarding_done = false;
   FILE *f = fopen(preferences_path, "r");
   if (!f)
