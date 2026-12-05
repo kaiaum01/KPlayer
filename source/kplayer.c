@@ -130,6 +130,87 @@ static void refresh_device_display(void) {
 }
 static libvlc_instance_t *engine;
 static libvlc_media_player_t *player;
+/* Optional SDL2 audio output bridge for libVLC amem (Arch R PipeWire fallback) */
+static pthread_mutex_t kp_amem_mutex = PTHREAD_MUTEX_INITIALIZER;
+static SDL_AudioDeviceID kp_amem_dev = 0;
+static bool kp_amem_active = false;
+static bool kp_amem_subsys_tried = false;
+
+static void kp_amem_open_locked(void) {
+  if (kp_amem_dev != 0) return;
+  if (!SDL_InitSubSystem || !SDL_OpenAudioDevice || !SDL_QueueAudio ||
+      !SDL_PauseAudioDevice || !SDL_CloseAudioDevice)
+    return;
+  if (!kp_amem_subsys_tried) {
+    kp_amem_subsys_tried = true;
+    (void)SDL_InitSubSystem(SDL_INIT_AUDIO);
+  }
+  SDL_AudioSpec want, have;
+  memset(&want, 0, sizeof(want));
+  want.freq = 44100;
+  want.format = AUDIO_S16SYS;
+  want.channels = 2;
+  want.samples = 1024;
+  kp_amem_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+  if (kp_amem_dev != 0)
+    SDL_PauseAudioDevice(kp_amem_dev, 0);
+}
+
+static void kp_amem_play(void *data, const void *samples, unsigned count, int64_t pts) {
+  (void)data;
+  (void)pts;
+  if (!samples || count == 0) return;
+  pthread_mutex_lock(&kp_amem_mutex);
+  kp_amem_open_locked();
+  if (kp_amem_dev != 0 && SDL_QueueAudio) {
+    Uint32 bytes = (Uint32)(count * 2u * sizeof(int16_t));
+    (void)SDL_QueueAudio(kp_amem_dev, samples, bytes);
+  }
+  pthread_mutex_unlock(&kp_amem_mutex);
+}
+
+static void kp_amem_pause(void *data, int64_t pts) {
+  (void)data;
+  (void)pts;
+  pthread_mutex_lock(&kp_amem_mutex);
+  if (kp_amem_dev != 0 && SDL_PauseAudioDevice)
+    SDL_PauseAudioDevice(kp_amem_dev, 1);
+  pthread_mutex_unlock(&kp_amem_mutex);
+}
+
+static void kp_amem_resume(void *data, int64_t pts) {
+  (void)data;
+  (void)pts;
+  pthread_mutex_lock(&kp_amem_mutex);
+  if (kp_amem_dev != 0 && SDL_PauseAudioDevice)
+    SDL_PauseAudioDevice(kp_amem_dev, 0);
+  pthread_mutex_unlock(&kp_amem_mutex);
+}
+
+static void kp_amem_flush(void *data, int64_t pts) {
+  (void)data;
+  (void)pts;
+  pthread_mutex_lock(&kp_amem_mutex);
+  if (kp_amem_dev != 0 && SDL_ClearQueuedAudio)
+    SDL_ClearQueuedAudio(kp_amem_dev);
+  pthread_mutex_unlock(&kp_amem_mutex);
+}
+
+static void kp_amem_drain(void *data) {
+  (void)data;
+}
+
+static void kp_amem_shutdown(void) {
+  pthread_mutex_lock(&kp_amem_mutex);
+  if (kp_amem_dev != 0) {
+    if (SDL_PauseAudioDevice) SDL_PauseAudioDevice(kp_amem_dev, 1);
+    if (SDL_ClearQueuedAudio) SDL_ClearQueuedAudio(kp_amem_dev);
+    if (SDL_CloseAudioDevice) SDL_CloseAudioDevice(kp_amem_dev);
+    kp_amem_dev = 0;
+  }
+  kp_amem_active = false;
+  pthread_mutex_unlock(&kp_amem_mutex);
+}
 static volatile sig_atomic_t running = 1;
 static unsigned char *fontdata;
 static stbtt_fontinfo font;
@@ -896,6 +977,8 @@ static void stop_media(void) {
   playing_news_video = false;
   if (player)
     libvlc_media_player_stop(player);
+  if (kp_amem_active)
+    kp_amem_flush(NULL, 0);
   pthread_mutex_lock(&video.mutex);
   video.ready = false;
   pthread_mutex_unlock(&video.mutex);
@@ -931,6 +1014,10 @@ static void video_show_toast(const char *msg) {
 static void play_path(const char *path) {
   radio_cancel_retries();
   resume_pending_ms = -1;
+  if (!engine || !player) {
+    notify(tr("Motor de mídia indisponível neste sistema"));
+    return;
+  }
   char saved[PATH_MAX];
   snprintf(saved, sizeof(saved), "%s", path);
   libvlc_media_t *m = libvlc_media_new_path(engine, saved);
@@ -1186,6 +1273,10 @@ static void football_open(void);
 #include "onboarding.h"
 #include "wifi_diag.h"
 static void track_label(bool subtitle, char *out, size_t n) {
+  if (!player) {
+    snprintf(out, n, "%s", subtitle ? tr("Desativada") : tr("Padrão"));
+    return;
+  }
   int id =
       subtitle ? libvlc_video_get_spu(player) : libvlc_audio_get_track(player);
   if (subtitle && id < 0) {
@@ -2055,6 +2146,7 @@ static void draw_options(void) {
 }
 
 static void cycle_track(bool subtitle, int dir) {
+  if (!player) return;
   libvlc_track_description_t *list =
       subtitle ? libvlc_video_get_spu_description(player)
                : libvlc_audio_get_track_description(player);
@@ -2088,7 +2180,7 @@ static void change_option(int dir) {
       newrate = 2;
     if (newrate > 2)
       newrate = .5f;
-    if (!options_from_video || playing_audio ||
+    if (!options_from_video || playing_audio || !player ||
         libvlc_media_player_set_rate(player, newrate) == 0)
       rate = newrate;
     break;
@@ -2376,13 +2468,13 @@ static void change_option(int dir) {
   menu_dirty = true;
 }
 static void toggle_pause(void) {
-  if (!active)
+  if (!active || !player)
     return;
   paused = !paused;
   libvlc_media_player_set_pause(player, paused);
 }
 static void seek_media(long long delta) {
-  if (!active || !libvlc_media_player_is_seekable(player))
+  if (!active || !player || !libvlc_media_player_is_seekable(player))
     return;
   long long t = now_ms() + delta, len = duration_ms();
   if (t < 0)
@@ -2417,7 +2509,7 @@ static void video_exec_dock_action(void) {
   case 1: { /* Playback speed */
     float nr = rate + 0.25f;
     if (nr > 2.01f) nr = 0.5f;
-    if (libvlc_media_player_set_rate(player, nr) == 0 || preview_mode) rate = nr;
+    if (!player || libvlc_media_player_set_rate(player, nr) == 0 || preview_mode) rate = nr;
     save_settings();
     snprintf(msg, sizeof(msg), "Velocidade: %.2fx", rate);
     video_show_toast(msg);
@@ -3426,11 +3518,19 @@ int main(int argc, char **argv) {
   }
   if (!load_sdl())
     return 1;
-  if (!preview && !load_vlc())
-    return 1;
+  bool vlc_loaded = false;
+  if (!preview)
+    vlc_loaded = (load_vlc() != 0);
   if (check) {
-    printf("K PLAYER %s | SDL2 carregada | VLC %s\n", KPLAYER_VERSION, libvlc_get_version());
+    printf("K PLAYER %s | SDL2 carregada | VLC %s\n", KPLAYER_VERSION,
+           (vlc_loaded && p_libvlc_get_version) ? libvlc_get_version() : "indisponível");
     return 0;
+  }
+  /* Wayland / Sway (Arch R) app_id & borderless hints before SDL_Init / SDL_CreateWindow */
+  if (!preview) {
+    setenv("SDL_VIDEO_WAYLAND_WMCLASS", "kplayer", 0);
+    SDL_SetHint("SDL_APP_ID", "kplayer");
+    SDL_SetHint("SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR", "0");
   }
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_TIMER) < 0) {
     fprintf(stderr, "SDL: %s\n", SDL_GetError());
@@ -3458,6 +3558,11 @@ int main(int argc, char **argv) {
   }
   window = SDL_CreateWindow("K PLAYER", SDL_WINDOWPOS_CENTERED,
                             SDL_WINDOWPOS_CENTERED, win_w, win_h, win_flags);
+  if (!window && !preview && (win_flags & SDL_WINDOW_FULLSCREEN_DESKTOP)) {
+    window = SDL_CreateWindow("K PLAYER", SDL_WINDOWPOS_CENTERED,
+                              SDL_WINDOWPOS_CENTERED, win_w, win_h,
+                              SDL_WINDOW_SHOWN | SDL_WINDOW_BORDERLESS);
+  }
   if (!window) {
     fprintf(stderr, "Janela SDL: %s\n", SDL_GetError());
     SDL_Quit();
@@ -3621,32 +3726,59 @@ int main(int argc, char **argv) {
     SDL_Quit();
     return ok ? 0 : 1;
   }
-  const char *env_aout = getenv("KPLAYER_AOUT");
-  const char *aout_arg = (env_aout && !strcmp(env_aout, "pulse"))
-                             ? "--aout=pulse"
-                             : "--aout=alsa";
-  const char *args[] = {"--no-xlib", "--no-video-title-show", "--quiet",
-                        aout_arg};
-  engine = libvlc_new(4, args);
-  if (!engine && !strcmp(aout_arg, "--aout=pulse")) {
-    args[3] = "--aout=alsa";
+  if (vlc_loaded) {
+    const char *env_aout = getenv("KPLAYER_AOUT");
+    const char *aout_arg = "--aout=alsa";
+    bool use_amem = false;
+    if (env_aout && !strcmp(env_aout, "pulse"))
+      aout_arg = "--aout=pulse";
+    else if (env_aout && !strcmp(env_aout, "amem")) {
+      aout_arg = "--aout=amem";
+      use_amem = true;
+    }
+    const char *args[] = {"--no-xlib", "--no-video-title-show", "--quiet",
+                          aout_arg};
     engine = libvlc_new(4, args);
+    if (!engine && strcmp(aout_arg, "--aout=alsa") != 0) {
+      args[3] = "--aout=alsa";
+      use_amem = false;
+      engine = libvlc_new(4, args);
+    }
+    if (!engine) {
+      args[3] = "--aout=amem";
+      use_amem = true;
+      engine = libvlc_new(4, args);
+    }
+    if (!engine) {
+      use_amem = false;
+      engine = libvlc_new(3, args);
+    }
+    if (!engine) {
+      const char *err = p_libvlc_errmsg ? libvlc_errmsg() : NULL;
+      fprintf(stderr, "Aviso libvlc_new: %s (iniciando interface sem motor de mídia)\n",
+              err ? err : "plugins VLC ausentes");
+    } else {
+      libvlc_set_user_agent(engine, "K PLAYER " KPLAYER_VERSION, "KPLAYER/" KPLAYER_VERSION);
+      player = libvlc_media_player_new(engine);
+      if (!player) {
+        fprintf(stderr, "Aviso: libvlc_media_player_new falhou (iniciando interface sem motor de mídia)\n");
+        libvlc_release(engine);
+        engine = NULL;
+      } else {
+        load_equalizer_api();
+        libvlc_video_set_callbacks(player, lock_video, unlock_video, NULL, NULL);
+        libvlc_video_set_format_callbacks(player, format_video, cleanup_video);
+        if (use_amem && p_libvlc_audio_set_callbacks && p_libvlc_audio_set_format) {
+          libvlc_audio_set_format(player, "S16N", 44100, 2);
+          libvlc_audio_set_callbacks(player, kp_amem_play, kp_amem_pause,
+                                     kp_amem_resume, kp_amem_flush, kp_amem_drain, NULL);
+          kp_amem_active = true;
+        }
+      }
+    }
+  } else {
+    fprintf(stderr, "Aviso: libvlc.so.5 indisponível (iniciando interface sem motor de mídia)\n");
   }
-  if (!engine) {
-    fprintf(stderr, "Falha libvlc_new: %s\n", libvlc_errmsg());
-    SDL_Quit();
-    return 1;
-  }
-  libvlc_set_user_agent(engine, "K PLAYER " KPLAYER_VERSION, "KPLAYER/" KPLAYER_VERSION);
-  player = libvlc_media_player_new(engine);
-  if (!player) {
-    libvlc_release(engine);
-    SDL_Quit();
-    return 1;
-  }
-  load_equalizer_api();
-  libvlc_video_set_callbacks(player, lock_video, unlock_video, NULL, NULL);
-  libvlc_video_set_format_callbacks(player, format_video, cleanup_video);
   load_preferences();
   load_settings();
   kp_sys_inject_detect();
@@ -3698,7 +3830,7 @@ int main(int argc, char **argv) {
     }
     radio_poll_play();
     radio_retry_tick();
-    if (active) {
+    if (active && player) {
       if (playing_radio) radio_update_nowplaying();
       if (resume_pending_ms >= 0) {
         if ((int32_t)(SDL_GetTicks() - resume_deadline) >= 0) resume_pending_ms = -1;
@@ -3837,8 +3969,11 @@ int main(int argc, char **argv) {
     }
   }
   stop_media();
-  libvlc_media_player_release(player);
-  libvlc_release(engine);
+  if (player)
+    libvlc_media_player_release(player);
+  if (engine)
+    libvlc_release(engine);
+  kp_amem_shutdown();
   free(video.pixels);
   clear_items();
   for (int i = 0; i < CACHE; i++) {

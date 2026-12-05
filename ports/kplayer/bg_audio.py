@@ -169,6 +169,9 @@ def detect_audio_backend(env: dict[str, str] | None = None) -> str:
     if xdg:
         candidates.append(Path(xdg) / "pulse" / "native")
         candidates.append(Path(xdg) / "pipewire-0")
+    if env is None:
+        candidates.append(Path("/var/run/0-runtime-dir/pulse/native"))
+        candidates.append(Path("/var/run/0-runtime-dir/pipewire-0"))
     sudo_uid = env_map.get("SUDO_UID", "").strip()
     if sudo_uid.isdigit():
         candidates.append(Path(f"/run/user/{sudo_uid}/pulse/native"))

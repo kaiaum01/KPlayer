@@ -309,6 +309,11 @@ static __typeof__(libvlc_audio_get_volume) *p_libvlc_audio_get_volume;
 #define libvlc_audio_get_volume p_libvlc_audio_get_volume
 static __typeof__(libvlc_audio_set_mute) *p_libvlc_audio_set_mute;
 #define libvlc_audio_set_mute p_libvlc_audio_set_mute
+/* Optional libVLC amem audio callbacks for Arch R PipeWire/SDL2 bridge (v2.2.1) */
+static __typeof__(libvlc_audio_set_callbacks) *p_libvlc_audio_set_callbacks;
+#define libvlc_audio_set_callbacks p_libvlc_audio_set_callbacks
+static __typeof__(libvlc_audio_set_format) *p_libvlc_audio_set_format;
+#define libvlc_audio_set_format p_libvlc_audio_set_format
 static __typeof__(libvlc_media_get_stats) *p_libvlc_media_get_stats;
 #define libvlc_media_get_stats p_libvlc_media_get_stats
 static __typeof__(libvlc_get_version) *p_libvlc_get_version;
@@ -368,7 +373,21 @@ static __typeof__(libvlc_video_set_format_callbacks)
 static __typeof__(libvlc_video_set_spu) *p_libvlc_video_set_spu;
 #define libvlc_video_set_spu p_libvlc_video_set_spu
 static int load_vlc(void) {
-  void *handle = dlopen("libvlc.so.5", RTLD_NOW | RTLD_GLOBAL);
+  const char *gdir = getenv("KPLAYER_GAMEDIR");
+  void *handle = NULL;
+  if (gdir && gdir[0]) {
+    char pcore[PATH_MAX], pvlc[PATH_MAX];
+    snprintf(pcore, sizeof(pcore), "%s/lib/libvlccore.so.9", gdir);
+    (void)dlopen(pcore, RTLD_NOW | RTLD_GLOBAL);
+    snprintf(pvlc, sizeof(pvlc), "%s/lib/libvlc.so.5", gdir);
+    handle = dlopen(pvlc, RTLD_NOW | RTLD_GLOBAL);
+  }
+  if (!handle) {
+    (void)dlopen("./lib/libvlccore.so.9", RTLD_NOW | RTLD_GLOBAL);
+    handle = dlopen("./lib/libvlc.so.5", RTLD_NOW | RTLD_GLOBAL);
+  }
+  if (!handle)
+    handle = dlopen("libvlc.so.5", RTLD_NOW | RTLD_GLOBAL);
   if (!handle) {
     fprintf(stderr, "Biblioteca libvlc.so.5: %s\n", dlerror());
     return 0;
@@ -558,13 +577,17 @@ static int load_vlc(void) {
     fprintf(stderr, "Símbolo ausente: libvlc_video_set_spu\n");
     return 0;
   }
-  /* Optional volume & stats symbols for headless in-game mini-player */
+  /* Optional volume, amem & stats symbols */
   *(void **)(&p_libvlc_audio_set_volume) =
       dlsym(handle, "libvlc_audio_set_volume");
   *(void **)(&p_libvlc_audio_get_volume) =
       dlsym(handle, "libvlc_audio_get_volume");
   *(void **)(&p_libvlc_audio_set_mute) =
       dlsym(handle, "libvlc_audio_set_mute");
+  *(void **)(&p_libvlc_audio_set_callbacks) =
+      dlsym(handle, "libvlc_audio_set_callbacks");
+  *(void **)(&p_libvlc_audio_set_format) =
+      dlsym(handle, "libvlc_audio_set_format");
   *(void **)(&p_libvlc_media_get_stats) =
       dlsym(handle, "libvlc_media_get_stats");
   return 1;

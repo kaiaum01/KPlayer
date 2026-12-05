@@ -83,6 +83,24 @@ files = [
     runtime / "radios_usuario" / "Ilustrada FM 102.3.pls",
 ]
 files += sorted((runtime / "licencas").glob("*.txt"))
+FORBIDDEN_ARCHR_LIB_PREFIXES = (
+    "libegl",
+    "libgles",
+    "libgbm",
+    "libgl.",
+    "libgl_",
+    "libwayland",
+    "libvulkan",
+)
+vlc_plugins_dir = runtime / "lib" / "vlc" / "plugins"
+if vlc_plugins_dir.is_dir():
+    for p in sorted(vlc_plugins_dir.rglob("*.so")):
+        if not p.is_file():
+            continue
+        low = p.name.lower()
+        if any(low.startswith(pref) for pref in FORBIDDEN_ARCHR_LIB_PREFIXES):
+            continue
+        files.append(p)
 if (runtime / "update-repo.txt").is_file():
     files.append(runtime / "update-repo.txt")
 
@@ -112,7 +130,7 @@ for path in files:
 def stamp_launcher_text(raw: str, ver: str) -> bytes:
     out = re.sub(
         r"^#\s*K\s*PLAYER(?:\s+v?\d+\.\d+\.\d+)?\b.*$",
-        f"# KPlayer v{ver} - dArkOS / Debian 13 ARM64 / PortMaster",
+        f"# KPlayer v{ver} - dArkOS / Arch R / Debian 13 ARM64 / PortMaster",
         raw,
         count=1,
         flags=re.MULTILINE | re.IGNORECASE,

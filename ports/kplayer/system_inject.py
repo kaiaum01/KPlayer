@@ -539,7 +539,7 @@ if command -v pipewire >/dev/null 2>&1 || command -v pulseaudio >/dev/null 2>&1;
     HAS_AUDIO_DAEMON_BIN=1
 fi
 for _w in $(seq 1 40); do
-    for sock in /run/user/*/pulse/native /run/user/*/pipewire-0; do
+    for sock in /var/run/0-runtime-dir/pulse/native /var/run/0-runtime-dir/pipewire-0 /run/user/*/pulse/native /run/user/*/pipewire-0; do
         if [ -S "$sock" ]; then
             case "$sock" in
                 */pulse/native)

@@ -649,7 +649,7 @@ static void radio_note_playing(void) {
 }
 
 static void radio_update_nowplaying(void) {
-  if (!active || !playing_radio || radio_play_is_busy() ||
+  if (!active || !player || !playing_radio || radio_play_is_busy() ||
       (int32_t)(SDL_GetTicks() - radio_nowplaying_next) < 0) return;
   radio_nowplaying_next = SDL_GetTicks() + 5000;
   libvlc_media_t *media = libvlc_media_player_get_media(player);
@@ -672,7 +672,7 @@ static void *radio_play_worker(void *unused) {
   pthread_mutex_lock(&radio_play_mutex);
   RadioStation station = radio_play_target;
   pthread_mutex_unlock(&radio_play_mutex);
-  libvlc_media_t *media = libvlc_media_new_location(engine, station.url);
+  libvlc_media_t *media = (engine && player) ? libvlc_media_new_location(engine, station.url) : NULL;
   bool success = false;
   if (media) {
     if (p_libvlc_media_add_option) {
@@ -710,6 +710,10 @@ static void *radio_play_worker(void *unused) {
 /* Called only on the SDL thread. The worker exclusively owns the player
  * while busy; the event loop skips player APIs until it has finished. */
 static void radio_start_async(RadioStation station) {
+  if (!engine || !player) {
+    notify(tr("Motor de mídia indisponível neste sistema"));
+    return;
+  }
   sfx_release_device();
   active = false;
   playing_radio = false;
@@ -924,7 +928,7 @@ static void draw_radio(void) {
   const char *play_status = tr("B  Ouvir estação");
   if (radio_retry_waiting) play_status = tr("Reconectando...");
   if (radio_play_is_busy()) play_status = "Conectando...";
-  else if (playing_radio && active) {
+  else if (playing_radio && active && player) {
     libvlc_state_t state = libvlc_media_player_get_state(player);
     play_status = state == libvlc_Playing ? tr("Transmitindo agora") : "Conectando...";
   }

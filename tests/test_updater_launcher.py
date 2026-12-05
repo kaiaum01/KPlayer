@@ -145,12 +145,28 @@ class UpdaterLauncherTest(unittest.TestCase):
         self.assertIn("/usr/lib/compat", sh)
         self.assertIn("KPLAYER_AOUT", sh)
         self.assertIn("WAYLAND_DISPLAY", sh)
+        self.assertIn("pm_platform_helper", sh)
+        self.assertIn("pm_finish", sh)
+        self.assertIn("/var/run/0-runtime-dir/pulse/native", sh)
+        self.assertIn("libamem_plugin.so", sh)
 
         sys_inj = (BASE / "ports/kplayer/system_inject.py").read_text(encoding="utf-8")
         self.assertIn("/storage/roms/ports/PortMaster", sys_inj)
         self.assertIn("archr-launcher", sys_inj)
         self.assertIn("/usr/lib/vlc/plugins", sys_inj)
         self.assertIn("/usr/lib/compat", sys_inj)
+        self.assertIn("/var/run/0-runtime-dir/pulse/native", sys_inj)
+
+        vlc_sh = (BASE / "tools/build_libvlc_arm64.sh").read_text(encoding="utf-8")
+        self.assertIn("libvmem_plugin.so", vlc_sh)
+        self.assertIn("libamem_plugin.so", vlc_sh)
+        self.assertIn("--disable-wayland", vlc_sh)
+        self.assertIn("--disable-gles2", vlc_sh)
+
+        pkg = (BASE / "tools/package_release.py").read_text(encoding="utf-8")
+        self.assertIn("FORBIDDEN_ARCHR_LIB_PREFIXES", pkg)
+        self.assertIn("vlc_plugins_dir", pkg)
+        self.assertIn("Arch R", pkg)
 
 
 if __name__ == "__main__":

@@ -46,14 +46,14 @@ static uint64_t favorites[2048];
 static int favorite_count = 0;
 static long long preview_now = 35000, preview_duration = 195000;
 static long long now_ms(void) {
-  return preview_mode ? preview_now
-         : active     ? libvlc_media_player_get_time(player)
-                      : 0;
+  return preview_mode        ? preview_now
+         : (active && player) ? libvlc_media_player_get_time(player)
+                              : 0;
 }
 static long long duration_ms(void) {
-  return preview_mode ? preview_duration
-         : active     ? libvlc_media_player_get_length(player)
-                      : 0;
+  return preview_mode        ? preview_duration
+         : (active && player) ? libvlc_media_player_get_length(player)
+                              : 0;
 }
 static uint64_t media_hash_path(const char *path) {
   uint64_t h = 14695981039346656037ULL;
@@ -295,7 +295,7 @@ static void apply_local_metadata(const char *path) {
   free_local_tags(&t);
 }
 static void update_metadata(void) {
-  if (!active || !meta_pending || SDL_GetTicks() < meta_next)
+  if (!active || !player || !meta_pending || SDL_GetTicks() < meta_next)
     return;
   meta_next = SDL_GetTicks() + 1000;
   if (SDL_GetTicks() > meta_deadline)
