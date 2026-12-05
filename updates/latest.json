@@ -6,7 +6,7 @@
   "platform": "r36s",
   "releaseTag": "v2.2.1",
   "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.2.1",
-  "releasedAt": "2026-12-04T18:45:00Z",
+  "releasedAt": "2026-12-05T03:00:04Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,10 +25,12 @@
     "resume.cfg"
   ],
   "notes": [
-    "Suporte nativo ao Arch R (PortMaster em /storage/roms/ports/PortMaster, mod_ArchR.txt, Wayland/Sway e armazenamento em /storage/roms).",
-    "Detecção automática do Arch R ativando o tema Oceano Profundo na primeira inicialização (mantendo liberdade total para trocar de tema depois).",
-    "Resolução automática de plugins libVLC (/usr/lib/vlc/plugins e /usr/lib/compat) e saída de áudio dinâmica PipeWire/PulseAudio ou ALSA.",
-    "Mini-Player nativo (L3 + R3), biblioteca de mídias, leitor de PDF e Gerenciador de Arquivos atualizados para /storage/roms e archr-launcher."
+    "Casa Smart — Login Exclusivo por QR Code Smart Life (Região US):",
+    "Limpeza completa de credenciais antigas de API Tuya Cloud, tuya.cfg e cadastros manuais/LAN.",
+    "Digite seu Código do Usuário (Smart Life → Eu → Configurações → Conta e Segurança → Código do Usuário) diretamente dentro do próprio app (teclado virtual no R36S ou campo na Previe",
+    "Corrigida a criptografia da sessão e a busca de casas/dispositivos para exibir seus aparelhos imediatamente após o login, com renovação automática de token.",
+    "Mini-Player Nativo (L3 + R3) — Áudio Restaurado (Base v2.1.7), Aviso Experimental & Reinicialização Automática:",
+    "Restaurado o motor de áudio estável da v2.1.7 (--aout=pulse / --aout=alsa direto sem fallback mudo para adummy), ipc_key_add_uid false no dmix para compartilhar áudio entre root e "
   ],
   "r36s": {
     "filename": "KPlayer-v2.2.1-R36S.zip",
@@ -36,8 +38,8 @@
     "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.1/KPlayer-v2.2.1-R36S.zip",
     "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.2.1/KPlayer-v2.2.1-R36S.zip",
     "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.1/KPlayer-v2.2.1-R36S.zip.sha256",
-    "sha256": "",
-    "sizeBytes": 0
+    "sha256": "9c09e28c85f7a7075bed6acf9097db5ddbfbb247bb3e7372204f37d773e53333",
+    "sizeBytes": 18356769
   },
   "web": {
     "version": "2.2.1",
