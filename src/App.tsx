@@ -81,12 +81,12 @@ import scraperBoxartImg from './assets/images/kplayer_boxart_disc_v208_179539140
 import scraperMarqueeImg from './assets/images/kplayer_marquee_transparent_v208.png';
 import scraperFanartImg from './assets/images/kplayer_fanart_disc_v208_1795391408989.jpg';
 
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.2.1';
 const DEFAULT_CHANGELOG_NOTES: string[] = [
-  'Suporte completo a 6 idiomas: Português (BR), English, Español, Русский, Français e Deutsch.',
-  'Correções completas de tradução em inglês e espanhol, com adaptação automática do idioma, rádios e canais IPTV para a sua região.',
-  'Repositório IPTV-Org (index.m3u) integrado com todos os idiomas de TV suportados no topo e lista brasileira Saimo preservada na categoria Brasil.',
-  'Mini-Player nativo (L3 + R3), Casa Smart via QR Code Smart Life e Gerenciador de Arquivos mantidos e atualizados para a v2.2.0.',
+  'Suporte nativo ao Arch R (PortMaster em /storage/roms/ports/PortMaster, mod_ArchR.txt, Wayland/Sway e armazenamento em /storage/roms).',
+  'Detecção automática do Arch R ativando o tema Oceano Profundo na primeira inicialização (com liberdade para trocar de tema depois).',
+  'Resolução automática de plugins libVLC (/usr/lib/vlc/plugins e /usr/lib/compat) e saída de áudio dinâmica PipeWire/ALSA.',
+  'Suporte a 6 idiomas (PT-BR, EN, ES, RU, FR, DE), IPTV-Org + Brasil Saimo, Mini-Player nativo (L3 + R3) e Casa Smart mantidos na v2.2.1.',
 ];
 
 const TRAINER_DEMO_FALLBACK_TRACKS = [
@@ -2936,7 +2936,7 @@ export default function App() {
                       }}
                       className="mt-1.5 px-3 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider"
                     >
-                      v2.2.0 • R36S
+                      v2.2.1 • R36S
                     </div>
                   </div>
 
@@ -6084,7 +6084,7 @@ export default function App() {
                   Pacote Compilado ARM64 • R36S
                 </div>
                 <h2 className="text-xl font-extrabold mt-0.5">
-                  KPlayer v2.2.0 — Edição R36S
+                  KPlayer v2.2.1 — Edição R36S
                 </h2>
               </div>
               <button
@@ -6100,7 +6100,7 @@ export default function App() {
               <div className="w-[144px] shrink-0 rounded-xl overflow-hidden border border-white/15 bg-[radial-gradient(circle_at_center,rgba(29,185,84,0.18),rgba(10,12,16,0.96))] p-2 flex items-center justify-center shadow-lg">
                 <img
                   src={scraperCoverImg}
-                  alt="Capa transparente KPlayer v2.2.0 para R36S dArkOS"
+                  alt="Capa transparente KPlayer v2.2.1 para R36S dArkOS e Arch R"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain"
                 />
@@ -6109,13 +6109,13 @@ export default function App() {
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Arquivo</span>
                   <span className="font-semibold text-zinc-100 truncate">
-                    {r36sInfo?.filename ?? 'KPlayer-v2.2.0-R36S.zip'}
+                    {r36sInfo?.filename ?? 'KPlayer-v2.2.1-R36S.zip'}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Lançador .sh</span>
                   <span className="font-medium text-[#1db954] truncate">
-                    KPlayer.sh (v2.2.0 estável)
+                    KPlayer.sh (v2.2.1 estável)
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -6177,37 +6177,37 @@ export default function App() {
             </div>
 
             <div className="mt-3 text-xs text-zinc-300 space-y-1.5">
-              <div className="font-bold text-zinc-100">Como instalar no R36S (dArkOS / PortMaster):</div>
+              <div className="font-bold text-zinc-100">Como instalar no R36S (dArkOS / Arch R / PortMaster):</div>
               <ol className="list-decimal list-inside space-y-1 text-zinc-300">
-                <li>Baixe e extraia <code className="text-zinc-100">KPlayer-v2.2.0-R36S.zip</code>.</li>
+                <li>Baixe e extraia <code className="text-zinc-100">KPlayer-v2.2.1-R36S.zip</code>.</li>
                 <li>
                   Copie <code className="text-zinc-100">KPlayer.sh</code> e a pasta{' '}
                   <code className="text-zinc-100">kplayer/</code> para{' '}
-                  <code className="text-zinc-100">/roms/ports/</code> ou{' '}
-                  <code className="text-zinc-100">/roms2/ports/</code>.
+                  <code className="text-zinc-100">/roms/ports/</code>,{' '}
+                  <code className="text-zinc-100">/roms2/ports/</code> ou{' '}
+                  <code className="text-zinc-100">/storage/roms/ports/</code> (Arch R).
                 </li>
                 <li>
-                  Abra <strong className="text-zinc-100">Ports → KPlayer</strong>. As imagens de Capa/Marquee transparentes ficam disponíveis em{' '}
-                  <code className="text-zinc-100">kplayer/scraper/</code> sem modificar nenhum <code className="text-zinc-100">gamelist.xml</code>.
+                  Abra <strong className="text-zinc-100">Ports → KPlayer</strong>. No Arch R, o tema <strong className="text-sky-400">Oceano Profundo</strong> é ativado automaticamente na primeira inicialização.
                 </li>
               </ol>
               <p className="text-[11px] text-zinc-400 pt-1">
-                Inclui binário ARM64 nativo v2.2.0 + 6 idiomas (PT-BR, EN, ES, RU, FR, DE) com adaptação regional + IPTV-Org multi-idiomas + Brasil Saimo + Casa Smart + Mini-Player nativo (L3 + R3) + Transferência Wi-Fi + Leitor de PDF, Editor de Texto e 7-Zip.
+                Inclui binário ARM64 nativo v2.2.1 com suporte a dArkOS e Arch R + 6 idiomas (PT-BR, EN, ES, RU, FR, DE) com adaptação regional + IPTV-Org multi-idiomas + Brasil Saimo + Casa Smart + Mini-Player nativo (L3 + R3) + Transferência Wi-Fi + Leitor de PDF, Editor de Texto e 7-Zip.
               </p>
             </div>
 
             <div className="mt-4 flex items-center gap-2.5">
               <a
                 href="/api/r36s/download"
-                download="KPlayer-v2.2.0-R36S.zip"
+                download="KPlayer-v2.2.1-R36S.zip"
                 style={{ backgroundColor: theme.accent, color: theme.bg }}
                 className="flex-1 py-2.5 px-4 rounded-xl text-center text-sm font-extrabold hover:brightness-110 transition-all"
               >
-                ⬇ Baixar KPlayer-v2.2.0-R36S.zip
+                ⬇ Baixar KPlayer-v2.2.1-R36S.zip
               </a>
               <a
                 href="/api/r36s/sha256"
-                download="KPlayer-v2.2.0-R36S.zip.sha256"
+                download="KPlayer-v2.2.1-R36S.zip.sha256"
                 className="py-2.5 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-zinc-200 transition-colors"
               >
                 .sha256

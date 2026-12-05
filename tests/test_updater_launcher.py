@@ -136,6 +136,22 @@ class UpdaterLauncherTest(unittest.TestCase):
                 self.assertEqual((gamedir / "favorites.txt").read_text(encoding="utf-8"), "fav-track\n")
                 self.assertEqual((gamedir / "news.cfg").read_text(encoding="utf-8"), "api_key=local-test\n")
 
+    def test_archr_support_in_launcher_and_system_inject(self) -> None:
+        sh = (BASE / "ports/KPlayer.sh").read_text(encoding="utf-8")
+        self.assertIn("/storage/roms/ports/PortMaster", sh)
+        self.assertIn("mod_ArchR.txt", sh)
+        self.assertIn('export KPLAYER_CFW="archr"', sh)
+        self.assertIn("/usr/lib/vlc/plugins", sh)
+        self.assertIn("/usr/lib/compat", sh)
+        self.assertIn("KPLAYER_AOUT", sh)
+        self.assertIn("WAYLAND_DISPLAY", sh)
+
+        sys_inj = (BASE / "ports/kplayer/system_inject.py").read_text(encoding="utf-8")
+        self.assertIn("/storage/roms/ports/PortMaster", sys_inj)
+        self.assertIn("archr-launcher", sys_inj)
+        self.assertIn("/usr/lib/vlc/plugins", sys_inj)
+        self.assertIn("/usr/lib/compat", sys_inj)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "2.2.0",
+  "latest": "2.2.1",
   "releases": [
+    {
+      "version": "2.2.1",
+      "releaseTag": "v2.2.1",
+      "releasedAt": "2026-12-04T18:45:00Z",
+      "r36s": "updates/v2.2.1/KPlayer-v2.2.1-R36S.zip",
+      "sha256": "",
+      "notes": [
+        "Suporte nativo ao Arch R (PortMaster em /storage/roms/ports/PortMaster, mod_ArchR.txt, Wayland/Sway e armazenamento em /storage/roms).",
+        "Detecção automática do Arch R ativando o tema Oceano Profundo na primeira inicialização (mantendo liberdade total para trocar de tema depois).",
+        "Resolução automática de plugins libVLC (/usr/lib/vlc/plugins e /usr/lib/compat) e saída de áudio dinâmica PipeWire/PulseAudio ou ALSA.",
+        "Mini-Player nativo (L3 + R3), biblioteca de mídias, leitor de PDF e Gerenciador de Arquivos atualizados para /storage/roms e archr-launcher."
+      ]
+    },
     {
       "version": "2.2.0",
       "releaseTag": "v2.2.0",

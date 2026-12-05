@@ -488,6 +488,51 @@ static void clear_items(void) {
   }
   total = 0;
 }
+static bool is_archr_system = false;
+static bool kp_str_matches_archr(const char *s) {
+  if (!s || !s[0]) return false;
+  for (const char *p = s; *p; p++) {
+    if (tolower((unsigned char)p[0]) != 'a' ||
+        tolower((unsigned char)p[1]) != 'r' ||
+        tolower((unsigned char)p[2]) != 'c' ||
+        tolower((unsigned char)p[3]) != 'h')
+      continue;
+    if (p > s && isalnum((unsigned char)p[-1])) continue;
+    const char *q = p + 4;
+    if (*q == ' ' || *q == '-' || *q == '_') q++;
+    if (tolower((unsigned char)*q) == 'r' && !isalnum((unsigned char)q[1]))
+      return true;
+  }
+  return false;
+}
+static bool kp_detect_archr(void) {
+  const char *cfw = getenv("KPLAYER_CFW");
+  if (cfw && cfw[0]) return kp_str_matches_archr(cfw);
+  const char *pm_cfw = getenv("CFW_NAME");
+  if (pm_cfw && pm_cfw[0] && kp_str_matches_archr(pm_cfw)) return true;
+  const char *osr_override = getenv("KPLAYER_OS_RELEASE_PATH");
+  const char *osr_path = (osr_override && osr_override[0]) ? osr_override : "/etc/os-release";
+  FILE *f = fopen(osr_path, "r");
+  if (f) {
+    char line[256];
+    bool matched = false;
+    while (fgets(line, sizeof(line), f)) {
+      if (!strncmp(line, "ID=", 3) || !strncmp(line, "NAME=", 5) ||
+          !strncmp(line, "PRETTY_NAME=", 12)) {
+        if (kp_str_matches_archr(line)) {
+          matched = true;
+          break;
+        }
+      }
+    }
+    fclose(f);
+    if (matched) return true;
+  }
+  if (osr_override && osr_override[0]) return false;
+  if (access("/usr/bin/archr-launcher", X_OK) == 0) return true;
+  if (access("/storage/roms/ports/PortMaster/mod_ArchR.txt", F_OK) == 0) return true;
+  return false;
+}
 #include "storage.h"
 static void scan(void) {
   if (locations_view) {
@@ -1102,6 +1147,7 @@ static const KpTheme themes[] = {
 };
 #define THEME_COUNT ((int)(sizeof(themes) / sizeof(themes[0])))
 #define PUBLIC_THEME_COUNT 14
+#define THEME_OCEANO_PROFUNDO 13
 static bool secret_themes_unlocked = false;
 static int visible_theme_count(void) {
   return secret_themes_unlocked ? THEME_COUNT : PUBLIC_THEME_COUNT;
@@ -1392,11 +1438,11 @@ static void changelog_ensure_loaded(void) {
   }
   if (changelog_count == 0) {
     static const char *const builtin[] = {
-        "Casa Smart limpa: login exclusivo via QR Code oficial do Smart Life (regiao US) com o Codigo do Usuario digitado no proprio app.",
-        "Corrigida a autenticacao criptografada e a listagem de dispositivos da conta Smart Life (US) apos o login por QR Code.",
-        "Mini-Player nativo (L3 + R3) corrigido para abrir sempre nos ports e no sistema (0 faixas, gamecontrollerdb, GLES/SDL/Surface e fallback /dev/fb0).",
-        "Noticias & Placar da Bola unificados com troca rapida via L1/R1 e secao +18 opcional nas Opcoes do IPTV com PIN de 4 direcoes.",
-        "Players de Video e IPTV aprimorados: dock completo, zoom, velocidade, loop A-B, bloqueio, favoritos no topo, playlists .m3u e Wi-Fi Transfer.",
+        "Suporte nativo ao Arch R (Wayland/Sway, PipeWire, PortMaster mod_ArchR e armazenamento em /storage/roms).",
+        "Deteccao automatica do Arch R ativando o tema Oceano Profundo na primeira inicializacao (mantendo liberdade para trocar depois).",
+        "Deteccao automatica de plugins VLC (/usr/lib/vlc/plugins e /usr/lib/compat) e saida de audio dinamica PipeWire/ALSA.",
+        "Suporte a 6 idiomas (Portugues BR, English, Espanol, Russo, Frances e Alemao) com adaptacao regional e IPTV-Org + Brasil Saimo.",
+        "Mini-Player nativo (L3 + R3), Casa Smart via QR Code Smart Life e Gerenciador de Arquivos atualizados para /storage/roms e /roms.",
     };
     int n = (int)(sizeof(builtin) / sizeof(builtin[0]));
     for (int i = 0; i < n && changelog_count < 6; i++)
@@ -3037,9 +3083,13 @@ static void save_settings(void) {
     rename("settings.tmp", "settings.cfg");
 }
 static void load_settings(void) {
+  is_archr_system = kp_detect_archr();
   FILE *f = fopen("settings.cfg", "r");
-  if (!f)
+  if (!f) {
+    if (is_archr_system)
+      apply_theme(THEME_OCEANO_PROFUNDO);
     return;
+  }
   char line[160];
   char saved_seen[32] = "";
   int legacy_setting, ft, loop, saved_theme = 0, saved_location = 0,
@@ -3571,9 +3621,17 @@ int main(int argc, char **argv) {
     SDL_Quit();
     return ok ? 0 : 1;
   }
+  const char *env_aout = getenv("KPLAYER_AOUT");
+  const char *aout_arg = (env_aout && !strcmp(env_aout, "pulse"))
+                             ? "--aout=pulse"
+                             : "--aout=alsa";
   const char *args[] = {"--no-xlib", "--no-video-title-show", "--quiet",
-                        "--aout=alsa"};
+                        aout_arg};
   engine = libvlc_new(4, args);
+  if (!engine && !strcmp(aout_arg, "--aout=pulse")) {
+    args[3] = "--aout=alsa";
+    engine = libvlc_new(4, args);
+  }
   if (!engine) {
     fprintf(stderr, "Falha libvlc_new: %s\n", libvlc_errmsg());
     SDL_Quit();

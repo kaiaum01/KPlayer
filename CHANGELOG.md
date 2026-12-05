@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.2.1 — Suporte Nativo ao Arch R & Tema Automático Oceano Profundo
+
+- **Detecção Automática do Arch R e Tema Inicial `Oceano Profundo` (`ports/KPlayer.sh`, `source/kplayer.c`, `source/onboarding.h`):**
+  - Detecção confiável do **Arch R** via `CFW_NAME`, `mod_ArchR.txt`, `/etc/os-release` e `archr-launcher` (sem falsos positivos em outras distros).
+  - Na primeira inicialização em sistemas Arch R (sem `settings.cfg` prévio), ativa automaticamente o tema **Oceano Profundo**, mantendo total liberdade para o usuário escolher e salvar qualquer outro tema depois.
+- **Compatibilidade Técnica com Arch R (`ports/KPlayer.sh`, `source/kplayer.c`, `source/storage.h`, `source/music_browser.h`, `source/file_manager.h`, `source/bg_miniplayer.h`):**
+  - Descoberta automática do PortMaster em `/storage/roms/ports/PortMaster`, carregamento de `mod_ArchR.txt`, camada `/usr/lib/compat` no `LD_LIBRARY_PATH` e resolução dinâmica de `VLC_PLUGIN_PATH` (`/usr/lib/vlc/plugins` no Arch Linux ARM vs `/usr/lib/aarch64-linux-gnu/vlc/plugins` no Debian/dArkOS).
+  - Saída de áudio do motor libVLC dinâmica (`pulse` via PipeWire/`pipewire-pulse` no Arch R com fallback seguro para `alsa`), preservando `SDL_VIDEODRIVER=wayland` e limpeza de saída segura sob Sway/Wayland.
+  - Suporte nativo ao armazenamento `/storage/roms` (músicas, vídeos, ports, PdfCraft, diagnóstico de disco e atalhos rápidos do Gerenciador de Arquivos) e reconhecimento de `archr-launcher` no daemon do Mini-Player (`ports/kplayer/system_inject.py` e `ports/kplayer/bg_audio.py`).
+
 ## v2.2.0 — 6 Idiomas (PT-BR, EN, ES, RU, FR, DE), Correções Regionais & IPTV-Org Multi-Idiomas
 
 - **Suporte Completo a 6 Idiomas (`source/i18n.h`, `source/onboarding.h`, `source/kplayer.c`, `src/i18n.ts`, `src/App.tsx`, `src/components/OptionsMenu.tsx`):**

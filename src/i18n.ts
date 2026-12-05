@@ -339,12 +339,12 @@ export const TERMS_PAGES: TermsPage[] = [
   {
     title: 'Sobre o aplicativo',
     body: [
-      'K PLAYER v2.2.0 é um reprodutor independente para suas músicas, vídeos, rádios e listas IPTV. O aplicativo não hospeda, armazena nem distribui conteúdo próprio. Use mídias que você tenha direito de acessar. A compatibilidade e o desempenho dependem do arquivo, dos codecs e do aparelho.',
-      'K PLAYER v2.2.0 is an independent player for your music, videos, online radio, and IPTV playlists. The application does not host, store, or distribute its own media content. Only use media you have the right to access. Compatibility and performance depend on the file, codecs, and device.',
-      'K PLAYER v2.2.0 es un reproductor independiente para tu música, vídeos, radio y listas IPTV. La aplicación no aloja, almacena ni distribuye contenido propio. Usa únicamente medios a los que tengas derecho de acceso. La compatibilidad y el rendimiento dependen del archivo, los códecs y el dispositivo.',
-      'K PLAYER v2.2.0 — независимый проигрыватель для вашей музыки, видео, онлайн-радио и IPTV-плейлистов. Приложение не размещает, не хранит и не распространяет собственный контент. Используйте медиафайлы, к которым у вас есть право доступа. Совместимость зависит от файла, кодеков и устройства.',
-      'K PLAYER v2.2.0 est un lecteur indépendant pour votre musique, vos vidéos, vos radios en ligne et vos listes IPTV. L’application n’héberge, ne stocke et ne distribue aucun contenu propre. Utilisez uniquement des médias auxquels vous avez le droit d’accéder. La compatibilité dépend du fichier, des codecs et de l’appareil.',
-      'K PLAYER v2.2.0 ist ein unabhängiger Player für deine Musik, Videos, Webradios und IPTV-Listen. Die App hostet, speichert und verbreitet keine eigenen Medieninhalte. Nutze nur Medien, auf die du zugreifen darfst. Kompatibilität und Leistung hängen von Datei, Codecs und Gerät ab.',
+      'K PLAYER v2.2.1 é um reprodutor independente para suas músicas, vídeos, rádios e listas IPTV. O aplicativo não hospeda, armazena nem distribui conteúdo próprio. Use mídias que você tenha direito de acessar. A compatibilidade e o desempenho dependem do arquivo, dos codecs e do aparelho.',
+      'K PLAYER v2.2.1 is an independent player for your music, videos, online radio, and IPTV playlists. The application does not host, store, or distribute its own media content. Only use media you have the right to access. Compatibility and performance depend on the file, codecs, and device.',
+      'K PLAYER v2.2.1 es un reproductor independiente para tu música, vídeos, radio y listas IPTV. La aplicación no aloja, almacena ni distribuye contenido propio. Usa únicamente medios a los que tengas derecho de acceso. La compatibilidad y el rendimiento dependen del archivo, los códecs y el dispositivo.',
+      'K PLAYER v2.2.1 — независимый проигрыватель для вашей музыки, видео, онлайн-радио и IPTV-плейлистов. Приложение не размещает, не хранит и не распространяет собственный контент. Используйте медиафайлы, к которым у вас есть право доступа. Совместимость зависит от файла, кодеков и устройства.',
+      'K PLAYER v2.2.1 est un lecteur indépendant pour votre musique, vos vidéos, vos radios en ligne et vos listes IPTV. L’application n’héberge, ne stocke et ne distribue aucun contenu propre. Utilisez uniquement des médias auxquels vous avez le droit d’accéder. La compatibilité dépend du fichier, des codecs et de l’appareil.',
+      'K PLAYER v2.2.1 ist ein unabhängiger Player für deine Musik, Videos, Webradios und IPTV-Listen. Die App hostet, speichert und verbreitet keine eigenen Medieninhalte. Nutze nur Medien, auf die du zugreifen darfst. Kompatibilität und Leistung hängen von Datei, Codecs und Gerät ab.',
     ],
   },
   {

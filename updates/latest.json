@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "2.2.0",
-  "nextVersion": "2.2.1",
+  "version": "2.2.1",
+  "nextVersion": "2.2.2",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v2.2.0",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.2.0",
-  "releasedAt": "2026-12-04T16:24:13Z",
+  "releaseTag": "v2.2.1",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.2.1",
+  "releasedAt": "2026-12-04T18:45:00Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,24 +25,22 @@
     "resume.cfg"
   ],
   "notes": [
-    "Casa Smart — Login Exclusivo por QR Code Smart Life (Região US):",
-    "Limpeza completa de credenciais antigas de API Tuya Cloud, tuya.cfg e cadastros manuais/LAN.",
-    "Digite seu Código do Usuário (Smart Life → Eu → Configurações → Conta e Segurança → Código do Usuário) diretamente dentro do próprio app (teclado virtual no R36S ou campo na Previe",
-    "Corrigida a criptografia da sessão e a busca de casas/dispositivos para exibir seus aparelhos imediatamente após o login, com renovação automática de token.",
-    "Mini-Player Nativo (L3 + R3) — Áudio Restaurado (Base v2.1.7), Aviso Experimental & Reinicialização Automática:",
-    "Restaurado o motor de áudio estável da v2.1.7 (--aout=pulse / --aout=alsa direto sem fallback mudo para adummy), ipc_key_add_uid false no dmix para compartilhar áudio entre root e "
+    "Suporte nativo ao Arch R (PortMaster em /storage/roms/ports/PortMaster, mod_ArchR.txt, Wayland/Sway e armazenamento em /storage/roms).",
+    "Detecção automática do Arch R ativando o tema Oceano Profundo na primeira inicialização (mantendo liberdade total para trocar de tema depois).",
+    "Resolução automática de plugins libVLC (/usr/lib/vlc/plugins e /usr/lib/compat) e saída de áudio dinâmica PipeWire/PulseAudio ou ALSA.",
+    "Mini-Player nativo (L3 + R3), biblioteca de mídias, leitor de PDF e Gerenciador de Arquivos atualizados para /storage/roms e archr-launcher."
   ],
   "r36s": {
-    "filename": "KPlayer-v2.2.0-R36S.zip",
-    "path": "updates/v2.2.0/KPlayer-v2.2.0-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.0/KPlayer-v2.2.0-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.2.0/KPlayer-v2.2.0-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.0/KPlayer-v2.2.0-R36S.zip.sha256",
-    "sha256": "7cf9284b56c6c1f406575c9d9026ff70d166e581dd79b055f1fc44033962eaee",
-    "sizeBytes": 18353398
+    "filename": "KPlayer-v2.2.1-R36S.zip",
+    "path": "updates/v2.2.1/KPlayer-v2.2.1-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.1/KPlayer-v2.2.1-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.2.1/KPlayer-v2.2.1-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.1/KPlayer-v2.2.1-R36S.zip.sha256",
+    "sha256": "",
+    "sizeBytes": 0
   },
   "web": {
-    "version": "2.2.0",
+    "version": "2.2.1",
     "reloadRequired": true
   }
 }

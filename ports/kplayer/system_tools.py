@@ -176,7 +176,7 @@ def collect_diagnostics(gamedir: Path) -> dict[str, Any]:
 
     disks: list[dict[str, Any]] = []
     seen_devs: set[int] = set()
-    for p in (Path("/roms"), Path("/roms2"), Path("/")):
+    for p in (Path("/storage/roms"), Path("/roms"), Path("/roms2"), Path("/")):
         if p.exists():
             try:
                 dev = os.stat(p).st_dev

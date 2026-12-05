@@ -55,7 +55,7 @@ ADULT_ALLOWED_HOST_SUFFIXES = (
     "xvideos-cdn.com",
     "xnxx-cdn.com",
 )
-UA = "KPlayer-R36S/2.2.0"
+UA = "KPlayer-R36S/2.2.1"
 BROWSER_UA = (
     "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"

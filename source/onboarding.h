@@ -43,8 +43,9 @@ static void draw_welcome(void) {
 
   /* Brand wordmark + version badge + live equalizer (same look as Boot screen) */
   centered("K PLAYER", 20, 148 + slide_y, 600, 28, alpha(textc, (int)(255 * ease)));
-  char ver_text[36];
-  snprintf(ver_text, sizeof(ver_text), "v%s  •  R36S", KPLAYER_VERSION);
+  char ver_text[40];
+  snprintf(ver_text, sizeof(ver_text), "v%s  •  %s", KPLAYER_VERSION,
+           is_archr_system ? "Arch R" : "R36S");
   int vw = (int)measure(ver_text, 10) + 22;
   int vx = (W - vw) / 2;
   rounded(vx, 183 + slide_y, vw, 19, 9, mix(elevated, accent, 0.16f));

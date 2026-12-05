@@ -226,6 +226,8 @@ typedef struct {
 
 static const FmQuickRoot fm_quick_roots[] = {
     {"Raiz do console (/)", "/"},
+    {"Arch R (/storage/roms)", "/storage/roms"},
+    {"Ports Arch R (/storage/roms/ports)", "/storage/roms/ports"},
     {"Cartão SD1 (/roms)", "/roms"},
     {"Cartão SD2 (/roms2)", "/roms2"},
     {"Ports (/roms/ports)", "/roms/ports"},

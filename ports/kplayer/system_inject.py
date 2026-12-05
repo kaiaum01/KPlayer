@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""System-wide KPlayer Mini-Player injector for R36S (dArkOS / ArkOS / PortMaster — v2.2.0).
+"""System-wide KPlayer Mini-Player injector for R36S (dArkOS / ArkOS / Arch R / PortMaster — v2.2.1).
 
 Invoked exclusively from inside KPlayer (`SELECT -> Opções -> Mini-Player no Sistema Inteiro`):
   - `status`                  : Print JSON status of system-wide injection & daemon.
@@ -157,6 +157,11 @@ def discover_fallback_tracks(
     seen: set[str] = set()
 
     dirs = music_dirs if music_dirs is not None else [
+        Path("/storage/roms/bgmusic"),
+        Path("/storage/roms/music"),
+        Path("/storage/roms/musicas"),
+        Path("/storage/roms/midias"),
+        Path("/storage/roms/mp3"),
         Path("/roms/bgmusic"),
         Path("/roms2/bgmusic"),
         Path("/roms/music"),
@@ -484,14 +489,14 @@ def _build_daemon_script(gamedir: Path, config_path: Path, system_audio_path: Pa
     cfg_str = str(config_path)
     sys_cfg_str = str(system_audio_path)
     return f"""#!/bin/bash
-# KPlayer v2.2.0 - System-Wide Native Mini-Player Daemon (R36S / dArkOS / PortMaster)
+# KPlayer v2.2.1 - System-Wide Native Mini-Player Daemon (R36S / dArkOS / Arch R / PortMaster)
 set -u
 GAMEDIR="{gdir_str}"
 LOCAL_CFG="{cfg_str}"
 SYSTEM_CFG="{sys_cfg_str}"
 SHM_PATH="{SYSTEM_SHM_PATH}"
 
-# Wait up to 30s on cold boot for /roms or /roms2 to finish mounting
+# Wait up to 30s on cold boot for /storage/roms, /roms or /roms2 to finish mounting
 for _i in $(seq 1 30); do
     if [ -x "$GAMEDIR/kplayer" ]; then
         break
@@ -516,7 +521,7 @@ fi
 chmod 0666 "$SHM_PATH" 2>/dev/null || true
 
 # Load PortMaster controller mapping so L3+R3 matches R36S hardware exactly
-for candidate in /opt/system/Tools/PortMaster /opt/tools/PortMaster /roms/ports/PortMaster /roms2/ports/PortMaster; do
+for candidate in /opt/system/Tools/PortMaster /opt/tools/PortMaster /storage/roms/ports/PortMaster /roms/ports/PortMaster /roms2/ports/PortMaster; do
     if [ -f "$candidate/control.txt" ]; then
         # Extract sdl_controllerconfig without triggering full port lifecycle
         if [ -f "$candidate/gamecontrollerdb.txt" ]; then
@@ -551,14 +556,14 @@ for _w in $(seq 1 40); do
             break 2
         fi
     done
-    # On pure-ALSA CFWs without pulseaudio/pipewire binaries, stop waiting once ES is up
-    if [ "$HAS_AUDIO_DAEMON_BIN" -eq 0 ] && [ "$_w" -ge 4 ] && command -v pgrep >/dev/null 2>&1 && pgrep -x emulationstation >/dev/null 2>&1; then
+    # On pure-ALSA CFWs without pulseaudio/pipewire binaries, stop waiting once launcher is up
+    if [ "$HAS_AUDIO_DAEMON_BIN" -eq 0 ] && [ "$_w" -ge 4 ] && command -v pgrep >/dev/null 2>&1 && {{ pgrep -x emulationstation >/dev/null 2>&1 || pgrep -x archr-launcher >/dev/null 2>&1; }}; then
         break
     fi
     sleep 0.5
 done
 
-# Resolve console session user (e.g. ark UID 1000) so PipeWire/Pulse AND ALSA dmix/.asoundrc match ES
+# Resolve console session user (e.g. ark / archr UID 1000) so PipeWire/Pulse AND ALSA dmix/.asoundrc match launcher
 SOCK_UID=""
 SOCK_GID=""
 SOCK_USER=""
@@ -569,6 +574,9 @@ fi
 if [ -z "$SOCK_UID" ] || [ "$SOCK_UID" = "0" ]; then
     if command -v pgrep >/dev/null 2>&1; then
         _es_pid="$(pgrep -x emulationstation 2>/dev/null | head -n 1 || true)"
+        if [ -z "$_es_pid" ]; then
+            _es_pid="$(pgrep -x archr-launcher 2>/dev/null | head -n 1 || true)"
+        fi
         if [ -n "$_es_pid" ] && [ -r "/proc/$_es_pid/status" ]; then
             _es_uid="$(awk '/^Uid:/{{print $2; exit}}' "/proc/$_es_pid/status" 2>/dev/null || true)"
             if [ -n "$_es_uid" ] && [ "$_es_uid" != "0" ]; then
@@ -697,8 +705,19 @@ if [ -n "$DROP_PRIV_CMD" ]; then
 fi
 
 export KPLAYER_GAMEDIR="$GAMEDIR"
-export LD_LIBRARY_PATH="$GAMEDIR/lib${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
-export VLC_PLUGIN_PATH="/usr/lib/aarch64-linux-gnu/vlc/plugins"
+kp_ld_path="$GAMEDIR/lib${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"
+if [ -d /usr/lib/compat ]; then
+    kp_ld_path="$kp_ld_path:/usr/lib/compat"
+fi
+export LD_LIBRARY_PATH="$kp_ld_path"
+kp_vlc_plug=""
+for _vdir in "$GAMEDIR/lib/vlc/plugins" /usr/lib/vlc/plugins /usr/lib/aarch64-linux-gnu/vlc/plugins; do
+    if [ -d "$_vdir" ]; then
+        kp_vlc_plug="$_vdir"
+        break
+    fi
+done
+export VLC_PLUGIN_PATH="${{kp_vlc_plug:-/usr/lib/aarch64-linux-gnu/vlc/plugins}}"
 export VLC_DATA_PATH="/usr/share/vlc"
 export PULSE_PROP="media.role=music"
 export KPLAYER_BG_AOUT="$AOUT"
@@ -720,7 +739,7 @@ exec "$GAMEDIR/kplayer" --bg-audio "$ACTIVE_CFG" 0
 
 def _build_systemd_unit(daemon_sh: Path) -> str:
     return f"""[Unit]
-Description=KPlayer v2.2.0 Native System-Wide Mini-Player (R36S)
+Description=KPlayer v2.2.1 Native System-Wide Mini-Player (R36S)
 After=local-fs.target sound.target multi-user.target
 Wants=sound.target
 
@@ -738,7 +757,7 @@ WantedBy=multi-user.target
 
 
 def _build_profile_script() -> str:
-    return f"""# KPlayer v2.2.0 System-Wide Native Mini-Player environment
+    return f"""# KPlayer v2.2.1 System-Wide Native Mini-Player environment
 export KPLAYER_OVERLAY_SHM="{SYSTEM_SHM_PATH}"
 export KPLAYER_SYSTEM_MINIPLAYER="1"
 """
@@ -752,7 +771,7 @@ def _build_alsa_dmix_text(hw_device: str) -> str:
     else:
         card_num = int(m.group(1))
     return (
-        "# KPlayer v2.2.0 shared ALSA dmix (restored automatically on uninstall)\n"
+        "# KPlayer v2.2.1 shared ALSA dmix (restored automatically on uninstall)\n"
         "pcm.kp_dmix {\n"
         "    type dmix\n"
         "    ipc_key 56789\n"
@@ -884,7 +903,7 @@ def get_status(
         "daemon_running": daemon_running,
         "es_bgm_muted": bool(state.get("installed")),
         "tracks_count": tracks_count,
-        "version": "2.2.0",
+        "version": "2.2.1",
     }
 
 
@@ -1071,7 +1090,7 @@ def install_system_miniplayer(
         try:
             _atomic_write_text(
                 pulse_conf,
-                "# KPlayer v2.2.0 - independent Mini-Player volume (restored on uninstall)\n"
+                "# KPlayer v2.2.1 - independent Mini-Player volume (restored on uninstall)\n"
                 "flat-volumes = no\n",
                 mode=0o644,
             )
@@ -1091,7 +1110,7 @@ def install_system_miniplayer(
                             user_pulse_confs[u_key] = u_txt
                         new_u_txt = (
                             u_txt.rstrip("\n")
-                            + "\n# KPlayer v2.2.0 - independent Mini-Player volume (restored on uninstall)\n"
+                            + "\n# KPlayer v2.2.1 - independent Mini-Player volume (restored on uninstall)\n"
                             "flat-volumes = no\n"
                         )
                         _atomic_write_text(u_conf, new_u_txt, mode=0o644)
@@ -1104,7 +1123,7 @@ def install_system_miniplayer(
                     _match_owner(u_pulse_dir, hdir)
                     _atomic_write_text(
                         u_conf,
-                        "# KPlayer v2.2.0 - independent Mini-Player volume (restored on uninstall)\n"
+                        "# KPlayer v2.2.1 - independent Mini-Player volume (restored on uninstall)\n"
                         ".include /etc/pulse/daemon.conf\n"
                         "flat-volumes = no\n",
                         mode=0o644,
@@ -1187,7 +1206,7 @@ def install_system_miniplayer(
         )
     )
     state = {
-        "version": "2.2.0",
+        "version": "2.2.1",
         "installed": True,
         "gamedir": str(gamedir),
         "preload_existed_before": prev_state.get(

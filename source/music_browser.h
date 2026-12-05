@@ -68,18 +68,24 @@ static void open_current_music_folder(void) {
     else
       *slash = 0;
   } else {
-    DIR *d1 = opendir("/roms/bgmusic");
-    if (d1) {
-      closedir(d1);
-      snprintf(p, sizeof(p), "/roms/bgmusic");
-    } else {
-      DIR *d2 = opendir("/roms2/bgmusic");
-      if (d2) {
-        closedir(d2);
-        snprintf(p, sizeof(p), "/roms2/bgmusic");
-      } else
-        snprintf(p, sizeof(p), "%s", root);
+    static const char *const fallback_dirs[] = {
+        "/storage/roms/bgmusic",
+        "/storage/roms/music",
+        "/roms/bgmusic",
+        "/roms2/bgmusic",
+    };
+    bool found_dir = false;
+    for (size_t i = 0; i < sizeof(fallback_dirs) / sizeof(fallback_dirs[0]); i++) {
+      DIR *d = opendir(fallback_dirs[i]);
+      if (d) {
+        closedir(d);
+        snprintf(p, sizeof(p), "%s", fallback_dirs[i]);
+        found_dir = true;
+        break;
+      }
     }
+    if (!found_dir)
+      snprintf(p, sizeof(p), "%s", root);
   }
   scan_music_folder(p);
   for (int i = 0; i < music_total; i++) {

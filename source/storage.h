@@ -14,6 +14,9 @@ typedef struct {
   int kind; /* 1 = audio only, 2 = video only */
 } AutoMediaRoot;
 static AutoMediaRoot automatic_roots[] = {
+    {"/storage/roms/bgmusic", 1},
+    {"/storage/roms/music", 1},
+    {"/storage/roms/videos", 2},
     {"/roms/bgmusic", 1},
     {"/roms2/bgmusic", 1},
     {"/roms/videos", 2},
@@ -22,6 +25,27 @@ static AutoMediaRoot automatic_roots[] = {
 static bool location_available[LOCATION_COUNT];
 static void scan(void);
 static void refresh_locations(void) {
+  bool p0_default = !strcmp(location_paths[0], "/roms/bgmusic") ||
+                    !strcmp(location_paths[0], "/storage/roms/bgmusic") ||
+                    !strcmp(location_paths[0], "/storage/roms/music");
+  bool p2_default = !strcmp(location_paths[2], "/roms/videos") ||
+                    !strcmp(location_paths[2], "/storage/roms/videos");
+  if (is_archr_system ||
+      (access("/roms/bgmusic", F_OK) != 0 && access("/storage/roms", F_OK) == 0)) {
+    if (p0_default) {
+      if (access("/storage/roms/bgmusic", F_OK) == 0)
+        location_paths[0] = "/storage/roms/bgmusic";
+      else if (access("/storage/roms/music", F_OK) == 0)
+        location_paths[0] = "/storage/roms/music";
+      else if (is_archr_system)
+        location_paths[0] = "/storage/roms/bgmusic";
+    }
+    if (p2_default && (access("/storage/roms/videos", F_OK) == 0 || is_archr_system))
+      location_paths[2] = "/storage/roms/videos";
+  } else {
+    if (p0_default) location_paths[0] = "/roms/bgmusic";
+    if (p2_default) location_paths[2] = "/roms/videos";
+  }
   for (int i = 0; i < LOCATION_COUNT; i++) {
     DIR *d = opendir(location_paths[i]);
     location_available[i] = d != NULL;

@@ -52,6 +52,8 @@ def find_pdfcraft_core(extra_dirs: list[Path] | None = None) -> Path | None:
         BASE_DIR / "pdfcraft-core.aarch64",
         BASE_DIR / "bin" / "pdfcraft-core.aarch64",
         BASE_DIR.parent / "pdfcraft-r36s" / "bin" / "pdfcraft-core.aarch64",
+        Path("/storage/roms/ports/pdfcraft-r36s/bin/pdfcraft-core.aarch64"),
+        Path("/storage/roms/ports/PdfReader-R36s/pdfcraft-r36s/bin/pdfcraft-core.aarch64"),
         Path("/roms/ports/pdfcraft-r36s/bin/pdfcraft-core.aarch64"),
         Path("/roms2/ports/pdfcraft-r36s/bin/pdfcraft-core.aarch64"),
         Path("/roms/ports/PdfReader-R36s/pdfcraft-r36s/bin/pdfcraft-core.aarch64"),
@@ -77,6 +79,8 @@ def find_pdfcraft_launcher(extra_dirs: list[Path] | None = None) -> Path | None:
             candidates.append(d / "PdfCraft.sh")
     candidates.extend([
         BASE_DIR.parent / "PdfCraft.sh",
+        Path("/storage/roms/ports/PdfCraft.sh"),
+        Path("/storage/roms/ports/PdfReader-R36s/PdfCraft.sh"),
         Path("/roms/ports/PdfCraft.sh"),
         Path("/roms2/ports/PdfCraft.sh"),
         Path("/roms/ports/PdfReader-R36s/PdfCraft.sh"),

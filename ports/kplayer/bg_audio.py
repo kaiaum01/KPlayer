@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native in-game background audio & KPlayer Mini-Player handoff for KPlayer R36S (v2.2.0).
+"""Native in-game background audio & KPlayer Mini-Player handoff for KPlayer R36S (v2.2.1).
 
 Invoked by `ports/KPlayer.sh` when `./kplayer` exits with code 43 after writing
 `ports/kplayer/.bg-launch.json`. Keeps music/radio playback alive while a
@@ -317,12 +317,23 @@ def build_audio_env(
     gdir = gamedir or Path(env.get("KPLAYER_GAMEDIR") or Path(__file__).resolve().parent)
     env["KPLAYER_GAMEDIR"] = str(gdir)
     lib_dir = gdir / "lib"
-    if lib_dir.is_dir():
-        cur_ld = env.get("LD_LIBRARY_PATH", "")
-        parts = [p for p in cur_ld.split(":") if p]
-        if str(lib_dir) not in parts:
-            parts.insert(0, str(lib_dir))
-            env["LD_LIBRARY_PATH"] = ":".join(parts)
+    cur_ld = env.get("LD_LIBRARY_PATH", "")
+    parts = [p for p in cur_ld.split(":") if p]
+    if lib_dir.is_dir() and str(lib_dir) not in parts:
+        parts.insert(0, str(lib_dir))
+    if Path("/usr/lib/compat").is_dir() and "/usr/lib/compat" not in parts:
+        parts.append("/usr/lib/compat")
+    if parts:
+        env["LD_LIBRARY_PATH"] = ":".join(parts)
+    if not env.get("VLC_PLUGIN_PATH"):
+        for cand in (
+            gdir / "lib" / "vlc" / "plugins",
+            Path("/usr/lib/vlc/plugins"),
+            Path("/usr/lib/aarch64-linux-gnu/vlc/plugins"),
+        ):
+            if cand.is_dir():
+                env["VLC_PLUGIN_PATH"] = str(cand)
+                break
     env["PULSE_PROP"] = "media.role=music"
     env["KPLAYER_BG_AOUT"] = backend
     env["KPLAYER_BG_ALSA_DEV"] = "default"
@@ -474,6 +485,10 @@ def run_handoff(payload_path: Path) -> int:
         audio_exts = {".mp3", ".ogg", ".flac", ".wav", ".m4a", ".aac", ".opus"}
         fallback_tracks: list[dict[str, str]] = []
         for candidate_dir in (
+            Path("/storage/roms/bgmusic"),
+            Path("/storage/roms/music"),
+            Path("/storage/roms/musicas"),
+            Path("/storage/roms/midias"),
             Path("/roms/bgmusic"),
             Path("/roms2/bgmusic"),
             Path("/roms/music"),

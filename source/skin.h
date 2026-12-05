@@ -510,7 +510,8 @@ static void draw_menu(void) {
   icon(2, 26, 48, 22, accent);
   label(favorites_view   ? tr("Minhas favoritas")
         : locations_view   ? tr("Escolha o local das suas mídias")
-        : automatic_view ? tr("Pastas: /roms(2)/bgmusic e /roms(2)/videos")
+        : automatic_view ? (is_archr_system ? "Pastas: /storage/roms/bgmusic e videos"
+                                            : tr("Pastas: /roms(2)/bgmusic e /roms(2)/videos"))
                          : folder,
         58, 47, 16, textc, 430);
   if (!locations_view) {
