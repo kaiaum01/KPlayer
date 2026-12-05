@@ -74,12 +74,18 @@ JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
   export CFLAGS="-O2 -Wno-date-time"
   export CXXFLAGS="-O2 -Wno-date-time"
 
+  ac_cv_header_zlib_h=no \
+  ac_cv_header_png_h=no \
+  ac_cv_header_jpeglib_h=no \
+  ac_cv_header_bzlib_h=no \
+  ac_cv_header_lzma_h=no \
   "../vlc-${VLC_VERSION}/configure" \
     --host=aarch64-linux-gnu \
     --prefix=/usr \
     --libdir=/usr/lib/aarch64-linux-gnu \
+    --without-x \
     --disable-nls --disable-dbus --disable-lua --disable-qt --disable-skins2 --disable-vlc \
-    --disable-avcodec --disable-swscale --disable-a52 --disable-mad \
+    --disable-avcodec --disable-swscale --disable-a52 --disable-mad --disable-png --disable-jpeg \
     --disable-xcb --disable-xvideo --disable-glx --disable-wayland --disable-kms --disable-gles2 \
     --disable-v4l2 --disable-sout --disable-vlm \
     --disable-alsa --disable-libgcrypt --disable-gnutls --disable-freetype --disable-fribidi --disable-fontconfig
