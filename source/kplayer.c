@@ -2884,6 +2884,10 @@ static void key(SDL_Keycode k, bool repeat) {
     if (!repeat) screensaver_key(k);
     return;
   }
+  if (mode == PODCAST_MODE) {
+    podcast_key(k, repeat);
+    return;
+  }
   if (k == SDLK_TAB && !repeat) {
     toggle_pause();
     show_osd = true;
@@ -2950,10 +2954,6 @@ static void key(SDL_Keycode k, bool repeat) {
   }
   if (mode == 11) {
     if (!repeat) weather_key(k);
-    return;
-  }
-  if (mode == PODCAST_MODE) {
-    podcast_key(k, repeat);
     return;
   }
   if (mode == 3) {
