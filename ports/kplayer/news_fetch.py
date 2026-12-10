@@ -233,10 +233,17 @@ def extract_rss_media(item):
     return img_url, vid_url
 
 
+def parse_rss_root(xml_text):
+    probe = xml_text.replace(b"\0", b"") if isinstance(xml_text, bytes) else xml_text.encode("utf-8")
+    if b"<!DOCTYPE" in probe.upper():
+        raise ET.ParseError("DTD não aceita em feed RSS")
+    return ET.fromstring(xml_text)
+
+
 def parse_rss_xml(xml_text, cat="breaking"):
     rows = []
     try:
-        root = ET.fromstring(xml_text)
+        root = parse_rss_root(xml_text)
     except ET.ParseError:
         return rows
     label = CAT_LABELS.get(cat, "Brasil")

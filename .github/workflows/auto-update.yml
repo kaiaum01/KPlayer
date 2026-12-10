@@ -8,16 +8,7 @@ on:
         required: false
         default: ''
   push:
-    branches:
-      - main
-      - master
-    paths-ignore:
-      - 'updates/**'
-      - 'android/**'
-
-concurrency:
-  group: kplayer-r36s-auto-update-${{ github.ref }}
-  cancel-in-progress: false
+    branches: [main, master]
 
 permissions:
   contents: write
@@ -25,7 +16,10 @@ permissions:
 jobs:
   build-and-publish-r36s:
     name: Compilar R36S, publicar updates/ e GitHub Release
-    if: github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'chore(updates):')
+    if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    concurrency:
+      group: kplayer-r36s-stable
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -34,11 +28,28 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Verificar se há uma nova versão estável
+        id: version
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from tools.publish_update_manifest import UPDATES_DIR, read_version
+
+          version = read_version()
+          latest = json.loads((UPDATES_DIR / "latest.json").read_text(encoding="utf-8"))["version"]
+          new_version = tuple(map(int, version.split(".")))
+          stable_version = tuple(map(int, latest.split(".")))
+          print(f"version={version}")
+          print(f"publish={'true' if new_version > stable_version else 'false'}")
+          PY
+
       - uses: actions/setup-go@v5
+        if: steps.version.outputs.publish == 'true'
         with:
           go-version: '1.25.x'
 
       - name: Compilar Golazo para R36S
+        if: steps.version.outputs.publish == 'true'
         env:
           GOPATH: ${{ runner.temp }}/golazo-gopath
         run: |
@@ -46,20 +57,24 @@ jobs:
           cp "$GOPATH/bin/linux_arm64/golazo" ports/kplayer/golazo
 
       - name: Instalar compilador ARM64 e SDL2 para testes
+        if: steps.version.outputs.publish == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu pkg-config patch xz-utils make flex bison file libsdl2-2.0-0
 
       - name: Cachear núcleo libVLC ARM64
+        if: steps.version.outputs.publish == 'true'
         uses: actions/cache@v4
         with:
           path: ports/kplayer/lib
           key: libvlc-3.0.23-arm64-${{ hashFiles('patches/kplayer-vlc.patch', 'tools/build_libvlc_arm64.sh') }}
 
       - name: Compilar núcleo libVLC ARM64
+        if: steps.version.outputs.publish == 'true'
         run: bash tools/build_libvlc_arm64.sh
 
       - name: Cachear 7-Zip oficial ARM64 (ip7z/7zip)
+        if: steps.version.outputs.publish == 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -68,9 +83,11 @@ jobs:
           key: 7zip-arm64-${{ hashFiles('tools/fetch_7zip_arm64.sh') }}
 
       - name: Baixar 7-Zip oficial ARM64 (ip7z/7zip)
+        if: steps.version.outputs.publish == 'true'
         run: bash tools/fetch_7zip_arm64.sh
 
       - name: Executar testes nativos R36S e scripts Python
+        if: steps.version.outputs.publish == 'true'
         run: |
           mkdir -p output
           gcc -O1 -g -fsanitize=address,undefined -I source/include tests/test_native.c -o output/test-native -ldl -lpthread -lm
@@ -78,10 +95,11 @@ jobs:
           ASAN_OPTIONS=detect_leaks=0 output/test-tags
           (cd ports/kplayer && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ASAN_OPTIONS=detect_leaks=0 ../../output/test-native)
           rm -f *.bmp
-          python3 -m py_compile ports/kplayer/updater.py ports/kplayer/weather_fetch.py ports/kplayer/iptv_fetch.py ports/kplayer/football_fetch.py ports/kplayer/news_fetch.py ports/kplayer/file_ops.py ports/kplayer/bg_audio.py ports/kplayer/pdf_ops.py
+          python3 -m py_compile ports/kplayer/updater.py ports/kplayer/weather_fetch.py ports/kplayer/iptv_fetch.py ports/kplayer/football_fetch.py ports/kplayer/news_fetch.py ports/kplayer/media_online.py ports/kplayer/file_ops.py ports/kplayer/bg_audio.py ports/kplayer/pdf_ops.py
           python3 -m unittest discover -s tests -p "test_*.py" -v
 
       - name: Compilar KPlayer ARM64 (R36S)
+        if: steps.version.outputs.publish == 'true'
         run: |
           aarch64-linux-gnu-gcc -O2 -std=gnu11 -Wall -Wextra -Werror \
             -I source/include source/kplayer.c -o ports/kplayer/kplayer \
@@ -91,43 +109,30 @@ jobs:
           file ports/kplayer/kplayer ports/kplayer/libkp_overlay.so
 
       - name: Gravar repositório do canal de auto-update
+        if: steps.version.outputs.publish == 'true'
         run: echo "${{ github.repository }}" > ports/kplayer/update-repo.txt
 
       - name: Empacotar R36S e gerar SHA-256
+        if: steps.version.outputs.publish == 'true'
         run: python3 tools/package_release.py
 
-      - name: Publicar manifesto e pacote R36S na pasta updates/
+      - name: Preparar manifesto e pacote estáveis
+        if: steps.version.outputs.publish == 'true'
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           KPLAYER_UPDATE_BRANCH: ${{ github.ref_name }}
-        run: python3 tools/publish_update_manifest.py
-
-      - name: Commitar pasta updates/ automaticamente
-        env:
-          TARGET_BRANCH: ${{ github.ref_name }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add updates/
-          if git diff --cached --quiet; then
-            echo "Sem alterações na pasta updates/."
-            exit 0
-          fi
-          VERSION="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' source/version.h | head -n 1)"
-          git commit -m "chore(updates): publicar auto-update R36S v${VERSION} [skip ci]"
-          git pull --rebase --autostash origin "${TARGET_BRANCH}" || true
-          if ! git push origin "HEAD:${TARGET_BRANCH}"; then
-            echo "::warning::Não foi possível enviar updates/ para ${TARGET_BRANCH} (branch protegida ou conflito). A GitHub Release será publicada normalmente."
-          fi
+          (cd releases && sha256sum -c "KPlayer-v${{ steps.version.outputs.version }}-R36S.zip.sha256")
+          python3 tools/publish_update_manifest.py
 
       - name: Montar notas da Release com modificações desta versão
+        if: steps.version.outputs.publish == 'true'
         env:
           EXTRA_NOTES: ${{ github.event.inputs.extra_notes || '' }}
         run: |
-          git fetch --tags --force || true
+          git fetch --tags origin
           VERSION="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' source/version.h | head -n 1)"
           TAG="v${VERSION}"
-          ZIP_FILE="releases/KPlayer-v${VERSION}-R36S.zip"
           SHA_FILE="releases/KPlayer-v${VERSION}-R36S.zip.sha256"
           SHA_VALUE="$(awk '{print $1}' "${SHA_FILE}" 2>/dev/null || echo 'indisponível')"
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
@@ -163,11 +168,28 @@ jobs:
             echo "- Canal automático: \`updates/latest.json\` → \`updates/${TAG}/KPlayer-${TAG}-R36S.zip\`"
           } > /tmp/kplayer_release_notes.md
 
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          name: KPlayer-R36S-v${{ steps.version.outputs.version }}
+          path: |
+            releases/KPlayer-v*-R36S.zip
+            releases/KPlayer-v*-R36S.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Criar ou atualizar GitHub Release R36S automaticamente
+        if: steps.version.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_BRANCH: ${{ github.ref_name }}
         run: |
+          git fetch origin "$TARGET_BRANCH"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::A branch estável mudou. Publique a partir da execução do commit mais recente."
+            exit 1
+          fi
+
           ASSETS=(
             "releases/KPlayer-v${VERSION}-R36S.zip"
             "releases/KPlayer-v${VERSION}-R36S.zip.sha256"
@@ -177,18 +199,18 @@ jobs:
           done
 
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" "${ASSETS[@]}" --clobber
             gh release edit "${RELEASE_TAG}" \
               --title "KPlayer ${RELEASE_TAG} — R36S" \
               --notes-file /tmp/kplayer_release_notes.md \
               --draft=false \
               --prerelease=false \
               --latest
-            gh release upload "${RELEASE_TAG}" "${ASSETS[@]}" --clobber
           else
             gh release create "${RELEASE_TAG}" "${ASSETS[@]}" \
               --title "KPlayer ${RELEASE_TAG} — R36S" \
               --notes-file /tmp/kplayer_release_notes.md \
-              --target "${TARGET_BRANCH}" \
+              --target "$GITHUB_SHA" \
               --latest
           fi
 
@@ -198,11 +220,15 @@ jobs:
             echo "- Pacote: \`KPlayer-${RELEASE_TAG}-R36S.zip\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: KPlayer-R36S-v${{ env.VERSION }}
-          path: |
-            releases/KPlayer-v*-R36S.zip
-            releases/KPlayer-v*-R36S.zip.sha256
-          if-no-files-found: error
-          retention-days: 30
+      - name: Publicar atualização no canal estável
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates/
+          git commit -m "chore(updates): publicar auto-update R36S v$VERSION [skip ci]"
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          echo "Canal estável publicado em updates/latest.json." >> "$GITHUB_STEP_SUMMARY"

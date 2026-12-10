@@ -3,7 +3,7 @@ name: Compilar KPlayer R36S
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, 'release/**']
     paths:
       - 'source/**'
       - 'tests/**'
@@ -80,7 +80,7 @@ jobs:
           file ports/kplayer/kplayer ports/kplayer/libkp_overlay.so
       - name: Testar scripts Python e placares
         run: |
-          python3 -m py_compile ports/kplayer/updater.py ports/kplayer/weather_fetch.py ports/kplayer/iptv_fetch.py ports/kplayer/football_fetch.py ports/kplayer/news_fetch.py ports/kplayer/file_ops.py ports/kplayer/bg_audio.py ports/kplayer/pdf_ops.py
+          python3 -m py_compile ports/kplayer/updater.py ports/kplayer/weather_fetch.py ports/kplayer/iptv_fetch.py ports/kplayer/football_fetch.py ports/kplayer/news_fetch.py ports/kplayer/media_online.py ports/kplayer/file_ops.py ports/kplayer/bg_audio.py ports/kplayer/pdf_ops.py
           python3 -m unittest discover -s tests -p "test_*.py" -v
       - name: Gravar repositório do canal de auto-update
         run: echo "${{ github.repository }}" > ports/kplayer/update-repo.txt

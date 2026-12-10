@@ -240,7 +240,16 @@ static void *kp_upd_apply_worker(void *arg) {
   return NULL;
 }
 
+static bool updater_managed_by_system(void) {
+  const char *disabled = getenv("KPLAYER_DISABLE_UPDATER");
+  return (disabled && !strcmp(disabled, "1")) || access("packaged", F_OK) == 0;
+}
+
 static void updater_start_check(bool notify_user) {
+  if (updater_managed_by_system()) {
+    if (notify_user) notify(tr("Atualizado pelo sistema"));
+    return;
+  }
   pthread_mutex_lock(&kp_upd_mutex);
   if (kp_upd_checking || kp_upd_applying) {
     pthread_mutex_unlock(&kp_upd_mutex);
@@ -267,6 +276,10 @@ static void updater_start_check(bool notify_user) {
 }
 
 static void updater_start_apply(bool force_reinstall) {
+  if (updater_managed_by_system()) {
+    notify(tr("Atualizado pelo sistema"));
+    return;
+  }
   pthread_mutex_lock(&kp_upd_mutex);
   if (kp_upd_applying || kp_upd_checking) {
     pthread_mutex_unlock(&kp_upd_mutex);

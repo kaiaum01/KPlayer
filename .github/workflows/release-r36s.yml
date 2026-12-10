@@ -1,4 +1,4 @@
-name: KPlayer R36S - Compilar e preparar release por tag
+name: KPlayer R36S - Compilar artefato por tag
 
 on:
   workflow_dispatch:
@@ -7,11 +7,11 @@ on:
       - 'v*.*.*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-and-release-r36s:
-    name: Compilar e publicar Release R36S
+    name: Compilar artefato R36S
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -47,7 +47,7 @@ jobs:
         run: bash tools/fetch_7zip_arm64.sh
       - name: Testar scripts Python
         run: |
-          python3 -m py_compile ports/kplayer/updater.py ports/kplayer/weather_fetch.py ports/kplayer/iptv_fetch.py ports/kplayer/football_fetch.py ports/kplayer/news_fetch.py ports/kplayer/file_ops.py ports/kplayer/bg_audio.py ports/kplayer/pdf_ops.py
+          python3 -m py_compile ports/kplayer/updater.py ports/kplayer/weather_fetch.py ports/kplayer/iptv_fetch.py ports/kplayer/football_fetch.py ports/kplayer/news_fetch.py ports/kplayer/media_online.py ports/kplayer/file_ops.py ports/kplayer/bg_audio.py ports/kplayer/pdf_ops.py
           python3 -m unittest discover -s tests -p "test_*.py" -v
       - name: Gravar repositório do canal de auto-update
         run: echo "${{ github.repository }}" > ports/kplayer/update-repo.txt
@@ -71,16 +71,3 @@ jobs:
             releases/KPlayer-v*-R36S.zip
             releases/KPlayer-v*-R36S.zip.sha256
           if-no-files-found: error
-      - name: Publicar release R36S na tag
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        uses: softprops/action-gh-release@v2
-        with:
-          draft: false
-          prerelease: false
-          make_latest: true
-          name: KPlayer ${{ github.ref_name }} — R36S
-          body_path: releases/RELEASE_NOTES.md
-          fail_on_unmatched_files: true
-          files: |
-            releases/KPlayer-v*-R36S.zip
-            releases/KPlayer-v*-R36S.zip.sha256

@@ -1,9 +1,10 @@
-# KPlayer v2.2.1 — Edição R36S
+# KPlayer v2.2.2 — Edição R36S
 
-## Novidades da v2.2.1
+## Novidades da v2.2.2
 
-- Suporte nativo ao Arch R, com detecção automática do PortMaster, integração com Wayland/Sway e acesso às mídias em /storage/roms.
-- No Arch R, o tema Oceano Profundo é selecionado quando ainda não há configurações salvas. Você pode trocar de tema nas opções.
-- No Arch R, o áudio usa PipeWire quando disponível, com ALSA como alternativa. O lançador localiza os plugins do VLC conforme o sistema.
+- Aba Podcasts em Rádio Online, acessível com L2, com busca por nome, reprodução por streaming e episódios baixados para ouvir sem Wi-Fi.
+- Busca opcional de letras sincronizadas no LRCLIB e de capas via MusicBrainz e Cover Art Archive para faixas MP3 e FLAC. Os arquivos ficam ao lado da música.
+- Crossfade de até três segundos na fila de músicas quando a saída de áudio permite dois players, e nivelamento por tags ReplayGain.
+- Gravação de trechos de rádios com fluxo de áudio HTTP direto em musicas/Gravacoes.
 
-Para instalar ou atualizar no dArkOS ou no Arch R, siga o [guia de instalação](../docs/INSTALL.md). O histórico das versões anteriores está no [changelog](../CHANGELOG.md).
+Consulte o [guia de instalação](../docs/INSTALL.md) e o [changelog](../CHANGELOG.md).

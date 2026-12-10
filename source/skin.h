@@ -226,7 +226,7 @@ static void draw_home_mini_player(void) {
     fill_circle(mx + 26, my + 27, 15, mix(elevated, accent, 0.14f));
     triangle(mx + 22, my + 21, 12, muted);
     label("Mini Player", mx + 50, my + 10, 13, textc, 146);
-    label("Nada reproduzindo", mx + 50, my + 30, 10, muted, 146);
+    label(tr("Nada reproduzindo"), mx + 50, my + 30, 10, muted, 146);
   }
 }
 
@@ -259,13 +259,13 @@ static void draw_home_redesigned(void) {
       tr("Músicas"),     tr("Vídeos"),   tr("Rádio Online"), "IPTV",
       tr("Notícias"),    tr("Casa Smart"), tr("Arquivos"),   tr("Clima & Opções")};
   const char *hub_subs[8] = {
-      "FLAC • MP3 • Letras",   "MP4 • MKV • Legendas",
-      "Estações ao vivo",      "Idiomas • Brasil Saimo",
-      "Manchetes & Placar",    "Tuya • Luzes & Tomadas",
-      "Raiz • Editor • 7-Zip", "Previsão & Ajustes"};
+      tr("FLAC • MP3 • Letras"),   tr("MP4 • MKV • Legendas"),
+      tr("Estações ao vivo"),      "Idiomas • Brasil Saimo",
+      tr("Manchetes & Placar"),    tr("Tuya • Luzes & Tomadas"),
+      tr("Raiz • Editor • 7-Zip"), tr("Previsão & Ajustes")};
   const char *hub_tags[8] = {
-      "BIBLIOTECA DE ÁUDIO", "CINEMA LOCAL",   "RADIO BROWSER", "TV AO VIVO & VOD",
-      "BRASIL • AO VIVO",    "SMART LIFE IOT", "GERENCIADOR",   "SISTEMA & CLIMA"};
+      tr("BIBLIOTECA DE ÁUDIO"), tr("CINEMA LOCAL"),   "RADIO BROWSER", tr("TV AO VIVO & VOD"),
+      tr("BRASIL • AO VIVO"),    "SMART LIFE IOT", tr("GERENCIADOR"),   tr("SISTEMA & CLIMA")};
 
   int fi = ((dash_focus % 8) + 8) % 8;
   int r = (ui_style == KP_STYLE_HIFI)        ? 6
@@ -298,13 +298,13 @@ static void draw_home_redesigned(void) {
     label(kicker, sx + 18, sy + 146, 10, accent, sw - 36);
     label(hub_names[fi], sx + 18, sy + 166, 24, textc, sw - 36);
     char subline[128];
-    snprintf(subline, sizeof(subline), "Pressione B para abrir • %s", hub_subs[fi]);
+    snprintf(subline, sizeof(subline), tr("Pressione B para abrir • %s"), hub_subs[fi]);
     label(subline, sx + 18, sy + 206, 12, muted, sw - 36);
 
     /* Right Bottom VU-Meter Box */
     int vy = 310, vh = 122;
     panel_card(sx, vy, sw, vh, r);
-    const char *nt = active ? (title[0] ? title : media_name) : "Deck Pronto";
+    const char *nt = active ? (title[0] ? title : media_name) : tr("Deck Pronto");
     label(nt, sx + 14, vy + 12, 13, textc, 224);
     char tcur[24];
     time_string(now_ms(), tcur, sizeof(tcur));
@@ -320,7 +320,7 @@ static void draw_home_redesigned(void) {
           sx + 14, vy + 32, 11, muted, sw - 28);
     visualizer(sx + 14, vy + 64, sw - 28, 42, 26, on);
 
-    draw_redesigned_footer("D-Pad Navegar   •   B Abrir   •   X Clima   •   SELECT Opções");
+    draw_redesigned_footer(tr("D-Pad Navegar   •   B Abrir   •   X Clima   •   SELECT Opções"));
     return;
   }
 
@@ -336,11 +336,11 @@ static void draw_home_redesigned(void) {
   rounded_gradient(hx, hy, hw, hh, r, hero_top, hero_bot);
   rounded_outline(hx, hy, hw, hh, r, hairline());
   char kicker[96];
-  snprintf(kicker, sizeof(kicker), "SELECIONADO • %s", hub_tags[fi]);
+  snprintf(kicker, sizeof(kicker), tr("SELECIONADO • %s"), hub_tags[fi]);
   label(kicker, hx + 16, hy + 52, 10, accent, hw - 32);
   label(hub_names[fi], hx + 16, hy + 72, 22, (SDL_Color){255, 255, 255, 255}, hw - 32);
   char hsub[128];
-  snprintf(hsub, sizeof(hsub), "Pressione B para abrir • %s", hub_subs[fi]);
+  snprintf(hsub, sizeof(hsub), tr("Pressione B para abrir • %s"), hub_subs[fi]);
   label(hsub, hx + 16, hy + 106, 11, (SDL_Color){210, 216, 228, 255}, hw - 32);
 
   /* Right Now Playing Card */
@@ -399,7 +399,7 @@ static void draw_home_redesigned(void) {
     label(hub_subs[i], tx + 12, ty + 84, 10, sfg, gw - 24);
   }
 
-  draw_redesigned_footer("D-Pad Navegar   •   B Abrir   •   X Clima   •   SELECT Opções");
+  draw_redesigned_footer(tr("D-Pad Navegar   •   B Abrir   •   X Clima   •   SELECT Opções"));
 }
 
 static void draw_home(void) {
@@ -787,15 +787,15 @@ static void draw_music_redesigned(void) {
   int by = 354;
   rounded(rx, by, 84, 30, 6, elevated);
   rounded_outline(rx, by, 84, 30, 6, hairline());
-  centered("Anterior", rx, by + 8, 84, 11, textc);
+  centered(tr("Anterior"), rx, by + 8, 84, 11, textc);
   rounded(rx + 94, by, 96, 30, 6, accent);
   centered(on ? "Pausar" : "Tocar", rx + 94, by + 8, 96, 12, accent_fg);
   rounded(rx + 200, by, 84, 30, 6, elevated);
   rounded_outline(rx + 200, by, 84, 30, 6, hairline());
-  centered("Próxima", rx + 200, by + 8, 84, 11, textc);
+  centered(tr("Próxima"), rx + 200, by + 8, 84, 11, textc);
   visualizer(rx + 298, by + 6, 62, 20, 8, on);
 
-  draw_redesigned_footer("B Pausar/Tocar   •   L1/R1 Faixa   •   X Aba   •   A Voltar");
+  draw_redesigned_footer(tr("B Pausar/Tocar   •   L1/R1 Faixa   •   X Aba   •   A Voltar"));
 }
 
 static void draw_music(void) {

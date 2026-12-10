@@ -624,6 +624,11 @@ int main(void) {
   /* Contextual Options: Music (mode 4) opens OPT_SEC_MUSIC */
   open_options();
   assert(opt_section == OPT_SEC_MUSIC && option == 12);
+  int previous_language = language;
+  language = 1;
+  assert(!strcmp(opt_label_for(89), "Find lyrics and cover art over Wi-Fi"));
+  assert(!strcmp(opt_label_for(19), "Check for updates"));
+  language = previous_language;
   draw_options();
   key(SDLK_BACKSPACE, false);
   assert(mode == 4);

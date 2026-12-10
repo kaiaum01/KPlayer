@@ -1,6 +1,6 @@
 #!/bin/bash
-# KPlayer v2.2.1 - dArkOS / Arch R / Debian 13 ARM64 / PortMaster
-KPLAYER_VERSION="2.2.1"
+# KPlayer v2.2.2 - dArkOS / Arch R / Debian 13 ARM64 / PortMaster
+KPLAYER_VERSION="2.2.2"
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 GAMEDIR="$script_dir/kplayer"
 cd "$GAMEDIR" || exit 1
@@ -57,6 +57,11 @@ if [ "$IS_ARCHR" -eq 1 ]; then
         export XDG_RUNTIME_DIR="/var/run/0-runtime-dir"
     fi
     export KPLAYER_CFW="archr"
+    if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+        case "${SDL_VIDEODRIVER:-}" in
+            ""|kmsdrm) export SDL_VIDEODRIVER=wayland ;;
+        esac
+    fi
     printf 'Sistema detectado: Arch R (Wayland / PipeWire / PortMaster)\n'
 elif [ -n "${CFW_NAME:-}" ]; then
     export KPLAYER_CFW="$CFW_NAME"
@@ -110,7 +115,11 @@ if [ -z "$kp_vlc_plugins" ]; then
     fi
 fi
 export VLC_PLUGIN_PATH="$kp_vlc_plugins"
-export VLC_DATA_PATH="/usr/share/vlc"
+if [ -d "$GAMEDIR/share/vlc" ]; then
+    export VLC_DATA_PATH="$GAMEDIR/share/vlc"
+else
+    export VLC_DATA_PATH="/usr/share/vlc"
+fi
 
 # Backend de audio: usa PipeWire/PulseAudio (ou ponte SDL2 amem) no Arch R; ALSA no dArkOS/ArkOS.
 kp_aout="alsa"
