@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "2.2.1",
-  "nextVersion": "2.2.2",
+  "version": "2.2.2",
+  "nextVersion": "2.2.3",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v2.2.1",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.2.1",
-  "releasedAt": "2026-12-10T03:34:56Z",
+  "releaseTag": "v2.2.2",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.2.2",
+  "releasedAt": "2026-12-10T04:43:53Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,21 +25,22 @@
     "resume.cfg"
   ],
   "notes": [
-    "Suporte nativo ao Arch R, com detecção automática do PortMaster, integração com Wayland/Sway e acesso às mídias em /storage/roms.",
-    "No Arch R, o tema Oceano Profundo é selecionado quando ainda não há configurações salvas. Você pode trocar de tema nas opções.",
-    "No Arch R, o áudio usa PipeWire quando disponível, com ALSA como alternativa. O lançador localiza os plugins do VLC conforme o sistema."
+    "Aba Podcasts em Rádio Online, acessível com L2, com busca por nome, reprodução por streaming e episódios baixados para ouvir sem Wi-Fi.",
+    "Busca opcional de letras sincronizadas no LRCLIB e de capas via MusicBrainz e Cover Art Archive para faixas MP3 e FLAC. Os arquivos ficam ao lado da música.",
+    "Crossfade de até três segundos na fila de músicas quando a saída de áudio permite dois players, e nivelamento por tags ReplayGain.",
+    "Gravação de trechos de rádios com fluxo de áudio HTTP direto em musicas/Gravacoes."
   ],
   "r36s": {
-    "filename": "KPlayer-v2.2.1-R36S.zip",
-    "path": "updates/v2.2.1/KPlayer-v2.2.1-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.1/KPlayer-v2.2.1-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.2.1/KPlayer-v2.2.1-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.1/KPlayer-v2.2.1-R36S.zip.sha256",
-    "sha256": "f0ba0c4e87d6a5df07744cadcb95d243abd02af6a33f486bfbd8f9d8abf66038",
-    "sizeBytes": 20627726
+    "filename": "KPlayer-v2.2.2-R36S.zip",
+    "path": "updates/v2.2.2/KPlayer-v2.2.2-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.2/KPlayer-v2.2.2-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.2.2/KPlayer-v2.2.2-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.2/KPlayer-v2.2.2-R36S.zip.sha256",
+    "sha256": "49937faf3235852d7b37c3573e433965682d906759db93163b2d6183486c5680",
+    "sizeBytes": 20642603
   },
   "web": {
-    "version": "2.2.1",
+    "version": "2.2.2",
     "reloadRequired": true
   }
 }
