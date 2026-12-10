@@ -17,9 +17,12 @@ static AutoMediaRoot automatic_roots[] = {
     {"/storage/roms/bgmusic", 1},
     {"/storage/roms/music", 1},
     {"/storage/roms/videos", 2},
+    {"/storage/roms/mplayer", 2},
     {"/roms/bgmusic", 1},
+    {"/roms/music", 1},
     {"/roms2/bgmusic", 1},
     {"/roms/videos", 2},
+    {"/roms/mplayer", 2},
     {"/roms2/videos", 2},
 };
 static bool location_available[LOCATION_COUNT];
@@ -29,7 +32,8 @@ static void refresh_locations(void) {
                     !strcmp(location_paths[0], "/storage/roms/bgmusic") ||
                     !strcmp(location_paths[0], "/storage/roms/music");
   bool p2_default = !strcmp(location_paths[2], "/roms/videos") ||
-                    !strcmp(location_paths[2], "/storage/roms/videos");
+                    !strcmp(location_paths[2], "/storage/roms/videos") ||
+                    !strcmp(location_paths[2], "/storage/roms/mplayer");
   if (is_archr_system ||
       (access("/roms/bgmusic", F_OK) != 0 && access("/storage/roms", F_OK) == 0)) {
     if (p0_default) {
@@ -40,8 +44,14 @@ static void refresh_locations(void) {
       else if (is_archr_system)
         location_paths[0] = "/storage/roms/bgmusic";
     }
-    if (p2_default && (access("/storage/roms/videos", F_OK) == 0 || is_archr_system))
-      location_paths[2] = "/storage/roms/videos";
+    if (p2_default) {
+      if (access("/storage/roms/videos", F_OK) == 0)
+        location_paths[2] = "/storage/roms/videos";
+      else if (access("/storage/roms/mplayer", F_OK) == 0)
+        location_paths[2] = "/storage/roms/mplayer";
+      else if (is_archr_system)
+        location_paths[2] = "/storage/roms/videos";
+    }
   } else {
     if (p0_default) location_paths[0] = "/roms/bgmusic";
     if (p2_default) location_paths[2] = "/roms/videos";

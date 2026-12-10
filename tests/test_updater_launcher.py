@@ -4,6 +4,7 @@ from pathlib import Path
 import importlib.util
 import tempfile
 import unittest
+from unittest import mock
 
 BASE = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("kp_updater", BASE / "ports/kplayer/updater.py")
@@ -13,6 +14,16 @@ SPEC.loader.exec_module(updater)
 
 
 class UpdaterLauncherTest(unittest.TestCase):
+    def test_system_managed_install_skips_port_updates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gamedir = Path(tmp)
+            (gamedir / "packaged").touch()
+            with mock.patch.object(updater, "fetch_manifest") as fetch:
+                self.assertFalse(updater.check_update(gamedir)["updateAvailable"])
+                self.assertEqual(updater.apply_update(gamedir, force=True), 1)
+                fetch.assert_not_called()
+            self.assertFalse((gamedir / ".update.lock").exists())
+
     def test_kplayer_sh_supports_v217_bg_audio_handoff_and_system_inject(self) -> None:
         sh = (BASE / "ports/KPlayer.sh").read_text(encoding="utf-8")
         self.assertIn(f'KPLAYER_VERSION="{updater.CURRENT_FALLBACK}"', sh)
@@ -74,7 +85,6 @@ class UpdaterLauncherTest(unittest.TestCase):
         import hashlib
         import io
         import zipfile
-        from unittest import mock
 
         with tempfile.TemporaryDirectory() as tmp:
             ports = Path(tmp) / "ports"

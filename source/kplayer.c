@@ -1441,7 +1441,7 @@ static void draw_menu_search_keyboard(void) {
   label(shown[0] == '_' ? "Digite para filtrar..._" : shown, 40, 111, 18,
         menu_search[0] ? textc : muted, 560);
 
-  const char *acts[3] = {"Buscar", "Limpar", "Voltar"};
+  const char *acts[3] = {"Buscar", "Limpar", tr("Voltar")};
   for (int i = 0; i < 3; i++) {
     bool focus = (menu_skb_row == 0 && menu_skb_col == i);
     card(24 + i * 200, 158, 192, 40, 10, focus, panel);
@@ -1803,54 +1803,54 @@ static const char *opt_label_for(int id) {
   case 15: return tr("Timer de sono");
   case 16: return tr("Equalizador");
   case 18: return tr("Adaptação de tela");
-  case 19: return "Verificar atualizações";
-  case 20: return "Rever comandos";
-  case 22: return "Clima e Localização";
-  case 24: return "Layout da tela inicial";
-  case 25: return "Protetor de tela";
-  case 26: return "Sons das teclas";
-  case 27: return "Mini-Player no Sistema Inteiro";
-  case 28: return "Seção +18";
-  case 29: return "PIN da Seção +18 (4 direções)";
-  case 30: return "Abrir aplicativo de Clima";
-  case 31: return "Usar localização do meu IP";
-  case 32: return "Pesquisar cidade manualmente";
-  case 33: return "Limpar localização salva";
-  case 40: return "Verificar nova versão agora";
+  case 19: return tr("Verificar atualizações");
+  case 20: return tr("Rever comandos");
+  case 22: return tr("Clima e Localização");
+  case 24: return tr("Layout da tela inicial");
+  case 25: return tr("Protetor de tela");
+  case 26: return tr("Sons das teclas");
+  case 27: return tr("Mini-Player no Sistema Inteiro");
+  case 28: return tr("Seção +18");
+  case 29: return tr("PIN da Seção +18 (4 direções)");
+  case 30: return tr("Abrir aplicativo de Clima");
+  case 31: return tr("Usar localização do meu IP");
+  case 32: return tr("Pesquisar cidade manualmente");
+  case 33: return tr("Limpar localização salva");
+  case 40: return tr("Verificar nova versão agora");
   case 41: {
     pthread_mutex_lock(&kp_upd_mutex);
     bool avail = kp_upd_available;
     bool armed = kp_upd_reinstall_armed;
     pthread_mutex_unlock(&kp_upd_mutex);
-    if (avail) return "Baixar e atualizar (sem perder dados)";
-    if (armed) return "CONFIRMAR: Reinstalar mesma versão agora";
-    return "Reinstalar mesma versão (com aviso)";
+    if (avail) return tr("Baixar e atualizar (sem perder dados)");
+    if (armed) return tr("CONFIRMAR: Reinstalar mesma versão agora");
+    return tr("Reinstalar mesma versão (com aviso)");
   }
-  case 50: return "Pesquisar canais / séries / filmes";
-  case 51: return "Limpar pesquisa IPTV";
-  case 52: return "Alternar aba IPTV";
-  case 53: return "Atualizar listas e EPG";
-  case 54: return "Adicionar URL M3U (Usuário)";
-  case 60: return "Favoritar estação atual";
-  case 61: return "Categoria de rádio";
-  case 62: return "Atualizar estações";
-  case 70: return "Tempo para ativar";
-  case 71: return "Visualizador (WMP)";
-  case 72: return "Relógio, data e clima";
-  case 73: return "Letras sobre visualizador";
-  case 74: return "Iniciar protetor agora";
-  case 80: return "Ação do timer de sono";
-  case 81: return "Brilho da tela";
-  case 82: return "Backup e restauração (.zip)";
-  case 83: return "Diagnóstico do sistema";
-  case 84: return "Transferir via Wi-Fi";
-  case 85: return "Salvar fila como playlist (.m3u)";
-  case 86: return "Carregar playlist salva (.m3u)";
-  case 87: return "Apagar tela (modo bolso)";
-  case 88: return "Travar controles do vídeo";
-  case 89: return "Buscar letra e capa via Wi-Fi";
-  case -98: return "Configurações gerais ›";
-  case -99: return "← Voltar às Opções";
+  case 50: return tr("Pesquisar canais / séries / filmes");
+  case 51: return tr("Limpar pesquisa IPTV");
+  case 52: return tr("Alternar aba IPTV");
+  case 53: return tr("Atualizar listas e EPG");
+  case 54: return tr("Adicionar URL M3U (Usuário)");
+  case 60: return tr("Favoritar estação atual");
+  case 61: return tr("Categoria de rádio");
+  case 62: return tr("Atualizar estações");
+  case 70: return tr("Tempo para ativar");
+  case 71: return tr("Visualizador (WMP)");
+  case 72: return tr("Relógio, data e clima");
+  case 73: return tr("Letras sobre visualizador");
+  case 74: return tr("Iniciar protetor agora");
+  case 80: return tr("Ação do timer de sono");
+  case 81: return tr("Brilho da tela");
+  case 82: return tr("Backup e restauração (.zip)");
+  case 83: return tr("Diagnóstico do sistema");
+  case 84: return tr("Transferir via Wi-Fi");
+  case 85: return tr("Salvar fila como playlist (.m3u)");
+  case 86: return tr("Carregar playlist salva (.m3u)");
+  case 87: return tr("Apagar tela (modo bolso)");
+  case 88: return tr("Travar controles do vídeo");
+  case 89: return tr("Buscar letra e capa via Wi-Fi");
+  case -98: return tr("Configurações gerais ›");
+  case -99: return tr("← Voltar às Opções");
   default: return "";
   }
 }
@@ -1934,7 +1934,9 @@ static void opt_value_for(int id, char *value, size_t cap) {
     break;
   case 19: {
     char lat[32] = "";
-    if (updater_is_available(lat, sizeof(lat)))
+    if (updater_managed_by_system())
+      snprintf(value, cap, "%s", tr("Atualizado pelo sistema"));
+    else if (updater_is_available(lat, sizeof(lat)))
       snprintf(value, cap, "v%.31s disponível", lat);
     else
       snprintf(value, cap, "v%s", KPLAYER_VERSION);
@@ -1965,7 +1967,8 @@ static void opt_value_for(int id, char *value, size_t cap) {
     break;
   case 27:
     snprintf(value, cap, "%s",
-             system_miniplayer_installed ? "Injetado (R36S)" : "Desativado");
+             tr(is_archr_system ? "Indisponível no Arch R" :
+                system_miniplayer_installed ? "Injetado (R36S)" : "Desativado"));
     break;
   case 28:
     snprintf(value, cap, "%s",
@@ -2086,31 +2089,31 @@ static void draw_options(void) {
   draw_header(tr("OPÇÕES"));
 
   const char *sec_title = tr("Opções");
-  const char *sec_sub = "Configurações gerais (ordem alfabética)";
+  const char *sec_sub = tr("Configurações gerais (ordem alfabética)");
   if (opt_section == OPT_SEC_WEATHER) {
-    sec_title = "Clima e Localização";
-    sec_sub = "API Open-Meteo • IP automático ou busca manual";
+    sec_title = tr("Clima e Localização");
+    sec_sub = tr("API Open-Meteo • IP automático ou busca manual");
   } else if (opt_section == OPT_SEC_UPDATE) {
-    sec_title = "Verificar atualizações";
-    sec_sub = "Auto-update pela pasta updates/ do GitHub sem perda de dados";
+    sec_title = tr("Verificar atualizações");
+    sec_sub = tr("Auto-update pela pasta updates/ do GitHub sem perda de dados");
   } else if (opt_section == OPT_SEC_VIDEO) {
-    sec_title = "Opções do Player de Vídeo";
-    sec_sub = "Controles exclusivos da reprodução de vídeo";
+    sec_title = tr("Opções do Player de Vídeo");
+    sec_sub = tr("Controles exclusivos da reprodução de vídeo");
   } else if (opt_section == OPT_SEC_MUSIC) {
-    sec_title = "Opções de Música";
-    sec_sub = "Aleatório, equalizador, favoritas e repetição";
+    sec_title = tr("Opções de Música");
+    sec_sub = tr("Aleatório, equalizador, favoritas e repetição");
   } else if (opt_section == OPT_SEC_IPTV) {
-    sec_title = "Opções de TV e Séries";
-    sec_sub = "Pesquisa digitada, abas, atualização e links M3U";
+    sec_title = tr("Opções de TV e Séries");
+    sec_sub = tr("Pesquisa digitada, abas, atualização e links M3U");
   } else if (opt_section == OPT_SEC_RADIO) {
-    sec_title = "Opções de Rádio Online";
-    sec_sub = "Favoritas, categorias, protetor de tela e timer de sono";
+    sec_title = tr("Opções de Rádio Online");
+    sec_sub = tr("Favoritas, categorias, protetor de tela e timer de sono");
   } else if (opt_section == OPT_SEC_SCREENSAVER) {
-    sec_title = "Protetor de Tela";
-    sec_sub = "Visualizadores estilo WMP, relógio/data/clima e letras (.LRC) ao tocar música/rádio";
+    sec_title = tr("Protetor de Tela");
+    sec_sub = tr("Visualizadores estilo WMP, relógio/data/clima e letras (.LRC) ao tocar música/rádio");
   } else if (opt_section == OPT_SEC_THEME) {
     sec_title = tr("Tema");
-    sec_sub = "Escolha o visual do K PLAYER • B aplicar • A voltar";
+    sec_sub = tr("Escolha o visual do K PLAYER • B aplicar • A voltar");
   }
   label(sec_title, 24, 42, 23, textc, 580);
   label(sec_sub, 24, 71, 12, muted, 592);
@@ -2387,7 +2390,8 @@ static void change_option(int dir) {
     save_settings();
     break;
   case 19:
-    opt_enter_section(OPT_SEC_UPDATE);
+    if (updater_managed_by_system()) notify(tr("Atualizado pelo sistema"));
+    else opt_enter_section(OPT_SEC_UPDATE);
     break;
   case 20:
     tutorial_from_options = true;
@@ -2414,7 +2418,8 @@ static void change_option(int dir) {
     notify(ui_sfx_enabled ? "Sons das teclas ativados" : "Sons das teclas desativados");
     break;
   case 27:
-    open_stream_notice(system_miniplayer_installed ? 28 : 27, 2);
+    if (is_archr_system) notify(tr("Indisponível no Arch R"));
+    else open_stream_notice(system_miniplayer_installed ? 28 : 27, 2);
     break;
   case 28:
     if (!adult_section_unlocked) {
@@ -3391,6 +3396,7 @@ static void load_settings(void) {
   fclose(f);
 }
 static int kp_sys_inject_run(const char *cmd, const char *arg) {
+  if (is_archr_system) return -1;
   const char *mock = getenv("KPLAYER_TEST_SYS_INJECT");
   if (mock && !strcmp(mock, "ok")) return 0;
   if (mock && !strcmp(mock, "fail")) return 1;
@@ -3415,6 +3421,10 @@ static int kp_sys_inject_run(const char *cmd, const char *arg) {
   return -1;
 }
 static void kp_sys_inject_detect(void) {
+  if (is_archr_system) {
+    system_miniplayer_installed = false;
+    return;
+  }
   bool state_ok = access(".system-inject-state.json", F_OK) == 0;
   bool so_ok = access("/usr/local/lib/libkp_overlay.so", F_OK) == 0;
   if (state_ok && so_ok) {

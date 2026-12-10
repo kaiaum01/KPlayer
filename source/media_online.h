@@ -159,10 +159,10 @@ static void draw_podcasts(void) {
   draw_header("PODCASTS");
   if (podcast_typing) {
     size_t len = strlen(podcast_input);
-    label("Digite o nome do podcast ou a URL do feed RSS", 24, 49, 17, textc, 590);
+    label(tr("Digite o nome do podcast ou a URL do feed RSS"), 24, 49, 17, textc, 590);
     panel_card(24, 79, 592, 48, 10);
     label(podcast_input + (len > 55 ? len - 55 : 0), 38, 92, 18, textc, 562);
-    const char *actions[] = {"Confirmar", "Símbolos / ABC", "Voltar"};
+    const char *actions[] = {tr("Confirmar"), tr("Símbolos / ABC"), tr("Voltar")};
     for (int c = 0; c < 3; c++) {
       bool focus = podcast_keyboard_row == 0 && podcast_keyboard_col == c;
       card(24 + c * 200, 138, 192, 38, 10, focus, panel);
@@ -176,23 +176,23 @@ static void draw_podcasts(void) {
         card(x, y, 54, 48, 10, focus, panel);
         centered(ch[0] == ' ' ? "ESP" : ch, x, y + 13, 54, 16, textc);
       }
-    label("B Digitar  •  A Apagar  •  X Símbolos  •  START Confirmar",
+    label(tr("B Digitar  •  A Apagar  •  X Símbolos  •  START Confirmar"),
           24, 426, 13, muted, 590);
     footer_hints(NULL, 0);
     return;
   }
-  const char *heading[] = {"Feeds salvos", "Resultados da busca", podcast_feed.name,
-                           "Episódios baixados"};
+  const char *heading[] = {tr("Feeds salvos"), tr("Resultados da busca"), podcast_feed.name,
+                           tr("Episódios baixados")};
   label(heading[podcast_view], 24, 51, 22, textc, 470);
-  label("L2 Rádios", 525, 55, 13, accent, 92);
+  label(tr("L2 Rádios"), 525, 55, 13, accent, 92);
   if (playing_podcast)
     label(title, 24, 82, 13, accent, 300);
   else if (!podcast_count)
-    label("Nenhum item nesta lista", 24, 82, 14, muted, 300);
-  const char *shortcuts[] = {"X Buscar / RSS  •  Y Baixados",
-                             "B Adicionar  •  X Nova busca",
-                             "B Ouvir  •  X Baixar  •  Y Atualizar",
-                             "B Ouvir  •  Y Feeds salvos"};
+    label(tr("Nenhum item nesta lista"), 24, 82, 14, muted, 300);
+  const char *shortcuts[] = {tr("X Buscar / RSS  •  Y Baixados"),
+                             tr("B Adicionar  •  X Nova busca"),
+                             tr("B Ouvir  •  X Baixar  •  Y Atualizar"),
+                             tr("B Ouvir  •  Y Feeds salvos")};
   label(shortcuts[podcast_view], 350, 82, 13, muted, 266);
   int first = podcast_selection >= 7 ? podcast_selection - 6 : 0;
   for (int i = first; i < podcast_count && i < first + 7; i++) {

@@ -1398,6 +1398,11 @@ def main(argv: list[str]) -> int:
     cmd = argv[1].strip().lower()
     gamedir = Path(os.environ.get("KPLAYER_GAMEDIR") or Path(__file__).resolve().parent)
 
+    cfw = re.sub(r"[^a-z0-9]+", "", os.environ.get("KPLAYER_CFW", os.environ.get("CFW_NAME", "")).lower())
+    if cmd != "status" and (cfw == "archr" or Path("/usr/bin/archr-launcher").is_file()):
+        print(json.dumps({"ok": False, "error": "Indisponível no Arch R"}, ensure_ascii=False))
+        return 1
+
     if cmd == "status":
         print(json.dumps(get_status(gamedir), ensure_ascii=False))
         return 0

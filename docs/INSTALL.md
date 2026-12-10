@@ -16,6 +16,8 @@ Se você já tem o KPlayer instalado (v2.0.3+):
 2. Pressione **`SELECT` → `[A] Verificar atualizações` → `Baixar e atualizar (sem perder dados)`**.
 3. A barra de carregamento mostra o progresso em tempo real, valida o SHA-256, preserva favoritos, histórico, configurações, listas de IPTV/Rádio e `gamelist.xml`, atualiza o lançador fixo `KPlayer.sh` (limpando sobras antigas `KPlayer v*.sh`) e reinicia o player automaticamente exibindo o resumo de novidades da v2.2.1 uma única vez.
 
+No Arch R, o Mini-Player integrado continua disponível no KPlayer. A opção de injetar o Mini-Player no sistema inteiro fica indisponível. Se o player for distribuído com o sistema, o mantenedor pode colocar um arquivo `packaged` na pasta `kplayer/` ou definir `KPLAYER_DISABLE_UPDATER=1` para usar a atualização do sistema.
+
 ### Pastas de mídia (carregamento rápido sem sobrecarregar o console)
 
 - **Músicas (MP3, FLAC, WAV, OGG, M4A, AAC, OPUS + letras `.LRC`)**:
@@ -25,7 +27,7 @@ Se você já tem o KPlayer instalado (v2.0.3+):
 - **Vídeos (MP4, MKV, AVI, WEBM, MOV)**:
   - `/roms/videos` (SD1)
   - `/roms2/videos` (SD2)
-  - `/storage/roms/videos` (Arch R)
+  - `/storage/roms/videos` ou `/storage/roms/mplayer` (Arch R)
 - **Rádios personalizadas (`.pls`, `.m3u`, `.m3u8`, `.asx`)**: `ports/kplayer/radios_usuario/`
 - **IPTV do Usuário (`.m3u`, `.m3u8`, `.txt` ou links via teclado virtual)**: `ports/kplayer/iptv_usuario/`
 
@@ -46,4 +48,4 @@ Se você já tem o KPlayer instalado (v2.0.3+):
    - KPlayer keeps `KPlayer.sh` stable across updates and never modifies your `gamelist.xml`.
    - Future updates can be installed directly inside the app via **`SELECT` → `[A] Verificar atualizações`**, preserving all user playlists, favorites, history, and settings.
 
-On Arch R, put music in `/storage/roms/bgmusic` or `/storage/roms/music` and videos in `/storage/roms/videos`.
+On Arch R, put music in `/storage/roms/bgmusic` or `/storage/roms/music` and videos in `/storage/roms/videos` or `/storage/roms/mplayer`.

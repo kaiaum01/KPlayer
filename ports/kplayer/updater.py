@@ -333,11 +333,18 @@ def fetch_manifest(gamedir: Path) -> tuple[dict[str, object] | None, str, str]:
     return None, "network_error", "Nao foi possivel conectar ao canal updates/ do GitHub."
 
 
+def managed_by_system(gamedir: Path) -> bool:
+    return os.environ.get("KPLAYER_DISABLE_UPDATER") == "1" or (gamedir / "packaged").is_file()
+
+
 def check_update(gamedir: Path) -> dict[str, object]:
     current = read_installed_version(gamedir)
     repo = read_repo_slug(gamedir)
     branch = read_branch()
-    manifest, source, err = fetch_manifest(gamedir)
+    if managed_by_system(gamedir):
+        manifest, source, err = None, "system", "Atualizado pelo sistema"
+    else:
+        manifest, source, err = fetch_manifest(gamedir)
     if not manifest:
         return {
             "currentVersion": current,
@@ -464,6 +471,9 @@ def write_progress(gamedir: Path, pct: int, stage: str, detail: str = "") -> Non
 
 
 def apply_update(gamedir: Path, force: bool = False) -> int:
+    if managed_by_system(gamedir):
+        print("Atualizado pelo sistema")
+        return 1
     ports_dir = gamedir.parent.resolve()
     lock_file = gamedir / ".update.lock"
     if lock_file.is_file():

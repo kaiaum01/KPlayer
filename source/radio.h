@@ -930,20 +930,20 @@ static void draw_radio(void) {
   rounded(44, 420, 168, 26, 12, elevated);
   const char *play_status = tr("B  Ouvir estação");
   if (radio_retry_waiting) play_status = tr("Reconectando...");
-  if (radio_play_is_busy()) play_status = "Conectando...";
+  if (radio_play_is_busy()) play_status = tr("Conectando...");
   else if (playing_radio && active && player) {
     libvlc_state_t state = libvlc_media_player_get_state(player);
-    play_status = state == libvlc_Playing ? tr("Transmitindo agora") : "Conectando...";
+    play_status = state == libvlc_Playing ? tr("Transmitindo agora") : tr("Conectando...");
   }
   centered(play_status, 48, 426, 160, 11, playing_radio ? accent : muted);
-  centered("L2 Podcasts  •  Y Gravar", 23, 450, 210, 11, muted);
+  centered(tr("L2 Podcasts  •  Y Gravar"), 23, 450, 210, 11, muted);
 
   panel_card(252, 42, 372, 424, 16);
   label(tr(radio_filter == 5 ? "Rádio do Usuário" : radio_filter == 6 ? "Favoritas" : "Estações"), 264, 52, 18, textc, 180);
   rounded(444, 49, 168, 22, 9, radio_search_query[0] ? alpha(accent, 42) : elevated);
   char sbadge[72];
   if (radio_search_query[0]) snprintf(sbadge, sizeof(sbadge), "Busca: %.10s (R1)", radio_search_query);
-  else snprintf(sbadge, sizeof(sbadge), "L1 • Buscar (%d)", count);
+  else snprintf(sbadge, sizeof(sbadge), tr("L1 • Buscar (%d)"), count);
   centered(sbadge, 448, 54, 160, 10, radio_search_query[0] ? accent : muted);
   for (int i = 0; i < 7; i++) {
     int x = 264 + i * 49;
