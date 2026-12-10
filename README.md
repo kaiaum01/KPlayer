@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="KPlayer v2.1.7 — Portable Media Center for R36S" width="100%" />
+  <img src="docs/images/banner.svg" alt="KPlayer v2.2.1 — Portable Media Center for R36S" width="100%" />
 </p>
 
-<h1 align="center">KPlayer v2.1.7</h1>
+<h1 align="center">KPlayer v2.2.1</h1>
 
 <p align="center">
-  <strong>Native Portable Media Center for R36S (dArkOS / PortMaster — C + SDL2 + libVLC ARM64)</strong><br />
+  <strong>Native Portable Media Center for R36S (dArkOS / Arch R — C + SDL2 + libVLC ARM64)</strong><br />
   Music &amp; Videos (.LRC) · File Manager + PDF (PdfCraft) + Editor + .sh + 7-Zip · Native Port &amp; System-Wide Mini-Player (L3+R3) · 10 Visualizers · 14 Themes · Radio · IPTV + EPG · News · Weather · Placar
 </p>
 
@@ -17,18 +17,25 @@
   <a href="docs/BUILD.md">Build Guide</a> ·
   <a href="TERMS.md">Terms &amp; Transparency</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="releases/RELEASE_NOTES.md">v2.1.7 Release Notes</a> ·
+  <a href="releases/RELEASE_NOTES.md">v2.2.1 Release Notes</a> ·
   <a href="THIRD_PARTY.md">Licenses</a>
 </p>
 
 ---
 
-## What's New in v2.1.7 (R36S Native)
+## What’s new in v2.2.1
+
+- Native Arch R support includes automatic PortMaster detection, Wayland/Sway integration, and access to media in `/storage/roms`.
+- On Arch R, KPlayer starts with the Deep Ocean theme when there are no saved settings. You can change the theme in Options.
+- Arch R uses PipeWire audio when available, with ALSA as a fallback. The launcher locates the VLC plugins for the current system.
+- KPlayer for R36S and the web preview support Brazilian Portuguese, English, Spanish, Russian, French, and German, with initial selection based on your locale.
+
+## KPlayer features for R36S
 
 - **Native Always-On Port Mini-Player (`L3 + R3`) with Launch Choice in File Manager (`Arquivos`):**
   - Launching any `.sh` script or executable from the **File Manager (`Arquivos`)** now defaults directly to **`Executar com Mini-Player KPlayer (L3 + R3)`** (keeping your music or online radio playing via `./kplayer --bg-audio` + `libkp_overlay.so`), while letting you choose **`Executar sem Mini-Player (padrão)`** (`KPLAYER_DISABLE_OVERLAY=1`) or **`Abrir no Editor de Texto`** (`.sh`) on the spot.
 - **Persistent System-Wide Console Injection (`SELECT → Opções → Mini-Player no Sistema Inteiro`):**
-  - Powered by a boot-safe, 100% reversible injector (`ports/kplayer/system_inject.py`) controlled **exclusively inside KPlayer Options**:
+  - This experimental option is managed in KPlayer Options. Back up the SD card before enabling it.
     - Cleanly disables EmulationStation background music with automatic backups (never modifying `gamelist.xml`).
     - Installs ELF-validated `libkp_overlay.so` to `/usr/local/lib/libkp_overlay.so` + `/etc/ld.so.preload` + persistent `kplayer-miniplayer.service` (with `/etc/rc.local` fallback), keeping the KPlayer Mini-Player active across the entire console even after reboots.
     - Yields cleanly when KPlayer UI is open (`/dev/shm/kplayer-main.lock`) and syncs your playlist/theme on exit; turning the option off inside KPlayer removes all injected files and restores EmulationStation music.
@@ -76,10 +83,10 @@
 
 ---
 
-## Installation on R36S (dArkOS / PortMaster)
+## Installation on R36S (dArkOS / Arch R)
 
-1. Download **`KPlayer-v2.1.7-R36S.zip`** from **[Releases](../../releases)**. *(Do not install the GitHub source archive.)*
-2. Extract it and copy **`KPlayer.sh`** and the **`kplayer/`** directory to `/roms/ports/` (or `/roms2/ports/` on SD2).
+1. Download **[KPlayer-v2.2.1-R36S.zip](updates/v2.2.1/KPlayer-v2.2.1-R36S.zip)**.
+2. Extract it and copy **`KPlayer.sh`** and the **`kplayer/`** directory to `/roms/ports/` (or `/roms2/ports/` on SD2). On Arch R, copy to `/storage/roms/ports/`.
 3. Add your media to the dedicated folders (fast boot — ROMs/BIOS/saves are never scanned):
 
 | Media Type | SD1 Path | SD2 Path | Recognized Formats |
@@ -92,7 +99,7 @@
 4. Launch **Ports → KPlayer** on your R36S.
 5. For future releases, update directly inside the app via **`SELECT → [A] Verificar atualizações`**.
 
-> **Requirements:** ARM64 R36S running dArkOS with PortMaster, SDL2, ALSA, and compatible VLC plugins in `/usr/lib/aarch64-linux-gnu/vlc/plugins`. See [docs/INSTALL.md](docs/INSTALL.md) for full details.
+> For requirements and media paths on each system, see the [installation guide](docs/INSTALL.md).
 
 ---
 
@@ -116,6 +123,6 @@ See [docs/CONTROLS.md](docs/CONTROLS.md) for the complete screen-by-screen contr
 ## Transparency, Open Sources & Licenses
 
 - **Public Aggregators & User Freedom:** All IPTV and Online Radio listings come from public internet aggregators or open sources (such as **Radio-Browser**). KPlayer acts strictly as a media player, hosts no media content, displays a **Transparency Notice** before streaming sections, and lets you add your own links/playlists anytime. Read **[TERMS.md](TERMS.md)**.
-- **Build & Packaging:** See [docs/BUILD.md](docs/BUILD.md) and [PUBLICAR_NO_GITHUB.md](PUBLICAR_NO_GITHUB.md).
+- **Build & Packaging:** See [docs/BUILD.md](docs/BUILD.md).
 - **License:** Original KPlayer code is licensed under **GPL-2.0-or-later** ([LICENSE](LICENSE)). VLC/libVLC, SDL2, stb, and bundled fonts retain their licenses in [THIRD_PARTY.md](THIRD_PARTY.md) and `ports/kplayer/licencas/`.
 - Independent project — not affiliated with VideoLAN, PortMaster, Open-Meteo, or SofaScore.

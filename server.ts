@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { gunzipSync, inflateSync } from 'node:zlib';
+import latestRelease from './updates/latest.json' with { type: 'json' };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 3000;
@@ -2654,8 +2655,8 @@ async function createServer() {
   app.use('/sprites', express.static(path.join(__dirname, 'ports', 'kplayer', 'sprites')));
   app.use('/fonts', express.static(path.join(__dirname, 'extras', 'fontes-modernas')));
 
-  const r36sZipFilename = 'KPlayer-v2.2.0-R36S.zip';
-  const r36sZipPath = path.join(__dirname, 'releases', r36sZipFilename);
+  const r36sZipFilename = latestRelease.r36s.filename;
+  const r36sZipPath = path.join(__dirname, latestRelease.r36s.path);
   const r36sShaPath = `${r36sZipPath}.sha256`;
 
   app.get('/api/r36s/info', async (_req, res) => {
@@ -2669,14 +2670,14 @@ async function createServer() {
       }
       return res.json({
         ready: true,
-        version: '2.2.0',
+        version: latestRelease.version,
         filename: r36sZipFilename,
         sizeBytes: stat.size,
         sha256,
-        arch: 'ARM64 (aarch64-linux-gnu / dArkOS / PortMaster)',
+        arch: 'ARM64 (dArkOS / Arch R)',
       });
     } catch {
-      return res.status(404).json({ ready: false, version: '2.2.0', filename: r36sZipFilename });
+      return res.status(404).json({ ready: false, version: latestRelease.version, filename: r36sZipFilename });
     }
   });
 
@@ -2761,7 +2762,7 @@ async function createServer() {
     } catch {
       // Fallback below
     }
-    return '2.2.0';
+    return latestRelease.version;
   }
 
   async function readLocalUpdateManifest(): Promise<Record<string, unknown> | null> {

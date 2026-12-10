@@ -80,14 +80,10 @@ import scraperCoverImg from './assets/images/kplayer_cover_transparent_v208.png'
 import scraperBoxartImg from './assets/images/kplayer_boxart_disc_v208_1795391407681.jpg';
 import scraperMarqueeImg from './assets/images/kplayer_marquee_transparent_v208.png';
 import scraperFanartImg from './assets/images/kplayer_fanart_disc_v208_1795391408989.jpg';
+import latestRelease from '../updates/latest.json';
 
-const APP_VERSION = '2.2.1';
-const DEFAULT_CHANGELOG_NOTES: string[] = [
-  'Suporte nativo ao Arch R (PortMaster em /storage/roms/ports/PortMaster, mod_ArchR.txt, Wayland/Sway e armazenamento em /storage/roms).',
-  'Detecção automática do Arch R ativando o tema Oceano Profundo na primeira inicialização (com liberdade para trocar de tema depois).',
-  'Resolução automática de plugins libVLC (/usr/lib/vlc/plugins e /usr/lib/compat) e saída de áudio dinâmica PipeWire/ALSA.',
-  'Suporte a 6 idiomas (PT-BR, EN, ES, RU, FR, DE), IPTV-Org + Brasil Saimo, Mini-Player nativo (L3 + R3) e Casa Smart mantidos na v2.2.1.',
-];
+const APP_VERSION = latestRelease.web.version;
+const DEFAULT_CHANGELOG_NOTES = latestRelease.notes;
 
 const TRAINER_DEMO_FALLBACK_TRACKS = [
   'Vice Boulevard — Synthwave FM',
@@ -2936,7 +2932,7 @@ export default function App() {
                       }}
                       className="mt-1.5 px-3 py-0.5 rounded-full text-[10px] font-extrabold tracking-wider"
                     >
-                      v2.2.1 • R36S
+                      v{latestRelease.version} • R36S
                     </div>
                   </div>
 
@@ -6084,7 +6080,7 @@ export default function App() {
                   Pacote Compilado ARM64 • R36S
                 </div>
                 <h2 className="text-xl font-extrabold mt-0.5">
-                  KPlayer v2.2.1 — Edição R36S
+                  KPlayer v{latestRelease.version} — Edição R36S
                 </h2>
               </div>
               <button
@@ -6100,7 +6096,7 @@ export default function App() {
               <div className="w-[144px] shrink-0 rounded-xl overflow-hidden border border-white/15 bg-[radial-gradient(circle_at_center,rgba(29,185,84,0.18),rgba(10,12,16,0.96))] p-2 flex items-center justify-center shadow-lg">
                 <img
                   src={scraperCoverImg}
-                  alt="Capa transparente KPlayer v2.2.1 para R36S dArkOS e Arch R"
+                  alt="Capa do KPlayer para R36S"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-contain"
                 />
@@ -6109,19 +6105,19 @@ export default function App() {
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Arquivo</span>
                   <span className="font-semibold text-zinc-100 truncate">
-                    {r36sInfo?.filename ?? 'KPlayer-v2.2.1-R36S.zip'}
+                    {r36sInfo?.filename ?? latestRelease.r36s.filename}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Lançador .sh</span>
                   <span className="font-medium text-[#1db954] truncate">
-                    KPlayer.sh (v2.2.1 estável)
+                    KPlayer.sh
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-zinc-400">Tamanho</span>
                   <span className="font-medium text-zinc-200">
-                    {r36sInfo ? formatBytes(r36sInfo.sizeBytes) : '~11 MB'}
+                    {formatBytes(r36sInfo?.sizeBytes ?? latestRelease.r36s.sizeBytes)}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -6177,9 +6173,9 @@ export default function App() {
             </div>
 
             <div className="mt-3 text-xs text-zinc-300 space-y-1.5">
-              <div className="font-bold text-zinc-100">Como instalar no R36S (dArkOS / Arch R / PortMaster):</div>
+              <div className="font-bold text-zinc-100">Como instalar no R36S com dArkOS ou Arch R</div>
               <ol className="list-decimal list-inside space-y-1 text-zinc-300">
-                <li>Baixe e extraia <code className="text-zinc-100">KPlayer-v2.2.1-R36S.zip</code>.</li>
+                <li>Baixe e extraia <code className="text-zinc-100">{latestRelease.r36s.filename}</code>.</li>
                 <li>
                   Copie <code className="text-zinc-100">KPlayer.sh</code> e a pasta{' '}
                   <code className="text-zinc-100">kplayer/</code> para{' '}
@@ -6188,26 +6184,34 @@ export default function App() {
                   <code className="text-zinc-100">/storage/roms/ports/</code> (Arch R).
                 </li>
                 <li>
-                  Abra <strong className="text-zinc-100">Ports → KPlayer</strong>. No Arch R, o tema <strong className="text-sky-400">Oceano Profundo</strong> é ativado automaticamente na primeira inicialização.
+                  Abra <strong className="text-zinc-100">Ports → KPlayer</strong>. No Arch R, instalações sem configurações salvas começam com o tema <strong className="text-sky-400">Oceano Profundo</strong>.
                 </li>
               </ol>
               <p className="text-[11px] text-zinc-400 pt-1">
-                Inclui binário ARM64 nativo v2.2.1 com suporte a dArkOS e Arch R + 6 idiomas (PT-BR, EN, ES, RU, FR, DE) com adaptação regional + IPTV-Org multi-idiomas + Brasil Saimo + Casa Smart + Mini-Player nativo (L3 + R3) + Transferência Wi-Fi + Leitor de PDF, Editor de Texto e 7-Zip.
+                Se o KPlayer já estiver instalado, use <strong>SELECT → Verificar atualizações</strong> no console para atualizar preservando seus dados.{' '}
+                <a
+                  href={`https://github.com/${latestRelease.repository}/blob/${latestRelease.branch}/docs/INSTALL.md`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-zinc-200 underline"
+                >
+                  Guia de instalação completo
+                </a>
               </p>
             </div>
 
             <div className="mt-4 flex items-center gap-2.5">
               <a
                 href="/api/r36s/download"
-                download="KPlayer-v2.2.1-R36S.zip"
+                download={latestRelease.r36s.filename}
                 style={{ backgroundColor: theme.accent, color: theme.bg }}
                 className="flex-1 py-2.5 px-4 rounded-xl text-center text-sm font-extrabold hover:brightness-110 transition-all"
               >
-                ⬇ Baixar KPlayer-v2.2.1-R36S.zip
+                ⬇ Baixar {latestRelease.r36s.filename}
               </a>
               <a
                 href="/api/r36s/sha256"
-                download="KPlayer-v2.2.1-R36S.zip.sha256"
+                download={`${latestRelease.r36s.filename}.sha256`}
                 className="py-2.5 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-zinc-200 transition-colors"
               >
                 .sha256

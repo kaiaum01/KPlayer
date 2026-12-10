@@ -1,12 +1,14 @@
-# Media, Visualizers & Metadata / Mídias, Visualizadores e Metadados — KPlayer v2.1.6 (R36S)
+# Media, Visualizers & Metadata / Mídias, Visualizadores e Metadados — KPlayer R36S
 
 ## English
 
 ### Dedicated Fast-Loading Folders
-To avoid slowing down the R36S by scanning thousands of ROMs, BIOS files, and emulator saves, KPlayer v2.1.6 indexes **only four dedicated folders** in **Music & Videos**, filtered strictly by media type (max recursion depth 8, files ≥ 50 KB, up to 4,096 items):
+To avoid slowing down the R36S by scanning thousands of ROMs, BIOS files, and emulator saves, KPlayer indexes dedicated media folders in **Music & Videos**, filtered strictly by media type (max recursion depth 8, files ≥ 50 KB, up to 4,096 items):
 
 - **Music (Audio only):** `/roms/bgmusic` (SD1) and `/roms2/bgmusic` (SD2)
 - **Videos (Video only):** `/roms/videos` (SD1) and `/roms2/videos` (SD2)
+
+On Arch R, use `/storage/roms/bgmusic` or `/storage/roms/music` for music and `/storage/roms/videos` for videos.
 
 For full console root (`/`) browsing, copy/move/delete/rename operations, and official **7-Zip** archive extraction (including password-protected ZIP/7Z/RAR), open the dedicated **Files (`Arquivos`)** tile on Home.
 
@@ -29,10 +31,12 @@ Every R36S release bundles vinyl-disc artwork inside `ports/kplayer/scraper/` wi
 ## Português
 
 ### Pastas Dedicadas de Carregamento Rápido
-Para não sobrecarregar o R36S varrendo milhares de ROMs, BIOS e saves no cartão SD, o KPlayer v2.1.6 indexa **exclusivamente quatro pastas dedicadas** em **Músicas e Vídeos**, filtrando estritamente por tipo de mídia (profundidade máxima de 8 subpastas, arquivos ≥ 50 KB, limite de 4.096 entradas):
+Para não sobrecarregar o R36S varrendo milhares de ROMs, BIOS e saves no cartão SD, o KPlayer indexa pastas dedicadas em **Músicas e Vídeos**, filtrando estritamente por tipo de mídia (profundidade máxima de 8 subpastas, arquivos ≥ 50 KB, limite de 4.096 entradas):
 
 - **Músicas (somente áudio):** `/roms/bgmusic` (SD1) e `/roms2/bgmusic` (SD2)
 - **Vídeos (somente vídeo):** `/roms/videos` (SD1) e `/roms2/videos` (SD2)
+
+No Arch R, use `/storage/roms/bgmusic` ou `/storage/roms/music` para músicas e `/storage/roms/videos` para vídeos.
 
 Para navegar a partir da **raiz do console (`/`)**, copiar, mover, apagar, renomear pastas/arquivos e abrir/descompactar arquivos ZIP/7Z/RAR (inclusive com senha via **7-Zip oficial**), use o card separado **Arquivos** na tela inicial.
 

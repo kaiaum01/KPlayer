@@ -25,12 +25,9 @@
     "resume.cfg"
   ],
   "notes": [
-    "Casa Smart — Login Exclusivo por QR Code Smart Life (Região US):",
-    "Limpeza completa de credenciais antigas de API Tuya Cloud, tuya.cfg e cadastros manuais/LAN.",
-    "Digite seu Código do Usuário (Smart Life → Eu → Configurações → Conta e Segurança → Código do Usuário) diretamente dentro do próprio app (teclado virtual no R36S ou campo na Previe",
-    "Corrigida a criptografia da sessão e a busca de casas/dispositivos para exibir seus aparelhos imediatamente após o login, com renovação automática de token.",
-    "Mini-Player Nativo (L3 + R3) — Áudio Restaurado (Base v2.1.7), Aviso Experimental & Reinicialização Automática:",
-    "Restaurado o motor de áudio estável da v2.1.7 (--aout=pulse / --aout=alsa direto sem fallback mudo para adummy), ipc_key_add_uid false no dmix para compartilhar áudio entre root e "
+    "Suporte nativo ao Arch R, com detecção automática do PortMaster, integração com Wayland/Sway e acesso às mídias em /storage/roms.",
+    "No Arch R, o tema Oceano Profundo é selecionado quando ainda não há configurações salvas. Você pode trocar de tema nas opções.",
+    "No Arch R, o áudio usa PipeWire quando disponível, com ALSA como alternativa. O lançador localiza os plugins do VLC conforme o sistema."
   ],
   "r36s": {
     "filename": "KPlayer-v2.2.1-R36S.zip",
