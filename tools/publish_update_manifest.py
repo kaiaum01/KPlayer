@@ -81,27 +81,26 @@ def main() -> None:
         src = RELEASES_DIR / filename
         dst = ver_dir / filename
         rel_path = f"updates/v{version}/{filename}"
-        sha = ""
-        size = 0
-        if src.is_file():
-            size = src.stat().st_size
-            sha = sha256_file(src)
-            # Keep packages <= 45 MB directly inside updates/vX.Y.Z/ on GitHub
-            if size <= 45 * 1024 * 1024:
-                shutil.copy2(src, dst)
-                (ver_dir / f"{filename}.sha256").write_text(
-                    f"{sha}  {filename}\n", encoding="utf-8"
-                )
-        elif dst.is_file():
-            size = dst.stat().st_size
-            sha = sha256_file(dst)
+        if not src.is_file() or src.stat().st_size == 0:
+            raise SystemExit(f"Missing or empty release package: {src}")
+        size = src.stat().st_size
+        sha = sha256_file(src)
+        stored_in_repo = size <= 45 * 1024 * 1024
+        # Keep packages <= 45 MB directly inside updates/vX.Y.Z/ on GitHub
+        if stored_in_repo:
+            shutil.copy2(src, dst)
+            (ver_dir / f"{filename}.sha256").write_text(
+                f"{sha}  {filename}\n", encoding="utf-8"
+            )
+        elif not rel_base:
+            raise SystemExit("A GitHub Release is required for packages larger than 45 MiB")
 
-        raw_url = f"{raw_base}/{rel_path}" if (dst.is_file() and raw_base) else ""
+        raw_url = f"{raw_base}/{rel_path}" if stored_in_repo and raw_base else ""
         release_url = f"{rel_base}/{filename}" if rel_base else ""
         primary_url = raw_url or release_url
         sha_url = (
             f"{raw_base}/{rel_path}.sha256"
-            if (ver_dir / f"{filename}.sha256").is_file() and raw_base
+            if raw_url
             else (f"{rel_base}/{filename}.sha256" if rel_base else "")
         )
 

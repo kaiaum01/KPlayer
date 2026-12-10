@@ -1,18 +1,15 @@
 # KPlayer Auto-Update Channel (`updates/`)
 
-Esta pasta é o canal oficial de **Auto-Update** do **KPlayer** (R36S, Android e Web).
+Esta pasta é o canal oficial de **Auto-Update** do **KPlayer** do R36S.
 
-## Como funciona a cada nova versão
+## Como publicar uma versão estável do R36S
 
-1. Atualize a versão em `source/version.h` (por exemplo, de `2.0.3` para `2.0.4`), `package.json` e `android/app/build.gradle.kts`, e faça commit/push na branch `main` (ou crie a tag `v2.0.4`).
-2. O workflow automático `.github/workflows/auto-update.yml`:
-   - Compila **KPlayer R36S** (`KPlayer-vX.Y.Z-R36S.zip` + `.sha256`) e **KPlayer Android** (`KPlayer-vX.Y.Z-Android.apk` + `.sha256`).
-   - Copia os pacotes compilados para `updates/vX.Y.Z/`.
-   - Atualiza `updates/latest.json` e `updates/history.json` apontando para os downloads da pasta `updates/` no GitHub.
-   - Faz commit automático na pasta `updates/` (`[skip ci]`).
-3. Ao iniciar qualquer versão anterior do KPlayer (`v2.0.3`, `v2.0.4`, etc.), o app consulta `updates/latest.json`:
-   - Se encontrar uma versão maior, exibe o aviso **Nova versão disponível** na barra superior.
-   - Ao abrir **Opções (`SELECT`) → Atualizar KPlayer**, o app baixa o pacote desta pasta, valida a integridade (SHA-256), **mantém todos os dados, favoritos, playlists e histórico do usuário** e reinicia automaticamente na nova versão.
+1. Atualize a versão em `source/version.h` e as notas em `releases/RELEASE_NOTES.md`, depois integre as mudanças à branch padrão (`main`).
+2. O workflow [Auto-Update e Release Automática](../.github/workflows/auto-update.yml) roda quando a branch padrão recebe uma versão maior que a de `updates/latest.json`. Ele executa os testes, compila o R36S e confere o SHA-256 do pacote.
+3. O Actions publica a GitHub Release com o ZIP e o SHA-256. Em seguida, envia `updates/latest.json` e `updates/history.json` à branch padrão. Pacotes de até 45 MiB também ficam em `updates/vX.Y.Z/`. Pacotes maiores são baixados da GitHub Release.
+4. No console, abra **SELECT → Verificar atualizações**. O app consulta o manifesto, valida o SHA-256 do download e mantém as mídias, listas, favoritos e configurações durante a instalação.
+
+As branches de release e as tags geram artefatos de teste. Se o envio do manifesto falhar, o Actions marca a execução como falha. O workflow pode ser executado novamente na branch padrão após a correção.
 
 ## Dados do usuário preservados durante o update
 - `iptv_usuario/` (playlists `.m3u`/`.m3u8` e URLs do usuário)
