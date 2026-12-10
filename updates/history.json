@@ -5,9 +5,9 @@
     {
       "version": "2.2.1",
       "releaseTag": "v2.2.1",
-      "releasedAt": "2026-12-05T11:44:25Z",
+      "releasedAt": "2026-12-10T03:34:56Z",
       "r36s": "updates/v2.2.1/KPlayer-v2.2.1-R36S.zip",
-      "sha256": "bce739b0663b770ce09586f8c537ff335608083954d9e1be1aae38e0314908a1",
+      "sha256": "f0ba0c4e87d6a5df07744cadcb95d243abd02af6a33f486bfbd8f9d8abf66038",
       "notes": [
         "Suporte nativo ao Arch R, com detecção automática do PortMaster, integração com Wayland/Sway e acesso às mídias em /storage/roms.",
         "No Arch R, o tema Oceano Profundo é selecionado quando ainda não há configurações salvas. Você pode trocar de tema nas opções.",
