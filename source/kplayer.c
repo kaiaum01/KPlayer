@@ -251,16 +251,17 @@ static void load_equalizer_api(void) {
   *(void **)(&eq_release_fn) = dlsym(RTLD_DEFAULT, "libvlc_audio_equalizer_release");
   *(void **)(&eq_apply_fn) = dlsym(RTLD_DEFAULT, "libvlc_media_player_set_equalizer");
 }
-static bool apply_equalizer(void) {
-  if (!player || !eq_apply_fn) return false;
-  if (eq_choice == 0) return eq_apply_fn(player, NULL) == 0;
+static bool apply_equalizer_to(libvlc_media_player_t *target) {
+  if (!target || !eq_apply_fn) return false;
+  if (eq_choice == 0) return eq_apply_fn(target, NULL) == 0;
   if (!eq_new_fn || !eq_release_fn || !eq_count_fn || (unsigned)eq_choice > eq_count_fn()) return false;
   libvlc_equalizer_t *eq = eq_new_fn((unsigned)eq_choice - 1);
   if (!eq) return false;
-  int rc = eq_apply_fn(player, eq);
+  int rc = eq_apply_fn(target, eq);
   eq_release_fn(eq);
   return rc == 0;
 }
+static bool apply_equalizer(void) { return apply_equalizer_to(player); }
 static uint32_t osd_until = 0, note_until = 0;
 static float rate = 1.0f;
 static int fit = 0;
@@ -969,7 +970,29 @@ static void unlock_video(void *opaque, void *picture, void *const *planes) {
 
 static void save_resume(void);
 static void sfx_release_device(void);
+static void radio_record_stop(void);
+static bool playing_podcast;
+static libvlc_media_player_t *crossfade_player;
+static int crossfade_volume = 100;
+static int crossfade_target, crossfade_source, crossfade_repeat;
+static bool crossfade_attempted, crossfade_shuffle, crossfade_seen[MAX_FILES];
+static int crossfade_seen_count;
+static long long crossfade_begin_ms;
+static char crossfade_path[PATH_MAX];
+
+static void crossfade_cancel(void) {
+  if (!crossfade_player) return;
+  libvlc_media_player_stop(crossfade_player);
+  libvlc_media_player_release(crossfade_player);
+  crossfade_player = NULL;
+  libvlc_audio_set_volume(player, crossfade_volume);
+}
+
 static void stop_media(void) {
+  crossfade_cancel();
+  crossfade_attempted = false;
+  radio_record_stop();
+  playing_podcast = false;
   if (player && active && !preview_mode && resume_pending_ms < 0) save_resume();
   active = false;
   playing_radio = false;
@@ -1011,7 +1034,7 @@ static void video_show_toast(const char *msg) {
 #include "r36s_hw.h"
 #include "playlists.h"
 
-static void play_path(const char *path) {
+static void play_path_using(const char *path, libvlc_media_player_t *prepared) {
   radio_cancel_retries();
   resume_pending_ms = -1;
   if (!engine || !player) {
@@ -1020,12 +1043,17 @@ static void play_path(const char *path) {
   }
   char saved[PATH_MAX];
   snprintf(saved, sizeof(saved), "%s", path);
-  libvlc_media_t *m = libvlc_media_new_path(engine, saved);
-  if (!m) {
+  libvlc_media_t *m = prepared ? NULL : libvlc_media_new_path(engine, saved);
+  if (!prepared && !m) {
     notify(tr("Não foi possível abrir a mídia"));
     return;
   }
   stop_media();
+  if (prepared) {
+    libvlc_media_player_release(player);
+    player = prepared;
+    libvlc_audio_set_volume(player, crossfade_volume);
+  }
   sfx_release_device();
   snprintf(current_path, sizeof(current_path), "%s", saved);
   const char *name = strrchr(saved, '/');
@@ -1044,11 +1072,13 @@ static void play_path(const char *path) {
   apply_local_metadata(saved);
   plain_scroll = 0;
   queue_selected = queue_index;
-  libvlc_media_player_set_media(player, m);
-  libvlc_media_release(m);
-  if (libvlc_media_player_play(player) < 0) {
-    notify(tr("Falha ao iniciar. Consulte log.txt"));
-    return;
+  if (!prepared) {
+    libvlc_media_player_set_media(player, m);
+    libvlc_media_release(m);
+    if (libvlc_media_player_play(player) < 0) {
+      notify(tr("Falha ao iniciar. Consulte log.txt"));
+      return;
+    }
   }
   active = true;
   meta_pending = true;
@@ -1074,6 +1104,95 @@ static void play_path(const char *path) {
   }
   osd_until = SDL_GetTicks() + 3500;
   show_osd = true;
+}
+static void play_path(const char *path) { play_path_using(path, NULL); }
+
+#define CROSSFADE_MS 3000
+
+static bool crossfade_poll(libvlc_state_t state) {
+  if (kp_amem_active || !p_libvlc_audio_set_volume || !p_libvlc_audio_get_volume ||
+      !p_libvlc_media_add_option || !playing_audio || playing_podcast ||
+      playing_radio || paused || repeat_mode == 1 || queue_count < 2 ||
+      queue_index < 0 || queue_index >= queue_count ||
+      strcmp(current_path, queue_paths[queue_index])) {
+    crossfade_cancel();
+    return false;
+  }
+  long long position = now_ms(), remaining = duration_ms() - position;
+  if (crossfade_player) {
+    libvlc_state_t incoming = libvlc_media_player_get_state(crossfade_player);
+    if (queue_index != crossfade_source || crossfade_target >= queue_count ||
+        strcmp(queue_paths[crossfade_target], crossfade_path) ||
+        repeat_mode != crossfade_repeat || shuffle_enabled != crossfade_shuffle ||
+        state == libvlc_Error || incoming == libvlc_Error || incoming == libvlc_Ended ||
+        (state == libvlc_Ended && incoming != libvlc_Playing)) {
+      crossfade_cancel();
+      return false;
+    }
+    if (state == libvlc_Ended || (remaining <= 100 && incoming == libvlc_Playing)) {
+      libvlc_media_player_t *prepared = crossfade_player;
+      crossfade_player = NULL;
+      queue_index = crossfade_target;
+      memcpy(shuffle_seen, crossfade_seen, sizeof(shuffle_seen));
+      shuffle_seen_count = crossfade_seen_count;
+      int previous_mode = mode;
+      play_path_using(crossfade_path, prepared);
+      mode = previous_mode;
+      return true;
+    }
+    if (incoming == libvlc_Playing) {
+      long long elapsed = position - crossfade_begin_ms;
+      if (elapsed > CROSSFADE_MS) elapsed = CROSSFADE_MS;
+      if (elapsed < 0) elapsed = 0;
+      int incoming_volume = (int)(crossfade_volume * elapsed / CROSSFADE_MS);
+      libvlc_audio_set_volume(player, crossfade_volume - incoming_volume);
+      libvlc_audio_set_volume(crossfade_player, incoming_volume);
+    }
+    return false;
+  }
+  if (crossfade_attempted || state != libvlc_Playing || position < CROSSFADE_MS || remaining > CROSSFADE_MS ||
+      remaining < 500 || resume_pending_ms >= 0)
+    return false;
+  crossfade_attempted = true;
+  bool previous_seen[MAX_FILES];
+  memcpy(previous_seen, shuffle_seen, sizeof(previous_seen));
+  int previous_count = shuffle_seen_count;
+  crossfade_source = queue_index;
+  bool next = queue_advance(1, true);
+  crossfade_target = queue_index;
+  memcpy(crossfade_seen, shuffle_seen, sizeof(crossfade_seen));
+  crossfade_seen_count = shuffle_seen_count;
+  memcpy(shuffle_seen, previous_seen, sizeof(shuffle_seen));
+  shuffle_seen_count = previous_count;
+  queue_index = crossfade_source;
+  if (!next || crossfade_target == crossfade_source) return false;
+  const char *next_path = queue_paths[crossfade_target];
+  if (!audio_file(next_path)) return false;
+  libvlc_media_t *media = libvlc_media_new_path(engine, next_path);
+  if (!media) return false;
+  crossfade_player = libvlc_media_player_new(engine);
+  if (!crossfade_player) {
+    libvlc_media_release(media);
+    return false;
+  }
+  crossfade_volume = libvlc_audio_get_volume(player);
+  if (crossfade_volume < 0) crossfade_volume = 100;
+  p_libvlc_media_add_option(media, ":no-video");
+  libvlc_video_set_callbacks(crossfade_player, lock_video, unlock_video, NULL, NULL);
+  libvlc_video_set_format_callbacks(crossfade_player, format_video, cleanup_video);
+  libvlc_media_player_set_media(crossfade_player, media);
+  libvlc_media_release(media);
+  apply_equalizer_to(crossfade_player);
+  if (libvlc_audio_set_volume(crossfade_player, 0) < 0 ||
+      libvlc_media_player_play(crossfade_player) < 0) {
+    crossfade_cancel();
+    return false;
+  }
+  crossfade_repeat = repeat_mode;
+  crossfade_shuffle = shuffle_enabled;
+  crossfade_begin_ms = position;
+  snprintf(crossfade_path, sizeof(crossfade_path), "%s", next_path);
+  return false;
 }
 static void save_resume(void) {
   if (!active || playing_radio || !current_path[0] || strchr(current_path, '\n') || strchr(current_path, '\r')) return;
@@ -1258,6 +1377,8 @@ static bool kp_export_audio_payload(const char *out_path, const char *target_pat
 extern char **environ;
 // Online radio uses the same skin primitives and libVLC player.
 #include "radio.h"
+static void toggle_pause(void);
+#include "media_online.h"
 #include "iptv.h"
 static void football_open(void);
 #include "news.h"
@@ -1433,7 +1554,7 @@ static const int opt_video_ids[] = {0, 1, 2, 3, 81, 88, 4, 14, 15, -98};
 #define OPT_VIDEO_COUNT ((int)(sizeof(opt_video_ids) / sizeof(opt_video_ids[0])))
 
 /* Music player contextual options ONLY */
-static const int opt_music_ids[] = {12, 16, 7, 13, 85, 86, 87, 81, 4, 14, 0, 25, 15, -98};
+static const int opt_music_ids[] = {89, 12, 16, 7, 13, 85, 86, 87, 81, 4, 14, 0, 25, 15, -98};
 #define OPT_MUSIC_COUNT ((int)(sizeof(opt_music_ids) / sizeof(opt_music_ids[0])))
 
 /* TV / IPTV contextual options ONLY (Seção +18 & PIN live strictly here) */
@@ -1529,11 +1650,10 @@ static void changelog_ensure_loaded(void) {
   }
   if (changelog_count == 0) {
     static const char *const builtin[] = {
-        "Suporte nativo ao Arch R (Wayland/Sway, PipeWire, PortMaster mod_ArchR e armazenamento em /storage/roms).",
-        "Deteccao automatica do Arch R ativando o tema Oceano Profundo na primeira inicializacao (mantendo liberdade para trocar depois).",
-        "Deteccao automatica de plugins VLC (/usr/lib/vlc/plugins e /usr/lib/compat) e saida de audio dinamica PipeWire/ALSA.",
-        "Suporte a 6 idiomas (Portugues BR, English, Espanol, Russo, Frances e Alemao) com adaptacao regional e IPTV-Org + Brasil Saimo.",
-        "Mini-Player nativo (L3 + R3), Casa Smart via QR Code Smart Life e Gerenciador de Arquivos atualizados para /storage/roms e /roms.",
+        "Podcasts via RSS, com busca por nome, reprodução por streaming e episódios baixados para ouvir sem Wi-Fi.",
+        "Busca opcional de letras sincronizadas no LRCLIB para faixas MP3 e FLAC, com gravação do .lrc ao lado da música.",
+        "Crossfade de até três segundos na fila de músicas quando a saída de áudio permite dois players, e nivelamento por tags ReplayGain.",
+        "Gravação de trechos de rádios com fluxo de áudio HTTP direto em musicas/Gravacoes.",
     };
     int n = (int)(sizeof(builtin) / sizeof(builtin[0]));
     for (int i = 0; i < n && changelog_count < 6; i++)
@@ -1728,6 +1848,7 @@ static const char *opt_label_for(int id) {
   case 86: return "Carregar playlist salva (.m3u)";
   case 87: return "Apagar tela (modo bolso)";
   case 88: return "Travar controles do vídeo";
+  case 89: return "Buscar letra sincronizada via Wi-Fi";
   case -98: return "Configurações gerais ›";
   case -99: return "← Voltar às Opções";
   default: return "";
@@ -2362,6 +2483,9 @@ static void change_option(int dir) {
     osd_until = SDL_GetTicks() + 2600;
     video_show_toast(video_locked ? "Controles travados" : "Controles destravados");
     break;
+  case 89:
+    lyrics_lookup();
+    break;
   case 30:
     weather_open(2);
     break;
@@ -2470,6 +2594,7 @@ static void change_option(int dir) {
 static void toggle_pause(void) {
   if (!active || !player)
     return;
+  crossfade_cancel();
   paused = !paused;
   libvlc_media_player_set_pause(player, paused);
 }
@@ -2481,6 +2606,7 @@ static void seek_media(long long delta) {
     t = 0;
   if (len > 0 && t >= len)
     t = len - 1;
+  crossfade_cancel();
   libvlc_media_player_set_time(player, t);
 }
 static void open_options(void) {
@@ -2826,7 +2952,12 @@ static void key(SDL_Keycode k, bool repeat) {
     if (!repeat) weather_key(k);
     return;
   }
+  if (mode == PODCAST_MODE) {
+    podcast_key(k, repeat);
+    return;
+  }
   if (mode == 3) {
+    if (k == SDLK_PAGEUP && !repeat) { podcast_open(3); return; }
     if (ui_style != KP_STYLE_ORIGINAL) {
       if (ui_style == KP_STYLE_HIFI) {
         if (k == SDLK_UP || k == SDLK_LEFT)
@@ -2918,7 +3049,10 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (mode == 7) {
-    radio_key(k, repeat);
+    if (k == SDLK_m && !repeat && !radio_search_kb && (playing_radio || radio_record_job))
+      radio_record_toggle();
+    else
+      radio_key(k, repeat);
     return;
   }
   if (mode == 8) {
@@ -3737,21 +3871,22 @@ int main(int argc, char **argv) {
       use_amem = true;
     }
     const char *args[] = {"--no-xlib", "--no-video-title-show", "--quiet",
-                          aout_arg};
-    engine = libvlc_new(4, args);
+                          "--audio-replay-gain-mode=track",
+                          "--audio-replay-gain-default=0", aout_arg};
+    engine = libvlc_new(6, args);
     if (!engine && strcmp(aout_arg, "--aout=alsa") != 0) {
-      args[3] = "--aout=alsa";
+      args[5] = "--aout=alsa";
       use_amem = false;
-      engine = libvlc_new(4, args);
+      engine = libvlc_new(6, args);
     }
     if (!engine) {
-      args[3] = "--aout=amem";
+      args[5] = "--aout=amem";
       use_amem = true;
-      engine = libvlc_new(4, args);
+      engine = libvlc_new(6, args);
     }
     if (!engine) {
       use_amem = false;
-      engine = libvlc_new(3, args);
+      engine = libvlc_new(5, args);
     }
     if (!engine) {
       const char *err = p_libvlc_errmsg ? libvlc_errmsg() : NULL;
@@ -3829,6 +3964,7 @@ int main(int argc, char **argv) {
         key(e.key.keysym.sym, e.key.repeat != 0);
     }
     radio_poll_play();
+    online_poll();
     radio_retry_tick();
     if (active && player) {
       if (playing_radio) radio_update_nowplaying();
@@ -3853,19 +3989,29 @@ int main(int argc, char **argv) {
       libvlc_state_t state = libvlc_media_player_get_state(player);
       if (playing_radio && state == libvlc_Playing) radio_note_playing();
       else if (playing_radio) radio_stable_since = 0;
+      if (crossfade_poll(state)) {
+        state = libvlc_Playing;
+      }
       if (state == libvlc_Error) {
+        bool was_podcast = playing_podcast;
         bool was_iptv = playing_iptv;
         bool was_news = playing_news_video;
         bool was_radio = playing_radio;
-        if (was_radio) { active = false; playing_radio = false; paused = false; radio_schedule_retry(); }
+        if (was_radio) { radio_record_stop(); active = false; playing_radio = false; paused = false; radio_schedule_retry(); }
         else stop_media();
         notify(tr("Falha na reprodução. Consulte log.txt"));
         if (was_radio)
           mode = 7;
         else if (was_news) mode = 15;
         else if (was_iptv) mode = 8;
+        else if (was_podcast) mode = PODCAST_MODE;
       } else if (state == libvlc_Ended) {
-        if (playing_radio) {
+        if (playing_podcast) {
+          int previous_mode = mode;
+          stop_media();
+          mode = previous_mode;
+        } else if (playing_radio) {
+          radio_record_stop();
           active = false;
           playing_radio = false;
           paused = false;
@@ -3936,6 +4082,8 @@ int main(int argc, char **argv) {
       draw_playlists_picker();
     else if (mode == 20)
       draw_tuya();
+    else if (mode == PODCAST_MODE)
+      draw_podcasts();
     else
       draw_menu();
     kp_pin_draw_modal();
@@ -3956,6 +4104,7 @@ int main(int argc, char **argv) {
       SDL_Delay(frame_ms - elapsed);
   }
   wifi_transfer_stop();
+  online_shutdown();
   kp_hw_set_screen_off(false);
   save_settings();
   save_resume();

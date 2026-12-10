@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.2.2 — Podcasts, letras, transições e gravação
+
+- Podcasts via RSS, com busca por nome, reprodução por streaming e episódios baixados para ouvir sem Wi-Fi.
+- Busca opcional de letras sincronizadas no LRCLIB para faixas MP3 e FLAC, com gravação do .lrc ao lado da música.
+- Crossfade de até três segundos na fila de músicas quando a saída de áudio permite dois players, e nivelamento por tags ReplayGain.
+- Gravação de trechos de rádios com fluxo de áudio HTTP direto em musicas/Gravacoes.
+
 ## v2.2.1 — Suporte Nativo ao Arch R & Tema Automático Oceano Profundo
 
 - **Detecção Automática do Arch R e Tema Inicial `Oceano Profundo` (`ports/KPlayer.sh`, `source/kplayer.c`, `source/onboarding.h`):**

@@ -714,6 +714,9 @@ static void radio_start_async(RadioStation station) {
     notify(tr("Motor de mídia indisponível neste sistema"));
     return;
   }
+  crossfade_cancel();
+  radio_record_stop();
+  playing_podcast = false;
   sfx_release_device();
   active = false;
   playing_radio = false;
@@ -859,6 +862,7 @@ static void draw_radio(void) {
   }
   backdrop();
   draw_header(tr("RÁDIO ONLINE"));
+  label("Y Gravar / encerrar trecho", 388, 15, 12, muted, 230);
   pthread_mutex_lock(&radio_mutex);
   bool loading = radio_loading;
   int count = radio_filtered_count_locked();

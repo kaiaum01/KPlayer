@@ -320,7 +320,7 @@ static void draw_home_redesigned(void) {
           sx + 14, vy + 32, 11, muted, sw - 28);
     visualizer(sx + 14, vy + 64, sw - 28, 42, 26, on);
 
-    draw_redesigned_footer("D-Pad Navegar   •   B Abrir   •   X Clima   •   SELECT Opções");
+    draw_redesigned_footer("D-Pad Navegar   •   B Abrir   •   X Clima   •   L2 Podcasts   •   SELECT Opções");
     return;
   }
 
@@ -399,7 +399,7 @@ static void draw_home_redesigned(void) {
     label(hub_subs[i], tx + 12, ty + 84, 10, sfg, gw - 24);
   }
 
-  draw_redesigned_footer("D-Pad Navegar   •   B Abrir   •   X Clima   •   SELECT Opções");
+  draw_redesigned_footer("D-Pad Navegar   •   B Abrir   •   X Clima   •   L2 Podcasts   •   SELECT Opções");
 }
 
 static void draw_home(void) {
@@ -494,7 +494,8 @@ static void draw_home(void) {
     draw_home_player_large();
   else
     draw_home_weather_large();
-  footer_hints(NULL, 0);
+  static const FooterHint home_hints[] = {{"B", "Abrir"}, {"X", "Clima"}, {"L2", "Podcasts"}, {"SELECT", "Opções"}};
+  footer_hints(home_hints, sizeof(home_hints) / sizeof(*home_hints));
 }
 static void draw_menu(void) {
   if (menu_search_kb) {
