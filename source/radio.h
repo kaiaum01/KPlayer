@@ -862,7 +862,6 @@ static void draw_radio(void) {
   }
   backdrop();
   draw_header(tr("RÁDIO ONLINE"));
-  label("Y Gravar / encerrar trecho", 388, 15, 12, muted, 230);
   pthread_mutex_lock(&radio_mutex);
   bool loading = radio_loading;
   int count = radio_filtered_count_locked();
@@ -937,6 +936,7 @@ static void draw_radio(void) {
     play_status = state == libvlc_Playing ? tr("Transmitindo agora") : "Conectando...";
   }
   centered(play_status, 48, 426, 160, 11, playing_radio ? accent : muted);
+  centered("L2 Podcasts  •  Y Gravar", 23, 450, 210, 11, muted);
 
   panel_card(252, 42, 372, 424, 16);
   label(tr(radio_filter == 5 ? "Rádio do Usuário" : radio_filter == 6 ? "Favoritas" : "Estações"), 264, 52, 18, textc, 180);
@@ -1092,9 +1092,9 @@ static void radio_key(SDL_Keycode key, bool repeat) {
     radio_play_selected();
   else if (key == SDLK_m && !repeat)
     radio_refresh();
-  else if ((key == SDLK_PAGEUP || key == SDLK_PAGEDOWN || key == SDLK_e) && !repeat && count) {
+  else if ((key == SDLK_PAGEDOWN || key == SDLK_e) && !repeat && count) {
     pthread_mutex_lock(&radio_mutex);
-    radio_selected = (radio_selected + (key == SDLK_PAGEUP ? count - 1 : 1)) % count;
+    radio_selected = (radio_selected + 1) % count;
     pthread_mutex_unlock(&radio_mutex);
     radio_play_selected();
   }

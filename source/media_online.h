@@ -4,18 +4,19 @@
 #define PODCAST_LIMIT 120
 
 enum { PODCAST_FEEDS, PODCAST_SEARCH, PODCAST_EPISODES, PODCAST_DOWNLOADS };
-enum { ONLINE_IDLE, ONLINE_SEARCH, ONLINE_FEED, ONLINE_DOWNLOAD, ONLINE_LYRICS };
+enum { ONLINE_IDLE, ONLINE_SEARCH, ONLINE_FEED, ONLINE_DOWNLOAD, ONLINE_METADATA };
 static pid_t online_job, radio_record_job;
 static int online_action;
 static bool radio_record_finishing;
-static char lyrics_track[PATH_MAX];
+static char metadata_track[PATH_MAX];
+static bool metadata_want_lyrics, metadata_want_cover;
 
 typedef struct {
   char name[512], source[512], id[25];
 } PodcastRow;
 
 static PodcastRow podcast_rows[PODCAST_LIMIT], podcast_feed;
-static int podcast_view, podcast_count, podcast_selection, podcast_return = 3;
+static int podcast_view, podcast_count, podcast_selection;
 static bool podcast_typing, podcast_symbols;
 static int podcast_keyboard_row, podcast_keyboard_col;
 static char podcast_input[512];
@@ -79,8 +80,7 @@ static void podcast_load(void) {
   fclose(listing);
 }
 
-static void podcast_open(int origin) {
-  podcast_return = origin;
+static void podcast_open(void) {
   podcast_view = PODCAST_FEEDS;
   podcast_typing = false;
   podcast_load();
@@ -176,17 +176,24 @@ static void draw_podcasts(void) {
         card(x, y, 54, 48, 10, focus, panel);
         centered(ch[0] == ' ' ? "ESP" : ch, x, y + 13, 54, 16, textc);
       }
-    static const FooterHint hints[] = {{"B", "Digitar"}, {"A", "Apagar"}, {"X", "Símbolos"}, {"START", "Confirmar"}};
-    footer_hints(hints, sizeof(hints) / sizeof(*hints));
+    label("B Digitar  •  A Apagar  •  X Símbolos  •  START Confirmar",
+          24, 426, 13, muted, 590);
+    footer_hints(NULL, 0);
     return;
   }
   const char *heading[] = {"Feeds salvos", "Resultados da busca", podcast_feed.name,
                            "Episódios baixados"};
-  label(heading[podcast_view], 24, 51, 22, textc, 590);
+  label(heading[podcast_view], 24, 51, 22, textc, 470);
+  label("L2 Rádios", 525, 55, 13, accent, 92);
   if (playing_podcast)
-    label(title, 24, 82, 13, accent, 590);
+    label(title, 24, 82, 13, accent, 300);
   else if (!podcast_count)
-    label("Nenhum item nesta lista", 24, 82, 14, muted, 590);
+    label("Nenhum item nesta lista", 24, 82, 14, muted, 300);
+  const char *shortcuts[] = {"X Buscar / RSS  •  Y Baixados",
+                             "B Adicionar  •  X Nova busca",
+                             "B Ouvir  •  X Baixar  •  Y Atualizar",
+                             "B Ouvir  •  Y Feeds salvos"};
+  label(shortcuts[podcast_view], 350, 82, 13, muted, 266);
   int first = podcast_selection >= 7 ? podcast_selection - 6 : 0;
   for (int i = first; i < podcast_count && i < first + 7; i++) {
     int y = 108 + (i - first) * 47;
@@ -194,10 +201,7 @@ static void draw_podcasts(void) {
     card(24, y, 592, 42, 8, focus, panel);
     label(podcast_rows[i].name, 39, y + 10, 16, focus ? accent : textc, 560);
   }
-  static const FooterHint feeds[] = {{"B", "Abrir"}, {"X", "Buscar / RSS"}, {"Y", "Baixados"}, {"A", "Voltar"}};
-  static const FooterHint episodes[] = {{"B", "Ouvir"}, {"X", "Baixar"}, {"Y", "Atualizar"}, {"START", "Pausar"}, {"A", "Voltar"}};
-  footer_hints(podcast_view == PODCAST_EPISODES ? episodes : feeds,
-               podcast_view == PODCAST_EPISODES ? 5 : 4);
+  footer_hints(NULL, 0);
 }
 
 static void podcast_submit(void) {
@@ -246,8 +250,10 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
   }
   if (repeat) return;
   PodcastRow *row = podcast_count ? &podcast_rows[podcast_selection] : NULL;
-  if (key == SDLK_BACKSPACE) {
-    if (podcast_view == PODCAST_FEEDS) mode = podcast_return;
+  if (key == SDLK_PAGEUP) {
+    mode = 7;
+  } else if (key == SDLK_BACKSPACE) {
+    if (podcast_view == PODCAST_FEEDS) mode = 7;
     else { podcast_view = PODCAST_FEEDS; podcast_load(); }
   } else if (key == SDLK_TAB && playing_podcast) {
     toggle_pause();
@@ -281,7 +287,7 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
   }
 }
 
-static void lyrics_lookup(void) {
+static void music_metadata_lookup(void) {
   if (!active || !playing_audio || playing_radio || playing_podcast) {
     notify("Abra uma música MP3 ou FLAC");
     return;
@@ -297,16 +303,22 @@ static void lyrics_lookup(void) {
   if (length < 4 || (size_t)length >= sizeof(sibling)) return;
   bool exists = access(sibling, F_OK) == 0;
   memcpy(sibling + length - 4, ".LRC", 5);
-  if (exists || access(sibling, F_OK) == 0) {
-    notify("Esta faixa já tem uma letra local");
+  bool want_lyrics = !exists && access(sibling, F_OK) != 0;
+  bool want_cover = !cover_texture;
+  if (!want_lyrics && !want_cover) {
+    notify("Esta faixa já tem letra e capa");
     return;
   }
   char seconds[24];
   snprintf(seconds, sizeof(seconds), "%lld", (duration_ms() + 500) / 1000);
-  char *args[] = {"python3", "media_online.py", "lyrics", current_path,
-                  title, artist, album, seconds, NULL};
-  if (online_start(ONLINE_LYRICS, args))
-    snprintf(lyrics_track, sizeof(lyrics_track), "%s", current_path);
+  char *args[] = {"python3", "media_online.py", "metadata", current_path,
+                  title, artist, album, seconds, want_lyrics ? "1" : "0",
+                  want_cover ? "1" : "0", NULL};
+  if (online_start(ONLINE_METADATA, args)) {
+    snprintf(metadata_track, sizeof(metadata_track), "%s", current_path);
+    metadata_want_lyrics = want_lyrics;
+    metadata_want_cover = want_cover;
+  }
 }
 
 static void radio_record_stop(void) {
@@ -337,9 +349,20 @@ static void online_poll(void) {
   if (online_finished(&online_job, &ok)) {
     int action = online_action;
     online_action = ONLINE_IDLE;
-    if (ok && action == ONLINE_LYRICS && active && !strcmp(current_path, lyrics_track)) {
-      load_lyrics(current_path);
-      if (!plain_count) apply_local_metadata(current_path);
+    if (action == ONLINE_METADATA) {
+      if (ok && active && !strcmp(current_path, metadata_track)) {
+        if (metadata_want_cover && !cover_texture) load_cover(current_path);
+        if (metadata_want_lyrics) load_lyrics(current_path);
+        bool got_lyrics = metadata_want_lyrics && lyric_count > 0;
+        bool got_cover = metadata_want_cover && cover_texture;
+        if (metadata_want_lyrics && !got_lyrics) apply_local_metadata(current_path);
+        notify(got_lyrics && got_cover ? "Letra e capa salvas no cartão" :
+               got_lyrics ? "Letra sincronizada salva no cartão" :
+               got_cover ? "Capa salva no cartão" : "Dados da faixa conferidos");
+      } else {
+        notify(ok ? "Dados da faixa anterior salvos" : "Não foi possível obter letra ou capa");
+      }
+      return;
     }
     if (ok && mode == PODCAST_MODE && (action == ONLINE_SEARCH || action == ONLINE_FEED)) {
       if (action == ONLINE_SEARCH) podcast_view = PODCAST_SEARCH;
@@ -348,9 +371,7 @@ static void online_poll(void) {
     }
     if (ok && mode == PODCAST_MODE && action == ONLINE_DOWNLOAD && podcast_view == PODCAST_DOWNLOADS)
       podcast_load();
-    notify(!ok ? (action == ONLINE_LYRICS ? "Não foi possível obter a letra sincronizada" :
-                  "Falha na operação • Consulte log.txt") :
-           action == ONLINE_LYRICS ? "Letra sincronizada salva no cartão" :
+    notify(!ok ? "Falha na operação • Consulte log.txt" :
            action == ONLINE_DOWNLOAD ? "Episódio disponível offline" : "Lista atualizada");
   }
   if (online_finished(&radio_record_job, &ok)) {

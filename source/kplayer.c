@@ -1848,7 +1848,7 @@ static const char *opt_label_for(int id) {
   case 86: return "Carregar playlist salva (.m3u)";
   case 87: return "Apagar tela (modo bolso)";
   case 88: return "Travar controles do vídeo";
-  case 89: return "Buscar letra sincronizada via Wi-Fi";
+  case 89: return "Buscar letra e capa via Wi-Fi";
   case -98: return "Configurações gerais ›";
   case -99: return "← Voltar às Opções";
   default: return "";
@@ -2484,7 +2484,7 @@ static void change_option(int dir) {
     video_show_toast(video_locked ? "Controles travados" : "Controles destravados");
     break;
   case 89:
-    lyrics_lookup();
+    music_metadata_lookup();
     break;
   case 30:
     weather_open(2);
@@ -2957,7 +2957,6 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (mode == 3) {
-    if (k == SDLK_PAGEUP && !repeat) { podcast_open(3); return; }
     if (ui_style != KP_STYLE_ORIGINAL) {
       if (ui_style == KP_STYLE_HIFI) {
         if (k == SDLK_UP || k == SDLK_LEFT)
@@ -3049,7 +3048,9 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (mode == 7) {
-    if (k == SDLK_m && !repeat && !radio_search_kb && (playing_radio || radio_record_job))
+    if (k == SDLK_PAGEUP && !repeat && !radio_search_kb)
+      podcast_open();
+    else if (k == SDLK_m && !repeat && !radio_search_kb && (playing_radio || radio_record_job))
       radio_record_toggle();
     else
       radio_key(k, repeat);

@@ -41,6 +41,6 @@ Keyboard `Escape` remains an emergency exit for desktop testing and is not mappe
 
 ## Áudio no R36S a partir da v2.2.2
 
-- **Tela inicial → L2** abre Podcasts. Use **X** para buscar por nome ou inserir a URL de um feed. Em um feed, **B** toca e **X** baixa o episódio selecionado. Na lista de feeds, **Y** abre os episódios baixados.
-- **Música → SELECT → Buscar letra sincronizada via Wi-Fi** consulta o LRCLIB quando uma faixa MP3 ou FLAC com título, artista e duração ainda está sem arquivo .lrc local.
+- **Rádio Online → L2** abre a aba Podcasts. Pressione **L2** de novo para voltar às estações. Use **X** para buscar por nome ou inserir a URL de um feed. Em um feed, **B** toca e **X** baixa o episódio selecionado. Na lista de feeds, **Y** abre os episódios baixados.
+- **Música → SELECT → Buscar letra e capa via Wi-Fi** procura as informações que faltam na faixa MP3 ou FLAC. O LRCLIB busca letra sincronizada por título, artista e duração. O MusicBrainz busca por artista e álbum, e o Cover Art Archive fornece a capa. Os arquivos ficam ao lado da faixa para uso offline.
 - **Rádio Online → Y** inicia e encerra a gravação de uma estação com fluxo direto de áudio. No dArkOS, o arquivo fica em `/roms/musicas/Gravacoes/`. No Arch R, fica em `/storage/roms/musicas/Gravacoes/`.

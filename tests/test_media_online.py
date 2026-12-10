@@ -22,6 +22,31 @@ class AudioResponse(io.BytesIO):
 
 
 class MediaOnlineTests(unittest.TestCase):
+    def test_music_cover_matches_artist_before_saving_sidecar(self):
+        with tempfile.TemporaryDirectory() as directory:
+            track = Path(directory) / "Song.flac"
+            group = {"title": "Album", "id": "12345678-1234-1234-1234-123456789abc",
+                     "artist-credit": [{"name": "Artist"}]}
+            other = dict(group, id="12345678-1234-1234-1234-123456789def",
+                         **{"artist-credit": [{"name": "Another artist"}]})
+            response = json.dumps({"release-groups": [other, group]}).encode()
+            image = b"\xff\xd8\xff" + b"image bytes"
+            with patch.object(media_online.time, "sleep"), patch.object(
+                media_online, "read_http", side_effect=[(response, ""), (image, "")]
+            ) as fetch:
+                media_online.cover_art(str(track), "Artist", "Album")
+                media_online.cover_art(str(track), "Artist", "Album")
+            self.assertEqual(fetch.call_count, 2)
+            self.assertIn(group["id"], fetch.call_args.args[0])
+            self.assertEqual(track.with_suffix(".jpg").read_bytes(), image)
+
+    def test_missing_lyrics_does_not_block_cover_lookup(self):
+        with patch.object(media_online, "lyrics", side_effect=ValueError("Missing")), \
+             patch.object(media_online, "cover_art") as cover, patch("sys.stderr"):
+            result = media_online.music_metadata("Song.flac", "Song", "Artist", "Album", "120", "1", "1")
+        self.assertEqual(result, 0)
+        cover.assert_called_once_with("Song.flac", "Artist", "Album")
+
     def test_rss_selects_unique_audio_enclosures_and_resolves_relative_links(self):
         feed = b"""<rss><channel><title>Test feed</title>
             <item><title>First</title><enclosure url="episodes/first.mp3" type="audio/mpeg"/></item>

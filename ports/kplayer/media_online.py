@@ -10,13 +10,15 @@ import re
 import signal
 import sys
 import tempfile
+import time
+import unicodedata
 from datetime import datetime
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree
 
-from news_fetch import is_safe_http_url, parse_rss_root
+from news_fetch import detect_image_ext, is_safe_http_url, parse_rss_root
 
 DATA = Path("midias/podcasts")
 CHUNK = 64 * 1024
@@ -216,6 +218,65 @@ def stop_recording(_sig, _frame):
     stopping = True
 
 
+def cover_art(track, artist, album):
+    path = Path(track)
+    candidates = [path.with_suffix(".jpg"), path.with_suffix(".png")]
+    candidates.extend(path.parent / name for name in
+                      ("cover.jpg", "cover.png", "folder.jpg", "folder.png", "front.jpg", "front.png"))
+    if any(candidate.exists() for candidate in candidates):
+        return
+    if not artist or not album:
+        raise ValueError("A faixa precisa de artista e álbum para buscar a capa")
+
+    def quoted(value):
+        return '"' + re.sub(r'([\\"])', r'\\\1', value) + '"'
+
+    def normalized(value):
+        return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+    query = urlencode({"query": f"releasegroup:{quoted(album)} AND artist:{quoted(artist)}",
+                       "fmt": "json", "limit": 8})
+    time.sleep(1)  # Only one online job runs at a time; honor MusicBrainz's request interval.
+    data, _ = read_http("https://musicbrainz.org/ws/2/release-group/?" + query)
+    for group in json.loads(data).get("release-groups", []):
+        credit = "".join(part.get("name", "") + part.get("joinphrase", "")
+                         for part in group.get("artist-credit", []))
+        identifier = group.get("id", "")
+        if (normalized(group.get("title", "")) != normalized(album)
+                or normalized(credit) != normalized(artist)
+                or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identifier)):
+            continue
+        try:
+            image, _ = read_http(f"https://coverartarchive.org/release-group/{identifier}/front-500",
+                                 limit=2 * 1024 * 1024)
+        except HTTPError as error:
+            if error.code == 404:
+                continue
+            raise
+        extension = detect_image_ext(image)
+        if extension in (".jpg", ".png"):
+            if not any(candidate.exists() for candidate in candidates):
+                atomic_write(path.with_suffix(extension), image)
+            return
+    raise ValueError("Capa do álbum não encontrada")
+
+
+def music_metadata(track, title, artist, album, duration, need_lyrics, need_cover):
+    completed = False
+    for needed, fetch, args in (
+        (need_lyrics, lyrics, (track, title, artist, album, duration)),
+        (need_cover, cover_art, (track, artist, album)),
+    ):
+        if needed != "1":
+            continue
+        try:
+            fetch(*args)
+            completed = True
+        except (OSError, HTTPException, ValueError) as error:
+            print(str(error), file=sys.stderr)
+    return 0 if completed else 1
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action")
@@ -231,6 +292,8 @@ def main():
             download(*args)
         elif command.action == "lyrics":
             lyrics(*args)
+        elif command.action == "metadata":
+            return music_metadata(*args)
         elif command.action == "record":
             signal.signal(signal.SIGTERM, stop_recording)
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
