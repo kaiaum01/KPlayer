@@ -1554,7 +1554,7 @@ static const int opt_video_ids[] = {0, 1, 2, 3, 81, 88, 4, 14, 15, -98};
 #define OPT_VIDEO_COUNT ((int)(sizeof(opt_video_ids) / sizeof(opt_video_ids[0])))
 
 /* Music player contextual options ONLY */
-static const int opt_music_ids[] = {89, 12, 16, 7, 13, 85, 86, 87, 81, 4, 14, 0, 25, 15, -98};
+static const int opt_music_ids[] = {12, 89, 16, 7, 13, 85, 86, 87, 81, 4, 14, 0, 25, 15, -98};
 #define OPT_MUSIC_COUNT ((int)(sizeof(opt_music_ids) / sizeof(opt_music_ids[0])))
 
 /* TV / IPTV contextual options ONLY (Seção +18 & PIN live strictly here) */
