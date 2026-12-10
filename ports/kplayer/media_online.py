@@ -219,7 +219,7 @@ def stop_recording(_sig, _frame):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action")
-    parser.add_argument("args", nargs="*")
+    parser.add_argument("args", nargs=argparse.REMAINDER)
     command = parser.parse_args()
     args = command.args
     try:
