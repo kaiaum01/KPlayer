@@ -12,7 +12,7 @@ import latestRelease from './updates/latest.json' with { type: 'json' };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 3000;
-const HOST = '0.0.0.0';
+const HOST = process.argv.includes('--preview') ? '127.0.0.1' : '0.0.0.0';
 
 interface RadioStation {
   uuid: string;
@@ -6484,7 +6484,7 @@ async function createServer() {
   }
 
   app.listen(PORT, HOST, () => {
-    console.log(`KPlayer 2.2.0 (R36S) listening on http://${HOST}:${PORT}`);
+    console.log(`KPlayer (R36S) listening on http://${HOST}:${PORT}`);
   });
 }
 

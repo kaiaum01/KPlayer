@@ -52,5 +52,9 @@ ASAN_OPTIONS=detect_leaks=0 output/test-tags
 
 ```bash
 npm ci
-npm run dev
+npm run preview
 ```
+
+Open [the interactive web preview](http://127.0.0.1:3000/) in your browser. It runs the current web UI and its local API. After editing the source, reload the browser to see the changes. Press Ctrl+C in the terminal to stop the server.
+
+Use `npm run dev` when you need to access the server from another device on your network.

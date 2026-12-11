@@ -1,0 +1,10 @@
+[package]
+name = "kplayer-rustbeta"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+
+[dependencies]
+libloading = "0.8.9"
+sdl2 = { version = "0.38.0", features = ["ttf"] }
