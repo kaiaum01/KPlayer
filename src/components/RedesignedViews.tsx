@@ -28,8 +28,6 @@ export interface HubAppItem {
   num: string;
   name: string;
   sub: string;
-  tag: string;
-  heroImg: string;
   icon: 'music' | 'video' | 'radio' | 'podcast' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'options';
 }
 
@@ -39,6 +37,8 @@ export const BLADE_COLUMNS = 4;
 export const BLADE_PAGE_SIZE = 2 * BLADE_COLUMNS;
 export const BLADE_PODCAST_INDEX = 3;
 export const BLADE_HUB_COUNT = HOME_HUB_COUNT + 1;
+const POSTER_ROTATION_MS = 5 * 60_000;
+const POSTER_BACKGROUND = '/assets/previews/cinema_still.jpg';
 
 export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: number | null): HubAppItem[] {
   return [
@@ -47,8 +47,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       num: '01',
       name: tr('Músicas', language),
       sub: `FLAC · MP3 · ${tr('Letras', language)}`,
-      tag: tr('Biblioteca de áudio', language),
-      heroImg: '/assets/previews/album_midnight.jpg',
       icon: 'music',
     },
     {
@@ -56,8 +54,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       num: '02',
       name: tr('Vídeos', language),
       sub: `MP4 · MKV · ${tr('Legenda', language)}`,
-      tag: tr('Cinema local', language),
-      heroImg: '/assets/previews/cinema_still.jpg',
       icon: 'video',
     },
     {
@@ -65,8 +61,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       num: '03',
       name: tr('Rádio Online', language),
       sub: tr('Estações ao vivo', language),
-      tag: 'Radio Browser',
-      heroImg: '/assets/previews/radio_dial.jpg',
       icon: 'radio',
     },
     {
@@ -74,8 +68,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       num: '04',
       name: 'IPTV',
       sub: tr('Idiomas · Brasil Saimo', language),
-      tag: tr('TV ao vivo & VOD', language),
-      heroImg: '/assets/previews/cinema_still.jpg',
       icon: 'iptv',
     },
     {
@@ -83,8 +75,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       num: '05',
       name: tr('Notícias', language),
       sub: tr('Manchetes & Placar', language),
-      tag: tr('Ao vivo · Região', language),
-      heroImg: '/assets/previews/radio_dial.jpg',
       icon: 'news',
     },
     {
@@ -92,8 +82,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       num: '06',
       name: tr('Casa Smart', language),
       sub: tr('Tuya · Luzes & Tomadas', language),
-      tag: 'Smart Life IoT',
-      heroImg: '/assets/previews/album_midnight.jpg',
       icon: 'smart',
     },
     {
@@ -101,8 +89,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       num: '07',
       name: tr('Arquivos', language),
       sub: tr('Raiz · Editor · 7-Zip', language),
-      tag: tr('Gerenciador', language),
-      heroImg: '/assets/previews/cinema_still.jpg',
       icon: 'files',
     },
     {
@@ -110,8 +96,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       num: '08',
       name: tr('Clima', language),
       sub: weatherTemp != null ? `${Math.round(weatherTemp)}°C` : 'Open-Meteo',
-      tag: tr('Clima', language),
-      heroImg: '/assets/previews/radio_dial.jpg',
       icon: 'weather',
     },
     {
@@ -119,8 +103,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       num: '09',
       name: tr('Transferência Wi-Fi', language),
       sub: tr('Arquivos', language),
-      tag: 'Wi-Fi',
-      heroImg: '/assets/previews/radio_dial.jpg',
       icon: 'wifi',
     },
     {
@@ -128,8 +110,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       num: '10',
       name: tr('Opções', language),
       sub: tr('Temas · Áudio · Sistema', language),
-      tag: tr('Opções', language),
-      heroImg: '/assets/previews/album_midnight.jpg',
       icon: 'options',
     },
   ];
@@ -286,12 +266,11 @@ export function RedesignedHomeView({
   if (blade) {
     apps.splice(BLADE_PODCAST_INDEX, 0, {
       id: 'podcast', num: '', name: 'Podcasts', sub: tr('Episódios', language),
-      tag: 'Podcasts', heroImg: '/assets/previews/radio_dial.jpg', icon: 'podcast',
+      icon: 'podcast',
     });
     apps.forEach((app, index) => { app.num = String(index + 1).padStart(2, '0'); });
   }
   const safeFocus = ((dashFocus % apps.length) + apps.length) % apps.length;
-  const focusedApp = apps[safeFocus] ?? apps[0];
   const pageSize = blade ? BLADE_PAGE_SIZE : apps.length;
   const page = Math.floor(safeFocus / pageSize);
   const pageCount = Math.ceil(apps.length / pageSize);
@@ -301,22 +280,21 @@ export function RedesignedHomeView({
   const [headlines, setHeadlines] = React.useState<NewsArticle[]>([]);
   const [posterStep, setPosterStep] = React.useState(0);
   React.useEffect(() => {
-    if (!blade) return;
     const sync = () => {
       setOnline(navigator.onLine);
       setPosterStep(0);
     };
     window.addEventListener('online', sync);
     window.addEventListener('offline', sync);
-    const timer = window.setInterval(() => setPosterStep((step) => step + 1), 8000);
+    const timer = window.setInterval(() => setPosterStep((step) => step + 1), POSTER_ROTATION_MS);
     return () => {
       window.removeEventListener('online', sync);
       window.removeEventListener('offline', sync);
       window.clearInterval(timer);
     };
-  }, [blade]);
+  }, []);
   React.useEffect(() => {
-    if (!blade || !online) return;
+    if (!online) return;
     const controller = new AbortController();
     const refresh = async () => {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]);
@@ -335,7 +313,7 @@ export function RedesignedHomeView({
     void refresh();
     const timer = window.setInterval(refresh, 5 * 60_000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [blade, online]);
+  }, [online]);
   const changePage = (direction: number) => {
     const nextPage = Math.max(0, Math.min(page + direction, pageCount - 1));
     if (nextPage !== page) setDashFocus(nextPage * pageSize);
@@ -343,6 +321,12 @@ export function RedesignedHomeView({
   const r = styleRadius(theme);
   const accentFg = theme.accentFg ?? theme.bg;
   const isPlayingActive = isPlaying && !isPaused;
+  const miniPlaybackButton = (
+    <button type="button" onClick={onToggleMiniPlayback} className="shrink-0 p-1.5"
+      style={{ color: theme.accent }} aria-label={tr(isPlayingActive ? 'Pausar' : 'Tocar', language)}>
+      {isPlayingActive ? <Pause size={18} /> : <Play size={18} />}
+    </button>
+  );
   const progressPct = durationMs > 0 ? Math.min(100, Math.max(0, (currentMs / durationMs) * 100)) : 0;
 
   const nowTitle = activeRadio
@@ -358,30 +342,56 @@ export function RedesignedHomeView({
     ? activeTrack.artist || tr('Reprodução local', language)
     : tr('Pronto para dar o play', language);
   const nowCover = activeTrack?.coverUrl || activeRadio?.favicon || '/assets/previews/album_midnight.jpg';
-  const heroArt =
-    focusedApp.id === 'music' && activeTrack?.coverUrl
-      ? activeTrack.coverUrl
-      : focusedApp.heroImg;
   const weatherCopy = getWeatherHomeHero(weatherData, weatherMoodSeed);
   const hour = new Date().getHours();
   const greeting = tr(hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite', language);
-  const poster = [{
-    tag: weatherCopy ? `${weatherCopy.headline} · ${weatherCopy.accentSuffix}` : 'K Player',
+  const welcomeSlide = {
+    tag: weatherCopy ? `${weatherCopy.headline} · ${weatherCopy.accentSuffix}` : 'K PLAYER',
     title: greeting,
     sub: weatherCopy?.subtitle ?? `${tr('Seu som.', language)} ${tr('Sua tela.', language)}`,
-    image: nowCover,
+    image: POSTER_BACKGROUND,
     section: 'weather' as const,
-  }];
-  const weatherSlide = weatherCopy && {
-    tag: tr('Clima', language), title: `${weatherCopy.headline} · ${weatherCopy.accentSuffix}`,
-    sub: weatherCopy.subtitle, image: nowCover, section: 'weather' as const,
   };
   const newsSlides = (online ? headlines : []).map((article) => ({
     tag: tr('Notícias', language), title: article.title, sub: article.source,
-    image: article.imageUrl || '/assets/previews/radio_dial.jpg', section: 'news' as const,
+    image: article.imageUrl || POSTER_BACKGROUND, section: 'news' as const,
   }));
-  const slides = [...poster, ...newsSlides.slice(0, 1), ...(online && weatherSlide ? [weatherSlide] : []), ...newsSlides.slice(1)];
+  const slides = [welcomeSlide, ...newsSlides];
   const currentPoster = slides[posterStep % slides.length];
+  const bannerImage = currentPoster.image;
+  const posterBanner = (
+    <button
+      type="button"
+      onClick={() => onOpenPoster(currentPoster.section)}
+      style={{
+        borderRadius: r,
+        border: `1px solid ${themeHairline(theme)}`,
+        background: `linear-gradient(112deg, ${theme.elevated}, ${theme.bg})`,
+      }}
+      className={`relative overflow-hidden text-left cursor-pointer ${theme.uiStyle === 'hifi' ? 'flex-1 min-h-[140px]' : blade ? 'min-h-0' : 'min-h-[118px]'}`}
+    >
+      <div key={`${currentPoster.section}-${currentPoster.title}`} className="absolute inset-0 motion-safe:animate-[kp-banner-slide_360ms_ease-out]">
+      {bannerImage && (
+        <>
+          <img key={bannerImage} src={bannerImage} alt=""
+            onError={(event) => { event.currentTarget.hidden = true; }}
+            className="absolute inset-0 w-full h-full object-cover opacity-85" />
+          <div className="absolute inset-0 bg-gradient-to-b from-black/35 to-black/85" />
+        </>
+      )}
+      <div className="relative z-10 h-full flex flex-col justify-center px-3 py-1.5">
+        <div style={{ color: theme.accent }} className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest shrink-0">
+          {currentPoster.section === 'weather' && <CloudSun size={16} className="shrink-0" aria-hidden="true" />}
+          <span className="truncate">{currentPoster.tag}</span>
+        </div>
+        <div style={{ color: bannerImage ? '#fff' : theme.text }} className="text-[17px] @min-[560px]:text-[21px] font-bold tracking-tight leading-tight mt-0.5 line-clamp-2">
+          {currentPoster.title}
+        </div>
+        <div style={{ color: bannerImage ? 'rgba(255,255,255,0.75)' : theme.muted }} className="text-[11px] mt-1 line-clamp-2">{currentPoster.sub}</div>
+      </div>
+      </div>
+    </button>
+  );
 
   const hints = [
     { k: 'D-Pad', l: tr('Navegar', language) },
@@ -441,69 +451,24 @@ export function RedesignedHomeView({
 
           {/* Right Deck Column: Spotlight + VU-Meter Box */}
           <div className="flex flex-col gap-2.5 min-h-0">
-            <button
-              type="button"
-              onClick={() => onOpenHubItem(safeFocus)}
-              style={{
-                borderRadius: r,
-                border: `1px solid ${themeHairline(theme)}`,
-              }}
-              className="relative flex-1 min-h-[140px] overflow-hidden text-left cursor-pointer group"
-            >
-              <img
-                src={heroArt}
-                alt=""
-                className="absolute inset-0 w-full h-full object-cover opacity-80 group-hover:scale-[1.02] transition-transform duration-300"
-              />
-              <div
-                className="absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(180deg, rgba(0,0,0,0.08) 0%, rgba(0,0,0,0.78) 100%)',
-                }}
-              />
-              <div className="relative z-10 h-full p-3.5 flex flex-col justify-end">
-                <div
-                  style={{ color: theme.accent }}
-                  className="text-[10px] font-mono font-bold uppercase tracking-widest"
-                >
-                  {tr('Canal', language)} {focusedApp.num} · {focusedApp.tag}
-                </div>
-                <div className="text-[20px] font-bold tracking-tight text-white leading-tight mt-0.5 truncate">
-                  {focusedApp.name}
-                </div>
-                <div className="text-[11px] text-white/75 mt-1 truncate">
-                  {tr('Pressione B para abrir', language)} · {focusedApp.sub}
-                </div>
-              </div>
-            </button>
+            {posterBanner}
 
             {/* Hi-Fi VU-Meter & Now Playing Box */}
-            <button
-              type="button"
-              onClick={onOpenNowPlaying}
+            <div
               style={surfaceStyle(theme)}
-              className="p-3 flex flex-col gap-2 text-left cursor-pointer shrink-0 hover:brightness-105 transition-all"
+              className="p-3 flex flex-col gap-2 text-left shrink-0"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
+                <button type="button" onClick={onOpenNowPlaying} className="min-w-0 text-left cursor-pointer">
                   <div style={{ color: theme.text }} className="text-[12px] font-bold truncate">
                     {nowTitle}
                   </div>
                   <div style={{ color: theme.muted }} className="text-[10px] font-mono truncate">
                     {activeTrack?.format ?? 'AUDIO'} · {nowSub}
                   </div>
-                </div>
-                <span
-                  style={{ color: isPlayingActive ? theme.accent : theme.muted }}
-                  className="text-[10px] font-mono font-bold uppercase tracking-wider shrink-0"
-                >
-                  {isPlayingActive
-                    ? `${tr('TOCANDO', language)} · ${formatTime(currentMs)}`
-                    : isPaused
-                    ? tr('PAUSADO', language)
-                    : tr('DECK PRONTO', language)}
-                </span>
+                </button>
+                <span style={{ color: theme.muted }} className="ml-auto text-[10px] font-mono tabular-nums shrink-0">{formatTime(currentMs)}</span>
+                {miniPlaybackButton}
               </div>
               <div className="w-full overflow-hidden">
                 <AudioVisualizer
@@ -514,7 +479,7 @@ export function RedesignedHomeView({
                   height={22}
                 />
               </div>
-            </button>
+            </div>
           </div>
         </div>
         <RedesignedFooterStrip theme={theme} hints={hints} toast={toast} />
@@ -528,44 +493,7 @@ export function RedesignedHomeView({
       <div className={`flex-1 min-h-0 p-3 flex flex-col gap-2.5 w-full mx-auto ${blade ? 'overflow-hidden' : 'max-w-[960px] overflow-y-auto kp-scroll'}`}>
         {/* Top Hero Strip: Spotlight Hero (left) + Compact Now Playing Card (right) */}
         <div className={`grid gap-2.5 shrink-0 ${blade ? 'h-[clamp(76px,26cqh,144px)] grid-cols-[minmax(0,1fr)_minmax(108px,34%)]' : 'grid-cols-1 @min-[520px]:grid-cols-[1fr_196px]'}`}>
-          {/* Spotlight Hero Card */}
-          <button
-            type="button"
-            onClick={() => blade ? onOpenPoster(currentPoster.section) : onOpenHubItem(safeFocus)}
-            style={{
-              borderRadius: r,
-              border: `1px solid ${themeHairline(theme)}`,
-              minHeight: blade ? 0 : 118,
-            }}
-            className="relative overflow-hidden text-left cursor-pointer group"
-          >
-            <img
-              src={blade ? currentPoster.image : heroArt}
-              alt=""
-              className="absolute inset-0 w-full h-full object-cover opacity-85 group-hover:scale-[1.02] transition-transform duration-300"
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(0,0,0,0.12) 0%, rgba(0,0,0,0.82) 100%)',
-              }}
-            />
-            <div className={`relative z-10 h-full flex flex-col justify-end ${blade ? 'p-2.5' : 'p-3.5'}`}>
-              <div
-                style={{ color: theme.accent }}
-                className="text-[10px] font-bold uppercase tracking-widest"
-              >
-                {blade ? currentPoster.tag : `${tr('Selecionado', language)} · ${focusedApp.tag}`}
-              </div>
-              <div className="text-[17px] @min-[560px]:text-[21px] font-bold tracking-tight text-white leading-tight mt-0.5 line-clamp-2">
-                {blade ? currentPoster.title : focusedApp.name}
-              </div>
-              <div className={`text-[11px] text-white/75 mt-1 ${blade ? 'line-clamp-2' : 'truncate'}`}>
-                {blade ? currentPoster.sub : `${tr('Pressione B para abrir', language)} · ${focusedApp.sub}`}
-              </div>
-            </div>
-          </button>
+          {posterBanner}
 
           {blade && miniVideo ? (
             <div style={surfaceStyle(theme)} className="min-h-0 flex flex-col p-2 gap-1">
@@ -593,12 +521,6 @@ export function RedesignedHomeView({
                 }}
               />
               <div className="min-w-0 flex-1">
-                <div
-                  style={{ color: isPlayingActive ? theme.accent : theme.muted }}
-                  className="text-[9.5px] font-bold uppercase tracking-wider"
-                >
-                  {isPlayingActive ? tr('TOCANDO', language) : isPaused ? tr('PAUSADO', language) : tr('PLAYER', language)}
-                </div>
                 <div style={{ color: theme.text }} className="text-[12.5px] font-bold truncate leading-tight mt-0.5">
                   {nowTitle}
                 </div>
@@ -610,10 +532,7 @@ export function RedesignedHomeView({
             </button>
 
             <div className="flex items-center gap-2">
-              {blade && <button type="button" onClick={onToggleMiniPlayback} className="shrink-0 p-1" style={{ color: theme.accent }}
-                aria-label={tr(isPlayingActive ? 'Pausar' : 'Tocar', language)}>
-                {isPlayingActive ? <Pause size={16} /> : <Play size={16} />}
-              </button>}
+              {miniPlaybackButton}
               <div className="min-w-0 flex-1 space-y-1">
               <div
                 style={{ backgroundColor: theme.elevated }}
@@ -980,6 +899,7 @@ export function RedesignedMusicView({
                 <button
                   type="button"
                   onClick={() => onStepTrack(-1)}
+                  aria-label={tr('Anterior', language)}
                   style={{
                     backgroundColor: theme.elevated,
                     color: theme.text,
@@ -989,11 +909,11 @@ export function RedesignedMusicView({
                   className="px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   <SkipBack className="w-3.5 h-3.5" />
-                  <span className="hidden @min-[420px]:inline">{tr('Anterior', language)}</span>
                 </button>
                 <button
                   type="button"
                   onClick={onTogglePlayPause}
+                  aria-label={tr(isPlayingActive ? 'Pausar' : 'Tocar', language)}
                   style={{
                     backgroundColor: theme.accent,
                     color: accentFg,
@@ -1002,11 +922,11 @@ export function RedesignedMusicView({
                   className="px-3.5 py-1.5 text-[11.5px] font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   {isPlayingActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  <span>{isPlayingActive ? tr('Pausar', language) : tr('Tocar', language)}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onStepTrack(1)}
+                  aria-label={tr('Próxima', language)}
                   style={{
                     backgroundColor: theme.elevated,
                     color: theme.text,
@@ -1015,7 +935,6 @@ export function RedesignedMusicView({
                   }}
                   className="px-2.5 py-1.5 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
-                  <span className="hidden @min-[420px]:inline">{tr('Próxima', language)}</span>
                   <SkipForward className="w-3.5 h-3.5" />
                 </button>
               </div>

@@ -1413,14 +1413,14 @@ static void football_open(void);
 #include "bg_miniplayer.h"
 #include "updater.h"
 #include "weather.h"
-static void blade_poster_copy(char *tag, size_t tag_cap, char *heading,
-                              size_t heading_cap, char *sub, size_t sub_cap) {
+static void home_poster_data(HomePoster *poster) {
+  const Uint32 rotation_ms = 300000u;
   static Uint32 refreshed_at, entered_at;
   Uint32 ticks = SDL_GetTicks();
   if (!entered_at) entered_at = ticks ? ticks : 1;
   if (!preview_mode) {
     news_poll(false);
-    if (!refreshed_at || ticks - refreshed_at >= 300000u) {
+    if (!refreshed_at || ticks - refreshed_at >= rotation_ms) {
       if (refreshed_at) weather_refresh_configured();
       refreshed_at = ticks ? ticks : 1;
       news_refresh_cat("all");
@@ -1437,25 +1437,28 @@ static void blade_poster_copy(char *tag, size_t tag_cap, char *heading,
                                               weather_sub, sizeof(weather_sub));
   int headlines = !news_stale && !preview_mode ? news_count : 0;
   if (headlines > 4) headlines = 4;
-  pthread_mutex_lock(&weather_mutex);
-  bool rotate_weather = have_weather && !weather_error[0] && !weather_busy;
-  pthread_mutex_unlock(&weather_mutex);
-  int weather_slot = headlines ? 2 : 1;
-  int slide = ((ticks - entered_at) / 8000u) % (1 + headlines + (rotate_weather ? 1 : 0));
-  if (slide > 0 && (!rotate_weather || slide != weather_slot)) {
-    const NewsArticle *article = &news_articles[slide - 1 - (rotate_weather && slide > weather_slot)];
-    snprintf(tag, tag_cap, "%s", tr("Notícias"));
-    snprintf(heading, heading_cap, "%s", article->title);
-    snprintf(sub, sub_cap, "%s", article->source);
-  } else if (slide > 0) {
-    snprintf(tag, tag_cap, "%s", tr("Clima"));
-    snprintf(heading, heading_cap, "%s", weather_title);
-    snprintf(sub, sub_cap, "%s", weather_sub);
+  kp_load_banner();
+  poster->image = kp_banner_texture;
+  poster->image_width = kp_banner_width;
+  poster->image_height = kp_banner_height;
+  poster->slide = ((ticks - entered_at) / rotation_ms) % (1 + headlines);
+  if (poster->slide > 0) {
+    const NewsArticle *article = &news_articles[poster->slide - 1];
+    news_tex_frame_budget = 1;
+    NewsTexSlot *thumb = news_get_thumb(article->image_path);
+    if (thumb) {
+      poster->image = thumb->tex;
+      poster->image_width = thumb->w;
+      poster->image_height = thumb->h;
+    }
+    snprintf(poster->tag, sizeof(poster->tag), "%s", tr("Notícias"));
+    snprintf(poster->heading, sizeof(poster->heading), "%s", article->title);
+    snprintf(poster->subtitle, sizeof(poster->subtitle), "%s", article->source);
   } else {
-    snprintf(tag, tag_cap, "%s", have_weather ? weather_title : "K Player");
-    snprintf(heading, heading_cap, "%s", greeting);
-    if (have_weather) snprintf(sub, sub_cap, "%s", weather_sub);
-    else snprintf(sub, sub_cap, "%s %s", tr("Seu som."), tr("Sua tela."));
+    snprintf(poster->tag, sizeof(poster->tag), "%s", have_weather ? weather_title : "K PLAYER");
+    snprintf(poster->heading, sizeof(poster->heading), "%s", greeting);
+    if (have_weather) snprintf(poster->subtitle, sizeof(poster->subtitle), "%s", weather_sub);
+    else snprintf(poster->subtitle, sizeof(poster->subtitle), "%s %s", tr("Seu som."), tr("Sua tela."));
   }
 }
 #include "screensaver.h"
@@ -3075,7 +3078,7 @@ static void key(SDL_Keycode k, bool repeat) {
         }
       } else if (k == SDLK_SPACE && !repeat) {
         weather_open(3);
-      } else if (k == SDLK_TAB && !repeat && active && ui_style == KP_STYLE_BLADE) {
+      } else if (k == SDLK_TAB && !repeat && active) {
         toggle_pause();
       } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
         if (playing_podcast) mode = PODCAST_MODE;

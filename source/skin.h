@@ -27,6 +27,30 @@ static void icon(int kind, int x, int y, int size, SDL_Color c) {
 static void play_button(int x, int y, int size) {
   play_disc(x + size / 2, y + size / 2, size / 2, active && !paused);
 }
+static void transport_icon(int cx, int cy, int kind, SDL_Color tint) {
+  if (kind == KP_PAUSE) {
+    rounded_outline(cx - 6, cy - 7, 4, 15, 1, tint);
+    rounded_outline(cx + 3, cy - 7, 4, 15, 1, tint);
+    return;
+  }
+  color(tint);
+  if (kind == KP_FULLSCREEN) {
+    SDL_RenderDrawLine(renderer, cx - 6, cy + 6, cx + 6, cy - 6);
+    SDL_RenderDrawLine(renderer, cx + 1, cy - 6, cx + 6, cy - 6);
+    SDL_RenderDrawLine(renderer, cx + 6, cy - 6, cx + 6, cy - 1);
+    SDL_RenderDrawLine(renderer, cx - 6, cy + 1, cx - 6, cy + 6);
+    SDL_RenderDrawLine(renderer, cx - 6, cy + 6, cx - 1, cy + 6);
+    return;
+  }
+  int direction = kind == KP_PREV ? -1 : 1;
+  int base = cx - direction * 6;
+  int tip = cx + direction * (kind == KP_PLAY ? 7 : 3);
+  SDL_RenderDrawLine(renderer, base, cy - 7, base, cy + 7);
+  SDL_RenderDrawLine(renderer, base, cy - 7, tip, cy);
+  SDL_RenderDrawLine(renderer, tip, cy, base, cy + 7);
+  if (kind == KP_PREV || kind == KP_NEXT)
+    SDL_RenderDrawLine(renderer, cx + direction * 7, cy - 7, cx + direction * 7, cy + 7);
+}
 /* Album art: the embedded cover when present, otherwise a vinyl disc. */
 static void art(int x, int y, int size) {
   if (cover_texture) {
@@ -42,8 +66,13 @@ static bool updater_is_available(char *latest_out, size_t latest_cap);
 static void draw_home_weather_widget(void);
 static void draw_home_weather_large(void);
 static bool weather_home_hero_copy(char *headline, size_t hcap, char *subtitle, size_t scap);
-static void blade_poster_copy(char *tag, size_t tag_cap, char *heading,
-                              size_t heading_cap, char *sub, size_t sub_cap);
+typedef struct {
+  char tag[96], heading[224], subtitle[160];
+  SDL_Texture *image;
+  int image_width, image_height;
+  int slide;
+} HomePoster;
+static void home_poster_data(HomePoster *poster);
 static void refresh_video_texture(void);
 static bool home_layout_inverted;
 static char menu_search[64];
@@ -272,6 +301,48 @@ static void draw_home_player_large(void) {
   media_ui_skip(592, 400, true);
 }
 
+static void draw_home_poster_text(int x, int y, int w, int h) {
+  HomePoster poster = {0};
+  home_poster_data(&poster);
+  static int previous_slide = -1;
+  static Uint32 slide_started;
+  Uint32 now = SDL_GetTicks();
+  if (!preview_mode && previous_slide != poster.slide) {
+    if (previous_slide >= 0) {
+      slide_started = now;
+      ui_anim_kick(360);
+    }
+    previous_slide = poster.slide;
+  }
+  Uint32 elapsed = now - slide_started;
+  int shift = !preview_mode && slide_started && elapsed < 360 ? (int)(24 * (360 - elapsed) / 360) : 0;
+
+  if (poster.image) {
+    int tw = poster.image_width, th = poster.image_height;
+    int cw = tw, ch = th;
+    if (tw * h > th * w) cw = th * w / h;
+    else ch = tw * h / w;
+    if (cw > 0 && ch > 0) {
+      SDL_Rect src = {(tw - cw) / 2, (th - ch) / 2, cw - cw * shift / w, ch};
+      SDL_Rect dst = {x + shift, y, w - shift, h};
+      SDL_RenderCopy(renderer, poster.image, &src, &dst);
+      rect(dst.x, dst.y, dst.w, dst.h, (SDL_Color){0, 0, 0, 165});
+    }
+  }
+  int top = y + (h - 86) / 2;
+  int tx = x + 16 + shift;
+  int text_width = w - 32 - shift;
+  int tag_offset = 0;
+  if (poster.slide == 0) {
+    ring(tx + 10, top + 5, 5, 4, accent);
+    rounded_outline(tx, top + 5, 15, 7, 3, accent);
+    tag_offset = 21;
+  }
+  label(poster.tag, tx + tag_offset, top, 10, accent, text_width - tag_offset);
+  int lines = wrapped(poster.heading, tx, top + 17, text_width, 17, 19, 2, (SDL_Color){244, 246, 250, 255});
+  wrapped(poster.subtitle, tx, top + 21 + lines * 19, text_width, 10, 13, 2, (SDL_Color){210, 216, 228, 255});
+}
+
 static void draw_home_redesigned(void) {
   backdrop();
   draw_header(tr("Início"));
@@ -286,10 +357,6 @@ static void draw_home_redesigned(void) {
       tr("Estações ao vivo"),      "Idiomas • Brasil Saimo",
       tr("Manchetes & Placar"),    tr("Tuya • Luzes & Tomadas"),
       tr("Raiz • Editor • 7-Zip"), "Open-Meteo", tr("Arquivos"), tr("Temas"), tr("Feeds salvos")};
-  const char *hub_tags[HOME_HUB_COUNT] = {
-      tr("BIBLIOTECA DE ÁUDIO"), tr("CINEMA LOCAL"),   "RADIO BROWSER", tr("TV AO VIVO & VOD"),
-      tr("BRASIL • AO VIVO"), "SMART LIFE IOT", tr("GERENCIADOR"), tr("Clima"),
-      "Wi-Fi", tr("Opções")};
 
   bool blade = ui_style == KP_STYLE_BLADE;
   int count = blade ? HOME_BLADE_COUNT : HOME_HUB_COUNT;
@@ -318,13 +385,7 @@ static void draw_home_redesigned(void) {
     int sx = 232, sy = 50, sw = 394, sh = 248;
     rounded_gradient(sx, sy, sw, sh, r, mix(elevated, accent, 0.22f), mix(bg, panel, 0.85f));
     rounded_outline(sx, sy, sw, sh, r, hairline());
-    char kicker[96];
-    snprintf(kicker, sizeof(kicker), "CANAL %s • %s", hub_nums[fi], hub_tags[fi]);
-    label(kicker, sx + 18, sy + 146, 10, accent, sw - 36);
-    label(hub_names[fi], sx + 18, sy + 166, 24, textc, sw - 36);
-    char subline[128];
-    snprintf(subline, sizeof(subline), tr("Pressione B para abrir • %s"), hub_subs[fi]);
-    label(subline, sx + 18, sy + 206, 12, muted, sw - 36);
+    draw_home_poster_text(sx, sy, sw, sh);
 
     /* Right Bottom VU-Meter Box */
     int vy = 310, vh = 122;
@@ -333,14 +394,8 @@ static void draw_home_redesigned(void) {
     label(nt, sx + 14, vy + 12, 13, textc, 224);
     char tcur[24];
     time_string(now_ms(), tcur, sizeof(tcur));
-    char stxt[48];
-    if (on)
-      snprintf(stxt, sizeof(stxt), "TOCANDO • %s", tcur);
-    else if (active)
-      snprintf(stxt, sizeof(stxt), "PAUSADO • %s", tcur);
-    else
-      snprintf(stxt, sizeof(stxt), "AGUARDANDO");
-    label(stxt, sx + 250, vy + 14, 10, on ? accent : muted, 130);
+    label(tcur, sx + sw - 88, vy + 14, 10, muted, 42);
+    transport_icon(sx + sw - 32, vy + 21, on ? KP_PAUSE : KP_PLAY, accent);
     label(active ? (artist[0] ? artist : media_format) : "FLAC • MP3 • Rádio Online",
           sx + 14, vy + 32, 11, muted, sw - 28);
     visualizer(sx + 14, vy + 64, sw - 28, 42, 26, on);
@@ -352,30 +407,14 @@ static void draw_home_redesigned(void) {
   /* Spotlight and player above the main menu. */
   int hx = 14, hy = 50, hw = 408, hh = blade ? 112 : 138;
   SDL_Color hero_top = (ui_style == KP_STYLE_EDITORIAL)
-                           ? mix(textc, accent, 0.25f)
+                           ? (SDL_Color){29, 39, 61, 255}
                            : mix(elevated, accent, 0.26f);
   SDL_Color hero_bot = (ui_style == KP_STYLE_EDITORIAL)
                            ? (SDL_Color){18, 22, 32, 255}
                            : mix(bg, panel, 0.90f);
   rounded_gradient(hx, hy, hw, hh, r, hero_top, hero_bot);
   rounded_outline(hx, hy, hw, hh, r, hairline());
-  if (blade) art(hx + 12, hy + 12, hh - 24);
-  int hero_text_x = hx + (blade ? hh : 16);
-  int hero_text_w = hx + hw - hero_text_x - 16;
-  if (blade) {
-    char kicker[96], heading[224], subtitle[160];
-    blade_poster_copy(kicker, sizeof(kicker), heading, sizeof(heading), subtitle, sizeof(subtitle));
-    label(kicker, hero_text_x, hy + 13, 10, accent, hero_text_w);
-    int lines = wrapped(heading, hero_text_x, hy + 30, hero_text_w, 17, 19, 2, textc);
-    wrapped(subtitle, hero_text_x, hy + 34 + lines * 19, hero_text_w, 10, 13, 2, muted);
-  } else {
-    char kicker[96], sub[128];
-    snprintf(kicker, sizeof(kicker), tr("SELECIONADO • %s"), hub_tags[fi]);
-    snprintf(sub, sizeof(sub), tr("Pressione B para abrir • %s"), hub_subs[fi]);
-    label(kicker, hero_text_x, hy + 52, 10, accent, hero_text_w);
-    label(hub_names[fi], hero_text_x, hy + 72, 22, (SDL_Color){255, 255, 255, 255}, hero_text_w);
-    label(sub, hero_text_x, hy + 106, 11, (SDL_Color){210, 216, 228, 255}, hero_text_w);
-  }
+  draw_home_poster_text(hx, hy, hw, hh);
 
   /* Right Now Playing Card */
   int nx = 432, ny = 50, nw = 194, nh = hh;
@@ -393,11 +432,11 @@ static void draw_home_redesigned(void) {
     }
     label(playing_iptv ? "IPTV" : tr("Vídeo"), vx + 2, ny + 83, 10, accent, 45);
     label(media_name, vx + 48, ny + 83, 11, textc, vw - 50);
-    label(tr("START Pausar • L1 Abrir"), vx + 2, ny + 99, 9, muted, vw - 4);
+    transport_icon(vx + 10, ny + 102, on ? KP_PAUSE : KP_PLAY, accent);
+    transport_icon(vx + vw - 10, ny + 102, KP_FULLSCREEN, textc);
   } else {
     art(nx + 12, ny + 14, 48);
-    label(on ? tr("TOCANDO") : active ? tr("PAUSADO") : "PLAYER", nx + 68, ny + 16, 9,
-          on ? accent : muted, 114);
+    transport_icon(nx + nw - 23, ny + 22, on ? KP_PAUSE : KP_PLAY, accent);
     label(active ? (title[0] ? title : media_name) : tr("Nada tocando"), nx + 68,
           ny + 31, 13, textc, 114);
     label(active ? (playing_podcast ? "Podcasts" : playing_radio ? tr("Rádio Online") :
@@ -895,12 +934,12 @@ static void draw_music_redesigned(void) {
   int by = 354;
   rounded(rx, by, 84, 30, 6, elevated);
   rounded_outline(rx, by, 84, 30, 6, hairline());
-  centered(tr("Anterior"), rx, by + 8, 84, 11, textc);
+  transport_icon(rx + 42, by + 15, KP_PREV, textc);
   rounded(rx + 94, by, 96, 30, 6, accent);
-  centered(on ? "Pausar" : "Tocar", rx + 94, by + 8, 96, 12, accent_fg);
+  transport_icon(rx + 142, by + 15, on ? KP_PAUSE : KP_PLAY, accent_fg);
   rounded(rx + 200, by, 84, 30, 6, elevated);
   rounded_outline(rx + 200, by, 84, 30, 6, hairline());
-  centered(tr("Próxima"), rx + 200, by + 8, 84, 11, textc);
+  transport_icon(rx + 242, by + 15, KP_NEXT, textc);
   visualizer(rx + 298, by + 6, 62, 20, 8, on);
 
   draw_redesigned_footer(tr("B Pausar/Tocar   •   L1/R1 Faixa   •   X Aba   •   A Voltar"));

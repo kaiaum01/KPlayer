@@ -10,6 +10,9 @@ enum { KP_PLAY=0, KP_PAUSE=1, KP_PREV=2, KP_REWIND=3, KP_FORWARD=4,
        KP_SCREEN=15, KP_FULLSCREEN=16 };
 static SDL_Texture *kp_atlases[3];
 static SDL_Texture *kp_brand_texture;
+static SDL_Texture *kp_banner_texture;
+static int kp_banner_width, kp_banner_height;
+static bool kp_banner_loaded;
 static SDL_Rect kp_sprite_bounds[3][7][17];
 static int kp_sprite_palette = 0;
 static const int kp_sprite_cols[3] = {17, 6, 15};
@@ -102,7 +105,27 @@ static bool kp_sprite(int atlas, int id, int x, int y, int w, int h) {
     SDL_SetTextureColorMod(kp_atlases[atlas], 255, 255, 255);
   return true;
 }
+static void kp_load_banner(void) {
+  if (kp_banner_loaded) return;
+  kp_banner_loaded = true;
+  int channels;
+  unsigned char *pixels = stbi_load("sprites/banner.jpg", &kp_banner_width, &kp_banner_height, &channels, 4);
+  if (!pixels)
+    pixels = stbi_load("../../public/assets/previews/cinema_still.jpg", &kp_banner_width, &kp_banner_height, &channels, 4);
+  if (!pixels) return;
+  kp_banner_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+                                       kp_banner_width, kp_banner_height);
+  if (kp_banner_texture && SDL_UpdateTexture(kp_banner_texture, NULL, pixels, kp_banner_width * 4) != 0) {
+    SDL_DestroyTexture(kp_banner_texture);
+    kp_banner_texture = NULL;
+  }
+  stbi_image_free(pixels);
+}
+
 static void kp_sprites_free(void) {
+  if (kp_banner_texture) SDL_DestroyTexture(kp_banner_texture);
+  kp_banner_texture = NULL;
+  kp_banner_loaded = false;
   if (kp_brand_texture) SDL_DestroyTexture(kp_brand_texture);
   kp_brand_texture = NULL;
   for (int i=0;i<3;i++) {

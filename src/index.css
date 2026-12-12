@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@keyframes kp-banner-slide {
+  from { transform: translateX(12%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
 @font-face {
   font-family: "Manrope";
   src: url("/fonts/Interface.ttf") format("truetype");

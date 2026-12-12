@@ -171,6 +171,7 @@ with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as out
         info.external_attr = (0o100000 | mode) << 16
         out.writestr(info, path.read_bytes())
 
+    out.write(BASE / "public" / "assets" / "previews" / "cinema_still.jpg", "kplayer/sprites/banner.jpg")
     out.write(BASE / "docs" / "INSTALL.md", "README_INSTALL.md")
     out.write(BASE / "TERMS.md", "TERMS.md")
     out.write(BASE / "LICENSE", "LICENSE")
