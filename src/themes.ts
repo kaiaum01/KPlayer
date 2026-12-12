@@ -16,7 +16,8 @@ export interface KpTheme {
   secret?: boolean;
 }
 
-export const PUBLIC_THEME_COUNT = 14;
+export const DEFAULT_THEME_INDEX = 14;
+export const PUBLIC_THEME_COUNT = 15;
 
 export function getVisibleThemes(secretUnlocked: boolean): KpTheme[] {
   return secretUnlocked ? KP_THEMES : KP_THEMES.slice(0, PUBLIC_THEME_COUNT);
@@ -181,8 +182,6 @@ export const KP_THEMES: KpTheme[] = [
     accent: 'rgb(56, 189, 248)',
     dim: 'rgb(114, 150, 180)',
   },
-  // 4 secret redesigned UI themes (unlocked via UP, UP, DOWN, DOWN, L1, R1)
-  // Exact palettes from public/kplayer-ui-previews.html
   {
     id: 14,
     name: 'Console Blade',
@@ -195,8 +194,8 @@ export const KP_THEMES: KpTheme[] = [
     dim: 'rgb(100, 110, 130)',
     uiStyle: 'blade',
     accentFg: 'rgb(5, 17, 9)',
-    secret: true,
   },
+  // Secret themes unlocked via UP, UP, DOWN, DOWN, L1, R1.
   {
     id: 15,
     name: 'Hi-Fi Deck',

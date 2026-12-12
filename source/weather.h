@@ -10,6 +10,7 @@
 #define WEATHER_VIEW_SETUP 0
 #define WEATHER_VIEW_SEARCH 1
 #define WEATHER_VIEW_FORECAST 2
+#define WEATHER_FORECAST_PATH "iptv/.cache/weather-forecast.tsv"
 
 typedef struct {
   char name[64];
@@ -215,7 +216,7 @@ typedef struct {
 static void *weather_worker(void *arg) {
   WeatherJob *job = (WeatherJob *)arg;
   const char *out_path = job->kind == 2 ? "iptv/.cache/weather-search.tsv"
-                                        : "iptv/.cache/weather-forecast.tsv";
+                                        : WEATHER_FORECAST_PATH;
   int rc = -1;
   if (job->kind == 0) {
     char *argv[] = {"python3", "./weather_fetch.py", "ip", (char *)out_path,
@@ -353,13 +354,31 @@ static void weather_start_search(const char *query) {
   else { free(job); pthread_mutex_lock(&weather_mutex); weather_busy = false; pthread_mutex_unlock(&weather_mutex); }
 }
 
+static void weather_refresh_configured(void) {
+  pthread_mutex_lock(&weather_mutex);
+  int configured_mode = weather_mode;
+  WeatherCity city = weather_saved_city;
+  pthread_mutex_unlock(&weather_mutex);
+  if (configured_mode == WEATHER_MODE_IP) {
+    weather_start_ip(false);
+  } else if (configured_mode == WEATHER_MODE_MANUAL && city.name[0]) {
+    weather_start_city(&city, false);
+  }
+}
+
 static void weather_boot_refresh(void) {
   weather_load_cfg();
-  if (weather_mode == WEATHER_MODE_IP) {
-    weather_start_ip(false);
-  } else if (weather_mode == WEATHER_MODE_MANUAL && weather_saved_city.name[0]) {
-    weather_start_city(&weather_saved_city, false);
+  struct stat cached;
+  WeatherState forecast;
+  if (weather_mode != WEATHER_MODE_UNSET && weather_saved_city.name[0] &&
+      stat(WEATHER_FORECAST_PATH, &cached) == 0 &&
+      fabs(difftime(time(NULL), cached.st_mtime)) < 12 * 60 * 60 &&
+      weather_parse_forecast_tsv(WEATHER_FORECAST_PATH, &forecast) &&
+      fabs(weather_saved_city.lat - forecast.city.lat) < 0.01 &&
+      fabs(weather_saved_city.lon - forecast.city.lon) < 0.01) {
+    weather_data = forecast;
   }
+  weather_refresh_configured();
 }
 
 static void weather_clear_location(void) {

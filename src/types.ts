@@ -13,6 +13,7 @@ export type ScreenMode =
   | 'music'
   | 'video'
   | 'radio'
+  | 'podcast'
   | 'iptv'
   | 'news'
   | 'football'
@@ -275,6 +276,13 @@ export interface NewsArticle {
   imageUrl: string;
   videoUrl?: string;
   link: string;
+}
+
+export interface PodcastResult {
+  id: string;
+  title: string;
+  artist: string;
+  url?: string;
 }
 
 export type TuyaDeviceKind = 'light' | 'plug' | 'climate' | 'sensor' | 'other';

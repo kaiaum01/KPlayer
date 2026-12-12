@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { Battery, Clock3, Wifi, WifiOff } from 'lucide-react';
 import type { KpTheme } from '../themes';
 import { rgbToRgba, themeHairline } from './R36SIcons';
+import playerIcon from '../../android/app/src/main/res/drawable/ic_kplayer_cover.png';
 
 export interface UpdateBannerContextValue {
   currentVersion: string;
@@ -31,7 +33,8 @@ export function HeaderBar({
     const d = new Date();
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   });
-  const [battery, setBattery] = useState<number>(94);
+  const [battery, setBattery] = useState<number | null>(null);
+  const [online, setOnline] = useState(() => navigator.onLine);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -42,22 +45,47 @@ export function HeaderBar({
     }, 10_000);
 
     const nav = navigator as Navigator & {
-      getBattery?: () => Promise<{ level: number; addEventListener: (e: string, cb: () => void) => void }>;
+      getBattery?: () => Promise<EventTarget & { level: number }>;
     };
-    if (nav.getBattery) {
-      nav
-        .getBattery()
-        .then((b) => {
-          setBattery(Math.round(b.level * 100));
-          b.addEventListener('levelchange', () => setBattery(Math.round(b.level * 100)));
-        })
-        .catch(() => {});
-    }
-    return () => clearInterval(id);
+    let active = true;
+    let batteryMonitor: (EventTarget & { level: number }) | undefined;
+    const updateBattery = () => {
+      if (batteryMonitor) setBattery(Math.round(batteryMonitor.level * 100));
+    };
+    const updateNetwork = () => setOnline(navigator.onLine);
+    nav.getBattery?.().then((monitor) => {
+      if (!active) return;
+      batteryMonitor = monitor;
+      updateBattery();
+      monitor.addEventListener('levelchange', updateBattery);
+    }).catch(() => {});
+    window.addEventListener('online', updateNetwork);
+    window.addEventListener('offline', updateNetwork);
+    return () => {
+      active = false;
+      clearInterval(id);
+      batteryMonitor?.removeEventListener('levelchange', updateBattery);
+      window.removeEventListener('online', updateNetwork);
+      window.removeEventListener('offline', updateNetwork);
+    };
   }, []);
 
   const sleepMin = updateCtx.sleepRemainingMin ?? 0;
   const uiStyle = theme.uiStyle ?? 'original';
+  const NetworkIcon = online ? Wifi : WifiOff;
+  const status = (
+    <div className="flex items-center gap-2.5 shrink-0 font-semibold tabular-nums text-[11px]" style={{ color: theme.text }}>
+      <span title={online ? 'Wi-Fi' : 'Offline'} aria-label={online ? 'Wi-Fi' : 'Offline'}>
+        <NetworkIcon aria-hidden size={14} />
+      </span>
+      <span className="flex items-center gap-1" aria-label={battery == null ? 'Bateria' : `Bateria ${battery}%`}>
+        <Battery aria-hidden size={16} />{battery == null ? '—' : `${battery}%`}
+      </span>
+      <span className="flex items-center gap-1">
+        <Clock3 aria-hidden size={13} />{clock}
+      </span>
+    </div>
+  );
 
   if (uiStyle !== 'original') {
     const isCinema = uiStyle === 'cinema';
@@ -72,21 +100,12 @@ export function HeaderBar({
         className="w-full flex items-center justify-between gap-2 px-3.5 relative shrink-0 z-10"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <span
-            style={{
-              backgroundColor: theme.accent,
-              color: theme.accentFg ?? theme.bg,
-              borderRadius: uiStyle === 'hifi' ? 4 : 5,
-            }}
-            className="w-5 h-5 flex items-center justify-center text-[11px] font-black shrink-0 select-none"
-          >
-            K
-          </span>
+          <img src={playerIcon} alt="" className="w-6 h-6 rounded shrink-0 object-contain" />
           <span
             style={{ color: theme.text }}
             className="text-[12.5px] font-bold tracking-tight truncate"
           >
-            KPlayer
+            K PLAYER
           </span>
           <span style={{ color: theme.muted }} className="text-[12px] shrink-0">
             ·
@@ -99,7 +118,7 @@ export function HeaderBar({
           </span>
         </div>
 
-        <div className="flex items-center justify-end gap-3 text-[11px] font-mono tabular-nums shrink-0">
+        <div className="flex items-center justify-end gap-3 text-[11px] tabular-nums shrink-0">
           {sleepMin > 0 && (
             <span style={{ color: theme.accent }} className="font-bold whitespace-nowrap">
               ZZZ {sleepMin}m
@@ -120,13 +139,7 @@ export function HeaderBar({
               v{updateCtx.latestVersion}
             </button>
           )}
-          <span style={{ color: theme.muted }} className="hidden @min-[420px]:inline">
-            Wi-Fi
-          </span>
-          <span style={{ color: theme.text }} className="font-semibold">
-            {battery}%
-          </span>
-          <span style={{ color: theme.muted }}>{clock}</span>
+          {status}
         </div>
       </div>
     );
@@ -142,13 +155,7 @@ export function HeaderBar({
       className="w-full flex items-center justify-between gap-2 px-3 sm:px-4 relative shrink-0 z-10"
     >
       <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-        <span
-          style={{
-            backgroundColor: theme.accent,
-            boxShadow: `0 0 8px ${rgbToRgba(theme.accent, 0.7)}`,
-          }}
-          className="w-[8px] h-[8px] rounded-full shrink-0"
-        />
+        <img src={playerIcon} alt="" className="w-5 h-5 rounded shrink-0 object-contain" />
         <span
           style={{ color: theme.text }}
           className="text-[13px] sm:text-[14px] font-bold tracking-wide shrink-0"
@@ -201,12 +208,7 @@ export function HeaderBar({
             <span className="hidden @min-[520px]:inline opacity-80">· SELECT</span>
           </button>
         )}
-        <span style={{ color: theme.muted }} className="tabular-nums shrink-0">
-          {clock}
-        </span>
-        <span style={{ color: theme.accent }} className="tabular-nums font-semibold shrink-0">
-          {battery}%
-        </span>
+        {status}
       </div>
     </div>
   );

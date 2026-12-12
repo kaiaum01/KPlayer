@@ -451,9 +451,7 @@ static void draw_news_detail(NewsArticle *a, int cur_idx, int total_n) {
   footer_hints(NULL, 0);
 }
 
-static void draw_news(void) {
-  news_tex_frame_budget = 1;
-
+static bool news_poll(bool show_error) {
   pthread_mutex_lock(&news_mutex);
   bool busy = news_busy, done = news_done, ok = news_ok;
   news_done = false;
@@ -464,9 +462,15 @@ static void draw_news(void) {
       news_stale = false;
     } else {
       news_stale = true;
-      notify(tr("Não foi possível atualizar notícias"));
+      if (show_error) notify(tr("Não foi possível atualizar notícias"));
     }
   }
+  return busy;
+}
+
+static void draw_news(void) {
+  news_tex_frame_budget = 1;
+  bool busy = news_poll(true);
 
   backdrop();
   draw_header(tr("NOTÍCIAS & PLACAR"));

@@ -18,6 +18,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -211,7 +212,8 @@ static void kp_amem_shutdown(void) {
   kp_amem_active = false;
   pthread_mutex_unlock(&kp_amem_mutex);
 }
-static volatile sig_atomic_t running = 1;
+_Static_assert(ATOMIC_INT_LOCK_FREE == 2, "running must be safe in the signal handler");
+static atomic_int running = 1;
 static unsigned char *fontdata;
 static stbtt_fontinfo font;
 static unsigned char *bolddata;
@@ -472,7 +474,7 @@ static void label(const char *s, int x, int y, int size, SDL_Color c,
   SDL_Rect r = {x - 2, y - 2, t->w, t->h};
   SDL_RenderCopy(renderer, t->texture, NULL, &r);
 }
-static volatile sig_atomic_t scan_cancelled;
+static atomic_bool scan_cancelled;
 static pthread_mutex_t media_cache_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t media_scan_thread;
 static bool media_scan_thread_valid = false;
@@ -621,7 +623,6 @@ static void scan(void) {
     refresh_locations();
     return;
   }
-  scan_cancelled = false;
   folder_error[0] = 0;
   clear_items();
   selected = offset = 0;
@@ -751,7 +752,7 @@ static void *media_scan_worker(void *arg) {
   int old_total = 0;
 
   pthread_mutex_lock(&media_cache_mutex);
-  if (!scan_cancelled && stage) {
+  if (!scan_cancelled && running && stage) {
     if (old_items) {
       old_total = cached_media_total;
       if (old_total > 0)
@@ -1322,6 +1323,17 @@ static void size_string(long long bytes, char *out, size_t n) {
 }
 #include "sprites.h"
 #include "sfx.h"
+#define HOME_HUB_COLUMNS 5
+#define HOME_HUB_COUNT (2 * HOME_HUB_COLUMNS)
+#define HOME_BLADE_COLUMNS 4
+#define HOME_BLADE_PAGE_SIZE (2 * HOME_BLADE_COLUMNS)
+#define HOME_BLADE_COUNT (HOME_HUB_COUNT + 1)
+#define HOME_ORIGINAL_COLUMNS 4
+#define HOME_ORIGINAL_COUNT (2 * HOME_ORIGINAL_COLUMNS)
+static int blade_hub_item(int tile) {
+  if (tile == 3) return HOME_HUB_COUNT;
+  return tile > 3 ? tile - 1 : tile;
+}
 #include "skin.h"
 typedef struct {
   const char *name;
@@ -1344,16 +1356,15 @@ static const KpTheme themes[] = {
   {"Meia-noite Neon",  {11,11,26,255},   {19,19,42,255},   {31,31,66,255},   {242,248,255,255}, {166,178,214,255}, {45,212,191,255},  {122,134,172,255}, KP_STYLE_ORIGINAL, {11,11,26,255}},
   {"Retrô Game Boy",   {155,188,15,255}, {139,172,15,255}, {122,156,16,255}, {15,56,15,255},    {40,86,36,255},    {15,56,15,255},    {48,98,48,255},    KP_STYLE_ORIGINAL, {155,188,15,255}},
   {"Oceano Profundo",  {7,19,32,255},    {12,31,52,255},   {20,46,74,255},   {240,249,255,255}, {158,192,220,255}, {56,189,248,255},  {114,150,180,255}, KP_STYLE_ORIGINAL, {7,19,32,255}},
-  /* 4 secret redesigned UI themes (unlocked via UP, UP, DOWN, DOWN, L1, R1)
-   * Exact palettes from public/kplayer-ui-previews.html */
   {"Console Blade",    {12,14,19,255},   {21,25,34,255},   {28,33,45,255},   {244,246,250,255}, {143,153,173,255}, {29,185,84,255},   {100,110,130,255}, KP_STYLE_BLADE,    {5,17,9,255}},
+  /* Secret themes unlocked via UP, UP, DOWN, DOWN, L1, R1. */
   {"Hi-Fi Deck",       {19,18,16,255},   {28,26,23,255},   {37,34,30,255},   {245,239,228,255}, {163,154,140,255}, {245,158,11,255},  {122,113,100,255}, KP_STYLE_HIFI,     {20,13,2,255}},
   {"Editorial Claro",  {243,241,235,255},{255,255,255,255},{233,229,220,255},{18,21,28,255},    {91,98,112,255},   {37,99,235,255},   {120,128,142,255}, KP_STYLE_EDITORIAL,{255,255,255,255}},
   {"Cinema Glass",     {8,8,12,255},     {20,20,28,255},   {32,32,44,255},   {248,247,250,255}, {167,163,180,255}, {225,29,72,255},   {120,116,136,255}, KP_STYLE_CINEMA,   {255,255,255,255}}
 };
 #define THEME_COUNT ((int)(sizeof(themes) / sizeof(themes[0])))
-#define PUBLIC_THEME_COUNT 14
-#define THEME_OCEANO_PROFUNDO 13
+#define THEME_CONSOLE_BLADE 14
+#define PUBLIC_THEME_COUNT 15
 static bool secret_themes_unlocked = false;
 static int visible_theme_count(void) {
   return secret_themes_unlocked ? THEME_COUNT : PUBLIC_THEME_COUNT;
@@ -1361,7 +1372,7 @@ static int visible_theme_count(void) {
 static int theme_index;
 static void apply_theme(int index) {
   int max_t = visible_theme_count();
-  if (index < 0 || index >= max_t) index = 0;
+  if (index < 0 || index >= max_t) index = THEME_CONSOLE_BLADE;
   theme_index = index;
   kp_sprite_palette = (index == 16) ? 2 : index;
   const KpTheme *t = &themes[index];
@@ -1388,6 +1399,51 @@ static void football_open(void);
 #include "bg_miniplayer.h"
 #include "updater.h"
 #include "weather.h"
+static void blade_poster_copy(char *tag, size_t tag_cap, char *heading,
+                              size_t heading_cap, char *sub, size_t sub_cap) {
+  static Uint32 refreshed_at, entered_at;
+  Uint32 ticks = SDL_GetTicks();
+  if (!entered_at) entered_at = ticks ? ticks : 1;
+  if (!preview_mode) {
+    news_poll(false);
+    if (!refreshed_at || ticks - refreshed_at >= 300000u) {
+      if (refreshed_at) weather_refresh_configured();
+      refreshed_at = ticks ? ticks : 1;
+      news_refresh_cat("all");
+    }
+  }
+
+  time_t now = time(NULL);
+  struct tm local = {0};
+  localtime_r(&now, &local);
+  const char *greeting = local.tm_hour < 12 ? tr("Bom dia") :
+                         local.tm_hour < 18 ? tr("Boa tarde") : tr("Boa noite");
+  char weather_title[96] = "", weather_sub[160] = "";
+  bool have_weather = weather_home_hero_copy(weather_title, sizeof(weather_title),
+                                              weather_sub, sizeof(weather_sub));
+  int headlines = !news_stale && !preview_mode ? news_count : 0;
+  if (headlines > 4) headlines = 4;
+  pthread_mutex_lock(&weather_mutex);
+  bool rotate_weather = have_weather && !weather_error[0] && !weather_busy;
+  pthread_mutex_unlock(&weather_mutex);
+  int weather_slot = headlines ? 2 : 1;
+  int slide = ((ticks - entered_at) / 8000u) % (1 + headlines + (rotate_weather ? 1 : 0));
+  if (slide > 0 && (!rotate_weather || slide != weather_slot)) {
+    const NewsArticle *article = &news_articles[slide - 1 - (rotate_weather && slide > weather_slot)];
+    snprintf(tag, tag_cap, "%s", tr("Notícias"));
+    snprintf(heading, heading_cap, "%s", article->title);
+    snprintf(sub, sub_cap, "%s", article->source);
+  } else if (slide > 0) {
+    snprintf(tag, tag_cap, "%s", tr("Clima"));
+    snprintf(heading, heading_cap, "%s", weather_title);
+    snprintf(sub, sub_cap, "%s", weather_sub);
+  } else {
+    snprintf(tag, tag_cap, "%s", have_weather ? weather_title : "K Player");
+    snprintf(heading, heading_cap, "%s", greeting);
+    if (have_weather) snprintf(sub, sub_cap, "%s", weather_sub);
+    else snprintf(sub, sub_cap, "%s %s", tr("Seu som."), tr("Sua tela."));
+  }
+}
 #include "screensaver.h"
 #include "splash.h"
 // First-run screens use the skin drawing helpers.
@@ -2963,21 +3019,39 @@ static void key(SDL_Keycode k, bool repeat) {
   }
   if (mode == 3) {
     if (ui_style != KP_STYLE_ORIGINAL) {
-      if (ui_style == KP_STYLE_HIFI) {
+      dash_focus %= ui_style == KP_STYLE_BLADE ? HOME_BLADE_COUNT : HOME_HUB_COUNT;
+      if (ui_style == KP_STYLE_BLADE) {
+        int row = dash_focus / HOME_BLADE_COLUMNS;
+        int column = dash_focus % HOME_BLADE_COLUMNS;
+        if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+          int step = k == SDLK_LEFT ? -1 : 1;
+          int row_start = row * HOME_BLADE_COLUMNS;
+          int row_size = HOME_BLADE_COUNT - row_start;
+          if (row_size > HOME_BLADE_COLUMNS) row_size = HOME_BLADE_COLUMNS;
+          dash_focus = row_start + (column + step + row_size) % row_size;
+        } else if (k == SDLK_UP || k == SDLK_DOWN) {
+          int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
+          int step = k == SDLK_UP ? -1 : 1;
+          int next_row = (row + step + row_count) % row_count;
+          int next = next_row * HOME_BLADE_COLUMNS + column;
+          dash_focus = next < HOME_BLADE_COUNT ? next : HOME_BLADE_COUNT - 1;
+        }
+      } else if (ui_style == KP_STYLE_HIFI) {
         if (k == SDLK_UP || k == SDLK_LEFT)
-          dash_focus = (dash_focus + 7) % 8;
+          dash_focus = (dash_focus + HOME_HUB_COUNT - 1) % HOME_HUB_COUNT;
         else if (k == SDLK_DOWN || k == SDLK_RIGHT)
-          dash_focus = (dash_focus + 1) % 8;
+          dash_focus = (dash_focus + 1) % HOME_HUB_COUNT;
       } else {
+        int column = dash_focus % HOME_HUB_COLUMNS;
         if (k == SDLK_LEFT)
-          dash_focus = (dash_focus % 4 == 0) ? (dash_focus + 3) : (dash_focus - 1);
+          dash_focus += (column == 0) ? HOME_HUB_COLUMNS - 1 : -1;
         else if (k == SDLK_RIGHT)
-          dash_focus = (dash_focus % 4 == 3) ? (dash_focus - 3) : (dash_focus + 1);
+          dash_focus += (column == HOME_HUB_COLUMNS - 1) ? 1 - HOME_HUB_COLUMNS : 1;
         else if (k == SDLK_UP || k == SDLK_DOWN)
-          dash_focus = (dash_focus + 4) % 8;
+          dash_focus = (dash_focus + HOME_HUB_COLUMNS) % HOME_HUB_COUNT;
       }
       if (k == SDLK_RETURN && !repeat) {
-        int df = ((dash_focus % 8) + 8) % 8;
+        int df = ui_style == KP_STYLE_BLADE ? blade_hub_item(dash_focus) : dash_focus;
         favorites_view = false;
         menu_search[0] = 0;
         menu_search_kb = false;
@@ -3005,21 +3079,31 @@ static void key(SDL_Keycode k, bool repeat) {
           fm_open();
         } else if (df == 7) {
           weather_open(3);
+        } else if (df == 8) {
+          wifi_transfer_open(3);
+        } else if (df == 9) {
+          open_options();
+        } else if (df == HOME_HUB_COUNT) {
+          podcast_open(3);
         }
       } else if (k == SDLK_SPACE && !repeat) {
         weather_open(3);
+      } else if (k == SDLK_TAB && !repeat && active && ui_style == KP_STYLE_BLADE) {
+        toggle_pause();
       } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
-        mode = playing_audio ? 4 : 1;
+        if (playing_podcast) mode = PODCAST_MODE;
+        else if (playing_radio) mode = 7;
+        else mode = playing_audio ? 4 : 1;
       } else if (k == SDLK_m && !repeat) {
         open_options();
       }
       return;
     }
-    if (dash_focus >= 6) dash_focus = 0;
+    dash_focus %= HOME_ORIGINAL_COUNT;
     if (k == SDLK_LEFT || k == SDLK_UP)
-      dash_focus = (dash_focus + 5) % 6;
+      dash_focus = (dash_focus + HOME_ORIGINAL_COUNT - 1) % HOME_ORIGINAL_COUNT;
     else if (k == SDLK_RIGHT || k == SDLK_DOWN)
-      dash_focus = (dash_focus + 1) % 6;
+      dash_focus = (dash_focus + 1) % HOME_ORIGINAL_COUNT;
     else if (k == SDLK_RETURN && !repeat) {
       favorites_view = false;
       menu_search[0] = 0;
@@ -3043,6 +3127,10 @@ static void key(SDL_Keycode k, bool repeat) {
         news_open();
       else if (dash_focus == 5)
         tuya_open();
+      else if (dash_focus == 6)
+        weather_open(3);
+      else if (dash_focus == 7)
+        wifi_transfer_open(3);
     } else if (k == SDLK_SPACE && !repeat) {
       /* Button X on Home opens the Open-Meteo Weather App */
       weather_open(3);
@@ -3054,7 +3142,7 @@ static void key(SDL_Keycode k, bool repeat) {
   }
   if (mode == 7) {
     if (k == SDLK_PAGEUP && !repeat && !radio_search_kb)
-      podcast_open();
+      podcast_open(7);
     else if (k == SDLK_m && !repeat && !radio_search_kb && (playing_radio || radio_record_job))
       radio_record_toggle();
     else
@@ -3211,6 +3299,10 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (k == SDLK_BACKSPACE && !repeat) {
+    if (mode == 1 && active && ui_style == KP_STYLE_BLADE) {
+      mode = 3;
+      return;
+    }
     bool was_iptv = playing_iptv;
     bool was_news = playing_news_video;
     bool was_fm = fm_return_on_exit;
@@ -3316,15 +3408,12 @@ static void save_settings(void) {
 }
 static void load_settings(void) {
   is_archr_system = kp_detect_archr();
+  apply_theme(THEME_CONSOLE_BLADE);
   FILE *f = fopen("settings.cfg", "r");
-  if (!f) {
-    if (is_archr_system)
-      apply_theme(THEME_OCEANO_PROFUNDO);
-    return;
-  }
+  if (!f) return;
   char line[160];
   char saved_seen[32] = "";
-  int legacy_setting, ft, loop, saved_theme = 0, saved_location = 0,
+  int legacy_setting, ft, loop, saved_theme = THEME_CONSOLE_BLADE, saved_location = 0,
                                 saved_repeat = -1, saved_shuffle = 0,
                                 saved_display = 0, saved_home_inv = 0,
                                 saved_tutorial = 0, saved_ss_sec = 1,
@@ -3339,7 +3428,7 @@ static void load_settings(void) {
   if (fgets(line, sizeof(line), f)) {
     if (!strcmp(line, "KPLAYER_SETTINGS 2\n")) {
       valid = fscanf(f, "fit %d\nloop %d\nrate %f", &ft, &loop, &r) == 3;
-      if (valid && fscanf(f, "\ntheme %d", &saved_theme) != 1) saved_theme = 0;
+      if (valid) (void)fscanf(f, "\ntheme %d", &saved_theme);
       if (valid && fscanf(f, "\nlocation %d", &saved_location) != 1) saved_location = 0;
       if (valid && fscanf(f, "\nrepeat %d", &saved_repeat) != 1) saved_repeat = -1;
       if (valid && fscanf(f, "\nshuffle %d", &saved_shuffle) != 1) saved_shuffle = 0;
@@ -3436,6 +3525,36 @@ static void kp_sys_inject_detect(void) {
     system_miniplayer_installed = state_ok;
   }
 }
+static int append_cached_audio_tracks(FmBgTrack *tracks, char titles[][128],
+                                      int count, char **owned_uris,
+                                      int *owned_count) {
+  pthread_mutex_lock(&media_cache_mutex);
+  for (int i = 0; i < cached_media_total && count < BG_MP_MAX_TRACKS; i++) {
+    const Item *item = &cached_media[i];
+    if (!item->path || !audio_file(item->path)) continue;
+
+    bool duplicate = false;
+    for (int j = 0; j < count; j++) {
+      if (!strcmp(tracks[j].uri, item->path)) {
+        duplicate = true;
+        break;
+      }
+    }
+    if (duplicate) continue;
+
+    // The scanner can replace the cache as soon as we release its lock.
+    char *uri = strdup(item->path);
+    if (!uri) break;
+    owned_uris[(*owned_count)++] = uri;
+    snprintf(titles[count], sizeof(titles[count]), "%.127s",
+             item->name ? item->name : item->path);
+    tracks[count] = (FmBgTrack){.uri = uri, .title = titles[count], .is_radio = false};
+    count++;
+  }
+  pthread_mutex_unlock(&media_cache_mutex);
+  return count;
+}
+
 static bool kp_export_audio_payload(const char *out_path, const char *target_path,
                                     bool is_script, bool enable_miniplayer) {
   const char *mtype = "none";
@@ -3565,22 +3684,9 @@ static bool kp_export_audio_payload(const char *out_path, const char *target_pat
       }
     }
     if (bg_track_count <= 1) {
-      pthread_mutex_lock(&media_cache_mutex);
-      for (int i = 0; i < cached_media_total && bg_track_count < BG_MP_MAX_TRACKS; i++) {
-        if (!cached_media[i].path || !audio_file(cached_media[i].path)) continue;
-        bool dup = false;
-        for (int k = 0; k < bg_track_count; k++) {
-          if (!strcmp(bg_tracks[k].uri, cached_media[i].path)) { dup = true; break; }
-        }
-        if (dup) continue;
-        snprintf(bg_title_buf[bg_track_count], sizeof(bg_title_buf[0]), "%.127s",
-                 cached_media[i].name ? cached_media[i].name : cached_media[i].path);
-        bg_tracks[bg_track_count].uri = cached_media[i].path;
-        bg_tracks[bg_track_count].title = bg_title_buf[bg_track_count];
-        bg_tracks[bg_track_count].is_radio = false;
-        bg_track_count++;
-      }
-      pthread_mutex_unlock(&media_cache_mutex);
+      bg_track_count = append_cached_audio_tracks(bg_tracks, bg_title_buf,
+                                                  bg_track_count, bg_owned_uris,
+                                                  &bg_owned_count);
     }
   } else if (enable_miniplayer) {
     /* Native Mini-Player ready even when paused/idle: export queue, cached audio, or radios */
@@ -3595,17 +3701,9 @@ static bool kp_export_audio_payload(const char *out_path, const char *target_pat
       bg_track_count++;
     }
     if (bg_track_count == 0) {
-      pthread_mutex_lock(&media_cache_mutex);
-      for (int i = 0; i < cached_media_total && bg_track_count < BG_MP_MAX_TRACKS; i++) {
-        if (!cached_media[i].path || !audio_file(cached_media[i].path)) continue;
-        snprintf(bg_title_buf[bg_track_count], sizeof(bg_title_buf[0]), "%.127s",
-                 cached_media[i].name ? cached_media[i].name : cached_media[i].path);
-        bg_tracks[bg_track_count].uri = cached_media[i].path;
-        bg_tracks[bg_track_count].title = bg_title_buf[bg_track_count];
-        bg_tracks[bg_track_count].is_radio = false;
-        bg_track_count++;
-      }
-      pthread_mutex_unlock(&media_cache_mutex);
+      bg_track_count = append_cached_audio_tracks(bg_tracks, bg_title_buf,
+                                                  bg_track_count, bg_owned_uris,
+                                                  &bg_owned_count);
     }
     if (bg_track_count == 0 && radio_count > 0) {
       for (int i = 0; i < radio_count && bg_track_count < BG_MP_MAX_TRACKS; i++) {
@@ -3863,8 +3961,10 @@ int main(int argc, char **argv) {
       draw_file_manager();
     } else if (!strcmp(argv[1], "--preview-library"))
       draw_menu();
-    else
+    else {
+      apply_theme(THEME_CONSOLE_BLADE);
       draw_home();
+    }
     bool ok = screenshot(argc > 2 ? argv[2] : "preview.bmp");
     SDL_RenderPresent(renderer);
     kp_sprites_free();
@@ -3998,6 +4098,7 @@ int main(int argc, char **argv) {
       }
       update_metadata();
       libvlc_state_t state = libvlc_media_player_get_state(player);
+      bool playing_in_home = mode == 3 && ui_style == KP_STYLE_BLADE;
       if (playing_radio && state == libvlc_Playing) radio_note_playing();
       else if (playing_radio) radio_stable_since = 0;
       if (crossfade_poll(state)) {
@@ -4043,6 +4144,7 @@ int main(int argc, char **argv) {
           mode = 3;
         }
       }
+      if (playing_in_home) mode = 3;
     }
     if (kp_hw_screen_off) {
       begin_full_screen_pass();

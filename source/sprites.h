@@ -9,6 +9,7 @@ enum { KP_PLAY=0, KP_PAUSE=1, KP_PREV=2, KP_REWIND=3, KP_FORWARD=4,
        KP_VOLUME_HIGH=12, KP_MUTE=13, KP_LIST=14,
        KP_SCREEN=15, KP_FULLSCREEN=16 };
 static SDL_Texture *kp_atlases[3];
+static SDL_Texture *kp_brand_texture;
 static SDL_Rect kp_sprite_bounds[3][7][17];
 static int kp_sprite_palette = 0;
 static const int kp_sprite_cols[3] = {17, 6, 15};
@@ -50,6 +51,26 @@ static void kp_sprites_load(void) {
     }
     stbi_image_free(pixels);
   }
+  int w, h, channels;
+  unsigned char *cover = stbi_load("cover.png", &w, &h, &channels, 4);
+  if (cover) {
+    enum { BRAND_SIZE = 32 };
+    unsigned char icon[BRAND_SIZE * BRAND_SIZE * 4];
+    for (int y = 0; y < BRAND_SIZE; y++) {
+      for (int x = 0; x < BRAND_SIZE; x++) {
+        size_t source = ((size_t)(y * h / BRAND_SIZE) * w + x * w / BRAND_SIZE) * 4;
+        memcpy(&icon[(y * BRAND_SIZE + x) * 4], &cover[source], 4);
+      }
+    }
+    kp_brand_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
+                                         SDL_TEXTUREACCESS_STATIC, BRAND_SIZE, BRAND_SIZE);
+    if (kp_brand_texture && SDL_UpdateTexture(kp_brand_texture, NULL, icon, BRAND_SIZE * 4) != 0) {
+      SDL_DestroyTexture(kp_brand_texture);
+      kp_brand_texture = NULL;
+    }
+    if (kp_brand_texture) SDL_SetTextureBlendMode(kp_brand_texture, SDL_BLENDMODE_BLEND);
+    stbi_image_free(cover);
+  }
 }
 static bool kp_sprite(int atlas, int id, int x, int y, int w, int h) {
   if (atlas<0 || atlas>=3 || id<0 || id>=kp_sprite_cols[atlas] ||
@@ -82,6 +103,8 @@ static bool kp_sprite(int atlas, int id, int x, int y, int w, int h) {
   return true;
 }
 static void kp_sprites_free(void) {
+  if (kp_brand_texture) SDL_DestroyTexture(kp_brand_texture);
+  kp_brand_texture = NULL;
   for (int i=0;i<3;i++) {
     if (kp_atlases[i]) SDL_DestroyTexture(kp_atlases[i]);
     kp_atlases[i]=NULL;

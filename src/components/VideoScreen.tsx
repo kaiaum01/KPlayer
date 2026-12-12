@@ -55,6 +55,7 @@ export const VideoScreen = forwardRef<
     brightnessPct: number;
     paused: boolean;
     showOsd: boolean;
+    compact?: boolean;
     initialPositionSec?: number;
     onProgressReport?: (sec: number, durSec: number) => void;
     onCycleRate: (nextRate: number) => void;
@@ -82,6 +83,7 @@ export const VideoScreen = forwardRef<
     brightnessPct,
     paused,
     showOsd,
+    compact = false,
     initialPositionSec = 0,
     onProgressReport,
     onCycleRate,
@@ -99,6 +101,8 @@ export const VideoScreen = forwardRef<
 ) {
   const updateCtx = useContext(UpdateBannerContext);
   const localRef = useRef<HTMLVideoElement | null>(null);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const [curMs, setCurMs] = useState(0);
   const [durMs, setDurMs] = useState(0);
   const [resolution, setResolution] = useState<string>('');
@@ -224,7 +228,7 @@ export const VideoScreen = forwardRef<
       hls.loadSource(streamSrc);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        video.play().catch(() => {});
+        if (!pausedRef.current) video.play().catch(() => {});
       });
       hls.on(Hls.Events.ERROR, (_ev, data) => {
         if (data.fatal) {
@@ -234,7 +238,7 @@ export const VideoScreen = forwardRef<
       });
     } else {
       video.src = streamSrc;
-      video.play().catch(() => {});
+      if (!pausedRef.current) video.play().catch(() => {});
     }
 
     return () => {
@@ -245,6 +249,7 @@ export const VideoScreen = forwardRef<
       video.pause();
       video.removeAttribute('src');
       video.load();
+      if (videoRefExternal.current === video) videoRefExternal.current = null;
     };
   }, [activeUrl, isLive, videoRefExternal, advanceMirrorOrFail, onProgressReport]);
 
@@ -543,7 +548,7 @@ export const VideoScreen = forwardRef<
   );
 
   const objectFit = fit === 1 ? 'object-cover' : fit === 2 ? 'object-fill' : 'object-contain';
-  const showControls = !controlsLocked && showOsd && (osdVisible || paused || dockFocused || !!errMsg);
+  const showControls = !compact && !controlsLocked && showOsd && (osdVisible || paused || dockFocused || !!errMsg);
   const progressPct = durMs > 0 ? Math.min(100, (curMs / durMs) * 100) : isLive ? 100 : 0;
   const abStartPct = durMs > 0 && abStartMs !== null ? Math.min(100, (abStartMs / durMs) * 100) : null;
   const abEndPct = durMs > 0 && abEndMs !== null ? Math.min(100, (abEndMs / durMs) * 100) : null;
@@ -565,7 +570,7 @@ export const VideoScreen = forwardRef<
       <video
         ref={localRef}
         playsInline
-        className={`w-full h-full ${objectFit}`}
+        className={`w-full h-full ${compact ? 'object-contain' : objectFit}`}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
           if (v.videoWidth > 0 && v.videoHeight > 0) {
@@ -614,7 +619,8 @@ export const VideoScreen = forwardRef<
       )}
 
       {/* Error State */}
-      {errMsg && (
+      {errMsg && compact && <div className="absolute inset-0 grid place-items-center p-1 text-center text-[10px] text-white">{errMsg}</div>}
+      {errMsg && !compact && (
         <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/80 px-8 text-center">
           <div style={{ color: theme.text }} className="text-[17px] font-semibold">
             {errMsg}
@@ -637,7 +643,7 @@ export const VideoScreen = forwardRef<
       )}
 
       {/* Center Auto-Fading HUD Action Toast */}
-      {hudToast && (
+      {hudToast && !compact && (
         <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 z-30 flex justify-center pointer-events-none">
           <div
             style={{
@@ -653,7 +659,7 @@ export const VideoScreen = forwardRef<
       )}
 
       {/* Control Lock Minimal Banner */}
-      {controlsLocked && (
+      {controlsLocked && !compact && (
         <div className="absolute top-4 inset-x-0 z-30 flex justify-center">
           <button
             type="button"

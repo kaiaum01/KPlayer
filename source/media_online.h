@@ -17,6 +17,7 @@ typedef struct {
 
 static PodcastRow podcast_rows[PODCAST_LIMIT], podcast_feed;
 static int podcast_view, podcast_count, podcast_selection;
+static int podcast_return_mode = 7;
 static bool podcast_typing, podcast_symbols;
 static int podcast_keyboard_row, podcast_keyboard_col;
 static char podcast_input[512];
@@ -80,7 +81,8 @@ static void podcast_load(void) {
   fclose(listing);
 }
 
-static void podcast_open(void) {
+static void podcast_open(int return_mode) {
+  podcast_return_mode = return_mode;
   podcast_view = PODCAST_FEEDS;
   podcast_typing = false;
   podcast_load();
@@ -253,7 +255,7 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
   if (key == SDLK_PAGEUP) {
     mode = 7;
   } else if (key == SDLK_BACKSPACE) {
-    if (podcast_view == PODCAST_FEEDS) mode = 7;
+    if (podcast_view == PODCAST_FEEDS) mode = podcast_return_mode;
     else { podcast_view = PODCAST_FEEDS; podcast_load(); }
   } else if (key == SDLK_TAB && playing_podcast) {
     toggle_pause();

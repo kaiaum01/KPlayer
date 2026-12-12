@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getVisibleThemes, KP_THEMES, PUBLIC_THEME_COUNT } from './themes';
+import { DEFAULT_THEME_INDEX, getVisibleThemes, KP_THEMES, PUBLIC_THEME_COUNT } from './themes';
 import { detectRegionalLanguage, getRegionForLanguage, LANGUAGE_NAMES, TERMS_PAGES, tr } from './i18n';
 import type {
   AppUpdateStatus,
@@ -56,14 +56,15 @@ import {
 } from './components/R36SIcons';
 import { R36SControls, type R36SButton } from './components/R36SControls';
 import { VideoScreen, type VideoScreenHandle } from './components/VideoScreen';
-import { Newspaper, Lightbulb } from 'lucide-react';
+import { CloudSun, Newspaper, Lightbulb, Wifi } from 'lucide-react';
 import { PlacarDaBolaScreen, type PlacarDaBolaHandle } from './components/PlacarDaBolaScreen';
 import { NewsScreen, type NewsScreenHandle } from './components/NewsScreen';
 import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScreen';
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
-import { RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import { BLADE_COLUMNS, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
 import { BootSplashScreen, type BootPreloadStatus } from './components/BootSplashScreen';
 import { AndroidPlayerApp } from './components/AndroidPlayerApp';
 import {
@@ -84,6 +85,8 @@ import latestRelease from '../updates/latest.json';
 
 const APP_VERSION = latestRelease.web.version;
 const DEFAULT_CHANGELOG_NOTES = latestRelease.notes;
+const ORIGINAL_HOME_COLUMNS = 4;
+const ORIGINAL_HOME_COUNT = 2 * ORIGINAL_HOME_COLUMNS;
 
 const TRAINER_DEMO_FALLBACK_TRACKS = [
   'Vice Boulevard — Synthwave FM',
@@ -177,9 +180,9 @@ export default function App() {
   );
   const [themeIndex, setThemeIndex] = useState<number>(() => {
     const unlocked = loadStorage('kp_secret_themes', false);
-    const saved = loadStorage('kp_theme', 0);
+    const saved = loadStorage('kp_theme', DEFAULT_THEME_INDEX);
     const max = unlocked ? KP_THEMES.length : PUBLIC_THEME_COUNT;
-    return typeof saved === 'number' && saved >= 0 && saved < max ? saved : 0;
+    return Number.isInteger(saved) && saved >= 0 && saved < max ? saved : DEFAULT_THEME_INDEX;
   });
   const secretCodeBufRef = useRef<R36SButton[]>([]);
   const secretCodeLastTsRef = useRef<number>(0);
@@ -194,7 +197,19 @@ export default function App() {
   const [weatherLocation, setWeatherLocation] = useState<WeatherLocation | null>(() =>
     loadStorage<WeatherLocation | null>('kp_weather_loc', null)
   );
-  const [weatherData, setWeatherData] = useState<WeatherData | null>(null);
+  const [weatherData, setWeatherData] = useState<WeatherData | null>(() => {
+    const cached = loadStorage<WeatherData | null>('kp_weather_last_forecast', null);
+    return weatherMode !== 'unset' && weatherLocation && cached?.current && cached.location &&
+      Math.abs(cached.location.latitude - weatherLocation.latitude) < 0.01 &&
+      Math.abs(cached.location.longitude - weatherLocation.longitude) < 0.01 &&
+      Math.abs(Date.now() - cached.fetchedAt) < 12 * 60 * 60_000 ? cached : null;
+  });
+  useEffect(() => {
+    try {
+      if (weatherData) localStorage.setItem('kp_weather_last_forecast', JSON.stringify(weatherData));
+      else if (weatherMode === 'unset') localStorage.removeItem('kp_weather_last_forecast');
+    } catch { /* Weather still works when browser storage is unavailable. */ }
+  }, [weatherData, weatherMode]);
   const [weatherLoading, setWeatherLoading] = useState<boolean>(false);
   const [weatherError, setWeatherError] = useState<string | null>(null);
   const [weatherSetupView, setWeatherSetupView] = useState<'auto' | 'choose' | 'manual'>('auto');
@@ -382,12 +397,14 @@ export default function App() {
     [secretThemesUnlocked]
   );
   const effectiveThemeIndex =
-    themeIndex >= 0 && themeIndex < visibleThemes.length ? themeIndex : 0;
-  const theme = visibleThemes[effectiveThemeIndex] ?? KP_THEMES[0];
+    themeIndex >= 0 && themeIndex < visibleThemes.length ? themeIndex : DEFAULT_THEME_INDEX;
+  const theme = visibleThemes[effectiveThemeIndex] ?? KP_THEMES[DEFAULT_THEME_INDEX];
 
   // Screen navigation — always starts on animated boot splash screen every time player turns on
   const [screen, setScreen] = useState<ScreenMode>('boot');
   const [prevScreen, setPrevScreen] = useState<ScreenMode>('home');
+  const [wifiReturn, setWifiReturn] = useState<'home' | 'options'>('options');
+  const [podcastReturn, setPodcastReturn] = useState<'home' | 'radio'>('home');
   const [termsPage, setTermsPage] = useState(0);
   const [termsReturn, setTermsReturn] = useState<ScreenMode>('welcome');
   const [streamNoticeAccepted, setStreamNoticeAccepted] = useState<boolean>(() => {
@@ -452,6 +469,7 @@ export default function App() {
   const iptvRef = useRef<IptvScreenHandle | null>(null);
   const optionsRef = useRef<OptionsMenuHandle | null>(null);
   const weatherRef = useRef<WeatherScreenHandle | null>(null);
+  const podcastRef = useRef<PodcastScreenHandle | null>(null);
 
   const [activeTrack, setActiveTrack] = useState<MediaTrack | null>(() => tracks[0] ?? null);
   const [activeRadio, setActiveRadio] = useState<RadioStation | null>(null);
@@ -459,6 +477,7 @@ export default function App() {
   const [activeVideoFallbacks, setActiveVideoFallbacks] = useState<string[]>([]);
   const [activeVideoTitle, setActiveVideoTitle] = useState<string>('');
   const [activeVideoLive, setActiveVideoLive] = useState<boolean>(false);
+  const [activeVideoKind, setActiveVideoKind] = useState<'video' | 'iptv'>('video');
   const [activeVideoSection, setActiveVideoSection] = useState<string | undefined>(undefined);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPaused, setIsPaused] = useState(true);
@@ -1107,6 +1126,9 @@ export default function App() {
       return next;
     });
   }, []);
+  const reportActiveVideoProgress = useCallback((sec: number, dur: number) => {
+    reportVideoProgress(activeVideoTitle, sec, dur);
+  }, [activeVideoTitle, reportVideoProgress]);
 
   const removeQueueTrack = useCallback(
     (trackId: string) => {
@@ -1291,6 +1313,7 @@ export default function App() {
         setActiveVideoSrc(track.url ?? '');
         setActiveVideoFallbacks([]);
         setActiveVideoLive(false);
+        setActiveVideoKind('video');
         setActiveVideoSection(undefined);
         setIsPaused(false);
         setIsPlaying(true);
@@ -1303,6 +1326,10 @@ export default function App() {
 
       const audio = audioRef.current;
       if (!audio || !track.url) return;
+      videoRef.current?.pause();
+      setActiveVideoSrc('');
+      setIsPlaying(false);
+      setIsPaused(true);
       ensureAudioEq();
       if (eqNodesRef.current?.ctx.state === 'suspended') {
         eqNodesRef.current.ctx.resume().catch(() => {});
@@ -1331,6 +1358,8 @@ export default function App() {
     (station: RadioStation) => {
       const audio = audioRef.current;
       if (!audio) return;
+      videoRef.current?.pause();
+      setActiveVideoSrc('');
       ensureAudioEq();
       if (eqNodesRef.current?.ctx.state === 'suspended') {
         eqNodesRef.current.ctx.resume().catch(() => {});
@@ -1378,7 +1407,7 @@ export default function App() {
   );
 
   const togglePlayPause = useCallback(() => {
-    if (screen === 'video') {
+    if (activeVideoSrc) {
       setIsPaused((p) => !p);
       return;
     }
@@ -1410,7 +1439,7 @@ export default function App() {
       audio.pause();
       setIsPaused(true);
     }
-  }, [screen, activeTrack, audioTracks, playMediaTrack]);
+  }, [activeVideoSrc, activeTrack, audioTracks, playMediaTrack]);
 
   const stepTrack = useCallback(
     (dir: 1 | -1) => {
@@ -1506,8 +1535,10 @@ export default function App() {
       setActiveVideoSrc(ch.url);
       setActiveVideoFallbacks(ch.fallbackUrls ?? []);
       setActiveVideoLive(ch.mediaType ? ch.mediaType === 'live' : true);
+      setActiveVideoKind('iptv');
       setActiveVideoSection(sectionLabel);
       setIsPaused(false);
+      setIsPlaying(true);
       setShowVideoOsd(true);
       recordHistory('iptv', ch.name, ch.group || sectionLabel);
       setPrevScreen(fromScreen);
@@ -1524,8 +1555,10 @@ export default function App() {
       setActiveVideoSrc(videoUrl);
       setActiveVideoFallbacks([]);
       setActiveVideoLive(false);
+      setActiveVideoKind('video');
       setActiveVideoSection(source || 'Notícias');
       setIsPaused(false);
+      setIsPlaying(true);
       setShowVideoOsd(true);
       recordHistory('video', title || 'Notícias', source || 'Notícias');
       setPrevScreen('news');
@@ -1725,9 +1758,14 @@ export default function App() {
         setScreen('news');
       } else if (idx === 5) {
         setScreen('smarthome');
+      } else if (idx === 6) {
+        openWeatherScreen('auto');
+      } else if (idx === 7) {
+        setWifiReturn('home');
+        setScreen('wifi');
       }
     },
-    [openStreamingScreen]
+    [openStreamingScreen, openWeatherScreen]
   );
 
   const openOptionsScreen = useCallback(
@@ -1767,11 +1805,17 @@ export default function App() {
     [screen, prevScreen]
   );
 
-  // Open 8-tile Hub item for redesigned HTML themes (Console Blade, Hi-Fi Deck, Editorial Claro, Cinema Glass)
   const openRedesignedHubItem = useCallback(
     (idx: number) => {
-      const safe = ((idx % 8) + 8) % 8;
-      setDashFocus(safe);
+      const blade = theme.uiStyle === 'blade';
+      const focus = idx % (blade ? BLADE_HUB_COUNT : HOME_HUB_COUNT);
+      setDashFocus(focus);
+      if (blade && focus === BLADE_PODCAST_INDEX) {
+        setPodcastReturn('home');
+        setScreen('podcast');
+        return;
+      }
+      const safe = blade && focus > BLADE_PODCAST_INDEX ? focus - 1 : focus;
       if (safe === 0) {
         setLibFavoritesOnly(false);
         setLibLocationsView(false);
@@ -1795,14 +1839,15 @@ export default function App() {
       } else if (safe === 6) {
         setScreen('filemanager');
       } else if (safe === 7) {
-        if (weatherData) {
-          openWeatherScreen('auto');
-        } else {
-          openOptionsScreen('root');
-        }
+        openWeatherScreen('auto');
+      } else if (safe === 8) {
+        setWifiReturn('home');
+        setScreen('wifi');
+      } else if (safe === 9) {
+        openOptionsScreen('root');
       }
     },
-    [openStreamingScreen, weatherData, openWeatherScreen, openOptionsScreen]
+    [openStreamingScreen, openWeatherScreen, openOptionsScreen, theme.uiStyle]
   );
 
   // Automatic Screensaver idle trigger when playing Music or Radio
@@ -2255,27 +2300,40 @@ export default function App() {
 
       if (screen === 'home') {
         const style = theme.uiStyle ?? 'original';
+        if (style === 'blade') {
+          const row = Math.floor(dashFocus / BLADE_COLUMNS);
+          const column = dashFocus % BLADE_COLUMNS;
+          if (btn === 'LEFT' || btn === 'RIGHT') {
+            const step = btn === 'LEFT' ? -1 : 1;
+            const rowStart = row * BLADE_COLUMNS;
+            const rowSize = Math.min(BLADE_COLUMNS, BLADE_HUB_COUNT - rowStart);
+            setDashFocus(rowStart + (column + step + rowSize) % rowSize);
+          } else if (btn === 'UP' || btn === 'DOWN') {
+            const step = btn === 'UP' ? -1 : 1;
+            const rowCount = Math.ceil(BLADE_HUB_COUNT / BLADE_COLUMNS);
+            const nextRow = (row + step + rowCount) % rowCount;
+            setDashFocus(Math.min(nextRow * BLADE_COLUMNS + column, BLADE_HUB_COUNT - 1));
+          } else if (btn === 'B') openRedesignedHubItem(dashFocus);
+          else if (btn === 'X') openWeatherScreen('auto');
+          else if (btn === 'Y') openOptionsScreen('root');
+          return;
+        }
         if (style === 'hifi') {
-          if (btn === 'UP' || btn === 'LEFT') setDashFocus((f) => (f + 7) % 8);
-          else if (btn === 'DOWN' || btn === 'RIGHT') setDashFocus((f) => (f + 1) % 8);
+          if (btn === 'UP' || btn === 'LEFT') setDashFocus((f) => (f + HOME_HUB_COUNT - 1) % HOME_HUB_COUNT);
+          else if (btn === 'DOWN' || btn === 'RIGHT') setDashFocus((f) => (f + 1) % HOME_HUB_COUNT);
           else if (btn === 'B') openRedesignedHubItem(dashFocus);
           else if (btn === 'X') openWeatherScreen('auto');
           else if (btn === 'Y') openOptionsScreen('root');
           return;
         }
-        if (style !== 'original') {
-          if (btn === 'LEFT') setDashFocus((f) => (f % 4 === 0 ? f + 3 : f - 1));
-          else if (btn === 'RIGHT') setDashFocus((f) => (f % 4 === 3 ? f - 3 : f + 1));
-          else if (btn === 'UP' || btn === 'DOWN') setDashFocus((f) => (f + 4) % 8);
-          else if (btn === 'B') openRedesignedHubItem(dashFocus);
-          else if (btn === 'X') openWeatherScreen('auto');
-          else if (btn === 'Y') openOptionsScreen('root');
-          return;
-        }
-        if (btn === 'LEFT') setDashFocus((f) => (f % 3 === 0 ? f + 2 : f - 1));
-        else if (btn === 'RIGHT') setDashFocus((f) => (f % 3 === 2 ? f - 2 : f + 1));
-        else if (btn === 'UP' || btn === 'DOWN') setDashFocus((f) => (f + 3) % 6);
-        else if (btn === 'B') openDashboardCard(dashFocus);
+        const original = style === 'original';
+        const columns = original ? ORIGINAL_HOME_COLUMNS : HOME_HUB_COLUMNS;
+        const focus = dashFocus % (2 * columns);
+        const column = focus % columns;
+        if (btn === 'LEFT') setDashFocus(focus + (column === 0 ? columns - 1 : -1));
+        else if (btn === 'RIGHT') setDashFocus(focus + (column === columns - 1 ? 1 - columns : 1));
+        else if (btn === 'UP' || btn === 'DOWN') setDashFocus((focus + columns) % (2 * columns));
+        else if (btn === 'B') (original ? openDashboardCard : openRedesignedHubItem)(focus);
         else if (btn === 'X') {
           openWeatherScreen('auto');
         } else if (btn === 'Y') {
@@ -2365,13 +2423,16 @@ export default function App() {
       }
 
       if (screen === 'wifi' || screen === 'diagnostics') {
-        if (btn === 'A') setScreen('options');
+        if (btn === 'A') setScreen(screen === 'wifi' ? wifiReturn : 'options');
         return;
       }
 
       if (screen === 'radio') {
         const len = visibleRadioStations.length;
-        if (btn === 'A') setScreen('home');
+        if (btn === 'L2') {
+          setPodcastReturn('radio');
+          setScreen('podcast');
+        } else if (btn === 'A') setScreen('home');
         else if (btn === 'LEFT')
           setRadioCategory((c) => (c + RADIO_CATEGORIES.length - 1) % RADIO_CATEGORIES.length);
         else if (btn === 'RIGHT')
@@ -2410,6 +2471,10 @@ export default function App() {
         weatherRef.current?.handleButton(btn);
         return;
       }
+      if (screen === 'podcast') {
+        podcastRef.current?.handleButton(btn);
+        return;
+      }
 
       if (screen === 'smarthome') {
         smartHomeRef.current?.handleButton(btn);
@@ -2432,6 +2497,7 @@ export default function App() {
       dashFocus,
       openDashboardCard,
       openRedesignedHubItem,
+      wifiReturn,
       openWeatherScreen,
       activeRadio,
       libLocationsView,
@@ -2583,7 +2649,10 @@ export default function App() {
           }
         }}
         onEnded={() => {
-          if (repeatMode === 1 && audioRef.current) {
+          if (activeTrack?.id.startsWith('podcast-')) {
+            setIsPlaying(false);
+            setIsPaused(true);
+          } else if (repeatMode === 1 && audioRef.current) {
             audioRef.current.currentTime = 0;
             audioRef.current.play().catch(() => {});
           } else if (repeatMode === 2 || audioTracks.length > 1) {
@@ -3648,8 +3717,15 @@ export default function App() {
                       }}
                       onOpenNowPlaying={() => {
                         playUiSfx('confirm');
-                        setScreen(activeRadio ? 'radio' : 'music');
+                        if (activeVideoSrc) setScreen('video');
+                        else if (activeTrack?.id.startsWith('podcast-')) {
+                          setPodcastReturn('home');
+                          setScreen('podcast');
+                        } else setScreen(activeRadio ? 'radio' : 'music');
                       }}
+                      onToggleMiniPlayback={togglePlayPause}
+                      miniVideo={activeVideoSrc ? { title: activeVideoTitle, label: activeVideoKind === 'iptv' ? 'IPTV' : tr('Vídeo', language) } : null}
+                      onOpenPoster={(section) => section === 'news' ? setScreen('news') : openWeatherScreen('auto')}
                       activeTrack={activeTrack}
                       activeRadio={activeRadio}
                       isPlaying={isPlaying}
@@ -3658,6 +3734,7 @@ export default function App() {
                       durationMs={durationMs}
                       formatTime={formatTime}
                       weatherData={weatherData}
+                      weatherMoodSeed={weatherMoodSeed}
                       toast={toast}
                     />
                   </div>
@@ -3864,6 +3941,8 @@ export default function App() {
                         name: tr('Casa Smart', language),
                         desc: tr('Luzes, tomadas e sensores', language),
                       },
+                      { kind: 'weather', spriteCol: -1, tag: 'Open-Meteo', name: tr('Clima', language), desc: '' },
+                      { kind: 'wifi', spriteCol: -1, tag: 'Wi-Fi', name: tr('Transferência Wi-Fi', language), desc: tr('Arquivos', language) },
                     ] as const;
 
                     const uiStyle = theme.uiStyle ?? 'original';
@@ -4005,9 +4084,9 @@ export default function App() {
                     }
 
                     return (
-                      <div className="grid grid-cols-2 @min-[520px]:grid-cols-3 gap-2.5 @min-[520px]:gap-3.5 flex-1 content-center">
+                      <div className="grid grid-cols-2 @min-[520px]:grid-cols-4 gap-2.5 @min-[520px]:gap-3.5 flex-1 content-center">
                         {homeCards.map((cardItem, i) => {
-                          const focused = i === dashFocus;
+                          const focused = i === dashFocus % ORIGINAL_HOME_COUNT;
                           const isSolidFocus =
                             focused &&
                             (uiStyle === 'blade' ||
@@ -4111,7 +4190,11 @@ export default function App() {
                                   }}
                                   className="flex items-center justify-center shrink-0"
                                 >
-                                  {cardItem.spriteCol === -1 ? (
+                                  {cardItem.kind === 'weather' ? (
+                                    <CloudSun style={{ color: iconTint }} className="w-5 h-5" />
+                                  ) : cardItem.kind === 'wifi' ? (
+                                    <Wifi style={{ color: iconTint }} className="w-5 h-5" />
+                                  ) : cardItem.spriteCol === -1 ? (
                                     <Newspaper style={{ color: iconTint }} className="w-5 h-5" />
                                   ) : cardItem.spriteCol === -2 ? (
                                     <Lightbulb style={{ color: iconTint }} className="w-5 h-5" />
@@ -5025,7 +5108,13 @@ export default function App() {
             ))}
 
             {/* ==================== VIDEO & IPTV PLAYER ==================== */}
-            {screen === 'video' && (
+            {activeVideoSrc && (
+              <div className={screen === 'video' ? 'absolute inset-0 z-20' :
+                screen === 'home' && theme.uiStyle === 'blade' ? 'absolute top-[58px] right-5 z-20 overflow-hidden rounded pointer-events-none' : 'hidden'}
+                style={screen === 'home' && theme.uiStyle === 'blade' ? {
+                  width: 'calc(max(108px, 34% - 8.16px) - 16px)',
+                  height: 'calc(clamp(76px, 26cqh, 144px) - 40px)',
+                } : undefined}>
               <VideoScreen
                 ref={videoScreenRef}
                 theme={theme}
@@ -5042,8 +5131,9 @@ export default function App() {
                 brightnessPct={brightnessPct}
                 paused={isPaused}
                 showOsd={showVideoOsd}
+                compact={screen !== 'video'}
                 initialPositionSec={!activeVideoLive ? (watchHistory[activeVideoTitle]?.sec ?? 0) : 0}
-                onProgressReport={(sec, dur) => reportVideoProgress(activeVideoTitle, sec, dur)}
+                onProgressReport={reportActiveVideoProgress}
                 onCycleRate={setPlaybackRate}
                 onCycleFit={setVideoFit}
                 onStepBrightness={stepBrightness}
@@ -5055,7 +5145,12 @@ export default function App() {
                 }}
                 onToggleOsd={() => setShowVideoOsd((v) => !v)}
                 onBack={() => {
+                  if (theme.uiStyle === 'blade') {
+                    setScreen('home');
+                    return;
+                  }
                   setIsPaused(true);
+                  setActiveVideoSrc('');
                   setScreen(
                     prevScreen === 'iptv'
                       ? 'iptv'
@@ -5082,9 +5177,27 @@ export default function App() {
                 }}
                 videoRefExternal={videoRef}
               />
+              </div>
             )}
 
             {/* ==================== ONLINE RADIO (ADAPTIVE MODERN SKIN) ==================== */}
+            {screen === 'podcast' && (
+              <PodcastScreen ref={podcastRef} theme={theme} language={language} locationLabel={locationLabel}
+                onBack={() => setScreen(podcastReturn)}
+                activeEpisode={!activeVideoSrc && activeTrack?.id.startsWith('podcast-') ? { title: activeTrack.title, paused: isPaused } : null}
+                onTogglePlayback={togglePlayPause}
+                onPlay={(episode, showTitle) => {
+                  if (!episode.url) return;
+                  playMediaTrack({
+                    id: `podcast-${episode.id}`, name: episode.title, title: episode.title,
+                    artist: episode.artist || showTitle, album: showTitle, kind: 'audio',
+                    format: 'PODCAST', sizeBytes: 0, durationMs: 0, folder: 'Podcasts',
+                    url: `/api/stream?url=${encodeURIComponent(episode.url)}`,
+                  });
+                }}
+              />
+            )}
+
             {screen === 'radio' && (() => {
               const onAir = Boolean(activeRadio && isPlaying && !isPaused);
               const featured = activeRadio ?? selectedRadio;
@@ -5096,6 +5209,10 @@ export default function App() {
                     section={tr('RÁDIO ONLINE', language)}
                     location={locationLabel}
                   />
+                  <button type="button" className="relative z-10 self-end px-3 py-1 text-xs" style={{ color: theme.accent }}
+                    onClick={() => { setPodcastReturn('radio'); setScreen('podcast'); }}>
+                    Podcasts
+                  </button>
 
                   <div className="relative z-10 flex-1 min-h-0 px-4 pt-2.5 pb-[52px] grid grid-cols-1 @min-[540px]:grid-cols-[minmax(216px,35%)_1fr] gap-3 overflow-hidden w-full max-w-[1160px] mx-auto">
                     {/* Left Station Tuner Card (compact bar on mobile, full sidebar on 4:3 / landscape) */}
@@ -5556,7 +5673,7 @@ export default function App() {
                 themeIndex={themeIndex}
                 locationLabel={locationLabel}
                 onUploadFiles={(files) => handleFilesSelected(files)}
-                onBack={() => setScreen('options')}
+                onBack={() => setScreen(wifiReturn)}
               />
             )}
 
@@ -5686,7 +5803,10 @@ export default function App() {
                     return next;
                   });
                 }}
-                onOpenWifiTransfer={() => setScreen('wifi')}
+                onOpenWifiTransfer={() => {
+                  setWifiReturn('options');
+                  setScreen('wifi');
+                }}
                 onOpenDiagnostics={() => setScreen('diagnostics')}
                 onOpenPlaylists={() => setPlaylistsModalOpen(true)}
                 onTriggerScreenOff={() => setScreenOffActive(true)}

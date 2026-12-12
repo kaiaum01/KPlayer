@@ -3090,6 +3090,36 @@ async function createServer() {
     }
   });
 
+  app.get('/api/podcasts', async (req, res) => {
+    const id = String(req.query.id ?? '');
+    const term = String(req.query.q ?? '').trim();
+    if (id ? !/^\d{1,16}$/.test(id) : term.length < 2 || term.length > 100) {
+      return res.status(400).json({ results: [] });
+    }
+    const url = new URL(id ? 'https://itunes.apple.com/lookup' : 'https://itunes.apple.com/search');
+    url.search = new URLSearchParams({
+      ...(id ? { id } : { term }), media: 'podcast',
+      entity: id ? 'podcastEpisode' : 'podcast', limit: '30',
+    }).toString();
+    try {
+      const upstream = await fetch(url, { signal: AbortSignal.timeout(12000) });
+      if (!upstream.ok) return res.status(502).json({ results: [] });
+      const data = await upstream.json() as { results?: Array<Record<string, unknown>> };
+      const rows = Array.isArray(data.results) ? data.results.slice(0, 31) : [];
+      const results = rows.flatMap((row) => {
+        const key = String(row.trackId ?? row.collectionId ?? '');
+        const title = typeof row.trackName === 'string' ? row.trackName.trim() : '';
+        const artist = typeof row.artistName === 'string' ? row.artistName : '';
+        const media = typeof row.episodeUrl === 'string' ? row.episodeUrl : '';
+        if (!title || !/^\d+$/.test(key) || (id && !isSafeExternalUrl(media))) return [];
+        return [{ id: key, title, artist, ...(id ? { url: media } : {}) }];
+      });
+      return res.json({ results });
+    } catch {
+      return res.status(502).json({ results: [] });
+    }
+  });
+
   app.get('/api/user-radios', async (_req, res) => {
     const dirs = [
       path.join(__dirname, 'ports', 'kplayer', 'radios_usuario'),
