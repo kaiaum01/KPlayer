@@ -14,6 +14,7 @@ export type ScreenMode =
   | 'video'
   | 'radio'
   | 'podcast'
+  | 'youtube'
   | 'iptv'
   | 'news'
   | 'football'

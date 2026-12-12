@@ -11,6 +11,7 @@ import {
   Radio,
   Sliders,
   Tv,
+  SquarePlay,
   Wifi,
   Play,
   Pause,
@@ -28,7 +29,7 @@ export interface HubAppItem {
   num: string;
   name: string;
   sub: string;
-  icon: 'music' | 'video' | 'radio' | 'podcast' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'options';
+  icon: 'music' | 'video' | 'radio' | 'podcast' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'options';
 }
 
 export const HOME_HUB_COLUMNS = 5;
@@ -36,7 +37,8 @@ export const HOME_HUB_COUNT = 2 * HOME_HUB_COLUMNS;
 export const BLADE_COLUMNS = 4;
 export const BLADE_PAGE_SIZE = 2 * BLADE_COLUMNS;
 export const BLADE_PODCAST_INDEX = 3;
-export const BLADE_HUB_COUNT = HOME_HUB_COUNT + 1;
+export const BLADE_YOUTUBE_INDEX = HOME_HUB_COUNT + 1;
+export const BLADE_HUB_COUNT = BLADE_YOUTUBE_INDEX + 1;
 const POSTER_ROTATION_MS = 5 * 60_000;
 const POSTER_BACKGROUND = '/assets/previews/cinema_still.jpg';
 
@@ -129,6 +131,7 @@ function HubIcon({
   if (kind === 'video') return <Film style={style} strokeWidth={2} />;
   if (kind === 'radio') return <Radio style={style} strokeWidth={2} />;
   if (kind === 'podcast') return <Podcast style={style} strokeWidth={2} />;
+  if (kind === 'youtube') return <SquarePlay style={style} strokeWidth={2} />;
   if (kind === 'iptv') return <Tv style={style} strokeWidth={2} />;
   if (kind === 'news') return <Newspaper style={style} strokeWidth={2} />;
   if (kind === 'smart') return <Lightbulb style={style} strokeWidth={2} />;
@@ -268,6 +271,7 @@ export function RedesignedHomeView({
       id: 'podcast', num: '', name: 'Podcasts', sub: tr('Episódios', language),
       icon: 'podcast',
     });
+    apps.push({ id: 'youtube', num: '', name: 'YouTube', sub: tr('Vídeos online', language), icon: 'youtube' });
     apps.forEach((app, index) => { app.num = String(index + 1).padStart(2, '0'); });
   }
   const safeFocus = ((dashFocus % apps.length) + apps.length) % apps.length;

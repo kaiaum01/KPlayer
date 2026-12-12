@@ -63,8 +63,9 @@ import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScr
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
-import { BLADE_COLUMNS, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import { BLADE_COLUMNS, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_YOUTUBE_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
 import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
+import { YouTubeScreen } from './components/YouTubeScreen';
 import { BootSplashScreen, type BootPreloadStatus } from './components/BootSplashScreen';
 import { AndroidPlayerApp } from './components/AndroidPlayerApp';
 import {
@@ -1796,6 +1797,10 @@ export default function App() {
         setScreen('podcast');
         return;
       }
+      if (blade && focus === BLADE_YOUTUBE_INDEX) {
+        setScreen('youtube');
+        return;
+      }
       const safe = blade && focus > BLADE_PODCAST_INDEX ? focus - 1 : focus;
       if (safe === 0) {
         setLibFavoritesOnly(false);
@@ -2427,6 +2432,11 @@ export default function App() {
         weatherRef.current?.handleButton(btn);
         return;
       }
+      if (screen === 'youtube') {
+        if (btn === 'A') setScreen('home');
+        return;
+      }
+
       if (screen === 'podcast') {
         podcastRef.current?.handleButton(btn);
         return;
@@ -5144,6 +5154,16 @@ export default function App() {
             )}
 
             {/* ==================== ONLINE RADIO (ADAPTIVE MODERN SKIN) ==================== */}
+            {screen === 'youtube' && (
+              <YouTubeScreen theme={theme} language={language} locationLabel={locationLabel}
+                onBack={() => setScreen('home')}
+                onLoad={() => {
+                  audioRef.current?.pause();
+                  videoRef.current?.pause();
+                }}
+              />
+            )}
+
             {screen === 'podcast' && (
               <PodcastScreen ref={podcastRef} theme={theme} language={language} locationLabel={locationLabel}
                 onBack={() => setScreen(podcastReturn)}

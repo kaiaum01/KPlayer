@@ -1,9 +1,13 @@
+import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
+from http.client import HTTPConnection
 from pathlib import Path
+from urllib.parse import urlencode
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ports", "kplayer")))
 
@@ -12,6 +16,45 @@ import wifi_transfer
 
 
 class WifiTransferTests(unittest.TestCase):
+    def test_file_manager_session(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            card = Path(tmp) / "card"
+            card.mkdir()
+            state = wifi_transfer.TransferState(card, Path(tmp) / "status.json", 8088, "123456")
+            with wifi_transfer.ThreadingHTTPServer(("127.0.0.1", 0), wifi_transfer._make_handler(state)) as server:
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+
+                def call(route, method="GET", body=None, pin="123456", **query):
+                    address = route + "?" + urlencode({"root": "K Player", **query})
+                    conn = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                    try:
+                        conn.request(method, address, body=body, headers={"X-KPlayer-Pin": pin})
+                        reply = conn.getresponse()
+                        return reply.status, reply.read()
+                    finally:
+                        conn.close()
+
+                try:
+                    self.assertEqual(call("/files", pin="000000")[0], 403)
+                    self.assertEqual(call("/files", path="..")[0], 400)
+                    self.assertEqual(call("/files", root="")[0], 200)
+                    self.assertEqual(call("/mkdir", "POST", name="Pasta teste")[0], 200)
+                    folder = {"path": "Pasta teste", "name": "dados.zip"}
+                    self.assertEqual(call("/send", "POST", b"abc", **folder)[0], 200)
+                    self.assertEqual(call("/send", "POST", b"new", **folder)[0], 409)
+                    status, listing = call("/files", path="Pasta teste")
+                    self.assertEqual(status, 200)
+                    self.assertEqual(json.loads(listing)["entries"], [{"name": "dados.zip", "dir": False, "size": 3}])
+                    self.assertEqual(call("/download", "POST", "pin=123456", pin="", **folder), (200, b"abc"))
+                    self.assertEqual(call("/rename", "POST", to="outro.zip", **folder)[0], 200)
+                    self.assertEqual(call("/remove", "POST", name="Pasta teste")[0], 400)
+                    self.assertEqual(call("/remove", "POST", path="Pasta teste", name="outro.zip")[0], 200)
+                    self.assertEqual(call("/remove", "POST", name="Pasta teste")[0], 200)
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=5)
+
     def test_qr_encoder_produces_valid_square_matrix(self):
         mat = wifi_transfer.encode_qr_matrix("http://192.168.1.42:8088/?p=123456")
         self.assertGreaterEqual(len(mat), 21)

@@ -207,8 +207,8 @@ static void draw_wifi_transfer(void) {
   wifi_transfer_poll();
   backdrop();
   draw_header("WI-FI TRANSFER");
-  label("Transferir arquivos via Wi-Fi", 20, 42, 22, textc, 420);
-  label("Envie músicas, vídeos, PDFs ou listas .m3u direto do celular na mesma rede",
+  label("Gerenciador de arquivos via Wi-Fi", 20, 42, 22, textc, 600);
+  label("Abra no PC ou no celular para navegar pelas pastas do cartão SD",
         20, 68, 12, muted, 600);
 
   /* Left card: Real QR code matrix */

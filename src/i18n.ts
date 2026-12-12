@@ -333,6 +333,10 @@ const DICTIONARY: Record<string, TranslationTuple> = {
   'Clássico 4:3': ['Classic 4:3', 'Clásico 4:3', 'Классика 4:3', 'Classique 4:3', 'Klassisch 4:3'],
   'R36S Plus 1:1 (720×720)': ['R36S Plus 1:1 (720×720)', 'R36S Plus 1:1 (720×720)', 'R36S Plus 1:1 (720×720)', 'R36S Plus 1:1 (720×720)', 'R36S Plus 1:1 (720×720)'],
   'Widescreen 16:9 (960×540)': ['Widescreen 16:9 (960×540)', 'Panorámica 16:9 (960×540)', 'Широкий 16:9 (960×540)', 'Écran large 16:9 (960×540)', 'Breitbild 16:9 (960×540)'],
+  'Vídeos online': ['Online videos', 'Vídeos en línea', 'Онлайн-видео', 'Vidéos en ligne', 'Onlinevideos'],
+  'Link ou ID do vídeo': ['Video link or ID', 'Enlace o ID del vídeo', 'Ссылка или ID видео', 'Lien ou ID de la vidéo', 'Videolink oder Video-ID'],
+  'Use um link ou ID válido do YouTube.': ['Use a valid YouTube link or ID.', 'Usa un enlace o ID válido de YouTube.', 'Введите действительную ссылку или ID YouTube.', 'Utilisez un lien ou un ID YouTube valide.', 'Gib einen gültigen YouTube-Link oder eine gültige ID ein.'],
+  'Abrir no YouTube': ['Open in YouTube', 'Abrir en YouTube', 'Открыть на YouTube', 'Ouvrir sur YouTube', 'Auf YouTube öffnen'],
 };
 
 export function tr(key: string, lang: LanguageCode): string {

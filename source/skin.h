@@ -329,18 +329,18 @@ static void draw_home_poster_text(int x, int y, int w, int h) {
       rect(dst.x, dst.y, dst.w, dst.h, (SDL_Color){0, 0, 0, 165});
     }
   }
-  int top = y + (h - 86) / 2;
+  int top = y + (h - 116) / 2;
   int tx = x + 16 + shift;
   int text_width = w - 32 - shift;
   int tag_offset = 0;
   if (poster.slide == 0) {
-    ring(tx + 10, top + 5, 5, 4, accent);
-    rounded_outline(tx, top + 5, 15, 7, 3, accent);
+    ring(tx + 10, top + 8, 5, 4, accent);
+    rounded_outline(tx, top + 8, 15, 7, 3, accent);
     tag_offset = 21;
   }
-  label(poster.tag, tx + tag_offset, top, 10, accent, text_width - tag_offset);
-  int lines = wrapped(poster.heading, tx, top + 17, text_width, 17, 19, 2, (SDL_Color){244, 246, 250, 255});
-  wrapped(poster.subtitle, tx, top + 21 + lines * 19, text_width, 10, 13, 2, (SDL_Color){210, 216, 228, 255});
+  label(poster.tag, tx + tag_offset, top, 17, accent, text_width - tag_offset);
+  int lines = wrapped(poster.heading, tx, top + 25, text_width, 23, 25, 2, (SDL_Color){244, 246, 250, 255});
+  wrapped(poster.subtitle, tx, top + 30 + lines * 25, text_width, 17, 18, 2, (SDL_Color){210, 216, 228, 255});
 }
 
 static void draw_home_redesigned(void) {
@@ -351,12 +351,13 @@ static void draw_home_redesigned(void) {
   const char *hub_names[HOME_BLADE_COUNT] = {
       tr("Músicas"),     tr("Vídeos"),   tr("Rádio Online"), "IPTV",
       tr("Notícias"),    tr("Casa Smart"), tr("Arquivos"),   tr("Clima"),
-      tr("Transferir via Wi-Fi"), tr("Opções"), tr("Podcasts")};
+      tr("Transferir via Wi-Fi"), tr("Opções"), tr("Podcasts"), "YouTube"};
   const char *hub_subs[HOME_BLADE_COUNT] = {
       tr("FLAC • MP3 • Letras"),   tr("MP4 • MKV • Legendas"),
       tr("Estações ao vivo"),      "Idiomas • Brasil Saimo",
       tr("Manchetes & Placar"),    tr("Tuya • Luzes & Tomadas"),
-      tr("Raiz • Editor • 7-Zip"), "Open-Meteo", tr("Arquivos"), tr("Temas"), tr("Feeds salvos")};
+      tr("Raiz • Editor • 7-Zip"), "Open-Meteo", tr("Arquivos"), tr("Temas"), tr("Feeds salvos"),
+      tr("Vídeos online")};
 
   bool blade = ui_style == KP_STYLE_BLADE;
   int count = blade ? HOME_BLADE_COUNT : HOME_HUB_COUNT;
@@ -405,7 +406,7 @@ static void draw_home_redesigned(void) {
   }
 
   /* Spotlight and player above the main menu. */
-  int hx = 14, hy = 50, hw = 408, hh = blade ? 112 : 138;
+  int hx = 14, hy = 50, hw = blade ? 372 : 408, hh = blade ? 166 : 138;
   SDL_Color hero_top = (ui_style == KP_STYLE_EDITORIAL)
                            ? (SDL_Color){29, 39, 61, 255}
                            : mix(elevated, accent, 0.26f);
@@ -417,11 +418,11 @@ static void draw_home_redesigned(void) {
   draw_home_poster_text(hx, hy, hw, hh);
 
   /* Right Now Playing Card */
-  int nx = 432, ny = 50, nw = 194, nh = hh;
+  int nx = hx + hw + 10, ny = hy, nw = W - nx - 14, nh = hh;
   panel_card(nx, ny, nw, nh, r);
   bool mini_video = blade && active && !playing_audio && !playing_radio;
   if (mini_video) {
-    int vx = nx + 8, vy = ny + 7, vw = nw - 16, vh = 72;
+    int vx = nx + 8, vy = ny + 8, vw = nw - 16, vh = nh - 48;
     rect(vx, vy, vw, vh, (SDL_Color){0, 0, 0, 255});
     refresh_video_texture();
     if (video_texture && texture_w > 0 && texture_h > 0) {
@@ -430,18 +431,21 @@ static void draw_home_redesigned(void) {
       SDL_Rect frame = {vx + (vw - w) / 2, vy + (vh - h) / 2, w, h};
       SDL_RenderCopy(renderer, video_texture, NULL, &frame);
     }
-    label(playing_iptv ? "IPTV" : tr("Vídeo"), vx + 2, ny + 83, 10, accent, 45);
-    label(media_name, vx + 48, ny + 83, 11, textc, vw - 50);
-    transport_icon(vx + 10, ny + 102, on ? KP_PAUSE : KP_PLAY, accent);
-    transport_icon(vx + vw - 10, ny + 102, KP_FULLSCREEN, textc);
+    label(playing_iptv ? "IPTV" : tr("Vídeo"), vx + 2, ny + nh - 35, 11, accent, 45);
+    label(media_name, vx + 48, ny + nh - 35, 12, textc, vw - 50);
+    transport_icon(vx + 10, ny + nh - 12, on ? KP_PAUSE : KP_PLAY, accent);
+    transport_icon(vx + vw - 10, ny + nh - 12, KP_FULLSCREEN, textc);
   } else {
-    art(nx + 12, ny + 14, 48);
+    int art_size = blade ? 72 : 48;
+    int caption_x = nx + art_size + 20;
+    int caption_width = nx + nw - caption_x - 12;
+    art(nx + 12, ny + 14, art_size);
     transport_icon(nx + nw - 23, ny + 22, on ? KP_PAUSE : KP_PLAY, accent);
-    label(active ? (title[0] ? title : media_name) : tr("Nada tocando"), nx + 68,
-          ny + 31, 13, textc, 114);
+    label(active ? (title[0] ? title : media_name) : tr("Nada tocando"), caption_x,
+          ny + (blade ? 42 : 31), blade ? 17 : 13, textc, caption_width);
     label(active ? (playing_podcast ? "Podcasts" : playing_radio ? tr("Rádio Online") :
                     artist[0] ? artist : "Local") : tr("Pronto"),
-          nx + 68, ny + 49, 10, muted, 114);
+          caption_x, ny + (blade ? 66 : 49), blade ? 13 : 10, muted, caption_width);
   }
   /* Progress bar + times */
   int bx = nx + 12, by = ny + nh - 42, bw = nw - 24;
@@ -526,6 +530,9 @@ static void draw_home_redesigned(void) {
         rect(ix + 2, y, 32, 2, ic);
         fill_circle(ix + (row == 1 ? 23 : 12), y + 1, 4, ic);
       }
+    } else if (i == HOME_YOUTUBE_ITEM) {
+      rounded_outline(ix + 1, iy + 5, 34, 25, 6, ic);
+      triangle(ix + 14, iy + 11, 13, ic);
     } else {
       icon(i == 6 ? 2 : (i == 1 || i == 3) ? 1 : 0, ix, iy, icon_size, ic);
     }

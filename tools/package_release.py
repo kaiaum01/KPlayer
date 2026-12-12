@@ -57,6 +57,7 @@ files = [
     runtime / "system_inject.py",
     runtime / "system_tools.py",
     runtime / "wifi_transfer.py",
+    runtime / "wifi_files.html",
     runtime / "tuya_ctl.py",
     runtime / "tuya.cfg.example",
     runtime / "pdf_ops.py",

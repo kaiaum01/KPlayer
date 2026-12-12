@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K Player — Arquivos via Wi-Fi</title>
+<style>
+  :root { color-scheme: dark; font: 15px system-ui, sans-serif; background: #10141a; color: #ecf1f7; }
+  body { max-width: 960px; margin: auto; padding: 24px 16px; }
+  [hidden] { display: none !important; }
+  h1 { font-size: 1.6rem; margin-top: 0; }
+  button, select, input { font: inherit; padding: .55rem .75rem; border: 1px solid #3a4654; border-radius: .4rem; background: #202832; color: inherit; }
+  button, select { cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  button[type="submit"], #send { background: #adeb80; color: #16240e; border-color: transparent; font-weight: 700; }
+  #login, .toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-bottom: .8rem; }
+  #path { overflow-wrap: anywhere; color: #adbccd; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: .55rem .35rem; text-align: left; border-bottom: 1px solid #303944; }
+  td:first-child { width: 100%; overflow-wrap: anywhere; }
+  td button { margin: .15rem; }
+  td:last-child { min-width: 9rem; }
+  @media (max-width: 500px) { th:nth-child(2), td:nth-child(2) { display: none; } }
+</style>
+</head>
+<body>
+<h1>Arquivos via Wi-Fi</h1>
+<form id="login">
+  <label for="pin">PIN exibido no R36S</label>
+  <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+  <button type="submit">Conectar</button>
+</form>
+<p id="message" role="status"></p>
+<main id="manager" hidden>
+  <fieldset id="actions">
+    <legend>Armazenamento</legend>
+    <div class="toolbar">
+      <select id="root" aria-label="Armazenamento"></select>
+      <button type="button" id="up">↑ Subir</button>
+      <button type="button" id="mkdir">Nova pasta</button>
+      <button type="button" id="send">Enviar arquivos</button>
+      <input id="files" type="file" multiple hidden>
+    </div>
+    <p id="path"></p>
+    <table><thead><tr><th>Nome</th><th>Tamanho</th><th>Ações</th></tr></thead><tbody id="items"></tbody></table>
+  </fieldset>
+</main>
+<iframe name="download" title="Download" hidden></iframe>
+<script>
+  const byId = id => document.getElementById(id);
+  const root = byId('root');
+  const message = byId('message');
+  const files = byId('files');
+  let pin = '';
+  let folders = [];
+
+  function url(action, extra = {}) {
+    return action + '?' + new URLSearchParams({root: root.value, path: folders.join('/'), ...extra});
+  }
+
+  async function request(address, method = 'GET', body) {
+    const response = await fetch(address, {method, body, headers: {'X-KPlayer-Pin': pin}});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    return result;
+  }
+
+  async function perform(operation) {
+    byId('actions').disabled = true;
+    message.textContent = '';
+    try {
+      await operation();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      byId('actions').disabled = false;
+    }
+  }
+
+  function button(parent, label, action) {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.textContent = label;
+    control.onclick = action;
+    parent.append(control);
+  }
+
+  function download(name) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url('/download', {name});
+    form.target = 'download';
+    const field = document.createElement('input');
+    field.type = 'hidden';
+    field.name = 'pin';
+    field.value = pin;
+    form.append(field);
+    document.body.append(form);
+    form.submit();
+    form.remove();
+  }
+
+  async function list() {
+    const {entries} = await request(url('/files'));
+    byId('path').textContent = [root.value, ...folders].join(' / ');
+    byId('up').disabled = folders.length === 0;
+    const items = byId('items');
+    items.replaceChildren();
+    for (const item of entries) {
+      const row = items.insertRow();
+      const name = row.insertCell();
+      if (item.dir) {
+        button(name, '📁 ' + item.name, () => perform(async () => {
+          folders.push(item.name);
+          try { await list(); } catch (error) { folders.pop(); throw error; }
+        }));
+      } else {
+        name.textContent = item.name;
+      }
+      row.insertCell().textContent = item.dir ? '' : new Intl.NumberFormat('pt-BR').format(item.size) + ' B';
+      const actions = row.insertCell();
+      if (!item.dir) button(actions, 'Baixar', () => download(item.name));
+      button(actions, 'Renomear', () => {
+        const to = prompt('Novo nome', item.name);
+        if (!to || to === item.name) return;
+        perform(async () => { await request(url('/rename', {name: item.name, to}), 'POST'); await list(); });
+      });
+      button(actions, 'Excluir', () => {
+        if (!confirm('Excluir ' + item.name + '? Pastas precisam estar vazias.')) return;
+        perform(async () => { await request(url('/remove', {name: item.name}), 'POST'); await list(); });
+      });
+    }
+    if (!entries.length) {
+      const cell = items.insertRow().insertCell();
+      cell.colSpan = 3;
+      cell.textContent = 'Pasta vazia';
+    }
+  }
+
+  byId('login').onsubmit = event => {
+    event.preventDefault();
+    perform(async () => {
+      pin = byId('pin').value;
+      const {roots} = await request('/files');
+      root.replaceChildren(...roots.map(name => new Option(name, name)));
+      await list();
+      byId('login').hidden = true;
+      byId('manager').hidden = false;
+    });
+  };
+  root.onchange = () => perform(async () => {
+    folders = [];
+    byId('items').replaceChildren();
+    byId('path').textContent = root.value;
+    byId('up').disabled = true;
+    await list();
+  });
+  byId('up').onclick = () => perform(async () => {
+    const previous = folders.pop();
+    try { await list(); } catch (error) { folders.push(previous); throw error; }
+  });
+  byId('mkdir').onclick = () => {
+    const name = prompt('Nome da nova pasta');
+    if (name) perform(async () => { await request(url('/mkdir', {name}), 'POST'); await list(); });
+  };
+  byId('send').onclick = () => files.click();
+  files.onchange = () => perform(async () => {
+    const batch = Array.from(files.files);
+    const failures = [];
+    files.value = '';
+    for (const [index, file] of batch.entries()) {
+      message.textContent = 'Enviando ' + (index + 1) + '/' + batch.length + ' · ' + file.name;
+      try {
+        await request(url('/send', {name: file.name}), 'POST', file);
+      } catch (error) {
+        failures.push(file.name + ' — ' + error.message);
+      }
+    }
+    await list();
+    message.textContent = failures.length ? failures.join(' · ') : batch.length + ' arquivo(s) enviado(s).';
+  });
+  const fromQR = new URLSearchParams(location.search).get('p');
+  if (fromQR && /^[0-9]{6}$/.test(fromQR)) {
+    history.replaceState(null, '', '/');
+    byId('pin').value = fromQR;
+    byId('login').requestSubmit();
+  }
+</script>
+</body>
+</html>

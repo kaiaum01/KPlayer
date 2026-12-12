@@ -1327,7 +1327,8 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_HUB_COUNT (2 * HOME_HUB_COLUMNS)
 #define HOME_BLADE_COLUMNS 4
 #define HOME_BLADE_PAGE_SIZE (2 * HOME_BLADE_COLUMNS)
-#define HOME_BLADE_COUNT (HOME_HUB_COUNT + 1)
+#define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 1)
+#define HOME_BLADE_COUNT (HOME_YOUTUBE_ITEM + 1)
 #define HOME_ORIGINAL_COLUMNS 4
 #define HOME_ORIGINAL_COUNT (2 * HOME_ORIGINAL_COLUMNS)
 static int blade_hub_item(int tile) {
@@ -1410,6 +1411,29 @@ static void football_open(void);
 #include "football.h"
 #include "tuya.h"
 #include "file_manager.h"
+
+static void open_youtube_addon(void) {
+  static const char *const launchers[] = {
+    "../PilasTube.sh",
+    "/roms/ports/PilasTube.sh",
+    "/roms2/ports/PilasTube.sh",
+    "/storage/roms/ports/PilasTube.sh",
+  };
+  char path[PATH_MAX];
+  struct stat info;
+  for (size_t i = 0; i < sizeof(launchers) / sizeof(launchers[0]); i++) {
+    if (!realpath(launchers[i], path) || stat(path, &info) != 0 ||
+        !S_ISREG(info.st_mode) || access(path, R_OK) != 0)
+      continue;
+    snprintf(fm_exec_target_path, sizeof(fm_exec_target_path), "%s", path);
+    fm_exec_is_script = true;
+    fm_exec_use_handoff = true;
+    fm_exec_keep_bg_audio = false;
+    running = 0;
+    return;
+  }
+  notify(tr("Instale o PilasTube na pasta ports."));
+}
 #include "bg_miniplayer.h"
 #include "updater.h"
 #include "weather.h"
@@ -3075,6 +3099,8 @@ static void key(SDL_Keycode k, bool repeat) {
           open_options();
         } else if (df == HOME_HUB_COUNT) {
           podcast_open(3);
+        } else if (df == HOME_YOUTUBE_ITEM) {
+          open_youtube_addon();
         }
       } else if (k == SDLK_SPACE && !repeat) {
         weather_open(3);

@@ -1,25 +1,13 @@
 #!/usr/bin/env python3
-"""Local LAN Wi-Fi File Transfer server for KPlayer R36S (v2.1.7+).
-
-Serves a clean mobile-friendly web page on the console's local network so the
-user can upload music, videos, PDFs, playlists (.m3u), or IPTV lists straight
-from a phone browser without removing the SD card.
-
-Security safeguards:
-  - Per-session random 6-digit PIN verified on every POST upload
-  - Strict destination category allowlist + Path.resolve() confinement
-  - Filename sanitization + media/config extension allowlist
-  - Streaming writes in 64 KiB chunks with a hard 512 MiB upload cap
-  - All rendered filenames escaped (no raw HTML injection)
-"""
+"""PIN-protected file manager for the R36S storage volumes on the local network."""
 from __future__ import annotations
 
 import argparse
-import html
 import json
 import os
 import re
 import secrets
+import shutil
 import signal
 import socket
 import sys
@@ -29,7 +17,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 DEFAULT_PORT = 8088
 MAX_UPLOAD_BYTES = 512 * 1024 * 1024  # 512 MiB
@@ -116,6 +104,33 @@ def safe_target_path(base_dir: Path, raw_filename: str) -> Path:
     base_prefix = str(base_resolved) + os.sep
     if not str(target).startswith(base_prefix):
         raise ValueError("Caminho de destino fora da pasta permitida.")
+    return target
+
+
+def storage_roots(gamedir: Path) -> dict[str, Path]:
+    roots = {"K Player": gamedir}
+    for label, path in (("Cartão SD 1", "/roms"), ("Cartão SD 2", "/roms2"),
+                        ("Armazenamento", "/storage/roms")):
+        volume = Path(path)
+        if volume.is_dir() and volume.resolve() not in roots.values():
+            roots[label] = volume.resolve()
+    return roots
+
+
+def checked_name(name: str) -> str:
+    if (name in {"", ".", ".."} or len(name.encode("utf-8")) > 255
+            or Path(name).name != name
+            or any(ch in '/\\' or ord(ch) < 32 or ord(ch) == 127 for ch in name)):
+        raise ValueError("Nome de arquivo ou pasta inválido.")
+    return name
+
+
+def storage_path(root: Path, relative: str) -> Path:
+    target = root
+    for part in relative.split("/") if relative else ():
+        target = target / checked_name(part)
+        if target.is_symlink():
+            raise ValueError("Links simbólicos não estão disponíveis.")
     return target
 
 
@@ -304,9 +319,15 @@ class TransferState:
         self.url = f"http://{self.ip}:{self.port}"
         self.qr = encode_qr_matrix(f"{self.url}/?p={self.pin}")
         self.dirs = resolve_category_dirs(self.gamedir)
+        self.roots = storage_roots(self.gamedir)
         self.lock = threading.Lock()
+        self.pin_lock = threading.Lock()
+        self.pin_failures = 0
+        self.pin_retry_after = 0.0
+        self.files_lock = threading.Lock()
         self.uploaded: list[dict[str, Any]] = []
         self.running = True
+        self.page = Path(__file__).with_name("wifi_files.html").read_bytes()
         self.write_status()
 
     def record_upload(self, category: str, filename: str, size_bytes: int) -> None:
@@ -344,127 +365,10 @@ class TransferState:
             pass
 
 
-def _render_upload_page(state: TransferState, prefill_pin: str = "") -> bytes:
-    safe_url = html.escape(state.url)
-    safe_pin = html.escape(prefill_pin if re.fullmatch(r"\d{6}", prefill_pin) else "")
-    opts = "\n".join(
-        f'<option value="{html.escape(k)}">{html.escape(label)}</option>'
-        for k, label in CATEGORY_LABELS.items()
-    )
-    with state.lock:
-        recent_items = "".join(
-            f'<li><span>{html.escape(u["name"])}</span>'
-            f'<small>{html.escape(CATEGORY_LABELS.get(u["category"], u["category"]))} · '
-            f'{u["size"] // 1024} KB</small></li>'
-            for u in state.uploaded[:10]
-        )
-    if not recent_items:
-        recent_items = '<li class="empty">Nenhum arquivo enviado nesta sessão ainda.</li>'
-
-    doc = f"""<!doctype html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KPlayer R36S — Enviar arquivos via Wi-Fi</title>
-<style>
-  :root {{ color-scheme: dark; }}
-  * {{ box-sizing: border-box; }}
-  body {{ margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b0f17; color: #f3f6fb; padding: 18px; }}
-  .wrap {{ max-width: 520px; margin: 0 auto; }}
-  h1 {{ font-size: 20px; margin: 0 0 4px; }}
-  .sub {{ color: #9aa7bc; font-size: 13px; margin-bottom: 18px; }}
-  .card {{ background: #141b29; border: 1px solid #243047; border-radius: 14px; padding: 16px; margin-bottom: 14px; }}
-  label {{ display: block; font-size: 13px; color: #b8c4d9; margin-bottom: 6px; font-weight: 600; }}
-  input, select, button {{ width: 100%; font-size: 15px; border-radius: 10px; padding: 11px 12px; }}
-  input, select {{ background: #0e1420; color: #f3f6fb; border: 1px solid #2c3a54; margin-bottom: 12px; }}
-  button {{ background: #1db954; color: #08120c; border: 0; font-weight: 700; cursor: pointer; }}
-  button:disabled {{ opacity: 0.55; }}
-  .bar {{ height: 7px; border-radius: 99px; background: #1f2a3e; overflow: hidden; margin-top: 12px; display: none; }}
-  .bar > div {{ height: 100%; width: 0%; background: #1db954; transition: width 0.12s; }}
-  .msg {{ font-size: 13px; margin-top: 10px; min-height: 18px; color: #9ae6b4; }}
-  .msg.err {{ color: #fca5a5; }}
-  ul {{ list-style: none; padding: 0; margin: 0; }}
-  li {{ display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid #1e283b; font-size: 13px; }}
-  li:last-child {{ border-bottom: 0; }}
-  li.empty {{ color: #8c99af; }}
-  small {{ color: #8c99af; white-space: nowrap; }}
-</style>
-</head>
-<body>
-<div class="wrap">
-  <h1>KPlayer R36S · Transferência Wi-Fi</h1>
-  <div class="sub">Console em {safe_url} · Envie músicas, vídeos, PDFs ou listas .m3u direto do celular.</div>
-  <div class="card">
-    <label for="pin">Código PIN (exibido na tela do R36S)</label>
-    <input id="pin" type="text" inputmode="numeric" maxlength="6" placeholder="Ex: 123456" value="{safe_pin}" autocomplete="off">
-    <label for="cat">Pasta de destino</label>
-    <select id="cat">{opts}</select>
-    <label for="files">Selecionar arquivos</label>
-    <input id="files" type="file" multiple>
-    <button id="sendBtn" type="button">Enviar para o R36S</button>
-    <div class="bar" id="bar"><div id="fill"></div></div>
-    <div class="msg" id="msg"></div>
-  </div>
-  <div class="card">
-    <label>Enviados nesta sessão</label>
-    <ul id="recent">{recent_items}</ul>
-  </div>
-</div>
-<script>
-const btn = document.getElementById('sendBtn');
-const msg = document.getElementById('msg');
-const bar = document.getElementById('bar');
-const fill = document.getElementById('fill');
-btn.addEventListener('click', async () => {{
-  const pin = document.getElementById('pin').value.trim();
-  const cat = document.getElementById('cat').value;
-  const files = document.getElementById('files').files;
-  msg.className = 'msg';
-  if (!/^\\d{{6}}$/.test(pin)) {{ msg.className = 'msg err'; msg.textContent = 'Digite o código PIN de 6 dígitos mostrado no R36S.'; return; }}
-  if (!files || !files.length) {{ msg.className = 'msg err'; msg.textContent = 'Selecione pelo menos um arquivo.'; return; }}
-  btn.disabled = true;
-  bar.style.display = 'block';
-  let okCount = 0;
-  for (let i = 0; i < files.length; i++) {{
-    const f = files[i];
-    fill.style.width = Math.round(((i + 0.2) / files.length) * 100) + '%';
-    msg.textContent = 'Enviando (' + (i + 1) + '/' + files.length + '): ' + f.name;
-    try {{
-      const res = await fetch('/upload?category=' + encodeURIComponent(cat) + '&filename=' + encodeURIComponent(f.name), {{
-        method: 'POST',
-        headers: {{ 'X-KPlayer-Pin': pin, 'Content-Type': 'application/octet-stream' }},
-        body: f
-      }});
-      const data = await res.json().catch(() => ({{}}));
-      if (!res.ok || !data.ok) {{
-        msg.className = 'msg err';
-        msg.textContent = data.error || ('Falha ao enviar ' + f.name);
-        btn.disabled = false;
-        return;
-      }}
-      okCount++;
-      fill.style.width = Math.round(((i + 1) / files.length) * 100) + '%';
-    }} catch (e) {{
-      msg.className = 'msg err';
-      msg.textContent = 'Erro de conexão com o console.';
-      btn.disabled = false;
-      return;
-    }}
-  }}
-  msg.textContent = okCount + ' arquivo(s) enviado(s) com sucesso!';
-  btn.disabled = false;
-  setTimeout(() => location.reload(), 900);
-}});
-</script>
-</body>
-</html>
-"""
-    return doc.encode("utf-8")
-
-
 def _make_handler(state: TransferState):
     class Handler(BaseHTTPRequestHandler):
+        timeout = 30
+
         def log_message(self, fmt: str, *args: Any) -> None:
             return
 
@@ -477,8 +381,70 @@ def _make_handler(state: TransferState):
             self.end_headers()
             self.wfile.write(body)
 
+        def _verified(self, pin: str) -> bool:
+            with state.pin_lock:
+                now = time.monotonic()
+                if now >= state.pin_retry_after:
+                    state.pin_failures = 0
+                    state.pin_retry_after = now + 30
+                limited = state.pin_failures >= 10
+                if not limited:
+                    if re.fullmatch(r"[0-9]{6}", pin) and secrets.compare_digest(pin, state.pin):
+                        return True
+                    state.pin_failures += 1
+            if limited:
+                self._send_json(HTTPStatus.TOO_MANY_REQUESTS,
+                                {"ok": False, "error": "Muitas tentativas. Aguarde 30 segundos."})
+                return False
+            self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "PIN incorreto."})
+            return False
+
+        def _problem(self, exc: Exception) -> None:
+            if isinstance(exc, ValueError):
+                code, message = HTTPStatus.BAD_REQUEST, str(exc)
+            elif isinstance(exc, FileNotFoundError):
+                code, message = HTTPStatus.NOT_FOUND, "Arquivo ou pasta não encontrado."
+            elif isinstance(exc, FileExistsError):
+                code, message = HTTPStatus.CONFLICT, "Já existe um item com esse nome."
+            elif isinstance(exc, PermissionError):
+                code, message = HTTPStatus.FORBIDDEN, "Acesso negado nesta pasta."
+            else:
+                code, message = HTTPStatus.BAD_REQUEST, "Operação indisponível. Verifique a pasta e o espaço livre."
+            self._send_json(code, {"ok": False, "error": message})
+
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
+            if parsed.path == "/files":
+                if not self._verified(self.headers.get("X-KPlayer-Pin", "")):
+                    return
+                qs = parse_qs(parsed.query)
+                root = qs.get("root", [""])[0]
+                if not root:
+                    self._send_json(HTTPStatus.OK, {"roots": list(state.roots)})
+                    return
+                try:
+                    if root not in state.roots:
+                        raise ValueError("Cartão inválido.")
+                    with state.files_lock:
+                        folder = storage_path(state.roots[root], qs.get("path", [""])[0])
+                        entries = []
+                        with os.scandir(folder) as contents:
+                            for entry in contents:
+                                try:
+                                    checked_name(entry.name)
+                                    if entry.is_dir(follow_symlinks=False):
+                                        entries.append({"name": entry.name, "dir": True})
+                                    elif entry.is_file(follow_symlinks=False):
+                                        entries.append({"name": entry.name, "dir": False,
+                                                        "size": entry.stat(follow_symlinks=False).st_size})
+                                except (OSError, ValueError):
+                                    continue
+                        entries.sort(key=lambda entry: (not entry["dir"], entry["name"].casefold()))
+                except (OSError, ValueError) as exc:
+                    self._problem(exc)
+                    return
+                self._send_json(HTTPStatus.OK, {"entries": entries})
+                return
             if parsed.path == "/status":
                 with state.lock:
                     self._send_json(
@@ -489,25 +455,27 @@ def _make_handler(state: TransferState):
             if parsed.path != "/":
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
-            qs = parse_qs(parsed.query)
-            pin_prefill = (qs.get("p") or [""])[0]
-            page = _render_upload_page(state, prefill_pin=pin_prefill)
+            page = state.page
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
             self.end_headers()
             self.wfile.write(page)
 
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
+            if parsed.path in {"/download", "/mkdir", "/rename", "/remove", "/send"}:
+                self._manage(parsed.path, parse_qs(parsed.query))
+                return
             if parsed.path != "/upload":
                 self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Rota inválida."})
                 return
 
             pin_hdr = (self.headers.get("X-KPlayer-Pin") or "").strip()
-            if not secrets.compare_digest(pin_hdr, state.pin):
-                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "PIN incorreto."})
+            if not self._verified(pin_hdr):
                 return
 
             qs = parse_qs(parsed.query)
@@ -529,17 +497,88 @@ def _make_handler(state: TransferState):
                 )
                 return
 
-            try:
-                dest = safe_target_path(state.dirs[category], raw_name)
-            except ValueError as exc:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
-                return
+            with state.files_lock:
+                try:
+                    dest = safe_target_path(state.dirs[category], raw_name)
+                except (OSError, ValueError) as exc:
+                    self._problem(exc)
+                    return
+                self._receive(dest, content_len, category, replace=True)
 
-            part_path = dest.with_name(f".{dest.name}.{secrets.token_hex(4)}.part")
+        def _manage(self, action: str, qs: dict[str, list[str]]) -> None:
+            pin = self.headers.get("X-KPlayer-Pin", "")
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if action == "/download" and 0 < length <= 32:
+                    form = parse_qs(self.rfile.read(length).decode("ascii"))
+                    pin = form.get("pin", [""])[0]
+            except ValueError:
+                self._problem(ValueError("Solicitação inválida."))
+                return
+            if not self._verified(pin):
+                return
+            root = state.roots.get(qs.get("root", [""])[0])
+            if root is None:
+                self._problem(ValueError("Cartão inválido."))
+                return
+            try:
+                with state.files_lock:
+                    folder = storage_path(root, qs.get("path", [""])[0])
+                    if not folder.is_dir():
+                        raise FileNotFoundError
+                    item = folder / checked_name(qs.get("name", [""])[0])
+                    if item.is_symlink():
+                        raise ValueError("Links simbólicos não estão disponíveis.")
+                    if action == "/download":
+                        if not item.is_file():
+                            raise FileNotFoundError
+                        source = item.open("rb")
+                    elif action == "/send":
+                        if not 0 <= length <= MAX_UPLOAD_BYTES or self.headers.get("Content-Length") is None:
+                            self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                                            {"ok": False, "error": "O limite por arquivo é de 512 MiB."})
+                            return
+                        self._receive(item, length, root.name, replace=False)
+                        return
+                    elif action == "/mkdir":
+                        item.mkdir()
+                    elif action == "/rename":
+                        dest = folder / checked_name(qs.get("to", [""])[0])
+                        if dest.exists() or dest.is_symlink():
+                            raise FileExistsError
+                        item.rename(dest)
+                    elif item.is_dir():
+                        item.rmdir()
+                    else:
+                        item.unlink()
+            except (OSError, ValueError) as exc:
+                self._problem(exc)
+                return
+            if action == "/download":
+                with source:
+                    try:
+                        self.send_response(HTTPStatus.OK)
+                        self.send_header("Content-Type", "application/octet-stream")
+                        self.send_header("X-Content-Type-Options", "nosniff")
+                        self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(item.name))
+                        self.send_header("Content-Length", str(os.fstat(source.fileno()).st_size))
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        shutil.copyfileobj(source, self.wfile, CHUNK_SIZE)
+                    except OSError:
+                        pass
+                return
+            self._send_json(HTTPStatus.OK, {"ok": True})
+
+        def _receive(self, dest: Path, content_len: int, category: str, *, replace: bool) -> None:
+            if not replace and dest.exists():
+                self._problem(FileExistsError())
+                return
+            part_path = dest.with_name(f".kplayer-{secrets.token_hex(12)}.part")
             remaining = content_len
             written = 0
             try:
-                with part_path.open("wb") as out:
+                with part_path.open("xb") as out:
                     while remaining > 0:
                         chunk = self.rfile.read(min(CHUNK_SIZE, remaining))
                         if not chunk:
