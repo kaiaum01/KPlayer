@@ -10,6 +10,7 @@ import {
   Podcast,
   Radio,
   Sliders,
+  Trophy,
   Tv,
   SquarePlay,
   Wifi,
@@ -33,7 +34,7 @@ export interface HubAppItem {
   num: string;
   name: string;
   sub: string;
-  icon: 'music' | 'video' | 'radio' | 'podcast' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'options';
+  icon: 'music' | 'video' | 'radio' | 'podcast' | 'football' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'options';
 }
 
 export const HOME_HUB_COLUMNS = 5;
@@ -41,7 +42,8 @@ export const HOME_HUB_COUNT = 2 * HOME_HUB_COLUMNS;
 export const BLADE_COLUMNS = 4;
 export const BLADE_PAGE_SIZE = 2 * BLADE_COLUMNS;
 export const BLADE_PODCAST_INDEX = 3;
-export const BLADE_YOUTUBE_INDEX = HOME_HUB_COUNT + 1;
+export const BLADE_FOOTBALL_INDEX = HOME_HUB_COUNT + 1;
+export const BLADE_YOUTUBE_INDEX = HOME_HUB_COUNT + 2;
 export const BLADE_HUB_COUNT = BLADE_YOUTUBE_INDEX + 1;
 const POSTER_ROTATION_MS = 5 * 60_000;
 const POSTER_BACKGROUND = '/assets/previews/cinema_still.jpg';
@@ -73,14 +75,14 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       id: 'iptv',
       num: '04',
       name: 'IPTV',
-      sub: tr('Idiomas · Brasil Saimo', language),
+      sub: 'Saimo TV · IPTV-Org',
       icon: 'iptv',
     },
     {
       id: 'news',
       num: '05',
       name: tr('Notícias', language),
-      sub: tr('Manchetes & Placar', language),
+      sub: tr('Manchetes do dia', language),
       icon: 'news',
     },
     {
@@ -135,6 +137,7 @@ function HubIcon({
   if (kind === 'video') return <Film style={style} strokeWidth={2} />;
   if (kind === 'radio') return <Radio style={style} strokeWidth={2} />;
   if (kind === 'podcast') return <Podcast style={style} strokeWidth={2} />;
+  if (kind === 'football') return <Trophy style={style} strokeWidth={2} />;
   if (kind === 'youtube') return <SquarePlay style={style} strokeWidth={2} />;
   if (kind === 'iptv') return <Tv style={style} strokeWidth={2} />;
   if (kind === 'news') return <Newspaper style={style} strokeWidth={2} />;
@@ -173,65 +176,27 @@ function surfaceStyle(theme: KpTheme): React.CSSProperties {
 
 export function RedesignedFooterStrip({
   theme,
-  hints,
   toast,
 }: {
   theme: KpTheme;
   hints: Array<{ k: string; l: string }>;
   toast?: string | null;
 }) {
-  const isCinema = theme.uiStyle === 'cinema';
+  if (!toast) return null;
   return (
     <div
       style={{
         height: 32,
-        backgroundColor: isCinema ? rgbToRgba(theme.panel, 0.72) : theme.panel,
-        borderTop: `1px solid ${themeHairline(theme)}`,
-        ...(isCinema ? { backdropFilter: 'blur(14px)' } : {}),
+        borderRadius: 14,
+        backgroundColor: theme.elevated,
+        color: theme.accent,
+        border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
+        boxShadow: `0 4px 18px ${rgbToRgba(theme.bg, 0.55)}`,
+        bottom: 12,
       }}
-      className="w-full px-3.5 flex items-center justify-between gap-2 shrink-0 relative z-20"
+      className="kp-toast-in absolute left-4 right-4 max-w-[520px] mx-auto z-30 flex items-center justify-center text-[12px] font-semibold px-4 pointer-events-none"
     >
-      {toast ? (
-        <div style={{ color: theme.accent }} className="text-[11px] font-semibold truncate">
-          {toast}
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 overflow-hidden">
-          {hints.map((h) => {
-            const keyLabel = h.k === 'D-Pad' ? 'DIR' : h.k;
-            const isRound = keyLabel.length <= 1;
-            return (
-              <span key={h.k} className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold shrink-0 whitespace-nowrap">
-                <span
-                  style={{
-                    backgroundColor: isRound
-                      ? rgbToRgba(theme.accent, 0.16)
-                      : isCinema
-                      ? rgbToRgba(theme.elevated, 0.9)
-                      : theme.elevated,
-                    color: theme.accent,
-                    border: `1px solid ${rgbToRgba(theme.accent, isRound ? 0.55 : 0.35)}`,
-                    minWidth: isRound ? 19 : 26,
-                    height: 19,
-                  }}
-                  className={`inline-flex items-center justify-center text-[9.5px] font-extrabold tracking-tight leading-none ${
-                    isRound ? 'rounded-full px-1' : 'rounded-md px-1.5'
-                  }`}
-                >
-                  {keyLabel}
-                </span>
-                <span style={{ color: theme.muted }}>{h.l}</span>
-              </span>
-            );
-          })}
-        </div>
-      )}
-      <span
-        style={{ color: theme.muted }}
-        className="text-[10.5px] font-mono shrink-0 hidden @min-[480px]:inline"
-      >
-        R36S · {theme.name}
-      </span>
+      <span className="truncate">{toast}</span>
     </div>
   );
 }
@@ -286,6 +251,7 @@ export function RedesignedHomeView({
       id: 'podcast', num: '', name: 'Podcasts', sub: tr('Episódios', language),
       icon: 'podcast',
     });
+    apps.push({ id: 'football', num: '', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
     apps.push({ id: 'youtube', num: '', name: 'YouTube', sub: tr('Vídeos online', language), icon: 'youtube' });
     apps.forEach((app, index) => { app.num = String(index + 1).padStart(2, '0'); });
   }

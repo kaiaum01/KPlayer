@@ -1367,13 +1367,18 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_HUB_COUNT (2 * HOME_HUB_COLUMNS)
 #define HOME_BLADE_COLUMNS 4
 #define HOME_BLADE_PAGE_SIZE (2 * HOME_BLADE_COLUMNS)
-#define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 1)
+#define HOME_PODCAST_ITEM HOME_HUB_COUNT
+#define HOME_FOOTBALL_ITEM (HOME_HUB_COUNT + 1)
+#define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 2)
 #define HOME_BLADE_COUNT (HOME_YOUTUBE_ITEM + 1)
 #define HOME_ORIGINAL_COLUMNS 5
 #define HOME_ORIGINAL_COUNT (2 * HOME_ORIGINAL_COLUMNS)
 static int blade_hub_item(int tile) {
-  if (tile == 3) return HOME_HUB_COUNT;
-  return tile > 3 ? tile - 1 : tile;
+  if (tile == 3) return HOME_PODCAST_ITEM;
+  if (tile >= 4 && tile <= 10) return tile - 1;
+  if (tile == 11) return HOME_FOOTBALL_ITEM;
+  if (tile == 12) return HOME_YOUTUBE_ITEM;
+  return tile;
 }
 #include "skin.h"
 typedef struct {
@@ -3126,8 +3131,10 @@ static void key(SDL_Keycode k, bool repeat) {
           wifi_transfer_open(3);
         } else if (df == 9) {
           open_options();
-        } else if (df == HOME_HUB_COUNT) {
+        } else if (df == HOME_PODCAST_ITEM) {
           podcast_open(3);
+        } else if (df == HOME_FOOTBALL_ITEM) {
+          football_open();
         } else if (df == HOME_YOUTUBE_ITEM) {
           open_youtube_addon();
         }

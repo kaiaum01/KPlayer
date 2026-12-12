@@ -1,5 +1,14 @@
 # Changelog
 
+## v3.0.4 — Console Blade Polido, Saimo TV Primeiro, Player de Podcasts Completo & Menu Sem Duplicata
+
+- **Interface mais limpa sem barra de atalhos inferior:** barra de botões/atalhos removida de todas as telas e menus do R36S e da Preview Web, mantendo apenas notificações flutuantes (toasts) e liberando mais espaço para listas e players.
+- **Player de Vídeos e IPTV modernizados para o v3:** controles de vídeo em cartão escuro translúcido com borda de destaque; IPTV com abas segmentadas, barras laterais de foco, cartão de detalhes com botão **Assistir** em destaque e grade EPG mais clara.
+- **Saimo TV em primeiro no IPTV:** a aba **Saimo TV** passa a ser a primeira aba e padrão ao abrir o IPTV tanto no R36S quanto na Preview Web, seguida por IPTV-Org, Filmes, Séries e Usuário.
+- **Podcasts ampliados + player igual ao de música:** catálogo expandido para 14 podcasts brasileiros verificados (com `feedUrl` de fallback) e novo **Player de Episódios** dedicado em tela cheia ao escolher um episódio, com capa grande, visualizador, barra de progresso, tempo decorrido/total e controles Prev / `-10s` / Play-Pause / `+10s` / Próximo.
+- **Ícones do Console Blade alinhados à interface Web:** ícones vetoriais da tela inicial do R36S redesenhados para espelhar fielmente os ícones da interface Web.
+- **Correção da duplicata de Podcasts no menu:** corrigido o mapeamento do menu Console Blade que exibia dois atalhos de Podcasts; agora há **Podcasts** na posição 4 e **Placar da Bola** (com YouTube ao lado) nos atalhos finais.
+
 ## v3.0.3 — Console Blade Único, Legendas com Botões, Podcasts Corrigidos, Player de Vídeos & Tipografia Mais Densa
 
 - **Console Blade único por enquanto:** o KPlayer passa a usar exclusivamente o tema **Console Blade** (padrão original a partir da versão 3) no R36S e na Preview Web, ocultando o seletor de temas nas telas de Boas-vindas e Opções.

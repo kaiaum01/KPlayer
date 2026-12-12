@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Mic, Pause, Play, RefreshCw, RotateCcw, RotateCw } from 'lucide-react';
+import { ArrowLeft, Mic, Pause, Play, RefreshCw, RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-react';
 import { HeaderBar } from './HeaderBar';
 import {
   AudioVisualizer,
@@ -36,6 +36,13 @@ interface Props {
   onTogglePlayback: () => void;
 }
 
+interface ActivePlayerContext {
+  show: PodcastResult;
+  episode: PodcastResult;
+  episodes: PodcastResult[];
+  index: number;
+}
+
 export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function PodcastScreen(
   {
     theme,
@@ -60,6 +67,8 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
   const [selection, setSelection] = useState(0);
   const [reloadTick, setReloadTick] = useState(0);
   const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [playerOpen, setPlayerOpen] = useState(false);
+  const [playerCtx, setPlayerCtx] = useState<ActivePlayerContext | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -89,32 +98,85 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
     return () => controller.abort();
   }, [show, term, reloadTick]);
 
-  const open = (item: PodcastResult) => {
+  const startEpisode = (item: PodcastResult, index: number, targetShow: PodcastResult, epList: PodcastResult[]) => {
+    if (!item.url) return;
+    setPlayerCtx({ show: targetShow, episode: item, episodes: epList, index });
+    setPlayerOpen(true);
+    if (activeEpisode && activeEpisode.id === `podcast-${item.id}`) {
+      return;
+    }
+    onPlay(item, targetShow.title);
+  };
+
+  const open = (item: PodcastResult, index = selection) => {
     if (!show) {
       setShow(item);
       return;
     }
     if (activeEpisode && activeEpisode.id === `podcast-${item.id}`) {
-      onTogglePlayback();
+      setPlayerCtx({ show, episode: item, episodes: results, index });
+      setPlayerOpen(true);
       return;
     }
-    if (item.url) onPlay(item, show.title);
+    startEpisode(item, index, show, results);
+  };
+
+  const stepEpisode = (delta: number) => {
+    if (!playerCtx || playerCtx.episodes.length === 0) return;
+    const len = playerCtx.episodes.length;
+    const nextIdx = (playerCtx.index + delta + len) % len;
+    const nextEp = playerCtx.episodes[nextIdx];
+    if (!nextEp?.url) return;
+    setSelection(nextIdx);
+    setPlayerCtx({ ...playerCtx, episode: nextEp, index: nextIdx });
+    onPlay(nextEp, playerCtx.show.title);
   };
 
   const back = () => {
-    if (show) setShow(null);
-    else if (term) { setTerm(''); setQuery(''); }
-    else onBack();
+    if (playerOpen) {
+      setPlayerOpen(false);
+    } else if (show) {
+      setShow(null);
+    } else if (term) {
+      setTerm('');
+      setQuery('');
+    } else {
+      onBack();
+    }
   };
 
   const featured = show ?? results[selection];
-  const modern = Boolean(theme.uiStyle && theme.uiStyle !== 'original');
+  const isPlayingCurrent = Boolean(
+    playerCtx && activeEpisode && activeEpisode.id === `podcast-${playerCtx.episode.id}`,
+  );
   const active = Boolean(activeEpisode && !activeEpisode.paused);
   const selected = results[selection];
   const progressPct = durationMs > 0 ? Math.min(100, (currentMs / durationMs) * 100) : 0;
 
   useImperativeHandle(ref, () => ({
     handleButton(button) {
+      if (playerOpen && playerCtx) {
+        if (button === 'A') {
+          setPlayerOpen(false);
+        } else if (button === 'B' || button === 'START') {
+          if (isPlayingCurrent) onTogglePlayback();
+          else if (playerCtx.episode.url) onPlay(playerCtx.episode, playerCtx.show.title);
+        } else if (button === 'LEFT') {
+          onSeekDelta?.(-10);
+        } else if (button === 'RIGHT') {
+          onSeekDelta?.(10);
+        } else if (button === 'L1') {
+          onSeekDelta?.(-30);
+        } else if (button === 'R1') {
+          onSeekDelta?.(30);
+        } else if (button === 'UP') {
+          stepEpisode(-1);
+        } else if (button === 'DOWN') {
+          stepEpisode(1);
+        }
+        return;
+      }
+
       if (button === 'A') back();
       else if (button === 'X') searchRef.current?.focus();
       else if (button === 'Y') setReloadTick((t) => t + 1);
@@ -123,7 +185,7 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
       else if (button === 'L1' && activeEpisode) onSeekDelta?.(-30);
       else if (button === 'R1' && activeEpisode) onSeekDelta?.(30);
       else if (button === 'START' && activeEpisode) onTogglePlayback();
-      else if (button === 'B' && results[selection]) open(results[selection]);
+      else if (button === 'B' && results[selection]) open(results[selection], selection);
       else if ((button === 'UP' || button === 'DOWN') && results.length) {
         const next = (selection + (button === 'UP' ? -1 : 1) + results.length) % results.length;
         setSelection(next);
@@ -132,6 +194,195 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
     },
   }));
 
+  /* ==================== DEDICATED MUSIC-PLAYER-STYLE EPISODE PLAYER ==================== */
+  if (playerOpen && playerCtx) {
+    const ep = playerCtx.episode;
+    const epShow = playerCtx.show;
+    const isPlayingThis = Boolean(isPlayingCurrent && !activeEpisode?.paused);
+
+    return (
+      <div className="relative w-full h-full flex flex-col overflow-hidden" style={{ background: theme.bg, color: theme.text }}>
+        <ModernBackdrop theme={theme} />
+        <HeaderBar theme={theme} section="PODCASTS" location={locationLabel} />
+
+        <div className="relative z-10 flex-1 min-h-0 px-4 pt-2 pb-3 flex flex-col gap-3">
+          {/* Top bar: back to episodes + show title */}
+          <div className="flex items-center justify-between gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPlayerOpen(false)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-all hover:brightness-115"
+              style={{
+                backgroundColor: rgbToRgba(theme.elevated, 0.9),
+                border: `1px solid ${themeHairline(theme)}`,
+                color: theme.text,
+              }}
+            >
+              <ArrowLeft size={14} /> Episódios
+            </button>
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-md shrink-0"
+                style={{
+                  backgroundColor: rgbToRgba(theme.accent, 0.14),
+                  color: theme.accent,
+                  border: `1px solid ${rgbToRgba(theme.accent, 0.3)}`,
+                }}
+              >
+                EP {playerCtx.index + 1} / {playerCtx.episodes.length}
+              </span>
+              <span className="text-xs font-bold truncate" style={{ color: theme.muted }}>
+                {epShow.title}
+              </span>
+            </div>
+          </div>
+
+          {/* Center Music-Player-style hero: large artwork + episode info & visualizer */}
+          <div className="flex-1 min-h-0 grid grid-cols-1 @min-[520px]:grid-cols-[auto_minmax(0,1fr)] gap-4 items-center">
+            <div className="flex justify-center">
+              <div
+                className="relative rounded-2xl p-2 shrink-0"
+                style={{
+                  ...modernPanelStyle(theme, 18),
+                  boxShadow: `0 18px 40px rgba(0,0,0,0.42), 0 0 0 1px ${rgbToRgba(theme.accent, 0.25)}`,
+                }}
+              >
+                <PodcastArtwork item={ep.artwork ? ep : epShow} hero />
+              </div>
+            </div>
+
+            <div className="min-w-0 flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <span
+                  className="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded-md"
+                  style={{
+                    backgroundColor: isPlayingThis ? rgbToRgba(theme.accent, 0.2) : rgbToRgba(theme.muted, 0.16),
+                    color: isPlayingThis ? theme.accent : theme.muted,
+                  }}
+                >
+                  {isPlayingThis ? 'REPRODUZINDO' : 'PAUSADO'}
+                </span>
+              </div>
+
+              <h1 className="text-lg @min-[520px]:text-2xl font-extrabold leading-tight line-clamp-3" style={{ color: theme.text }}>
+                {ep.title}
+              </h1>
+
+              <p className="text-sm font-bold truncate" style={{ color: theme.accent }}>
+                {epShow.title} · {ep.artist || epShow.artist}
+              </p>
+
+              {(ep.description || epShow.description) && (
+                <p className="text-xs leading-snug line-clamp-2" style={{ color: theme.muted }}>
+                  {ep.description || epShow.description}
+                </p>
+              )}
+
+              <div className="pt-1">
+                <AudioVisualizer theme={theme} bars={24} width={220} height={24} active={isPlayingThis} />
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Console Blade Music-Player transport card */}
+          <div
+            className="shrink-0 rounded-2xl px-4 py-3 flex flex-col gap-2.5"
+            style={{
+              backgroundColor: 'rgba(15, 19, 27, 0.90)',
+              border: `1px solid ${rgbToRgba(theme.accent, 0.3)}`,
+              boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
+            }}
+          >
+            {/* Seekable progress bar */}
+            <div className="flex items-center gap-2.5">
+              <span className="text-[11px] font-bold tabular-nums w-10 text-right shrink-0" style={{ color: theme.muted }}>
+                {formatTime(isPlayingCurrent ? currentMs : 0)}
+              </span>
+              <div
+                className="flex-1 h-[6px] rounded-full cursor-pointer relative"
+                style={{ backgroundColor: rgbToRgba(theme.text, 0.14) }}
+                onClick={(event) => {
+                  if (!durationMs || !onSeekTo) return;
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+                  onSeekTo(ratio * durationMs);
+                }}
+              >
+                <div
+                  className="h-full rounded-full transition-all duration-150 relative"
+                  style={{ width: `${isPlayingCurrent ? progressPct : 0}%`, backgroundColor: theme.accent }}
+                >
+                  <span
+                    className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3 h-3 rounded-full"
+                    style={{
+                      backgroundColor: theme.text,
+                      boxShadow: `0 0 8px ${rgbToRgba(theme.accent, 0.8)}`,
+                    }}
+                  />
+                </div>
+              </div>
+              <span className="text-[11px] font-bold tabular-nums w-10 shrink-0" style={{ color: theme.dim }}>
+                {isPlayingCurrent && durationMs > 0 ? formatTime(durationMs) : '--:--'}
+              </span>
+            </div>
+
+            {/* 5-control centered transport row matching Music Player */}
+            <div className="flex items-center justify-center gap-3 @min-[520px]:gap-5">
+              <button
+                type="button"
+                title="Episódio anterior"
+                onClick={() => stepEpisode(-1)}
+                style={{ background: theme.elevated, color: theme.text, border: `1px solid ${themeHairline(theme)}` }}
+                className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:brightness-115 active:scale-95 transition-all"
+              >
+                <SkipBack size={16} />
+              </button>
+              <button
+                type="button"
+                title="Voltar 10s"
+                onClick={() => onSeekDelta?.(-10)}
+                style={{ background: theme.elevated, color: theme.text, border: `1px solid ${themeHairline(theme)}` }}
+                className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:brightness-115 active:scale-95 transition-all"
+              >
+                <RotateCcw size={15} />
+              </button>
+              <PlayDisc
+                theme={theme}
+                size={46}
+                playing={isPlayingThis}
+                onClick={() => {
+                  if (isPlayingCurrent) onTogglePlayback();
+                  else if (ep.url) onPlay(ep, epShow.title);
+                }}
+                title={isPlayingThis ? 'Pausar' : 'Reproduzir'}
+              />
+              <button
+                type="button"
+                title="Avançar 10s"
+                onClick={() => onSeekDelta?.(10)}
+                style={{ background: theme.elevated, color: theme.text, border: `1px solid ${themeHairline(theme)}` }}
+                className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:brightness-115 active:scale-95 transition-all"
+              >
+                <RotateCw size={15} />
+              </button>
+              <button
+                type="button"
+                title="Próximo episódio"
+                onClick={() => stepEpisode(1)}
+                style={{ background: theme.elevated, color: theme.text, border: `1px solid ${themeHairline(theme)}` }}
+                className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:brightness-115 active:scale-95 transition-all"
+              >
+                <SkipForward size={16} />
+              </button>
+            </div>
+          </div>
+        </div>
+        <FooterBar theme={theme} toast={toast} hints={[]} />
+      </div>
+    );
+  }
+
+  /* ==================== SHOWS / EPISODES BROWSER ==================== */
   return (
     <div className="relative w-full h-full flex flex-col overflow-hidden" style={{ background: theme.bg, color: theme.text }}>
       <ModernBackdrop theme={theme} />
@@ -172,23 +423,7 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
           </button>
         </form>
 
-        {!modern && featured && (
-          <div
-            className="flex items-center gap-3 rounded-xl p-2 shrink-0"
-            style={{ background: theme.elevated, border: `1px solid ${themeHairline(theme)}` }}
-          >
-            <PodcastArtwork item={featured} />
-            <div className="min-w-0 flex-1">
-              <h2 className="text-base font-extrabold truncate">{featured.title}</h2>
-              <p className="text-xs font-semibold truncate" style={{ color: theme.accent }}>
-                {show ? `${show.artist || 'Podcast'} · Episódios` : featured.artist}
-              </p>
-              <p className="text-xs leading-snug line-clamp-2" style={{ color: theme.muted }}>{featured.description}</p>
-            </div>
-          </div>
-        )}
-
-        <div className={`flex-1 min-h-0 ${modern ? 'grid grid-cols-1 grid-rows-[minmax(64px,1fr)_auto] @min-[540px]:grid-cols-[minmax(0,1fr)_clamp(160px,35%,246px)] @min-[540px]:grid-rows-[minmax(0,1fr)] gap-3' : 'flex flex-col gap-2'}`}>
+        <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[minmax(64px,1fr)_auto] @min-[540px]:grid-cols-[minmax(0,1fr)_clamp(168px,34%,248px)] @min-[540px]:grid-rows-[minmax(0,1fr)] gap-3">
           <div ref={listRef} className="flex-1 min-h-0 min-w-0 overflow-y-auto kp-scroll space-y-1.5 pr-0.5">
             {results.map((item, index) => {
               const isPlayingRow = activeEpisode?.id === `podcast-${item.id}`;
@@ -198,18 +433,19 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
                   type="button"
                   key={item.id}
                   onMouseEnter={() => setSelection(index)}
-                  onClick={() => open(item)}
-                  className="flex items-center gap-2.5 w-full text-left rounded-lg p-2 cursor-pointer transition-colors"
+                  onClick={() => open(item, index)}
+                  className="flex items-center gap-2.5 w-full text-left rounded-xl p-2 cursor-pointer transition-all"
                   style={{
                     background: isFocused ? theme.elevated : theme.panel,
                     border: `1px solid ${isFocused || isPlayingRow ? theme.accent : themeHairline(theme)}`,
+                    borderLeft: isFocused ? `3px solid ${theme.accent}` : `1px solid ${themeHairline(theme)}`,
                   }}
                 >
                   {show ? (
                     <span
                       style={{
                         backgroundColor: isPlayingRow ? theme.accent : rgbToRgba(theme.accent, 0.16),
-                        color: isPlayingRow ? theme.bg : theme.accent,
+                        color: isPlayingRow ? (theme.accentFg ?? theme.bg) : theme.accent,
                       }}
                       className="size-8 rounded-full flex items-center justify-center shrink-0"
                     >
@@ -220,13 +456,13 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
                   )}
                   <span className="min-w-0 flex-1">
                     <span
-                      className={`block truncate font-bold ${modern ? 'text-base' : 'text-sm'}`}
+                      className="block truncate font-bold text-[14.5px]"
                       style={{ color: isFocused || isPlayingRow ? theme.accent : theme.text }}
                     >
                       {item.title}
                     </span>
                     <span className="block truncate text-xs" style={{ color: theme.muted }}>
-                      {item.description || item.artist}
+                      {show ? (item.description || show.artist) : `${item.artist} · ${item.description}`}
                     </span>
                   </span>
                   {isPlayingRow && (
@@ -268,176 +504,84 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
             )}
           </div>
 
-          {modern && featured && (
+          {featured && (
             <aside
-              className="min-w-0 flex gap-2 p-2.5 items-center @min-[540px]:flex-col @min-[540px]:items-stretch @min-[540px]:overflow-y-auto"
-              style={modernPanelStyle(theme, 12)}
+              className="min-w-0 flex gap-2 p-3 items-center @min-[540px]:flex-col @min-[540px]:items-stretch @min-[540px]:overflow-y-auto"
+              style={modernPanelStyle(theme, 14)}
             >
               <div className="shrink-0 @min-[540px]:flex @min-[540px]:justify-center">
                 <PodcastArtwork item={featured} large />
               </div>
               <div className="flex-1 min-w-0">
-                <h2 className="text-base @min-[540px]:text-xl leading-tight font-extrabold line-clamp-2">{featured.title}</h2>
+                <h2 className="text-base @min-[540px]:text-lg leading-tight font-extrabold line-clamp-2">{featured.title}</h2>
                 <p className="text-xs font-bold truncate" style={{ color: theme.accent }}>{featured.artist}</p>
                 <p className="mt-1 text-xs leading-snug line-clamp-2 @min-[540px]:line-clamp-4" style={{ color: theme.muted }}>{featured.description}</p>
               </div>
-              <div className="shrink-0 @min-[540px]:mt-auto">
-                <div className="hidden @min-[540px]:block mb-1.5">
-                  <AudioVisualizer theme={theme} bars={16} width={108} height={19} active={active} />
-                </div>
-                {activeEpisode ? (
-                  <div className="flex flex-col gap-1.5">
-                    <div className="hidden @min-[540px]:block">
-                      <p className="text-xs font-bold truncate" style={{ color: theme.text }}>
-                        {activeEpisode.title}
-                      </p>
-                      <p className="text-[10px] tabular-nums" style={{ color: theme.accent }}>
-                        {active ? 'Reproduzindo' : 'Pausado'} · {formatTime(currentMs)} / {durationMs > 0 ? formatTime(durationMs) : '--:--'}
-                      </p>
-                    </div>
-                    <div
-                      className="w-full h-[5px] rounded-full cursor-pointer relative overflow-hidden"
-                      style={{ backgroundColor: rgbToRgba(theme.text, 0.14) }}
-                      onClick={(event) => {
-                        if (!durationMs || !onSeekTo) return;
-                        const rect = event.currentTarget.getBoundingClientRect();
-                        const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-                        onSeekTo(ratio * durationMs);
-                      }}
-                    >
-                      <div
-                        className="h-full rounded-full transition-all duration-150"
-                        style={{ width: `${progressPct}%`, backgroundColor: theme.accent }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        title="Voltar 10s"
-                        onClick={() => onSeekDelta?.(-10)}
-                        style={{ background: theme.elevated, color: theme.text, border: `1px solid ${themeHairline(theme)}` }}
-                        className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer hover:brightness-115"
-                      >
-                        <RotateCcw size={13} />
-                      </button>
-                      <PlayDisc
-                        theme={theme}
-                        size={34}
-                        playing={active}
-                        onClick={onTogglePlayback}
-                        title={active ? 'Pausar' : 'Tocar'}
-                      />
-                      <button
-                        type="button"
-                        title="Avançar 10s"
-                        onClick={() => onSeekDelta?.(10)}
-                        style={{ background: theme.elevated, color: theme.text, border: `1px solid ${themeHairline(theme)}` }}
-                        className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer hover:brightness-115"
-                      >
-                        <RotateCw size={13} />
-                      </button>
-                    </div>
-                  </div>
-                ) : (
+              <div className="shrink-0 @min-[540px]:mt-auto space-y-2">
+                {activeEpisode && playerCtx && (
                   <button
                     type="button"
-                    disabled={!selected}
-                    onClick={() => selected && open(selected)}
-                    aria-label={tr(show ? 'Tocar' : 'Episódios', language)}
-                    className="flex items-center justify-center gap-2 w-full min-h-8 rounded px-2 text-xs font-bold disabled:opacity-50 cursor-pointer"
-                    style={{ background: theme.accent, color: theme.accentFg ?? theme.bg }}
+                    onClick={() => setPlayerOpen(true)}
+                    className="w-full rounded-xl p-2 flex items-center gap-2 cursor-pointer text-left transition-all hover:brightness-110"
+                    style={{
+                      backgroundColor: rgbToRgba(theme.accent, 0.14),
+                      border: `1px solid ${rgbToRgba(theme.accent, 0.35)}`,
+                    }}
                   >
-                    <Play size={15} />
-                    <span className="hidden @min-[540px]:inline">{tr(show ? 'Tocar' : 'Episódios', language)}</span>
+                    <AudioVisualizer theme={theme} bars={6} width={22} height={14} active={active} />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[10px] font-extrabold uppercase" style={{ color: theme.accent }}>
+                        {active ? 'Abrir player' : 'Pausado · Abrir'}
+                      </div>
+                      <div className="text-[11px] font-bold truncate" style={{ color: theme.text }}>
+                        {activeEpisode.title}
+                      </div>
+                    </div>
                   </button>
                 )}
+                <button
+                  type="button"
+                  disabled={!selected}
+                  onClick={() => selected && open(selected, selection)}
+                  aria-label={tr(show ? 'Tocar' : 'Episódios', language)}
+                  className="flex items-center justify-center gap-2 w-full h-9 rounded-lg px-3 text-xs font-extrabold disabled:opacity-50 cursor-pointer"
+                  style={{ background: theme.accent, color: theme.accentFg ?? theme.bg }}
+                >
+                  <Play size={15} />
+                  <span>{tr(show ? 'Abrir no Player' : 'Ver Episódios', language)}</span>
+                </button>
               </div>
             </aside>
           )}
         </div>
-
-        {/* Active Podcast Mini-Player with seek bar & Music-Player transport buttons */}
-        {!modern && activeEpisode && (
-          <div
-            className="shrink-0 rounded-xl px-3 py-2 flex flex-col gap-1.5"
-            style={{ background: theme.panel, border: `1px solid ${rgbToRgba(theme.accent, 0.45)}` }}
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="min-w-0 flex-1">
-                <div className="text-[12.5px] font-extrabold truncate" style={{ color: theme.text }}>
-                  {activeEpisode.title}
-                </div>
-                <div className="text-[10.5px] tabular-nums truncate" style={{ color: theme.accent }}>
-                  {active ? 'Reproduzindo' : 'Pausado'} · {formatTime(currentMs)} / {durationMs > 0 ? formatTime(durationMs) : '--:--'}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  title="Voltar 10s"
-                  onClick={() => onSeekDelta?.(-10)}
-                  style={{ background: theme.elevated, color: theme.text, border: `1px solid ${themeHairline(theme)}` }}
-                  className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer hover:brightness-115"
-                >
-                  <RotateCcw size={13} />
-                </button>
-                <PlayDisc
-                  theme={theme}
-                  size={34}
-                  playing={active}
-                  onClick={onTogglePlayback}
-                  title={active ? 'Pausar' : 'Tocar'}
-                />
-                <button
-                  type="button"
-                  title="Avançar 10s"
-                  onClick={() => onSeekDelta?.(10)}
-                  style={{ background: theme.elevated, color: theme.text, border: `1px solid ${themeHairline(theme)}` }}
-                  className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer hover:brightness-115"
-                >
-                  <RotateCw size={13} />
-                </button>
-              </div>
-            </div>
-            <div
-              className="w-full h-[5px] rounded-full cursor-pointer relative overflow-hidden"
-              style={{ backgroundColor: rgbToRgba(theme.text, 0.14) }}
-              onClick={(event) => {
-                if (!durationMs || !onSeekTo) return;
-                const rect = event.currentTarget.getBoundingClientRect();
-                const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-                onSeekTo(ratio * durationMs);
-              }}
-            >
-              <div
-                className="h-full rounded-full transition-all duration-150"
-                style={{ width: `${progressPct}%`, backgroundColor: theme.accent }}
-              />
-            </div>
-          </div>
-        )}
       </div>
-      <FooterBar
-        theme={theme}
-        toast={toast}
-        hints={[
-          { key: 'DIR', label: activeEpisode ? 'Lista / ±10s' : 'Navegar' },
-          { key: 'B', label: show ? 'Ouvir / Pausa' : 'Abrir' },
-          { key: 'X', label: 'Buscar' },
-          { key: 'Y', label: 'Atualizar' },
-          { key: 'A', label: 'Voltar' },
-        ]}
-      />
+      <FooterBar theme={theme} toast={toast} hints={[]} />
     </div>
   );
 });
 
-function PodcastArtwork({ item, compact, large }: { item: PodcastResult; compact?: boolean; large?: boolean }) {
+function PodcastArtwork({ item, compact, large, hero }: { item: PodcastResult; compact?: boolean; large?: boolean; hero?: boolean }) {
+  const cls = hero
+    ? 'size-32 @min-[520px]:size-44 rounded-xl'
+    : compact
+    ? 'size-10 rounded-lg'
+    : large
+    ? 'size-14 @min-[540px]:size-[clamp(76px,24cqh,126px)] rounded-xl'
+    : 'size-14 rounded-lg';
   return (
-    <div className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded bg-black/20 ${compact ? 'size-9' : large ? 'size-12 @min-[540px]:size-[clamp(64px,22cqh,120px)]' : 'size-14'}`}>
-      <Mic size={compact ? 16 : 24} aria-hidden />
-      {item.artwork && <img key={item.artwork} src={item.artwork} alt="" className="absolute inset-0 size-full object-cover"
-        onError={(event) => { event.currentTarget.hidden = true; }} />}
+    <div className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-black/25 ${cls}`}>
+      <Mic size={hero ? 42 : compact ? 16 : 24} aria-hidden />
+      {item.artwork && (
+        <img
+          key={item.artwork}
+          src={item.artwork}
+          alt=""
+          className="absolute inset-0 size-full object-cover"
+          onError={(event) => {
+            event.currentTarget.hidden = true;
+          }}
+        />
+      )}
     </div>
   );
 }

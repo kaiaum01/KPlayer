@@ -20,6 +20,8 @@ static PodcastRow podcast_rows[PODCAST_LIMIT], podcast_feed;
 static int podcast_view, podcast_count, podcast_selection;
 static int podcast_episode_return;
 static int podcast_return_mode = 7;
+static bool podcast_player_open = false;
+static int podcast_playing_idx = -1;
 static bool podcast_typing, podcast_symbols;
 static int podcast_keyboard_row, podcast_keyboard_col;
 static char podcast_input[512];
@@ -102,6 +104,7 @@ static void podcast_discover(void) {
 static void podcast_open(int return_mode) {
   podcast_return_mode = return_mode;
   podcast_typing = false;
+  podcast_player_open = false;
   podcast_discover();
   mode = PODCAST_MODE;
 }
@@ -182,6 +185,18 @@ static void podcast_play(const PodcastRow *row) {
   mode = PODCAST_MODE;
 }
 
+static void podcast_step_episode(int delta) {
+  if ((podcast_view != PODCAST_EPISODES && podcast_view != PODCAST_DOWNLOADS) || podcast_count <= 0)
+    return;
+  int base = podcast_playing_idx >= 0 && podcast_playing_idx < podcast_count
+                 ? podcast_playing_idx
+                 : podcast_selection;
+  int next = (base + delta + podcast_count) % podcast_count;
+  podcast_playing_idx = next;
+  podcast_selection = next;
+  podcast_play(&podcast_rows[next]);
+}
+
 static const char *podcast_keys[] = {
     "1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm. _",
     ":/?&=%+#@~", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM.,_"};
@@ -239,6 +254,79 @@ static void draw_podcasts(void) {
     footer_hints(hints, 5);
     return;
   }
+
+  /* Dedicated Music-Player-style Episode Player (v3.0.4 Console Blade) */
+  if (podcast_player_open && (playing_podcast || (podcast_count > 0 && (podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS)))) {
+    const PodcastRow *art_row = podcast_feed.id[0] ? &podcast_feed : (podcast_count ? &podcast_rows[podcast_selection] : &podcast_feed);
+    const char *show_lbl = podcast_feed.name[0] ? podcast_feed.name : tr("Episódios baixados");
+    bool on_air = playing_podcast && active && !paused;
+    long long pos = now_ms(), len = duration_ms();
+    double amt = len > 0 ? fmax(0.0, fmin(1.0, (double)pos / (double)len)) : 0.0;
+    char cur_s[24], dur_s[24];
+    time_string(pos, cur_s, sizeof(cur_s));
+    if (len > 0) time_string(len, dur_s, sizeof(dur_s));
+    else snprintf(dur_s, sizeof(dur_s), "--:--");
+
+    /* Top bar: back pill + episode index */
+    rounded(20, 44, 118, 26, 8, elevated);
+    rounded_outline(20, 44, 118, 26, 8, hairline());
+    centered("← Episódios", 20, 50, 118, 11, textc);
+    if (podcast_count > 0 && podcast_playing_idx >= 0) {
+      char ep_tag[40];
+      snprintf(ep_tag, sizeof(ep_tag), "EP %d / %d", podcast_playing_idx + 1, podcast_count);
+      rounded(522, 44, 98, 26, 8, alpha(accent, 34));
+      centered(ep_tag, 522, 50, 98, 11, accent);
+    }
+    label(show_lbl, 150, 50, 12, muted, 360);
+
+    /* Left artwork hero card */
+    rounded(20, 82, 206, 300, 16, mix(panel, bg, 0.22f));
+    rounded_outline(20, 82, 206, 300, 16, alpha(accent, 52));
+    draw_podcast_art(art_row, 42, 108, 162);
+    centered(show_lbl, 30, 286, 186, 13, accent);
+    centered(on_air ? "NO AR" : tr("PAUSADO"), 30, 312, 186, 11, on_air ? accent : muted);
+    visualizer(46, 338, 154, 24, 18, on_air);
+
+    /* Right episode metadata card */
+    rounded(242, 82, 378, 300, 16, mix(panel, bg, 0.22f));
+    rounded_outline(242, 82, 378, 300, 16, hairline());
+    rounded(260, 100, 118, 22, 6, on_air ? alpha(accent, 40) : elevated);
+    centered(on_air ? "REPRODUZINDO" : tr("PAUSADO"), 260, 105, 118, 10, on_air ? accent : muted);
+    const char *ep_title = title[0] ? title : (podcast_count ? podcast_rows[podcast_selection].name : show_lbl);
+    wrapped(ep_title, 260, 138, 342, 20, 26, 4, textc);
+    if (podcast_feed.description[0])
+      wrapped(podcast_feed.description, 260, 262, 342, 13, 18, 4, muted);
+    label("DIR ←/→ ±10s   •   ↑/↓ Episódio   •   A Voltar", 260, 352, 10, dim, 342);
+
+    /* Bottom Music-Player-style transport bar */
+    rounded(20, 396, 600, 72, 14, mix(panel, bg, 0.14f));
+    rounded_outline(20, 396, 600, 72, 14, alpha(accent, 68));
+    const int bx = 86, bw = 468, by = 414;
+    rounded(bx, by, bw, 5, 3, track_color());
+    int fill = (int)(bw * amt);
+    if (fill > 0) rounded(bx, by, fill > 5 ? fill : 5, 5, 3, accent);
+    media_ui_circle(bx + fill, by + 2, 5, textc);
+    label(cur_s, 30, 409, 11, muted, 50);
+    label(dur_s, 562, 409, 11, dim, 50);
+
+    int cx = 320, cy = 445;
+    /* Prev episode */
+    fill_circle(cx - 102, cy, 14, mix(elevated, textc, 0.06f));
+    media_ui_skip(cx - 102, cy, false);
+    /* -10s */
+    rounded(cx - 68, cy - 12, 38, 24, 8, mix(elevated, textc, 0.06f));
+    centered("-10s", cx - 68, cy - 6, 38, 10, textc);
+    /* Play / Pause glowing disc */
+    play_disc(cx, cy, 18, on_air);
+    /* +10s */
+    rounded(cx + 30, cy - 12, 38, 24, 8, mix(elevated, textc, 0.06f));
+    centered("+10s", cx + 30, cy - 6, 38, 10, textc);
+    /* Next episode */
+    fill_circle(cx + 102, cy, 14, mix(elevated, textc, 0.06f));
+    media_ui_skip(cx + 102, cy, true);
+    return;
+  }
+
   const char *heading[] = {tr("Feeds salvos"), tr("Resultados da busca"), podcast_feed.name,
                            tr("Episódios baixados"), tr("Em destaque")};
   label(heading[podcast_view], 24, 51, 22, textc, 470);
@@ -406,6 +494,25 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
     }
     return;
   }
+  if (podcast_player_open) {
+    if (repeat) {
+      if (key == SDLK_LEFT || key == SDLK_RIGHT)
+        seek_media(key == SDLK_LEFT ? -10000 : 10000);
+      return;
+    }
+    if (key == SDLK_BACKSPACE) {
+      podcast_player_open = false;
+    } else if (key == SDLK_RETURN || key == SDLK_TAB) {
+      toggle_pause();
+    } else if (key == SDLK_LEFT || key == SDLK_RIGHT) {
+      seek_media(key == SDLK_LEFT ? -10000 : 10000);
+    } else if (key == SDLK_q || key == SDLK_e) {
+      seek_media(key == SDLK_q ? -30000 : 30000);
+    } else if (key == SDLK_UP || key == SDLK_DOWN) {
+      podcast_step_episode(key == SDLK_UP ? -1 : 1);
+    }
+    return;
+  }
   if ((key == SDLK_UP || key == SDLK_DOWN) && podcast_count) {
     podcast_selection = (podcast_selection + podcast_count + (key == SDLK_UP ? -1 : 1)) % podcast_count;
     return;
@@ -444,7 +551,11 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
         podcast_add(row->source, ONLINE_DISCOVER_OPEN);
       }
     } else if (podcast_view == PODCAST_SEARCH) podcast_add(row->source, ONLINE_FEED);
-    else podcast_play(row);
+    else {
+      podcast_playing_idx = podcast_selection;
+      podcast_player_open = true;
+      podcast_play(row);
+    }
   } else if (key == SDLK_SPACE) {
     if (podcast_view == PODCAST_EPISODES && row) {
       char local[PATH_MAX];

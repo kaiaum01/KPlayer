@@ -644,7 +644,6 @@ const BUTTON_SPRITE_COL: Record<string, number> = {
 
 export function FooterBar({
   theme,
-  hints,
   toast,
 }: {
   theme: KpTheme;
@@ -652,59 +651,22 @@ export function FooterBar({
   hints?: Array<{ key: string; label: string }>;
   toast?: string | null;
 }) {
-  const hasHints = Boolean(hints && hints.length > 0);
-  if (!toast && !hasHints) return null;
+  if (!toast) return null;
 
   return (
-    <>
-      {toast && (
-        <div
-          style={{
-            height: 32,
-            borderRadius: 14,
-            backgroundColor: theme.elevated,
-            color: theme.accent,
-            border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
-            boxShadow: `0 4px 18px ${rgbToRgba(theme.bg, 0.55)}`,
-            bottom: hasHints ? 42 : 12,
-          }}
-          className="kp-toast-in absolute left-4 right-4 max-w-[520px] mx-auto z-30 flex items-center justify-center text-[12px] font-semibold px-4 pointer-events-none"
-        >
-          <span className="truncate">{toast}</span>
-        </div>
-      )}
-      {hasHints && (
-        <div
-          style={{
-            backgroundColor: rgbToRgba(theme.panel, 0.94),
-            borderTop: `1px solid ${themeHairline(theme)}`,
-          }}
-          className="relative z-20 shrink-0 min-h-[30px] px-3 py-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pointer-events-none"
-        >
-          {hints!.map((hint, idx) => {
-            const isRound = hint.key.length <= 1;
-            return (
-              <span key={`${hint.key}-${idx}`} className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold whitespace-nowrap">
-                <span
-                  style={{
-                    backgroundColor: isRound ? rgbToRgba(theme.accent, 0.16) : theme.elevated,
-                    color: theme.accent,
-                    border: `1px solid ${rgbToRgba(theme.accent, isRound ? 0.55 : 0.35)}`,
-                    minWidth: isRound ? 19 : 26,
-                    height: 19,
-                  }}
-                  className={`inline-flex items-center justify-center text-[9.5px] font-extrabold tracking-tight leading-none ${
-                    isRound ? 'rounded-full px-1' : 'rounded-md px-1.5'
-                  }`}
-                >
-                  {hint.key}
-                </span>
-                <span style={{ color: theme.muted }}>{hint.label}</span>
-              </span>
-            );
-          })}
-        </div>
-      )}
-    </>
+    <div
+      style={{
+        height: 32,
+        borderRadius: 14,
+        backgroundColor: theme.elevated,
+        color: theme.accent,
+        border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
+        boxShadow: `0 4px 18px ${rgbToRgba(theme.bg, 0.55)}`,
+        bottom: 12,
+      }}
+      className="kp-toast-in absolute left-4 right-4 max-w-[520px] mx-auto z-30 flex items-center justify-center text-[12px] font-semibold px-4 pointer-events-none"
+    >
+      <span className="truncate">{toast}</span>
+    </div>
   );
 }

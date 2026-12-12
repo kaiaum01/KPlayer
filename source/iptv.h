@@ -1,8 +1,10 @@
 /* Unlimited, category-by-category IPTV/VOD browser for KPlayer R36S:
- *  0 = Canais (https://canais-saimo.pages.dev/)
- *  1 = Filmes (https://filmes-saimo.pages.dev/)
- *  2 = Séries (https://filmes-saimo.pages.dev/ — full seasons & episodes)
- *  3 = Usuário (ports/kplayer/iptv_usuario/ + virtual keyboard URLs)
+ *  0 = Saimo TV (https://canais-saimo.pages.dev/)
+ *  1 = IPTV-Org (iptv-org.github.io/iptv)
+ *  2 = Filmes (https://filmes-saimo.pages.dev/)
+ *  3 = Séries (https://filmes-saimo.pages.dev/ — full seasons & episodes)
+ *  4 = Usuário (ports/kplayer/iptv_usuario/ + virtual keyboard URLs)
+ *  5 = +18 (PornHub / XVideos when unlocked)
  * All network/catalog work runs off-thread via ./iptv_fetch.py (no shell). */
 
 #define IPTV_CANAIS_URL "https://canais-saimo.pages.dev/"
@@ -48,8 +50,15 @@ static IptvChannel *iptv_episodes = NULL;
 static int iptv_ep_count = 0, iptv_ep_cap = 0;
 static int iptv_ep_selected = 0, iptv_ep_offset = 0;
 
-enum { IPTV_SOURCE_SAIMO = 4, IPTV_SOURCE_ADULT = 5 };
-static int iptv_source = 0;
+enum {
+  IPTV_SOURCE_SAIMO = 0,
+  IPTV_SOURCE_ORG = 1,
+  IPTV_SOURCE_FILMES = 2,
+  IPTV_SOURCE_SERIES = 3,
+  IPTV_SOURCE_USER = 4,
+  IPTV_SOURCE_ADULT = 5
+};
+static int iptv_source = IPTV_SOURCE_SAIMO;
 static int iptv_adult_provider = 0; /* 0=escolher provedor, 1=PornHub, 2=XVideos */
 static int iptv_adult_prov_sel = 0; /* 0=PornHub, 1=XVideos */
 static int iptv_view = IPTV_VIEW_CATS;
@@ -325,37 +334,40 @@ static int iptv_source_count(void) {
 
 static const char *iptv_source_slug(int src) {
   switch (src) {
-    case 1: return "filmes";
-    case 2: return "series";
-    case 3: return "usuario";
     case IPTV_SOURCE_SAIMO: return "saimo";
+    case IPTV_SOURCE_ORG: return "org";
+    case IPTV_SOURCE_FILMES: return "filmes";
+    case IPTV_SOURCE_SERIES: return "series";
+    case IPTV_SOURCE_USER: return "usuario";
     case IPTV_SOURCE_ADULT: return iptv_adult_provider == 2 ? "xvideos" : "adult18";
-    default: return "org";
+    default: return "saimo";
   }
 }
 
 static const char *iptv_source_label(int src) {
   switch (src) {
-    case 1: return tr("Filmes");
-    case 2: return tr("Séries");
-    case 3: return tr("Usuário");
     case IPTV_SOURCE_SAIMO: return "Saimo TV";
+    case IPTV_SOURCE_ORG: return "IPTV-Org";
+    case IPTV_SOURCE_FILMES: return tr("Filmes");
+    case IPTV_SOURCE_SERIES: return tr("Séries");
+    case IPTV_SOURCE_USER: return tr("Usuário");
     case IPTV_SOURCE_ADULT: return "+18";
-    default: return "IPTV-Org";
+    default: return "Saimo TV";
   }
 }
 
 static const char *iptv_source_subtitle(int src) {
   switch (src) {
-    case 1: return IPTV_FILMES_URL;
-    case 2: return IPTV_FILMES_URL;
-    case 3: return tr("Pasta iptv_usuario/ + Teclado");
     case IPTV_SOURCE_SAIMO: return IPTV_CANAIS_URL;
+    case IPTV_SOURCE_ORG: return "iptv-org.github.io/iptv";
+    case IPTV_SOURCE_FILMES: return IPTV_FILMES_URL;
+    case IPTV_SOURCE_SERIES: return IPTV_FILMES_URL;
+    case IPTV_SOURCE_USER: return tr("Pasta iptv_usuario/ + Teclado");
     case IPTV_SOURCE_ADULT:
       if (iptv_adult_provider == 1) return "PornHub • Derfirm/pornhub-api";
       if (iptv_adult_provider == 2) return "XVideos • xvideos_api";
       return "Escolha: PornHub ou XVideos (+18)";
-    default: return "iptv-org.github.io/iptv";
+    default: return IPTV_CANAIS_URL;
   }
 }
 
@@ -661,7 +673,7 @@ static void iptv_fetch_episodes_start(const char *letter, const char *shard, con
   IptvJobSpec spec;
   memset(&spec, 0, sizeof(spec));
   spec.job = IPTV_JOB_EPISODES;
-  spec.source = 2;
+  spec.source = IPTV_SOURCE_SERIES;
   spec.refresh = refresh;
   iptv_copy_str(spec.arg1, sizeof(spec.arg1), letter);
   iptv_copy_str(spec.arg2, sizeof(spec.arg2), shard);
@@ -678,7 +690,7 @@ static void iptv_resolve_adult_start(const IptvChannel *ch) {
   IptvJobSpec spec;
   memset(&spec, 0, sizeof(spec));
   spec.job = IPTV_JOB_RESOLVE_ADULT;
-  spec.source = 4;
+  spec.source = IPTV_SOURCE_ADULT;
   iptv_copy_str(spec.arg1, sizeof(spec.arg1), vid);
   iptv_copy_str(spec.out_path, sizeof(spec.out_path), "iptv/.adult-stream.txt");
   if (iptv_start_job(&spec)) {
@@ -698,7 +710,7 @@ static void iptv_open(void) {
   if (iptv_source < 0 || iptv_source > max_src) iptv_source = 0;
   if (iptv_source == IPTV_SOURCE_ADULT) iptv_adult_provider = 0;
   iptv_reload();
-  if (iptv_source != IPTV_SOURCE_ADULT && (!iptv_cat_count || iptv_source == 3))
+  if (iptv_source != IPTV_SOURCE_ADULT && (!iptv_cat_count || iptv_source == IPTV_SOURCE_USER))
     iptv_fetch_categories_start(false);
   mode = 8;
 }
@@ -807,7 +819,7 @@ static void iptv_kb_submit(void) {
   IptvJobSpec spec;
   memset(&spec, 0, sizeof(spec));
   spec.job = IPTV_JOB_ADD_URL;
-  spec.source = 3;
+  spec.source = IPTV_SOURCE_USER;
   snprintf(spec.arg1, sizeof(spec.arg1), "%s", iptv_kb_url);
   if (iptv_start_job(&spec)) {
     iptv_view = IPTV_VIEW_CATS;
@@ -815,7 +827,7 @@ static void iptv_kb_submit(void) {
 }
 
 static int iptv_cat_total_rows(void) {
-  return iptv_cat_count + (iptv_source == 3 ? 1 : 0);
+  return iptv_cat_count + (iptv_source == IPTV_SOURCE_USER ? 1 : 0);
 }
 
 static int iptv_filtered_count(const IptvChannel *list, int total_n) {
@@ -857,7 +869,7 @@ static void iptv_clear_search(void) {
 }
 
 static void iptv_open_add_url_kb(void) {
-  iptv_source = 3;
+  iptv_source = IPTV_SOURCE_USER;
   snprintf(iptv_kb_url, sizeof(iptv_kb_url), "https://");
   iptv_kb_row = 2;
   iptv_kb_col = 0;
@@ -998,10 +1010,10 @@ static void iptv_key(SDL_Keycode k) {
     else if (k == SDLK_DOWN && total > 0)
       iptv_cat_selected = (iptv_cat_selected + 1) % total;
     else if (k == SDLK_RETURN) {
-      if (iptv_source == 3 && iptv_cat_selected == 0) {
+      if (iptv_source == IPTV_SOURCE_USER && iptv_cat_selected == 0) {
         iptv_open_add_url_kb();
       } else {
-        int idx = iptv_source == 3 ? iptv_cat_selected - 1 : iptv_cat_selected;
+        int idx = iptv_source == IPTV_SOURCE_USER ? iptv_cat_selected - 1 : iptv_cat_selected;
         if (idx >= 0 && idx < iptv_cat_count)
           iptv_fetch_items_start(iptv_cats[idx].id, iptv_cats[idx].name, false);
       }
@@ -1266,14 +1278,20 @@ static void draw_iptv(void) {
 
   int n_tabs = iptv_source_count();
   if (iptv_source >= n_tabs) iptv_source = 0;
-  int tab_step = 414 / n_tabs;
-  int tab_w = tab_step - 4;
-  int tab_start_x = 214;
+  /* Console Blade segmented source tabs bar */
+  int tab_bar_x = 206, tab_bar_w = 418, tab_bar_y = 40, tab_bar_h = 32;
+  rounded(tab_bar_x, tab_bar_y, tab_bar_w, tab_bar_h, 9, mix(panel, bg, 0.25f));
+  rounded_outline(tab_bar_x, tab_bar_y, tab_bar_w, tab_bar_h, 9, hairline());
+  int tab_step = (tab_bar_w - 6) / n_tabs;
+  int tab_w = tab_step - 2;
   for (int s = 0; s < n_tabs; s++) {
-    int tx = tab_start_x + s * tab_step;
-    pill(tx, 44, tab_w, 26, iptv_source == s);
-    centered(iptv_source_label(s), tx + 2, 50, tab_w - 4, 12,
-             iptv_source == s ? bg : muted);
+    int tx = tab_bar_x + 4 + s * tab_step;
+    bool active_tab = (iptv_source == s);
+    if (active_tab) {
+      rounded(tx, tab_bar_y + 3, tab_w, tab_bar_h - 6, 7, accent);
+    }
+    centered(iptv_source_label(s), tx + 2, tab_bar_y + 9, tab_w - 4, 11,
+             active_tab ? accent_fg : muted);
   }
 
   if (iptv_view == IPTV_VIEW_CATS) {
@@ -1289,6 +1307,7 @@ static void draw_iptv(void) {
         int cy = 128 + p * 116;
         bool focus = (iptv_adult_prov_sel == p);
         card(24, cy, 592, 98, 14, focus, panel);
+        if (focus) rounded(26, cy + 16, 4, 66, 2, accent);
         rounded(44, cy + 20, 96, 26, 10, focus ? accent : elevated);
         centered(prov_badges[p], 44, cy + 26, 96, 11, focus ? bg : muted);
         label(prov_names[p], 156, cy + 18, 22, focus ? accent : textc, 360);
@@ -1301,12 +1320,14 @@ static void draw_iptv(void) {
       footer_hints(hints, 3);
       return;
     }
-    label(iptv_source == 3 ? tr("Coloque .m3u/.m3u8 em iptv_usuario/")
+    label(iptv_source == IPTV_SOURCE_USER ? tr("Coloque .m3u/.m3u8 em iptv_usuario/")
                            : (iptv_source == IPTV_SOURCE_ADULT ? (iptv_adult_provider == 2 ? "XVideos • Escolha a categoria (A volta)"
                                                                            : "PornHub • Escolha a categoria (A volta)")
                                                : tr("Escolha a categoria")),
           18, 84, 14, muted, 340);
-    rounded(366, 80, 254, 24, 10, iptv_search_query[0] ? alpha(accent, 42) : elevated);
+    rounded(366, 79, 254, 26, 8, iptv_search_query[0] ? alpha(accent, 38) : elevated);
+    rounded_outline(366, 79, 254, 26, 8,
+                    iptv_search_query[0] ? alpha(accent, 110) : hairline());
     char sbtn[88];
     if (iptv_search_query[0]) snprintf(sbtn, sizeof(sbtn), "Busca: %.18s (L1/R1)", iptv_search_query);
     else snprintf(sbtn, sizeof(sbtn), "L1 • Pesquisar digitando");
@@ -1319,28 +1340,31 @@ static void draw_iptv(void) {
 
     if (total == 0) {
       centered(busy ? tr("Carregando categorias...") : tr("Nenhum item encontrado"),
-               25, 220, 590, 21, muted);
-      centered(tr("Pressione Y para atualizar"), 25, 258, 590, 15, muted);
+               25, 224, 590, 21, muted);
+      centered(tr("Pressione Y para atualizar"), 25, 262, 590, 15, muted);
     } else {
       for (int row = 0; row < 7 && iptv_cat_offset + row < total; row++) {
-        int pos = iptv_cat_offset + row, y = 110 + row * 48;
+        int pos = iptv_cat_offset + row, y = 112 + row * 50;
         bool focus = pos == iptv_cat_selected;
         card(18, y, 604, 44, 10, focus, panel);
-        if (iptv_source == 3 && pos == 0) {
-          label(tr("+ Adicionar URL pelo teclado"), 36, y + 11, 17, accent, 470);
-          label(tr("Teclado"), 520, y + 13, 13, focus ? accent : muted, 88);
+        if (focus) rounded(20, y + 8, 4, 28, 2, accent);
+        if (iptv_source == IPTV_SOURCE_USER && pos == 0) {
+          label(tr("+ Adicionar URL pelo teclado"), 36, y + 11, 16, accent, 470);
+          rounded(514, y + 10, 92, 24, 7, alpha(accent, 34));
+          centered(tr("Teclado"), 514, y + 16, 92, 11, accent);
         } else {
-          int ci = iptv_source == 3 ? pos - 1 : pos;
+          int ci = iptv_source == IPTV_SOURCE_USER ? pos - 1 : pos;
           label(iptv_cats[ci].name, 36, y + 11, 17, focus ? accent : textc, 476);
           char n[32];
           snprintf(n, sizeof(n), "%d", iptv_cats[ci].count);
-          label(n, 530, y + 12, 14, muted, 78);
+          rounded(528, y + 10, 78, 24, 7, focus ? accent : alpha(accent, 28));
+          centered(n, 528, y + 16, 78, 12, focus ? accent_fg : accent);
         }
       }
     }
-    if (radio_play_is_busy()) label(tr("Conectando canal..."), 18, 434, 11, accent, 500);
+    if (radio_play_is_busy()) label(tr("Conectando canal..."), 18, 464, 11, accent, 500);
     else if (busy && fetching_source == iptv_source)
-      label(tr("Carregando categorias..."), 18, 434, 11, accent, 500);
+      label(tr("Carregando categorias..."), 18, 464, 11, accent, 500);
     const FooterHint hints[] = {{"DIR", "Navegar"}, {"B", "Abrir"}, {"L1", "Buscar"}, {"Y", "Atualizar"}, {"A", "Voltar"}};
     footer_hints(hints, 5);
     return;
@@ -1359,7 +1383,9 @@ static void draw_iptv(void) {
            is_ep_view ? iptv_active_series_title : iptv_active_cat_name, list_count);
   label(subhdr, 18, 84, 15, accent, 340);
 
-  rounded(366, 80, 254, 24, 10, iptv_search_query[0] ? alpha(accent, 42) : elevated);
+  rounded(366, 79, 254, 26, 8, iptv_search_query[0] ? alpha(accent, 38) : elevated);
+  rounded_outline(366, 79, 254, 26, 8,
+                  iptv_search_query[0] ? alpha(accent, 110) : hairline());
   char sbtn[88];
   if (iptv_search_query[0]) snprintf(sbtn, sizeof(sbtn), "Busca: %.18s (R1 limpa)", iptv_search_query);
   else snprintf(sbtn, sizeof(sbtn), "L1 • Pesquisar digitando");
@@ -1369,30 +1395,34 @@ static void draw_iptv(void) {
     centered(busy ? (is_ep_view ? tr("Carregando episódios...") : tr("Carregando lista..."))
                   : (iptv_search_query[0] ? "Nenhum resultado encontrado na busca"
                                           : (is_ep_view ? tr("Nenhum episódio encontrado") : tr("Nenhum canal nesta categoria"))),
-             25, 220, 590, 20, muted);
+             25, 224, 590, 20, muted);
     centered(iptv_search_query[0] ? "Pressione R1 para limpar a busca ou L1 para editar"
                                   : tr("Pressione Y para atualizar"),
-             25, 258, 590, 14, muted);
+             25, 262, 590, 14, muted);
   } else {
     if (*sel >= list_count) *sel = list_count - 1;
     if (*sel < *off) *off = *sel;
     if (*sel >= *off + 7) *off = *sel - 6;
     int real_sel = iptv_filtered_index(list, raw_count, *sel);
     IptvChannel *channel = &list[real_sel >= 0 ? real_sel : 0];
-    if (!is_ep_view && (iptv_source == 0 || iptv_source == IPTV_SOURCE_SAIMO)) iptv_epg_maybe_fetch(channel);
-    panel_card(18, 110, 206, 336, 16);
-    rounded(40, 124, 162, 104, 8, elevated);
+    bool is_live_src = (!is_ep_view && (iptv_source == IPTV_SOURCE_SAIMO || iptv_source == IPTV_SOURCE_ORG));
+    if (is_live_src) iptv_epg_maybe_fetch(channel);
+
+    /* Console Blade modern channel/movie detail card */
+    rounded(18, 112, 208, 350, 14, mix(panel, bg, 0.20f));
+    rounded_outline(18, 112, 208, 350, 14, alpha(accent, 52));
+    rounded(36, 126, 172, 102, 10, elevated);
     radio_update_art(channel->logo);
     if (radio_art_texture && channel->logo[0] && !strcmp(radio_art_display_url, channel->logo)) {
-      SDL_Rect dst = {45, 129, 152, 94};
+      SDL_Rect dst = {42, 132, 160, 90};
       SDL_RenderCopy(renderer, radio_art_texture, NULL, &dst);
     } else {
-      centered(tr("Sem imagem"), 45, 166, 152, 14, muted);
+      centered(tr("Sem imagem"), 42, 168, 160, 13, muted);
     }
-    centered(channel->name, 28, 236, 186, 15, textc);
-    label(is_ep_view ? tr("Temporada") : tr("Categoria"), 30, 266, 11, muted, 180);
-    label(channel->group[0] ? channel->group : "--", 30, 283, 13, textc, 180);
-    if (!is_ep_view && (iptv_source == 0 || iptv_source == IPTV_SOURCE_SAIMO)) {
+    centered(channel->name, 26, 238, 192, 15, textc);
+    label(is_ep_view ? tr("Temporada") : tr("Categoria"), 30, 266, 10, muted, 184);
+    label(channel->group[0] ? channel->group : "--", 30, 281, 13, textc, 184);
+    if (is_live_src) {
       pthread_mutex_lock(&iptv_epg_mutex);
       char e_nt[24], e_np[128], e_xt[24], e_xp[128];
       bool e_busy = iptv_epg_busy;
@@ -1401,40 +1431,48 @@ static void draw_iptv(void) {
       snprintf(e_xt, sizeof(e_xt), "%.23s", iptv_epg_next_time);
       snprintf(e_xp, sizeof(e_xp), "%.127s", iptv_epg_next_title);
       pthread_mutex_unlock(&iptv_epg_mutex);
-      label("EPG • AGORA", 30, 312, 11, accent, 180);
+      rounded(30, 306, 86, 18, 5, alpha(accent, 34));
+      centered("EPG AGORA", 30, 310, 86, 9, accent);
       if (e_np[0]) {
-        label(e_np, 30, 329, 13, textc, 182);
-        if (e_nt[0]) label(e_nt, 30, 348, 11, muted, 182);
+        label(e_np, 30, 329, 12, textc, 184);
+        if (e_nt[0]) label(e_nt, 30, 347, 10, muted, 184);
       } else {
-        label(e_busy ? "Carregando guia..." : "Guia indisponível", 30, 329, 12, muted, 182);
+        label(e_busy ? "Carregando guia..." : "Guia indisponível", 30, 329, 11, muted, 184);
       }
       if (e_xp[0]) {
-        label("A SEGUIR", 30, 376, 11, dim, 180);
-        label(e_xp, 30, 393, 12, muted, 182);
-        if (e_xt[0]) label(e_xt, 30, 411, 11, dim, 182);
+        label("A SEGUIR", 30, 369, 9, dim, 184);
+        label(e_xp, 30, 383, 11, muted, 184);
+        if (e_xt[0]) label(e_xt, 30, 399, 10, dim, 184);
       }
     } else {
-      label(tr("Detalhes"), 30, 316, 12, muted, 180);
+      label(tr("Detalhes"), 30, 312, 11, muted, 184);
       const char *detail = channel->id;
       if (!strncmp(detail, "series:", 7)) {
         const char *c1 = strchr(detail + 7, ':');
         const char *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
         if (c2 && c2[1]) detail = c2 + 1;
       }
-      label(detail[0] ? detail : "--", 30, 336, 13, accent, 182);
+      label(detail[0] ? detail : "--", 30, 330, 12, accent, 184);
     }
 
+    /* Modern Blade primary Assistir button */
+    rounded(30, 418, 184, 32, 8, accent);
+    transport_icon(54, 434, KP_PLAY, accent_fg);
+    label(!strncmp(channel->id, "series:", 7) ? tr("Episódios") : tr("Assistir"),
+          74, 426, 13, accent_fg, 126);
+
     for (int row = 0; row < 7 && *off + row < list_count; row++) {
-      int pos = *off + row, y = 110 + row * 48;
+      int pos = *off + row, y = 112 + row * 50;
       int idx = iptv_filtered_index(list, raw_count, pos);
       if (idx < 0) continue;
       bool focus = pos == *sel;
       bool is_fav = !is_ep_view && iptv_fav_is(list[idx].url);
       card(236, y, 386, 44, 10, focus, panel);
+      if (focus) rounded(238, y + 8, 4, 28, 2, accent);
       char number[24];
       snprintf(number, sizeof(number), is_fav ? "★" : "%d", pos + 1);
-      label(number, 248, y + 12, 14, (focus || is_fav) ? accent : muted, 44);
-      label(list[idx].name, 294, y + 5, 16, textc, 318);
+      label(number, 249, y + 12, 14, (focus || is_fav) ? accent : muted, 42);
+      label(list[idx].name, 294, y + 5, 16, focus ? accent : textc, 318);
       if (list[idx].group[0]) {
         char meta_line[160];
         snprintf(meta_line, sizeof(meta_line), is_fav ? "★ Favorito  •  %.120s" : "%.120s",
@@ -1446,9 +1484,9 @@ static void draw_iptv(void) {
     }
   }
 
-  if (radio_play_is_busy()) label(tr("Conectando canal..."), 18, 434, 11, accent, 500);
+  if (radio_play_is_busy()) label(tr("Conectando canal..."), 18, 464, 11, accent, 500);
   else if (busy) label(is_ep_view ? tr("Carregando episódios...") : tr("Carregando lista..."),
-                       18, 434, 11, accent, 500);
+                       18, 464, 11, accent, 500);
   const FooterHint hints[] = {
       {"B", "Assistir"},
       {"X", "Favoritar"},

@@ -460,6 +460,19 @@ int main(void) {
   assert(mode == PODCAST_MODE && podcast_return_mode == 3);
   key(SDLK_BACKSPACE, false);
   assert(mode == 3);
+  /* v3.0.4: Verify all 13 Console Blade tiles are unique (no duplicate Podcasts; Placar da Bola at 11, YouTube at 12) */
+  {
+    int seen[HOME_BLADE_COUNT] = {0};
+    for (int t = 0; t < HOME_BLADE_COUNT; t++) {
+      int item = blade_hub_item(t);
+      assert(item >= 0 && item < HOME_BLADE_COUNT);
+      assert(!seen[item]);
+      seen[item] = 1;
+    }
+    assert(blade_hub_item(3) == HOME_PODCAST_ITEM);
+    assert(blade_hub_item(11) == HOME_FOOTBALL_ITEM);
+    assert(blade_hub_item(12) == HOME_YOUTUBE_ITEM);
+  }
   mode = 1;
   active = true;
   playing_iptv = true;
@@ -809,8 +822,10 @@ int main(void) {
     if (opt_iptv_ids[i] == 28) idx_28_in_iptv = i;
   }
   assert(idx_28_in_iptv >= 0);
-  assert(!strcmp(iptv_source_slug(0), "org"));
+  assert(!strcmp(iptv_source_slug(0), "saimo"));
   assert(!strcmp(iptv_source_slug(IPTV_SOURCE_SAIMO), "saimo"));
+  assert(!strcmp(iptv_source_slug(1), "org"));
+  assert(!strcmp(iptv_source_slug(IPTV_SOURCE_ORG), "org"));
   /* Verify that the adult tab stays locked until the notice is accepted. */
   assert(!adult_section_unlocked && iptv_source_count() == IPTV_SOURCE_ADULT);
   opt_enter_section(OPT_SEC_IPTV);

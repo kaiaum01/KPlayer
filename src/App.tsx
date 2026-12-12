@@ -63,7 +63,7 @@ import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScr
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
-import { BLADE_COLUMNS, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_YOUTUBE_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import { BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_YOUTUBE_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
 import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
 import { YouTubeScreen } from './components/YouTubeScreen';
 import { BootSplashScreen, type BootPreloadStatus } from './components/BootSplashScreen';
@@ -1820,6 +1820,10 @@ export default function App() {
       if (blade && focus === BLADE_PODCAST_INDEX) {
         setPodcastReturn('home');
         setScreen('podcast');
+        return;
+      }
+      if (blade && focus === BLADE_FOOTBALL_INDEX) {
+        setScreen('football');
         return;
       }
       if (blade && focus === BLADE_YOUTUBE_INDEX) {

@@ -3078,7 +3078,7 @@ async function createServer() {
       const upstream = await fetch(url, {
         signal: AbortSignal.timeout(15000),
         headers: {
-          'User-Agent': 'KPlayer/3.0.3 (kaiaum01/KPlayer)',
+          'User-Agent': 'KPlayer/3.0.4 (kaiaum01/KPlayer)',
           Accept: 'application/json',
         },
       });
@@ -5790,7 +5790,7 @@ async function createServer() {
         };
       }
       const headers: Record<string, string> = {
-        'User-Agent': hostMeta?.userAgent || 'Mozilla/5.0 KPlayer/3.0.3',
+        'User-Agent': hostMeta?.userAgent || 'Mozilla/5.0 KPlayer/3.0.4',
         Accept: '*/*',
       };
       if (hostMeta?.referer) {

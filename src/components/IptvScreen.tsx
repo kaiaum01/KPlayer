@@ -50,8 +50,8 @@ interface IptvScreenProps {
 }
 
 const BASE_SOURCES: Array<{ key: IptvSourceKey | 'saimo'; label: string; subtitle: string }> = [
-  { key: 'canais', label: 'IPTV-Org', subtitle: 'Canais por idioma' },
   { key: 'saimo', label: 'Saimo TV', subtitle: 'Canais brasileiros por categoria' },
+  { key: 'canais', label: 'IPTV-Org', subtitle: 'Canais por idioma' },
   { key: 'filmes', label: 'Filmes', subtitle: 'https://filmes-saimo.pages.dev/' },
   { key: 'series', label: 'Séries', subtitle: 'https://filmes-saimo.pages.dev/' },
   { key: 'usuario', label: 'Usuário', subtitle: 'ports/kplayer/iptv_usuario/ • Teclado' },
@@ -598,7 +598,7 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
         }
       },
       openAddUrl: () => {
-        setSourceIdx(3);
+        setSourceIdx(4);
         setKbError(null);
         setShowKbModal(true);
       },
@@ -788,8 +788,14 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
           </span>
         </div>
 
-        {/* 4 Source Tabs: Canais | Filmes | Séries | Usuário */}
-        <div className="flex items-center gap-1.5 flex-wrap">
+        {/* Source Tabs: Saimo TV (first) | IPTV-Org | Filmes | Séries | Usuário */}
+        <div
+          className="flex items-center gap-1 p-1 rounded-xl flex-wrap"
+          style={{
+            backgroundColor: rgbToRgba(theme.panel, 0.72),
+            border: `1px solid ${themeHairline(theme)}`,
+          }}
+        >
           {sources.map((src, idx) => {
             const active = idx === sourceIdx;
             return (
@@ -798,12 +804,14 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
                 type="button"
                 onClick={() => setSourceIdx(idx)}
                 style={{
-                  ...modernPillStyle(theme, active),
-                  height: 24,
-                  paddingLeft: 10,
-                  paddingRight: 10,
+                  backgroundColor: active ? theme.accent : 'transparent',
+                  color: active ? (theme.accentFg ?? theme.bg) : theme.muted,
+                  boxShadow: active ? `0 2px 10px ${rgbToRgba(theme.accent, 0.35)}` : 'none',
+                  height: 26,
+                  paddingLeft: 11,
+                  paddingRight: 11,
                 }}
-                className="text-[10.5px] @min-[520px]:text-[11px] font-bold cursor-pointer transition-all"
+                className="rounded-lg text-[10.5px] @min-[520px]:text-[11px] font-extrabold cursor-pointer transition-all"
               >
                 {tr(src.label, language)}
               </button>
@@ -1078,7 +1086,8 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
                         onClick={() => openCategory(cat, false)}
                         style={{
                           ...modernCardStyle(theme, focus, 11),
-                          height: 50,
+                          height: 52,
+                          borderLeft: focus ? `3px solid ${theme.accent}` : `1px solid ${themeHairline(theme)}`,
                         }}
                         className="w-full px-3.5 flex items-center justify-between text-left cursor-pointer transition-all"
                       >
@@ -1346,7 +1355,8 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
                       }}
                       style={{
                         ...modernCardStyle(theme, focus, 10),
-                        minHeight: ch.epgNow ? 50 : 40,
+                        minHeight: ch.epgNow ? 52 : 42,
+                        borderLeft: focus ? `3px solid ${theme.accent}` : `1px solid ${themeHairline(theme)}`,
                       }}
                       className="w-full px-3 py-1.5 flex items-center gap-2.5 text-left cursor-pointer transition-all"
                     >

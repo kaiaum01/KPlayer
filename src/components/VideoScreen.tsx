@@ -798,13 +798,14 @@ export const VideoScreen = forwardRef<
               })}
             </div>
 
-            {/* Symmetric 3-Column Transport Card (matching Music Player) */}
+            {/* Symmetric 3-Column Transport Card (Console Blade modern chrome, no bottom hint bar) */}
             <div
               style={{
-                backgroundColor: 'rgba(18, 20, 24, 0.88)',
-                border: '1px solid rgba(255,255,255,0.12)',
+                backgroundColor: 'rgba(15, 19, 27, 0.90)',
+                border: `1px solid ${rgbToRgba(theme.accent, 0.28)}`,
+                boxShadow: `0 12px 32px rgba(0,0,0,0.48)`,
               }}
-              className="rounded-2xl px-3.5 py-2.5 flex flex-col gap-2 backdrop-blur-md"
+              className="rounded-2xl px-4 py-3 flex flex-col gap-2.5 backdrop-blur-md"
             >
               {/* Interactive Scrubbing Bar with A-B Loop Highlight */}
               <div
@@ -905,34 +906,6 @@ export const VideoScreen = forwardRef<
                     {resolution || `${rate.toFixed(2).replace(/\.00$/, '')}x`}
                   </span>
                 </div>
-              </div>
-
-              {/* Controller Button Badge Legend Strip */}
-              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1 border-t border-white/10 text-[10px] font-semibold text-white/70">
-                {[
-                  { key: 'B', label: paused ? 'Tocar' : 'Pausa' },
-                  { key: 'DIR', label: '±10s / Barra' },
-                  { key: 'L2/R2', label: '±30s' },
-                  { key: 'Y', label: 'Loop A-B' },
-                  { key: 'X', label: 'Ocultar' },
-                  { key: 'A', label: 'Voltar' },
-                ].map((h) => (
-                  <span key={h.key} className="inline-flex items-center gap-1 whitespace-nowrap">
-                    <span
-                      style={{
-                        backgroundColor: h.key.length === 1 ? rgbToRgba(theme.accent, 0.18) : 'rgba(255,255,255,0.10)',
-                        color: theme.accent,
-                        border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
-                      }}
-                      className={`inline-flex items-center justify-center h-[17px] text-[9px] font-extrabold leading-none ${
-                        h.key.length === 1 ? 'w-[17px] rounded-full' : 'px-1.5 rounded-md'
-                      }`}
-                    >
-                      {h.key}
-                    </span>
-                    <span>{h.label}</span>
-                  </span>
-                ))}
               </div>
             </div>
           </div>
