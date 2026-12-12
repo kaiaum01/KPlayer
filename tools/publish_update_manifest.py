@@ -121,7 +121,7 @@ def main() -> None:
     latest = {
         "schemaVersion": 2,
         "version": version,
-        "nextVersion": bump_patch(version),
+        "nextVersion": "3.0.0" if version == "2.2.3" else bump_patch(version),
         "channel": "stable",
         "platform": "r36s",
         "releaseTag": f"v{version}",

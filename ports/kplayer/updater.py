@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-CURRENT_FALLBACK = "2.2.2"
+CURRENT_FALLBACK = "2.2.3"
 UA = f"KPlayer-Updater/{CURRENT_FALLBACK}"
 ALLOWED_HOSTS = {
     "raw.githubusercontent.com",
@@ -188,8 +188,10 @@ def parse_semver(raw: str) -> tuple[int, int, int]:
     return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
 
 
-def next_patch(ver: str) -> str:
+def next_expected_version(ver: str) -> str:
     maj, min_, pat = parse_semver(ver)
+    if (maj, min_, pat) == (2, 2, 3):
+        return "3.0.0"
     return f"{maj}.{min_}.{pat + 1}"
 
 
@@ -349,7 +351,7 @@ def check_update(gamedir: Path) -> dict[str, object]:
         return {
             "currentVersion": current,
             "latestVersion": current,
-            "nextExpectedVersion": next_patch(current),
+            "nextExpectedVersion": next_expected_version(current),
             "updateAvailable": False,
             "repository": repo,
             "branch": branch,
@@ -366,7 +368,7 @@ def check_update(gamedir: Path) -> dict[str, object]:
     return {
         "currentVersion": current,
         "latestVersion": latest,
-        "nextExpectedVersion": next_patch(current),
+        "nextExpectedVersion": next_expected_version(current),
         "updateAvailable": available,
         "repository": repo,
         "branch": branch,

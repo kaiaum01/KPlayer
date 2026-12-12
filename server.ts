@@ -2734,9 +2734,10 @@ async function createServer() {
     return 0;
   }
 
-  function nextPatchVersion(ver: string): string {
+  function nextExpectedVersion(ver: string): string {
     const m = ver.trim().replace(/^v/i, '').match(SEMVER_RE);
     if (!m) return '2.1.10';
+    if (m[0] === '2.2.3') return '3.0.0';
     return `${m[1]}.${m[2]}.${Number(m[3]) + 1}`;
   }
 
@@ -2968,7 +2969,7 @@ async function createServer() {
     const payload: CheckedUpdatePayload = {
       currentVersion,
       latestVersion,
-      nextExpectedVersion: nextPatchVersion(currentVersion),
+      nextExpectedVersion: nextExpectedVersion(currentVersion),
       updateAvailable,
       repository,
       branch,
@@ -3004,7 +3005,7 @@ async function createServer() {
       return res.status(200).json({
         currentVersion,
         latestVersion: currentVersion,
-        nextExpectedVersion: nextPatchVersion(currentVersion),
+        nextExpectedVersion: nextExpectedVersion(currentVersion),
         updateAvailable: false,
         repository: '',
         branch: 'main',

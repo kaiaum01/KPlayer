@@ -1,6 +1,6 @@
-# KPlayer v3.0.0 — Edição R36S
+# KPlayer v2.2.3 — Edição R36S
 
-## Novidades da v3.0.0
+## Novidades da v2.2.3
 
 - Console Blade como tema padrão, com oito cartões na primeira página e navegação vertical para os demais atalhos.
 - Pôster com saudação, última previsão disponível e rodízio de manchetes e clima quando há dados online.

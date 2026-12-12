@@ -14,6 +14,21 @@ SPEC.loader.exec_module(updater)
 
 
 class UpdaterLauncherTest(unittest.TestCase):
+    def test_223_offers_300_only_after_publication(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gamedir = Path(tmp)
+            with mock.patch.object(updater, "read_installed_version", return_value="2.2.3"), \
+                 mock.patch.object(updater, "managed_by_system", return_value=False), \
+                 mock.patch.object(updater, "fetch_manifest") as fetch:
+                fetch.return_value = ({"version": "2.2.3", "nextVersion": "3.0.0"}, "updates", "")
+                info = updater.check_update(gamedir)
+                self.assertEqual(info["nextExpectedVersion"], "3.0.0")
+                self.assertFalse(info["updateAvailable"])
+                fetch.return_value = ({"version": "3.0.0"}, "updates", "")
+                info = updater.check_update(gamedir)
+                self.assertEqual(info["latestVersion"], "3.0.0")
+                self.assertTrue(info["updateAvailable"])
+
     def test_system_managed_install_skips_port_updates(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             gamedir = Path(tmp)
