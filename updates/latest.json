@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.0.0",
-  "nextVersion": "3.0.1",
+  "version": "3.0.1",
+  "nextVersion": "3.0.2",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.0.0",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.0",
-  "releasedAt": "2026-12-12T04:03:41Z",
+  "releaseTag": "v3.0.1",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.1",
+  "releasedAt": "2026-12-12T04:24:07Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,21 +25,21 @@
     "resume.cfg"
   ],
   "notes": [
-    "Console Blade passa a ser o Tema Oficial. Hi-Fi Deck, Editorial Claro e Cinema Glass ficam disponíveis no seletor, e o Clássico reúne 14 variações de cor.",
-    "Banner dos temas modernos com imagem de fundo, saudação do horário, ícone de clima e manchetes quando disponíveis. Cada destaque dura cinco minutos e entra com uma transição de sli",
-    "Ícones de faixa anterior, tocar, pausar, próxima e tela cheia no R36S, no mesmo estilo da prévia web."
+    "Gerenciador de arquivos via Wi-Fi no navegador. Use o PIN do console para navegar pelas pastas dos cartões SD, enviar vários arquivos, baixar, criar pastas, renomear e excluir arqu",
+    "Banner com fonte em negrito. No Console Blade, o banner e o miniplayer ocupam mais espaço que os atalhos, e a mini tela de vídeos e IPTV ficou maior.",
+    "Aba YouTube no Console Blade. No R36S, o atalho abre o PilasTube instalado na pasta ports. Na web, a aba aceita links e IDs de vídeo."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.0.0-R36S.zip",
-    "path": "updates/v3.0.0/KPlayer-v3.0.0-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.0/KPlayer-v3.0.0-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.0/KPlayer-v3.0.0-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.0/KPlayer-v3.0.0-R36S.zip.sha256",
-    "sha256": "ccf61f1e6b7b7426c7c95533499b23bd916cec1c959f46b9b14d4f16439acb90",
-    "sizeBytes": 21542820
+    "filename": "KPlayer-v3.0.1-R36S.zip",
+    "path": "updates/v3.0.1/KPlayer-v3.0.1-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.1/KPlayer-v3.0.1-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.1/KPlayer-v3.0.1-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.1/KPlayer-v3.0.1-R36S.zip.sha256",
+    "sha256": "b2a587e3e7bd8707c027756aa556154cab891204d705103e7f657235b9c308f9",
+    "sizeBytes": 21545600
   },
   "web": {
-    "version": "3.0.0",
+    "version": "3.0.1",
     "reloadRequired": true
   }
 }

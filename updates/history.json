@@ -1,7 +1,19 @@
 {
   "schemaVersion": 2,
-  "latest": "3.0.0",
+  "latest": "3.0.1",
   "releases": [
+    {
+      "version": "3.0.1",
+      "releaseTag": "v3.0.1",
+      "releasedAt": "2026-12-12T04:24:07Z",
+      "r36s": "updates/v3.0.1/KPlayer-v3.0.1-R36S.zip",
+      "sha256": "b2a587e3e7bd8707c027756aa556154cab891204d705103e7f657235b9c308f9",
+      "notes": [
+        "Gerenciador de arquivos via Wi-Fi no navegador. Use o PIN do console para navegar pelas pastas dos cartões SD, enviar vários arquivos, baixar, criar pastas, renomear e excluir arqu",
+        "Banner com fonte em negrito. No Console Blade, o banner e o miniplayer ocupam mais espaço que os atalhos, e a mini tela de vídeos e IPTV ficou maior.",
+        "Aba YouTube no Console Blade. No R36S, o atalho abre o PilasTube instalado na pasta ports. Na web, a aba aceita links e IDs de vídeo."
+      ]
+    },
     {
       "version": "3.0.0",
       "releaseTag": "v3.0.0",
