@@ -3428,7 +3428,8 @@ static void load_settings(void) {
   if (fgets(line, sizeof(line), f)) {
     if (!strcmp(line, "KPLAYER_SETTINGS 2\n")) {
       valid = fscanf(f, "fit %d\nloop %d\nrate %f", &ft, &loop, &r) == 3;
-      if (valid) (void)fscanf(f, "\ntheme %d", &saved_theme);
+      if (valid && fscanf(f, "\ntheme %d", &saved_theme) != 1)
+        saved_theme = THEME_CONSOLE_BLADE;
       if (valid && fscanf(f, "\nlocation %d", &saved_location) != 1) saved_location = 0;
       if (valid && fscanf(f, "\nrepeat %d", &saved_repeat) != 1) saved_repeat = -1;
       if (valid && fscanf(f, "\nshuffle %d", &saved_shuffle) != 1) saved_shuffle = 0;
