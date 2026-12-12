@@ -135,6 +135,33 @@ def search(term):
     write_rows(DATA / "search.tsv", rows)
 
 
+def discover():
+    catalog = json.loads(Path(__file__).with_name("podcast_catalog.json").read_text(encoding="utf-8"))
+    query = urlencode({"id": ",".join(show["id"] for show in catalog), "country": "BR"})
+    data, _ = read_http("https://itunes.apple.com/lookup?" + query)
+    results = {str(row.get("collectionId")): row for row in json.loads(data)["results"]}
+    rows = []
+    for show in catalog:
+        row = results.get(show["id"], {})
+        feed = row.get("feedUrl", "")
+        if not is_safe_http_url(feed):
+            continue
+        key = feed_key(feed)
+        rows.append((show["title"], feed, key, show["description"]))
+        art = row.get("artworkUrl100", "")
+        target = DATA / ("art-" + key)
+        if is_safe_http_url(art) and not target.exists():
+            try:
+                image, _ = read_http(art, limit=512 * 1024)
+                if detect_image_ext(image) in (".jpg", ".png"):
+                    atomic_write(target, image)
+            except (OSError, ValueError, HTTPException):
+                pass
+    if not rows:
+        raise ValueError("Catálogo de podcasts indisponível")
+    write_rows(DATA / "discover.tsv", rows)
+
+
 def audio_save(url, directory, stem, recording=False):
     directory.mkdir(parents=True, exist_ok=True)
     with http(url, timeout=5 if recording else 25) as response:
@@ -288,6 +315,8 @@ def main():
             subscribe(*args)
         elif command.action == "search":
             search(*args)
+        elif command.action == "discover":
+            discover()
         elif command.action == "download":
             download(*args)
         elif command.action == "lyrics":

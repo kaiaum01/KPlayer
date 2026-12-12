@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { gunzipSync, inflateSync } from 'node:zlib';
 import latestRelease from './updates/latest.json' with { type: 'json' };
+import podcastCatalog from './ports/kplayer/podcast_catalog.json' with { type: 'json' };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 3000;
@@ -1378,7 +1379,7 @@ const IPTV_ORG_LANG_URL = 'https://iptv-org.github.io/iptv/index.language.m3u';
 const IPTV_ORG_BR_URL = 'https://iptv-org.github.io/iptv/countries/br.m3u';
 
 const IPTV_LANG_PT_NAMES: Record<string, string> = {
-  Portuguese: 'Português · Brasil (Saimo + IPTV-Org)',
+  Portuguese: 'Português · Brasil (IPTV-Org)',
   English: 'Inglês (English)',
   Spanish: 'Espanhol (Español)',
   French: 'Francês (Français)',
@@ -1541,9 +1542,8 @@ async function loadIptvOrgBr(force = false): Promise<IptvChannel[]> {
   return iptvOrgBrCache?.data ?? [];
 }
 
-async function buildBrazilianPortugueseList(force = false): Promise<IptvChannel[]> {
-  const [saimo, brOrg, langIdx] = await Promise.all([
-    loadSaimoCanais(force),
+async function loadIptvOrgPortuguese(force = false): Promise<IptvChannel[]> {
+  const [brOrg, langIdx] = await Promise.all([
     loadIptvOrgBr(force),
     loadIptvOrgByLanguage(force),
   ]);
@@ -1551,14 +1551,6 @@ async function buildBrazilianPortugueseList(force = false): Promise<IptvChannel[
   const merged: IptvChannel[] = [];
   const seenUrl = new Set<string>();
   const byNorm = new Map<string, IptvChannel>();
-
-  for (const ch of saimo) {
-    const copy: IptvChannel = { ...ch, fallbackUrls: [...(ch.fallbackUrls ?? [])] };
-    merged.push(copy);
-    seenUrl.add(copy.url);
-    const nk = normalizeCanaisKey(copy.name);
-    if (nk && !byNorm.has(nk)) byNorm.set(nk, copy);
-  }
 
   for (const ch of [...brOrg, ...ptOrg]) {
     if (seenUrl.has(ch.url)) continue;
@@ -2158,10 +2150,10 @@ async function getIptvCategories(
   userPlaylists?: UserPlaylistSource[];
 }> {
   if (source === 'canais') {
-    const [saimoEntries, orgLang, brMerged] = await Promise.all([
+    const [saimoEntries, orgLang, portugueseChannels] = await Promise.all([
       loadSaimoCanais(force),
       loadIptvOrgByLanguage(force),
-      buildBrazilianPortugueseList(force),
+      loadIptvOrgPortuguese(force),
     ]);
 
     const categories: IptvCategory[] = [];
@@ -2182,9 +2174,8 @@ async function getIptvCategories(
       fr: 'Langues TV',
       de: 'TV-Sprachen',
     };
-    const sectionLabel = langSectionTitle[preferredLang.toLowerCase()] ?? 'Idiomas de TV';
+    const sectionLabel = `IPTV-Org · ${langSectionTitle[preferredLang.toLowerCase()] ?? 'Idiomas de TV'}`;
 
-    // 1) FIRST: User's regional language, then Português / Brasil (Saimo + IPTV-Org), then ALL supported TV languages
     if (primaryLang !== 'Portuguese') {
       const primaryList = orgLang.byLang.get(primaryLang) ?? [];
       if (primaryList.length > 0) {
@@ -2200,7 +2191,7 @@ async function getIptvCategories(
     categories.push({
       id: 'lang:Portuguese',
       name: formatIptvLangLabel('Portuguese'),
-      count: brMerged.length,
+      count: portugueseChannels.length,
       section: sectionLabel,
     });
 
@@ -2230,12 +2221,11 @@ async function getIptvCategories(
       });
     }
 
-    // 2) Brazilian Saimo + Ramys categories (kept inside Brasil section)
     categories.push({
       id: 'br:saimo',
-      name: 'Brasil · Lista Saimo Completa',
+      name: 'Lista completa',
       count: saimoEntries.length,
-      section: 'Brasil (Saimo)',
+      section: 'Saimo TV',
     });
 
     const brCounts = new Map<string, number>();
@@ -2246,9 +2236,9 @@ async function getIptvCategories(
     for (const [g, count] of Array.from(brCounts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))) {
       categories.push({
         id: `grp:${g}`,
-        name: `Brasil · ${g}`,
+        name: g,
         count,
-        section: 'Brasil (Saimo)',
+        section: 'Saimo TV',
       });
     }
 
@@ -2258,13 +2248,7 @@ async function getIptvCategories(
       id: 'org:all',
       name: 'IPTV-Org · Mundial (index.m3u)',
       count: orgTotal,
-      section: 'Repositório Global',
-    });
-    categories.push({
-      id: 'all',
-      name: 'Todos os canais (Brasil + IPTV-Org)',
-      count: saimoEntries.length + orgTotal,
-      section: 'Repositório Global',
+      section: sectionLabel,
     });
 
     return {
@@ -2362,7 +2346,7 @@ async function getIptvCategoryItems(
 ): Promise<IptvChannel[]> {
   if (source === 'canais') {
     if (catId === 'lang:Portuguese') {
-      return buildBrazilianPortugueseList(force);
+      return loadIptvOrgPortuguese(force);
     }
     if (catId.startsWith('lang:')) {
       const targetLang = catId.slice(5);
@@ -2375,22 +2359,9 @@ async function getIptvCategoryItems(
     if (catId.startsWith('grp:')) {
       const target = catId.slice(4);
       const saimo = await loadSaimoCanais(force);
-      return saimo.filter((c) => (c.group || '') === target);
+      return saimo.filter((c) => (c.group || 'Canais') === target);
     }
-    if (catId === 'org:all') {
-      return loadIptvOrgIndex(force);
-    }
-    // 'all' or default: Brazilian Saimo first + full iptv-org index.m3u deduplicated
-    const [saimo, orgAll] = await Promise.all([loadSaimoCanais(force), loadIptvOrgIndex(force)]);
-    const seen = new Set<string>(saimo.map((c) => c.url));
-    const merged = [...saimo];
-    for (const ch of orgAll) {
-      if (!seen.has(ch.url)) {
-        seen.add(ch.url);
-        merged.push(ch);
-      }
-    }
-    return merged;
+    return loadIptvOrgIndex(force);
   }
 
   if (source === 'usuario') {
@@ -3094,12 +3065,13 @@ async function createServer() {
   app.get('/api/podcasts', async (req, res) => {
     const id = String(req.query.id ?? '');
     const term = String(req.query.q ?? '').trim();
+    if (!id && !term) return res.json({ results: podcastCatalog });
     if (id ? !/^\d{1,16}$/.test(id) : term.length < 2 || term.length > 100) {
       return res.status(400).json({ results: [] });
     }
     const url = new URL(id ? 'https://itunes.apple.com/lookup' : 'https://itunes.apple.com/search');
     url.search = new URLSearchParams({
-      ...(id ? { id } : { term }), media: 'podcast',
+      ...(id ? { id } : { term }), media: 'podcast', country: 'BR',
       entity: id ? 'podcastEpisode' : 'podcast', limit: '30',
     }).toString();
     try {
@@ -3113,7 +3085,11 @@ async function createServer() {
         const artist = typeof row.artistName === 'string' ? row.artistName : '';
         const media = typeof row.episodeUrl === 'string' ? row.episodeUrl : '';
         if (!title || !/^\d+$/.test(key) || (id && !isSafeExternalUrl(media))) return [];
-        return [{ id: key, title, artist, ...(id ? { url: media } : {}) }];
+        const artwork = row.artworkUrl100 ?? row.artworkUrl160;
+        const description = row.shortDescription ?? row.description ?? row.primaryGenreName;
+        return [{ id: key, title, artist, ...(id ? { url: media } : {}),
+          artwork: typeof artwork === 'string' && isSafeExternalUrl(artwork) ? artwork : undefined,
+          description: typeof description === 'string' ? description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500) : undefined }];
       });
       return res.json({ results });
     } catch {

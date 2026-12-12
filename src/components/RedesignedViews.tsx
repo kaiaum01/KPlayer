@@ -17,9 +17,13 @@ import {
   Pause,
   SkipBack,
   SkipForward,
+  Heart,
+  Repeat,
+  Repeat1,
+  Shuffle,
 } from 'lucide-react';
 import type { KpTheme } from '../themes';
-import type { LanguageCode, MediaTrack, NewsArticle, RadioStation, WeatherData } from '../types';
+import type { LanguageCode, MediaTrack, NewsArticle, RadioStation, RepeatMode, WeatherData } from '../types';
 import { tr } from '../i18n';
 import { getWeatherHomeHero } from '../utils/weatherMood';
 import { AudioVisualizer, rgbToRgba, themeHairline } from './R36SIcons';
@@ -667,6 +671,12 @@ interface RedesignedMusicProps {
   onTogglePlayPause: () => void;
   onStepTrack: (dir: -1 | 1) => void;
   onSeekRatio: (ratio: number) => void;
+  repeatMode: RepeatMode;
+  shuffled: boolean;
+  favorite: boolean;
+  onCycleRepeat: () => void;
+  onToggleShuffle: () => void;
+  onToggleFavorite: () => void;
   onPlayTrack: (t: MediaTrack) => void;
   toast: string | null;
 }
@@ -690,15 +700,31 @@ export function RedesignedMusicView({
   onTogglePlayPause,
   onStepTrack,
   onSeekRatio,
+  repeatMode,
+  shuffled,
+  favorite,
+  onCycleRepeat,
+  onToggleShuffle,
+  onToggleFavorite,
   onPlayTrack,
   toast,
 }: RedesignedMusicProps) {
   const r = styleRadius(theme);
   const accentFg = theme.accentFg ?? theme.bg;
   const isPlayingActive = isPlaying && !isPaused;
-  const trackIdx = activeTrack ? Math.max(0, audioTracks.findIndex((t) => t.id === activeTrack.id)) : 0;
+  const trackIdx = activeTrack ? audioTracks.findIndex((t) => t.id === activeTrack.id) : -1;
+  const nextSong = repeatMode === 1 && activeTrack ? activeTrack.title
+    : shuffled && audioTracks.length > 1 ? tr('Faixa aleatória', language)
+    : (audioTracks.length > 1 || trackIdx < 0 || repeatMode === 2) && audioTracks.length
+      ? audioTracks[(trackIdx + 1) % audioTracks.length].title : tr('Fim da fila', language);
   const progressPct = durationMs > 0 ? Math.min(100, Math.max(0, (currentMs / durationMs) * 100)) : 0;
   const coverSrc = activeTrack?.coverUrl || '/assets/previews/album_midnight.jpg';
+  const repeatLabel = tr(repeatMode === 1 ? 'Repetir faixa' : repeatMode === 2 ? 'Repetir fila' : 'Repetição desligada', language);
+  const quickControls = [
+    { label: tr('Ordem aleatória', language), icon: <Shuffle size={16} />, pressed: shuffled, activate: onToggleShuffle },
+    { label: repeatLabel, icon: repeatMode === 1 ? <Repeat1 size={16} /> : <Repeat size={16} />, pressed: repeatMode !== 0, activate: onCycleRepeat },
+    { label: tr('Favorito', language), icon: <Heart size={16} fill={favorite ? 'currentColor' : 'none'} />, pressed: favorite, activate: onToggleFavorite, disabled: !activeTrack },
+  ];
 
   const prevLyric =
     activeTrack?.lyrics?.length && activeLyricIndex > 0
@@ -725,15 +751,15 @@ export function RedesignedMusicView({
 
   return (
     <div className="flex-1 min-h-0 flex flex-col relative z-10">
-      <div className="flex-1 min-h-0 p-4 grid grid-cols-1 @min-[540px]:grid-cols-[216px_1fr] gap-4 items-center overflow-hidden w-full max-w-[960px] mx-auto">
+      <div className="flex-1 min-h-0 p-3 grid grid-cols-1 @min-[540px]:grid-cols-[clamp(120px,40cqh,216px)_minmax(0,1fr)] gap-3 items-stretch overflow-y-auto w-full max-w-[960px] mx-auto">
         {/* Left Artwork Column */}
-        <div className="flex flex-row @min-[540px]:flex-col items-center gap-3 @min-[540px]:gap-2.5">
+        <div className="flex flex-row flex-wrap @min-[540px]:flex-col @min-[540px]:items-stretch items-center gap-2">
           <div
             style={{
               borderRadius: r,
               border: `1px solid ${themeHairline(theme)}`,
             }}
-            className="w-[88px] h-[88px] @min-[540px]:w-[216px] @min-[540px]:h-[216px] overflow-hidden shrink-0"
+            className="w-[88px] aspect-square @min-[540px]:w-full overflow-hidden shrink-0"
           >
             <img
               src={coverSrc}
@@ -746,17 +772,25 @@ export function RedesignedMusicView({
           </div>
           <div
             style={{ color: theme.muted }}
-            className="w-full flex flex-col @min-[540px]:flex-row @min-[540px]:justify-between text-[10.5px] font-mono tabular-nums gap-0.5"
+            className="flex-1 @min-[540px]:flex-none @min-[540px]:w-full flex flex-col @min-[540px]:flex-row @min-[540px]:justify-between text-[10.5px] font-mono tabular-nums gap-0.5"
           >
             <span>
               {tr('Faixa', language)} {audioTracks.length ? trackIdx + 1 : 0}/{audioTracks.length}
             </span>
             <span>Vol {volume}%</span>
           </div>
+          <div className="basis-full min-w-0 @min-[540px]:basis-auto @min-[540px]:mt-auto @min-[540px]:h-[70px] @min-[540px]:w-full rounded px-2 py-1.5"
+            style={{ background: theme.panel, border: `1px solid ${themeHairline(theme)}` }}>
+            <div className="text-[11px] font-bold" style={{ color: theme.accent }}>{tr('Próxima música', language)}</div>
+            <div className="truncate text-sm font-bold" title={nextSong}>{nextSong}</div>
+            <div className="mt-1">
+              <AudioVisualizer theme={theme} bars={16} width={108} height={19} active={isPlayingActive} />
+            </div>
+          </div>
         </div>
 
         {/* Right Info + Lyrics/Queue + Transport Column */}
-        <div className="flex flex-col justify-between gap-3 h-full min-h-0 py-1">
+        <div className="flex flex-col justify-between gap-2 min-h-0 min-w-0">
           {/* Top Kicker + Tabs */}
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -770,11 +804,11 @@ export function RedesignedMusicView({
               </div>
               <div
                 style={{ color: theme.text }}
-                className="text-[19px] @min-[620px]:text-[22px] font-bold tracking-tight leading-tight mt-0.5 truncate"
+                className="text-[24px] @min-[620px]:text-[32px] font-extrabold tracking-tight leading-tight mt-0.5 truncate"
               >
                 {activeTrack?.title ?? tr('Pronto para dar o play', language)}
               </div>
-              <div style={{ color: theme.muted }} className="text-[12px] truncate mt-0.5">
+              <div style={{ color: theme.muted }} className="text-[15px] font-bold truncate mt-0.5">
                 {activeTrack?.artist ?? tr('Artista não informado', language)}
               </div>
             </div>
@@ -822,7 +856,7 @@ export function RedesignedMusicView({
               <div style={{ color: theme.muted }} className="text-[12px] truncate min-h-[16px]">
                 {prevLyric}
               </div>
-              <div style={{ color: theme.text }} className="text-[14.5px] font-semibold leading-snug line-clamp-2">
+              <div style={{ color: theme.text }} className="text-[17px] font-bold leading-snug line-clamp-2">
                 {curLyric}
               </div>
               <div style={{ color: theme.muted }} className="text-[12px] truncate min-h-[16px]">
@@ -875,20 +909,10 @@ export function RedesignedMusicView({
           {/* Progress Bar + Transport Row */}
           <div className="space-y-2.5 shrink-0">
             <div className="space-y-1">
-              <div
-                style={{ backgroundColor: theme.elevated }}
-                className="w-full h-[5px] rounded-full cursor-pointer overflow-hidden"
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                  onSeekRatio(ratio);
-                }}
-              >
-                <div
-                  style={{ width: `${progressPct}%`, backgroundColor: theme.accent }}
-                  className="h-full rounded-full"
-                />
-              </div>
+              <input type="range" min={0} max={100} step={0.1} value={progressPct}
+                aria-label={tr('Posição da faixa', language)} disabled={durationMs <= 0}
+                onChange={(event) => onSeekRatio(Number(event.target.value) / 100)}
+                style={{ accentColor: theme.accent }} className="w-full cursor-pointer" />
               <div
                 style={{ color: theme.muted }}
                 className="flex justify-between text-[10px] font-mono tabular-nums"
@@ -898,8 +922,8 @@ export function RedesignedMusicView({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+            <div className="grid grid-rows-[32px_32px] gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5 [&>button]:justify-center">
                 <button
                   type="button"
                   onClick={() => onStepTrack(-1)}
@@ -943,13 +967,23 @@ export function RedesignedMusicView({
                 </button>
               </div>
 
-              <AudioVisualizer
-                theme={theme}
-                bars={10}
-                active={isPlayingActive}
-                width={58}
-                height={18}
-              />
+              <div className="grid grid-cols-5 gap-1.5">
+                {[-10, 10].map((seconds) => (
+                  <button key={seconds} type="button" disabled={durationMs <= 0}
+                    onClick={() => onSeekRatio(Math.max(0, Math.min(1, (currentMs + seconds * 1000) / durationMs)))}
+                    className="min-h-8 rounded px-2 text-xs font-bold disabled:opacity-50"
+                    style={{ background: theme.elevated, color: theme.text }}>
+                    {seconds > 0 ? '+' : '−'}10 s
+                  </button>
+                ))}
+                {quickControls.map(({ label, icon, pressed, activate, disabled }) => (
+                  <button key={label} type="button" title={label} aria-label={label} aria-pressed={pressed}
+                    disabled={disabled} onClick={activate} className="grid min-h-8 place-items-center rounded disabled:opacity-50"
+                    style={{ background: pressed ? theme.accent : theme.elevated, color: pressed ? accentFg : theme.text }}>
+                    {icon}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>

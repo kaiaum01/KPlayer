@@ -999,7 +999,7 @@ def load_canais_entries(refresh: bool = False) -> list[dict[str, str]]:
 
 
 IPTV_LANG_PT_NAMES: dict[str, str] = {
-    "Portuguese": "Português • Brasil (Saimo + IPTV-Org)",
+    "Portuguese": "Português • Brasil",
     "English": "Inglês (English)",
     "Spanish": "Espanhol (Español)",
     "French": "Francês (Français)",
@@ -1139,22 +1139,13 @@ def load_iptv_org_br(refresh: bool = False) -> list[dict[str, str]]:
         return []
 
 
-def build_brazilian_portuguese_entries(
-    saimo: list[dict[str, str]],
+def build_iptv_org_portuguese_entries(
     by_lang: dict[str, list[dict[str, str]]],
     br_org: list[dict[str, str]],
 ) -> list[dict[str, str]]:
     merged: list[dict[str, str]] = []
     seen_url: set[str] = set()
     seen_norm: dict[str, dict[str, str]] = {}
-
-    for e in saimo:
-        copy = dict(e)
-        merged.append(copy)
-        seen_url.add(copy["url"])
-        nk = _norm_canais_key(copy["name"])
-        if nk and nk not in seen_norm:
-            seen_norm[nk] = copy
 
     pt_org = by_lang.get("Portuguese", [])
     for e in br_org + pt_org:
@@ -1371,16 +1362,14 @@ def load_series_letter_file(letter: str, refresh: bool = False) -> list[tuple[st
 
 def cmd_categories(source: str, out_path: Path, refresh: bool = False, preferred_lang: str = "pt") -> bool:
     rows: list[tuple[str, str, int]] = []
-    if source == "canais":
-        with ThreadPoolExecutor(max_workers=3) as ex:
-            f_saimo = ex.submit(load_canais_entries, refresh)
+    if source in ("canais", "org"):
+        with ThreadPoolExecutor(max_workers=2) as ex:
             f_lang = ex.submit(load_iptv_org_by_language, refresh)
             f_br = ex.submit(load_iptv_org_br, refresh)
-            saimo_entries = f_saimo.result()
             by_lang, all_org = f_lang.result()
             br_org = f_br.result()
 
-        br_merged = build_brazilian_portuguese_entries(saimo_entries, by_lang, br_org)
+        br_org = build_iptv_org_portuguese_entries(by_lang, br_org)
 
         pref_map = {
             "pt": "Portuguese",
@@ -1392,11 +1381,10 @@ def cmd_categories(source: str, out_path: Path, refresh: bool = False, preferred
         }
         primary_lang = pref_map.get((preferred_lang or "pt").strip().lower(), "Portuguese")
 
-        # 1) FIRST: User's regional language, then Português/Brasil (Saimo + IPTV-Org), then ALL supported TV languages
         if primary_lang != "Portuguese" and by_lang.get(primary_lang):
-            rows.append((f"lang:{primary_lang}", format_iptv_lang_label(primary_lang), len(by_lang[primary_lang])))
+            rows.append((f"lang:{primary_lang}", f"IPTV-Org • {format_iptv_lang_label(primary_lang)}", len(by_lang[primary_lang])))
 
-        rows.append(("lang:Portuguese", format_iptv_lang_label("Portuguese"), len(br_merged)))
+        rows.append(("lang:Portuguese", "IPTV-Org • Português / Brasil", len(br_org)))
         other_langs = [
             (lang, lst)
             for lang, lst in by_lang.items()
@@ -1404,23 +1392,21 @@ def cmd_categories(source: str, out_path: Path, refresh: bool = False, preferred
         ]
         other_langs.sort(key=lambda kv: (-len(kv[1]), kv[0].lower()))
         for lang, lst in other_langs:
-            rows.append((f"lang:{lang}", format_iptv_lang_label(lang), len(lst)))
+            rows.append((f"lang:{lang}", f"IPTV-Org • {format_iptv_lang_label(lang)}", len(lst)))
         if by_lang.get("Undefined"):
-            rows.append(("lang:Undefined", format_iptv_lang_label("Undefined"), len(by_lang["Undefined"])))
+            rows.append(("lang:Undefined", f"IPTV-Org • {format_iptv_lang_label('Undefined')}", len(by_lang["Undefined"])))
+        rows.append(("org:all", "IPTV-Org • Mundial (index.m3u)", len(all_org)))
 
-        # 2) Brasil (Saimo + Ramys) categories
-        rows.append(("br:saimo", "Brasil • Lista Saimo Completa", len(saimo_entries)))
+    if source in ("canais", "saimo"):
+        saimo_entries = load_canais_entries(refresh)
+        rows.append(("br:saimo", "Saimo TV • Lista completa", len(saimo_entries)))
         br_counts: dict[str, int] = {}
         for item in saimo_entries:
             g = item["group"] or "Canais"
             br_counts[g] = br_counts.get(g, 0) + 1
         for grp in sorted(br_counts.keys(), key=lambda s: s.lower()):
-            rows.append((f"grp:{grp}", f"Brasil • {grp}", br_counts[grp]))
-
-        # 3) Global IPTV-Org (index.m3u)
-        rows.append(("org:all", "IPTV-Org • Mundial (index.m3u)", len(all_org)))
-        rows.append(("all", "Todos os canais (Brasil + IPTV-Org)", len(saimo_entries) + len(all_org)))
-    elif source == "usuario":
+            rows.append((f"grp:{grp}", f"Saimo TV • {grp}", br_counts[grp]))
+    if source == "usuario":
         entries = load_user_entries(refresh)
         counts: dict[str, int] = {}
         for item in entries:
@@ -1481,7 +1467,7 @@ def cmd_categories(source: str, out_path: Path, refresh: bool = False, preferred
         rows = load_adult_categories(refresh=refresh)
     elif source == "xvideos":
         rows = load_xvideos_categories(refresh=refresh)
-    else:
+    elif source not in ("canais", "org", "saimo"):
         return False
 
     lines = [f"{sanitize_title(cid)}\t{sanitize_title(cname)}\t{cnt}" for cid, cname, cnt in rows]
@@ -1492,23 +1478,27 @@ def cmd_categories(source: str, out_path: Path, refresh: bool = False, preferred
 def cmd_list(source: str, cat_id: str, out_path: Path, refresh: bool = False) -> bool:
     entries: list[dict[str, str]] = []
 
-    if source == "canais":
+    if source == "saimo":
+        entries = load_canais_entries(refresh)
+        if cat_id.startswith("grp:"):
+            target = cat_id[4:]
+            entries = [entry for entry in entries if (entry["group"] or "Canais") == target]
+    elif source in ("canais", "org"):
         if cat_id == "lang:Portuguese":
-            with ThreadPoolExecutor(max_workers=3) as ex:
-                f_saimo = ex.submit(load_canais_entries, refresh)
+            with ThreadPoolExecutor(max_workers=2) as ex:
                 f_lang = ex.submit(load_iptv_org_by_language, refresh)
                 f_br = ex.submit(load_iptv_org_br, refresh)
-                entries = build_brazilian_portuguese_entries(f_saimo.result(), f_lang.result()[0], f_br.result())
+                entries = build_iptv_org_portuguese_entries(f_lang.result()[0], f_br.result())
         elif cat_id.startswith("lang:"):
             target_lang = cat_id[5:]
             by_lang, _ = load_iptv_org_by_language(refresh)
             entries = by_lang.get(target_lang, [])
-        elif cat_id == "br:saimo":
+        elif source == "canais" and cat_id == "br:saimo":
             entries = load_canais_entries(refresh)
-        elif cat_id.startswith("grp:"):
+        elif source == "canais" and cat_id.startswith("grp:"):
             target = cat_id[4:]
             entries = [e for e in load_canais_entries(refresh) if (e["group"] or "") == target]
-        elif cat_id == "org:all":
+        elif cat_id == "org:all" or source == "org":
             entries = load_iptv_org_index(refresh)
         else:
             saimo_items = load_canais_entries(refresh)

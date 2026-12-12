@@ -49,8 +49,9 @@ interface IptvScreenProps {
   onPlayItem: (item: IptvChannel, sourceLabel: string) => void;
 }
 
-const BASE_SOURCES: Array<{ key: IptvSourceKey; label: string; subtitle: string }> = [
-  { key: 'canais', label: 'Canais', subtitle: 'IPTV-Org (Idiomas) • Brasil (Saimo)' },
+const BASE_SOURCES: Array<{ key: IptvSourceKey | 'saimo'; label: string; subtitle: string }> = [
+  { key: 'canais', label: 'IPTV-Org', subtitle: 'Canais por idioma' },
+  { key: 'saimo', label: 'Saimo TV', subtitle: 'Canais brasileiros por categoria' },
   { key: 'filmes', label: 'Filmes', subtitle: 'https://filmes-saimo.pages.dev/' },
   { key: 'series', label: 'Séries', subtitle: 'https://filmes-saimo.pages.dev/' },
   { key: 'usuario', label: 'Usuário', subtitle: 'ports/kplayer/iptv_usuario/ • Teclado' },
@@ -132,13 +133,18 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
   const activeSource = sources[sourceIdx] ?? sources[0];
   const isAdultChooser = activeSource.key === 'adult18' && adultProvider === null;
   const effectiveSource: IptvSourceKey =
-    activeSource.key === 'adult18' && adultProvider === 'xvideos' ? 'xvideos' : activeSource.key;
+    activeSource.key === 'saimo' ? 'canais' :
+      activeSource.key === 'adult18' && adultProvider === 'xvideos' ? 'xvideos' : activeSource.key;
 
   const [view, setView] = useState<IptvView>('categories');
 
   // Categories per source+lang (cached client-side to keep tab switches instant)
   const catCacheRef = useRef<Map<string, CategoriesPayload>>(new Map());
-  const [categories, setCategories] = useState<IptvCategory[]>([]);
+  const [allCategories, setCategories] = useState<IptvCategory[]>([]);
+  const categories = useMemo(() => effectiveSource === 'canais' ? allCategories.filter((category) => {
+    const saimo = category.id === 'br:saimo' || category.id.startsWith('grp:');
+    return activeSource.key === 'saimo' ? saimo : !saimo;
+  }) : allCategories, [activeSource.key, allCategories, effectiveSource]);
   const [totalSourceCount, setTotalSourceCount] = useState<number>(0);
   const [userPlaylists, setUserPlaylists] = useState<UserPlaylistSource[]>([]);
   const [catSelected, setCatSelected] = useState<number>(0);
@@ -1299,7 +1305,7 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
                   </button>
                   {selectedItem &&
                     (selectedItem.mediaType === 'live' ||
-                      activeSource.key === 'canais' ||
+                      effectiveSource === 'canais' ||
                       activeSource.key === 'usuario') && (
                       <button
                         type="button"
@@ -1323,7 +1329,7 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
                   const focus = idx === itemSelected;
                   const canShowEpg =
                     ch.mediaType === 'live' ||
-                    activeSource.key === 'canais' ||
+                    effectiveSource === 'canais' ||
                     activeSource.key === 'usuario';
                   return (
                     <div

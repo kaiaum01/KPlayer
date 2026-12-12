@@ -861,6 +861,23 @@ static void draw_music_redesigned(void) {
     snprintf(spec_r, sizeof(spec_r), "%.16s", media_format[0] ? media_format : "AUDIO");
   label(spec_l, 22, 290, 11, muted, 120);
   label(spec_r, 158, 290, 11, muted, 80);
+  const int controls_top = 354, controls_bottom = 427;
+  panel_card(20, controls_top, 218, controls_bottom - controls_top, r);
+  label(tr("Próxima música"), 30, controls_top + 7, 12, accent, 198);
+  const char *next_song = tr("Fim da fila");
+  if (active && repeat_mode == 1) {
+    next_song = title[0] ? title : media_name;
+  } else if (queue_index >= 0 && queue_index < queue_count) {
+    if (shuffle_enabled && (queue_count > 1 || repeat_mode == 2)) {
+      next_song = tr("Faixa aleatória");
+    } else if (queue_index + 1 < queue_count || repeat_mode == 2) {
+      const char *path = queue_paths[(queue_index + 1) % queue_count];
+      const char *name = strrchr(path, '/');
+      next_song = name ? name + 1 : path;
+    }
+  }
+  label(next_song, 30, controls_top + 25, 17, textc, 198);
+  visualizer(30, controls_bottom - 25, 198, 17, 16, on);
 
   /* Right Info + Lyrics/Queue + Progress + Transport */
   int rx = 258, rw = 360;
@@ -882,8 +899,8 @@ static void draw_music_redesigned(void) {
     centered(tabs[i], tx, 62, 44, 9, at ? accent_fg : muted);
   }
 
-  label(title[0] ? title : tr("Pronto para dar o play"), rx, 84, 21, textc, rw);
-  label(artist[0] ? artist : tr("Artista não informado"), rx, 112, 12, muted, rw);
+  label(title[0] ? title : tr("Pronto para dar o play"), rx, 80, 27, textc, rw);
+  label(artist[0] ? artist : tr("Artista não informado"), rx, 111, 17, muted, rw);
 
   /* Center Lyrics / Queue Pane bounded by crisp hairlines */
   rect(rx, 138, rw, 1, hairline());
@@ -895,7 +912,7 @@ static void draw_music_redesigned(void) {
         label(tr("Aguardando a letra..."), rx, 206, 15, textc, rw);
       } else {
         if (i > 0) label(lyrics[i - 1].text, rx, 160, 12, muted, rw);
-        music_lines(lyrics[i].text, rx, 196, rw, 16, 22, 2, textc, false);
+        music_lines(lyrics[i].text, rx, 196, rw, 19, 23, 2, textc, false);
         if (i + 1 < lyric_count) label(lyrics[i + 1].text, rx, 254, 12, muted, rw);
       }
     } else if (plain_count) {
@@ -937,19 +954,32 @@ static void draw_music_redesigned(void) {
   label(tc, rx, 324, 10, muted, 64);
   label(td, rx + rw - 44, 324, 10, muted, 44);
 
-  /* Transport Buttons + Mini EQ */
-  int by = 354;
-  rounded(rx, by, 84, 30, 6, elevated);
-  rounded_outline(rx, by, 84, 30, 6, hairline());
-  transport_icon(rx + 42, by + 15, KP_PREV, textc);
-  rounded(rx + 94, by, 96, 30, 6, accent);
-  transport_icon(rx + 142, by + 15, on ? KP_PAUSE : KP_PLAY, accent_fg);
-  rounded(rx + 200, by, 84, 30, 6, elevated);
-  rounded_outline(rx + 200, by, 84, 30, 6, hairline());
-  transport_icon(rx + 242, by + 15, KP_NEXT, textc);
-  visualizer(rx + 298, by + 6, 62, 20, 8, on);
+  int transport_w = (rw - 12) / 3;
+  for (int i = 0; i < 3; i++) {
+    int x = rx + i * (transport_w + 6);
+    bool primary = i == 1;
+    rounded(x, controls_top, transport_w, 30, 6, primary ? accent : elevated);
+    if (!primary) rounded_outline(x, controls_top, transport_w, 30, 6, hairline());
+    transport_icon(x + transport_w / 2, controls_top + 15,
+                   i == 0 ? KP_PREV : i == 2 ? KP_NEXT : on ? KP_PAUSE : KP_PLAY,
+                   primary ? accent_fg : textc);
+  }
 
-  draw_redesigned_footer(tr("B Pausar/Tocar   •   L1/R1 Faixa   •   X Aba   •   A Voltar"));
+  const char *controls[] = {"−10 s", "+10 s", tr("Aleatório"),
+                            repeat_mode == 1 ? tr("Faixa") : repeat_mode == 2 ? tr("Fila") : tr("Repetir"),
+                            tr("Favorito")};
+  for (int i = 0; i < 5; i++) {
+    int x = rx + i * 73;
+    bool focus = audio_panel == 0 && music_control_focus == i;
+    bool selected = (i == 2 && shuffle_enabled) || (i == 3 && repeat_mode) ||
+                    (i == 4 && active && is_favorite_path(current_path));
+    rounded(x, controls_bottom - 31, 68, 31, 6, focus ? accent : elevated);
+    if (selected && !focus) rounded_outline(x, controls_bottom - 31, 68, 31, 6, accent);
+    centered(controls[i], x, controls_bottom - 22, 68, 12, focus ? accent_fg : selected ? accent : textc);
+  }
+  draw_redesigned_footer(audio_panel == 0 && music_control_focus >= 0 ?
+                         tr("D-Pad Selecionar   •   B Aplicar   •   A Voltar") :
+                         tr("B Tocar   •   L1/R1 Faixa   •   X Aba   •   Y Controles"));
 }
 
 static void draw_music(void) {

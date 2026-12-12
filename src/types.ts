@@ -280,6 +280,8 @@ export interface NewsArticle {
 }
 
 export interface PodcastResult {
+  artwork?: string;
+  description?: string;
   id: string;
   title: string;
   artist: string;

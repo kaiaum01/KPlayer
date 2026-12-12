@@ -51,6 +51,7 @@ files = [
     runtime / "weather_fetch.py",
     runtime / "news_fetch.py",
     runtime / "media_online.py",
+    runtime / "podcast_catalog.json",
     runtime / "news.cfg.example",
     runtime / "file_ops.py",
     runtime / "bg_audio.py",

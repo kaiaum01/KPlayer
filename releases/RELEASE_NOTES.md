@@ -1,9 +1,10 @@
-# KPlayer v3.0.1 — Edição R36S
+# KPlayer v3.0.2 — Edição R36S
 
-## Novidades da v3.0.1
+## Novidades da v3.0.2
 
-- Gerenciador de arquivos via Wi-Fi no navegador. Use o PIN do console para navegar pelas pastas dos cartões SD, enviar vários arquivos, baixar, criar pastas, renomear e excluir arquivos ou pastas vazias.
-- Banner com fonte em negrito. No Console Blade, o banner e o miniplayer ocupam mais espaço que os atalhos, e a mini tela de vídeos e IPTV ficou maior.
-- Aba YouTube no Console Blade. No R36S, o atalho abre o PilasTube instalado na pasta `ports`. Na web, a aba aceita links e IDs de vídeo.
+- Novo layout de Música, Rádio e Podcasts no Console Blade, Hi-Fi Deck, Editorial Claro e Cinema Glass.
+- Player de música com fonte maior, próxima faixa sob a capa, mini visualizador de 16 barras e controles de repetição, ordem aleatória, favoritos e saltos de 10 segundos.
+- Rádio e Podcasts com a lista à esquerda e o destaque e os controles à direita. A aba Podcasts inclui capas, descrições e uma seleção inicial de programas.
+- Saimo TV e IPTV-Org em abas próprias, com listas de canais separadas.
 
 Consulte o [guia de instalação](../docs/INSTALL.md) e o [changelog](../CHANGELOG.md).

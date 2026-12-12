@@ -808,8 +808,10 @@ int main(void) {
     if (opt_iptv_ids[i] == 28) idx_28_in_iptv = i;
   }
   assert(idx_28_in_iptv >= 0);
-  /* Verify Seção +18 (28) from IPTV Options: locked by default, requires Aviso Prévio +18, unlocks 5th IPTV tab */
-  assert(!adult_section_unlocked && iptv_source_count() == 4);
+  assert(!strcmp(iptv_source_slug(0), "org"));
+  assert(!strcmp(iptv_source_slug(IPTV_SOURCE_SAIMO), "saimo"));
+  /* Verify that the adult tab stays locked until the notice is accepted. */
+  assert(!adult_section_unlocked && iptv_source_count() == IPTV_SOURCE_ADULT);
   opt_enter_section(OPT_SEC_IPTV);
   assert(opt_section == OPT_SEC_IPTV);
   draw_options();
@@ -821,7 +823,7 @@ int main(void) {
   draw_stream_notice();
   /* A cancels and keeps +18 locked */
   key(SDLK_BACKSPACE, false);
-  assert(mode == 2 && opt_section == OPT_SEC_IPTV && !adult_section_unlocked && iptv_source_count() == 4);
+  assert(mode == 2 && opt_section == OPT_SEC_IPTV && !adult_section_unlocked && iptv_source_count() == IPTV_SOURCE_ADULT);
   /* Open again, Y opens Terms page 5 (+18), A returns to notice, B confirms & unlocks */
   key(SDLK_RIGHT, false);
   assert(mode == 10 && stream_notice_target == 18);
@@ -831,10 +833,10 @@ int main(void) {
   key(SDLK_BACKSPACE, false);
   assert(mode == 10 && stream_notice_target == 18);
   key(SDLK_RETURN, false);
-  assert(mode == 2 && opt_section == OPT_SEC_IPTV && adult_section_unlocked && iptv_source_count() == 5);
+  assert(mode == 2 && opt_section == OPT_SEC_IPTV && adult_section_unlocked && iptv_source_count() == IPTV_SOURCE_ADULT + 1);
   /* Verify +18 tab opens PornHub / XVideos chooser and maps slugs accurately */
   mode = 8;
-  iptv_source = 4;
+  iptv_source = IPTV_SOURCE_ADULT;
   iptv_view = IPTV_VIEW_CATS;
   iptv_adult_provider = 0;
   iptv_adult_prov_sel = 0;
@@ -844,11 +846,11 @@ int main(void) {
   iptv_key(SDLK_UP);
   assert(iptv_adult_prov_sel == 0 && iptv_adult_provider == 0);
   iptv_adult_provider = 1;
-  assert(!strcmp(iptv_source_slug(4), "adult18"));
+  assert(!strcmp(iptv_source_slug(IPTV_SOURCE_ADULT), "adult18"));
   iptv_key(SDLK_BACKSPACE);
   assert(iptv_adult_provider == 0 && mode == 8);
   iptv_adult_provider = 2;
-  assert(!strcmp(iptv_source_slug(4), "xvideos"));
+  assert(!strcmp(iptv_source_slug(IPTV_SOURCE_ADULT), "xvideos"));
   iptv_key(SDLK_BACKSPACE);
   assert(iptv_adult_provider == 0 && mode == 8);
   mode = 2;
@@ -856,9 +858,9 @@ int main(void) {
   opt_cursor = idx_28_in_iptv;
   opt_sync_option_id();
   assert(option == 28);
-  /* Toggling again immediately locks +18 and hides 5th tab */
+  /* Toggling again immediately locks and hides the adult tab. */
   key(SDLK_RIGHT, false);
-  assert(mode == 2 && !adult_section_unlocked && iptv_source_count() == 4);
+  assert(mode == 2 && !adult_section_unlocked && iptv_source_count() == IPTV_SOURCE_ADULT);
   /* Return to General Options root and verify penultimate is Verificar atualizacoes (19) and last is Sair (8) */
   opt_enter_section(OPT_SEC_ROOT);
   assert(opt_root_ids[OPT_ROOT_COUNT - 2] == 19);

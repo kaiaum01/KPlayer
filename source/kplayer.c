@@ -2522,7 +2522,7 @@ static void change_option(int dir) {
     } else {
       adult_section_unlocked = false;
       iptv_adult_provider = 0;
-      if (iptv_source == 4) iptv_source = 0;
+      if (iptv_source == IPTV_SOURCE_ADULT) iptv_source = 0;
       save_settings();
       notify("Seção +18 bloqueada e oculta do IPTV");
     }
@@ -3258,6 +3258,39 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (mode == 4) {
+    if (ui_style != KP_STYLE_ORIGINAL && audio_panel == 0 && k == SDLK_m && !repeat) {
+      music_control_focus = music_control_focus < 0 ? 2 : -1;
+      return;
+    }
+    if (ui_style != KP_STYLE_ORIGINAL && audio_panel == 0 && music_control_focus >= 0) {
+      if (k == SDLK_BACKSPACE || k == SDLK_SPACE) {
+        music_control_focus = -1;
+        return;
+      }
+      if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+        music_control_focus = (music_control_focus + (k == SDLK_LEFT ? 4 : 1)) % 5;
+        return;
+      }
+      if (k == SDLK_RETURN && !repeat) {
+        switch (music_control_focus) {
+        case 0: seek_media(-10000); break;
+        case 1: seek_media(10000); break;
+        case 2:
+          shuffle_enabled = !shuffle_enabled;
+          memset(shuffle_seen, 0, sizeof(shuffle_seen));
+          shuffle_seen_count = 0;
+          save_settings();
+          break;
+        case 3:
+          repeat_mode = (repeat_mode + 1) % 3;
+          loop_video = repeat_mode == 1;
+          save_settings();
+          break;
+        case 4: if (active) toggle_favorite(); break;
+        }
+        return;
+      }
+    }
     if (k == SDLK_BACKSPACE && !repeat) {
       if (audio_panel == 2 && parent_music_folder())
         return;
@@ -4266,6 +4299,8 @@ int main(int argc, char **argv) {
   clear_cached_media();
   if (cover_texture)
     SDL_DestroyTexture(cover_texture);
+  if (podcast_art)
+    SDL_DestroyTexture(podcast_art);
   if (radio_art_texture)
     SDL_DestroyTexture(radio_art_texture);
   news_clear_textures();

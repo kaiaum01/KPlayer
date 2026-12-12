@@ -8,6 +8,7 @@ static MusicEntry music_entries[MAX_FILES];
 static char music_folder[PATH_MAX];
 static int music_total = 0, music_selected = 0, music_offset = 0;
 static int audio_panel = 0, queue_selected = 0, plain_scroll = 0;
+static int music_control_focus = -1;
 static void clear_music_entries(void) {
   for (int i = 0; i < music_total; i++)
     free(music_entries[i].name);

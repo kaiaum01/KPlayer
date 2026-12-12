@@ -1,4 +1,4 @@
 #ifndef KPLAYER_VERSION_H
 #define KPLAYER_VERSION_H
-#define KPLAYER_VERSION "3.0.1"
+#define KPLAYER_VERSION "3.0.2"
 #endif

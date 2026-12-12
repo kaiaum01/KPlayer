@@ -56,7 +56,7 @@ import {
 } from './components/R36SIcons';
 import { R36SControls, type R36SButton } from './components/R36SControls';
 import { VideoScreen, type VideoScreenHandle } from './components/VideoScreen';
-import { CloudSun, Newspaper, Lightbulb, Wifi } from 'lucide-react';
+import { CloudSun, Newspaper, Lightbulb, Pause, Play, SkipBack, SkipForward, Wifi } from 'lucide-react';
 import { PlacarDaBolaScreen, type PlacarDaBolaHandle } from './components/PlacarDaBolaScreen';
 import { NewsScreen, type NewsScreenHandle } from './components/NewsScreen';
 import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScreen';
@@ -4684,6 +4684,12 @@ export default function App() {
                   formatTime={formatTime}
                   onTogglePlayPause={togglePlayPause}
                   onStepTrack={stepTrack}
+                  repeatMode={repeatMode}
+                  shuffled={shuffle}
+                  favorite={Boolean(activeTrack && favoriteTrackSet.has(activeTrack.id))}
+                  onCycleRepeat={() => setRepeatMode((r) => ((r + 1) % 3) as RepeatMode)}
+                  onToggleShuffle={() => setShuffle((value) => !value)}
+                  onToggleFavorite={() => { if (activeTrack) toggleFavoriteTrackById(activeTrack.id); }}
                   onSeekRatio={(ratio) => {
                     if (!audioRef.current || !durationMs) return;
                     const nextMs = Math.round(ratio * durationMs);
@@ -5184,6 +5190,19 @@ export default function App() {
             {screen === 'radio' && (() => {
               const onAir = Boolean(activeRadio && isPlaying && !isPaused);
               const featured = activeRadio ?? selectedRadio;
+              const modern = Boolean(theme.uiStyle && theme.uiStyle !== 'original');
+              const tune = (direction: -1 | 1) => {
+                const count = visibleRadioStations.length;
+                if (!count) return;
+                const index = visibleRadioStations.findIndex((station) => station.url === featured?.url);
+                const next = index < 0 ? (direction > 0 ? 0 : count - 1) : (index + direction + count) % count;
+                setRadioSelected(next);
+                playRadioStation(visibleRadioStations[next]);
+              };
+              const toggleStation = () => {
+                if (activeRadio) togglePlayPause();
+                else if (selectedRadio) playRadioStation(selectedRadio);
+              };
               return (
                 <div className="w-full h-full relative overflow-hidden flex flex-col">
                   <ModernBackdrop theme={theme} />
@@ -5197,13 +5216,12 @@ export default function App() {
                     Podcasts
                   </button>
 
-                  <div className="relative z-10 flex-1 min-h-0 px-4 pt-2.5 pb-[52px] grid grid-cols-1 @min-[540px]:grid-cols-[minmax(216px,35%)_1fr] gap-3 overflow-hidden w-full max-w-[1160px] mx-auto">
-                    {/* Left Station Tuner Card (compact bar on mobile, full sidebar on 4:3 / landscape) */}
+                  <div className={`relative z-10 flex-1 min-h-0 px-3 pt-2.5 pb-[52px] grid grid-cols-1 gap-3 overflow-hidden w-full max-w-[1160px] mx-auto ${modern ? 'grid-rows-[auto_minmax(0,1fr)] @min-[540px]:grid-cols-[minmax(0,1fr)_clamp(160px,35%,246px)] @min-[540px]:grid-rows-[minmax(0,1fr)]' : '@min-[540px]:grid-cols-[minmax(216px,35%)_1fr]'}`}>
                     <div
                       style={{
                         ...modernPanelStyle(theme, 16),
                       }}
-                      className="p-2.5 @min-[540px]:p-3 flex flex-row @min-[540px]:flex-col items-center justify-between gap-2.5 @min-[540px]:gap-2 overflow-y-auto kp-scroll"
+                      className={`p-2.5 @min-[540px]:p-3 flex flex-row @min-[540px]:flex-col items-center justify-between gap-2.5 @min-[540px]:gap-2 overflow-y-auto kp-scroll ${modern ? '@min-[540px]:col-start-2 @min-[540px]:row-start-1' : ''}`}
                     >
                       <div className="shrink-0">
                         <VinylArt
@@ -5226,7 +5244,7 @@ export default function App() {
                       </span>
 
                       <div className="min-w-0 flex-1 @min-[540px]:flex-none @min-[540px]:w-full @min-[540px]:text-center px-0.5">
-                        <div style={{ color: theme.text }} className="text-[14px] @min-[540px]:text-[16px] font-extrabold truncate">
+                        <div style={{ color: theme.text }} className={`font-extrabold truncate ${modern ? 'text-base @min-[540px]:text-xl' : 'text-[14px] @min-[540px]:text-[16px]'}`}>
                           {featured?.name ?? tr('Estação online', language)}
                         </div>
                         <div style={{ color: theme.muted }} className="text-[10.5px] @min-[540px]:text-[11px] truncate mt-0.5">
@@ -5246,14 +5264,32 @@ export default function App() {
                       <div className="hidden @min-[540px]:flex justify-center max-w-full overflow-hidden shrink-0">
                         <AudioVisualizer
                           theme={theme}
-                          bars={26}
-                          width={164}
-                          height={12}
+                          bars={modern ? 16 : 26}
+                          width={modern ? 108 : 164}
+                          height={modern ? 19 : 12}
                           active={onAir}
                         />
                       </div>
 
-                      <div className="flex items-center justify-center gap-2 @min-[540px]:gap-3.5 shrink-0">
+                      {modern ? (
+                        <div className="grid grid-cols-3 gap-1.5 shrink-0 @min-[540px]:w-full">
+                          {[
+                            { label: 'Estação anterior', icon: SkipBack, action: () => tune(-1) },
+                            { label: onAir ? 'Pausar' : 'Tocar', icon: onAir ? Pause : Play, action: toggleStation },
+                            { label: 'Próxima estação', icon: SkipForward, action: () => tune(1) },
+                          ].map(({ label, icon: Icon, action }, index) => (
+                            <button type="button" key={index} aria-label={tr(label, language)} title={tr(label, language)}
+                              onClick={action} disabled={index === 1 ? !featured : !visibleRadioStations.length}
+                              className="grid min-h-8 place-items-center rounded px-2 disabled:opacity-50"
+                              style={{
+                                background: index === 1 ? theme.accent : theme.elevated,
+                                color: index === 1 ? theme.accentFg ?? theme.bg : theme.text,
+                              }}>
+                              <Icon size={16} />
+                            </button>
+                          ))}
+                        </div>
+                      ) : <div className="flex items-center justify-center gap-2 @min-[540px]:gap-3.5 shrink-0">
                         <TransportSkipButton
                           theme={theme}
                           direction="prev"
@@ -5277,7 +5313,7 @@ export default function App() {
                           onClick={() => stepTrack(1)}
                           title="Próxima estação"
                         />
-                      </div>
+                      </div>}
 
                       <button
                         type="button"
@@ -5292,12 +5328,11 @@ export default function App() {
                       </button>
                     </div>
 
-                    {/* Right Category & Full Scrollable Station List */}
                     <div
                       style={{
                         ...modernPanelStyle(theme, 16),
                       }}
-                      className="p-3 flex flex-col min-h-0 overflow-hidden"
+                      className={`p-3 flex flex-col min-h-0 overflow-hidden ${modern ? '@min-[540px]:col-start-1 @min-[540px]:row-start-1' : ''}`}
                     >
                       <div className="flex items-center justify-between gap-2 shrink-0">
                         <div style={{ color: theme.text }} className="text-[15.5px] @min-[520px]:text-[16px] font-extrabold truncate">

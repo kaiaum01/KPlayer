@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K PLAYER · Amostra do player de música</title>
+<style>
+  :root { color-scheme: dark; --bg: #101216; --panel: #1b1e25; --edge: #363943; --fg: #f7f7fb; --muted: #aeb2bd; --accent: #cbed78; font: 15px system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100svh; display: grid; place-items: center; padding: clamp(10px, 4vw, 44px); background: #0a0b0d; color: var(--fg); }
+  main { width: min(100%, 810px); border: 1px solid var(--edge); border-radius: 17px; background: var(--bg); overflow: hidden; }
+  header, footer { padding: 12px 18px; background: var(--panel); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  header { border-bottom: 1px solid var(--edge); }
+  footer { border-top: 1px solid var(--edge); color: var(--muted); font-size: 12px; }
+  header strong { color: var(--accent); font-size: 14px; letter-spacing: .13em; }
+  .layout { display: grid; grid-template-columns: minmax(120px, 218px) minmax(0, 1fr); grid-template-areas: "cover track" "next controls"; gap: 12px clamp(12px, 3vw, 24px); padding: clamp(12px, 3vw, 24px); }
+  figure { grid-area: cover; margin: 0; align-self: start; }
+  .track { grid-area: track; display: flex; flex-direction: column; min-width: 0; }
+  .progress { margin-top: auto; }
+  figure img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border: 1px solid var(--edge); border-radius: 9px; }
+  figcaption, .times { margin-top: 7px; display: flex; justify-content: space-between; color: var(--muted); font: 12px ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .up-next { grid-area: next; padding: 10px; display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: 7px; background: var(--panel); }
+  .up-next span { display: block; color: var(--accent); font-size: 11px; font-weight: 700; }
+  .up-next strong { display: block; margin-top: 3px; font-size: 14px; overflow-wrap: anywhere; }
+  .visualizer { height: 23px; margin-top: auto; display: flex; align-items: end; gap: 3px; }
+  .visualizer i { flex: 1; height: 3px; border-radius: 2px; background: var(--accent); opacity: .42; }
+  .visualizer.playing i { height: 100%; transform-origin: bottom; animation: levels var(--period) var(--delay) ease-in-out infinite alternate; }
+  @keyframes levels { from { transform: scaleY(.16); opacity: .45; } to { transform: scaleY(var(--peak)); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .visualizer.playing i { animation: none; transform: scaleY(.35); } }
+  .format { color: var(--accent); font: bold 11px ui-monospace, monospace; letter-spacing: .13em; }
+  h1 { margin: .22em 0 0; font-size: clamp(25px, 5vw, 43px); font-weight: 850; line-height: .99; letter-spacing: -.04em; overflow-wrap: anywhere; }
+  .artist { color: var(--muted); font-size: clamp(14px, 2.3vw, 17px); font-weight: 750; margin: .55em 0 .7em; }
+  .tabs, .transport, .quick { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tabs { margin-bottom: 8px; }
+  button { border: 1px solid var(--edge); border-radius: 6px; min-height: 34px; padding: 5px 9px; cursor: pointer; background: var(--panel); color: var(--fg); font: 700 12px system-ui; }
+  button:hover, button:focus-visible { border-color: var(--accent); }
+  [aria-pressed="true"], [aria-selected="true"], .play { background: var(--accent); color: #151b0a; border-color: var(--accent); }
+  button svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; vertical-align: middle; }
+  .play { min-width: 59px; }
+  #panel { min-height: 76px; display: grid; align-content: center; gap: 4px; border-block: 1px solid var(--edge); padding: 9px 0; }
+  #panel p { margin: 0; color: var(--muted); font-size: 12px; }
+  #panel strong { font-size: 17px; }
+  #panel button { text-align: left; }
+  input[type=range] { width: 100%; display: block; margin: 10px 0 0; accent-color: var(--accent); }
+  .controls { grid-area: controls; display: grid; gap: 6px; }
+  .transport, .quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .quick { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  @media (max-width: 520px) {
+    .layout { grid-template-columns: minmax(84px, .6fr) minmax(0, 1fr); grid-template-areas: "cover track" "next next" "controls controls"; }
+  }
+</style>
+</head>
+<body>
+<main aria-label="Amostra interativa do Console Blade">
+  <header><strong>K PLAYER</strong><span>Músicas</span></header>
+  <div class="layout">
+    <figure>
+      <img src="assets/previews/album_midnight.jpg" alt="Capa do álbum de demonstração">
+      <figcaption><span id="number">Faixa 1/3</span><span>FLAC</span></figcaption>
+    </figure>
+    <section class="track" aria-label="Player de música">
+      <span class="format">FLAC · ÁUDIO LOCAL</span>
+      <h1 id="title"></h1><p class="artist" id="artist"></p>
+      <div class="tabs" role="tablist" aria-label="Painel do player">
+        <button type="button" role="tab" aria-selected="true">Letras</button>
+        <button type="button" role="tab" aria-selected="false">Fila</button>
+        <button type="button" role="tab" aria-selected="false">Pasta</button>
+      </div>
+      <div id="panel" role="tabpanel"></div>
+      <div class="progress">
+        <input id="position" type="range" min="0" max="100" value="34" aria-label="Posição da faixa">
+        <div class="times"><span id="elapsed"></span><span id="length"></span></div>
+      </div>
+    </section>
+    <div class="up-next">
+      <span>Próxima música</span><strong id="up-next"></strong>
+      <div class="visualizer" id="visualizer" aria-hidden="true"></div>
+    </div>
+    <div class="controls" role="group" aria-label="Controles de reprodução">
+        <div class="transport">
+          <button id="prev" aria-label="Faixa anterior" title="Faixa anterior"><svg viewBox="0 0 24 24"><path d="M5 5v14m14-14L8 12l11 7z"/></svg></button>
+          <button id="play" class="play" aria-label="Tocar"></button>
+          <button id="next" aria-label="Próxima faixa" title="Próxima faixa"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l11 7-11 7z"/></svg></button>
+        </div>
+        <div class="quick">
+          <button id="back" aria-label="Voltar 10 segundos">−10 s</button>
+          <button id="forward" aria-label="Avançar 10 segundos">+10 s</button>
+          <button id="shuffle" aria-label="Ordem aleatória" title="Ordem aleatória" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 6h3c5 0 5 12 11 12h4m-4-4 4 4-4 4M3 18h3c5 0 5-12 11-12h4m-4-4 4 4-4 4"/></svg></button>
+          <button id="repeat" aria-label="Repetição desligada" title="Repetição desligada" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-3v4a3 3 0 0 1-3 3H3"/></svg></button>
+          <button id="heart" aria-label="Favorito" title="Favorito" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20.8 4.7a5.6 5.6 0 0 0-8 0l-.8.8-.8-.8a5.6 5.6 0 0 0-8 8l8.8 8.6 8.8-8.6a5.6 5.6 0 0 0 0-8Z"/></svg></button>
+        </div>
+    </div>
+  </div>
+  <footer><span>Amostra interativa · reprodução simulada</span><span>Console Blade</span></footer>
+</main>
+<script>
+  const tracks = [
+    { title: 'Meia-noite em órbita', artist: 'Horizonte Noturno', seconds: 248, lyric: 'A luz da cidade ficou para trás' },
+    { title: 'Estação distante', artist: 'Horizonte Noturno', seconds: 195, lyric: 'O silêncio atravessa a estação' },
+    { title: 'Luzes de retorno', artist: 'Horizonte Noturno', seconds: 216, lyric: 'Amanhece na janela do trem' },
+  ];
+  const $ = id => document.getElementById(id);
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  for (let i = 0; i < 16; i++) {
+    const bar = document.createElement('i');
+    bar.style.setProperty('--period', (320 + (i * 137) % 510) + 'ms');
+    bar.style.setProperty('--delay', -(i * 71) + 'ms');
+    bar.style.setProperty('--peak', .42 + (i * 13 % 11) / 20);
+    $('visualizer').append(bar);
+  }
+  const icons = {
+    play: '<svg viewBox="0 0 24 24"><path d="m7 4 14 8-14 8Z" style="fill:currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" style="stroke-width:3"/></svg>',
+  };
+  const favorites = new Set();
+  let index = 0, seconds = 84, playing = false, panel = 0, repeat = 0, shuffle = false;
+  const time = number => Math.floor(number / 60) + ':' + String(number % 60).padStart(2, '0');
+  function updateTime() {
+    $('elapsed').textContent = time(seconds);
+    $('length').textContent = time(tracks[index].seconds);
+    $('position').max = tracks[index].seconds;
+    $('position').value = seconds;
+  }
+  function render() {
+    const track = tracks[index];
+    $('title').textContent = track.title;
+    $('artist').textContent = track.artist;
+    $('number').textContent = 'Faixa ' + (index + 1) + '/' + tracks.length;
+    $('up-next').textContent = repeat === 1 ? track.title : shuffle ? 'Faixa aleatória'
+      : tracks[index + 1]?.title ?? (repeat === 2 ? tracks[0].title : 'Fim da fila');
+    $('heart').setAttribute('aria-pressed', favorites.has(index));
+    $('play').innerHTML = playing ? icons.pause : icons.play;
+    $('play').setAttribute('aria-label', playing ? 'Pausar' : 'Tocar');
+    $('visualizer').classList.toggle('playing', playing);
+    tabs.forEach((tab, i) => tab.setAttribute('aria-selected', i === panel));
+    const box = $('panel');
+    box.replaceChildren();
+    if (panel === 0) {
+      const lyric = document.createElement('strong');
+      lyric.textContent = track.lyric;
+      box.append(lyric);
+    } else {
+      tracks.forEach((item, i) => {
+        const row = document.createElement('button');
+        row.textContent = (i + 1) + ' · ' + item.title + (panel === 2 ? '.flac' : '');
+        row.setAttribute('aria-pressed', i === index);
+        row.onclick = () => { index = i; seconds = 0; playing = true; render(); };
+        box.append(row);
+      });
+    }
+    updateTime();
+  }
+  function move(step) {
+    if (shuffle && step > 0) step = 1 + Math.floor(Math.random() * (tracks.length - 1));
+    index = (index + step + tracks.length) % tracks.length;
+    seconds = 0;
+    render();
+  }
+  function seek(delta) {
+    seconds = Math.max(0, Math.min(tracks[index].seconds, seconds + delta));
+    updateTime();
+  }
+  tabs.forEach((tab, i) => { tab.onclick = () => { panel = i; render(); }; });
+  $('play').onclick = () => { playing = !playing; render(); };
+  $('prev').onclick = () => move(-1);
+  $('next').onclick = () => move(1);
+  $('back').onclick = () => seek(-10);
+  $('forward').onclick = () => seek(10);
+  $('position').oninput = event => { seconds = Number(event.target.value); updateTime(); };
+  $('heart').onclick = () => { if (favorites.has(index)) favorites.delete(index); else favorites.add(index); render(); };
+  $('shuffle').onclick = () => { shuffle = !shuffle; $('shuffle').setAttribute('aria-pressed', shuffle); render(); };
+  $('repeat').onclick = () => {
+    repeat = (repeat + 1) % 3;
+    const description = ['Repetição desligada', 'Repetir faixa', 'Repetir fila'][repeat];
+    $('repeat').title = description;
+    $('repeat').setAttribute('aria-label', description);
+    $('repeat').setAttribute('aria-pressed', repeat !== 0);
+    render();
+  };
+  setInterval(() => {
+    if (!playing) return;
+    if (++seconds < tracks[index].seconds) { updateTime(); return; }
+    if (repeat === 1) seconds = 0;
+    else if (index < tracks.length - 1 || repeat === 2) move(1);
+    else playing = false;
+    render();
+  }, 1000);
+  render();
+</script>
+</body>
+</html>
