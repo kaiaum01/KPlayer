@@ -1,7 +1,19 @@
 {
   "schemaVersion": 2,
-  "latest": "2.2.3",
+  "latest": "3.0.0",
   "releases": [
+    {
+      "version": "3.0.0",
+      "releaseTag": "v3.0.0",
+      "releasedAt": "2026-12-12T04:03:41Z",
+      "r36s": "updates/v3.0.0/KPlayer-v3.0.0-R36S.zip",
+      "sha256": "ccf61f1e6b7b7426c7c95533499b23bd916cec1c959f46b9b14d4f16439acb90",
+      "notes": [
+        "Console Blade passa a ser o Tema Oficial. Hi-Fi Deck, Editorial Claro e Cinema Glass ficam disponíveis no seletor, e o Clássico reúne 14 variações de cor.",
+        "Banner dos temas modernos com imagem de fundo, saudação do horário, ícone de clima e manchetes quando disponíveis. Cada destaque dura cinco minutos e entra com uma transição de sli",
+        "Ícones de faixa anterior, tocar, pausar, próxima e tela cheia no R36S, no mesmo estilo da prévia web."
+      ]
+    },
     {
       "version": "2.2.3",
       "releaseTag": "v2.2.3",
