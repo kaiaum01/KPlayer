@@ -1,7 +1,22 @@
 {
   "schemaVersion": 2,
-  "latest": "3.0.3",
+  "latest": "3.0.4",
   "releases": [
+    {
+      "version": "3.0.4",
+      "releaseTag": "v3.0.4",
+      "releasedAt": "2026-12-12T14:57:58Z",
+      "r36s": "updates/v3.0.4/KPlayer-v3.0.4-R36S.zip",
+      "sha256": "a4f3a596397bd282ef37ff0ed6da15286244171e78f4ec3615ffbf49b5c5be92",
+      "notes": [
+        "Barra de atalhos inferior removida de todas as telas e opções (R36S e Preview Web), deixando a interface mais limpa e aproveitando melhor a tela 640×480.",
+        "Player de Vídeos e IPTV modernizados no visual oficial Console Blade (v3+).",
+        "Saimo TV movido para a primeira aba e padrão ao abrir o IPTV no R36S e na Preview Web.",
+        "Sessão de Podcasts ampliada para 14 podcasts brasileiros verificados com fallback de feed RSS e novo Player de Episódios em tela cheia no estilo do player de música (capa grande, v",
+        "Ícones da tela inicial do Console Blade no R36S atualizados para ficar iguais aos da interface Web.",
+        "Corrigida a duplicata de Podcasts no menu inicial: substituída pelo atalho Placar da Bola."
+      ]
+    },
     {
       "version": "3.0.3",
       "releaseTag": "v3.0.3",
