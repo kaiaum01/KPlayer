@@ -188,8 +188,8 @@ int main(void) {
   fputs("KPLAYER_SETTINGS 2\nfit 0\nloop 0\nrate 1.00\n", old_settings);
   fclose(old_settings);
   load_settings();
-  assert(theme_index == 0);
-  /* Arch R detection & first-boot Oceano Profundo theme activation (v2.2.1) */
+  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
+  /* Arch R detection and first-boot theme. */
   assert(kp_str_matches_archr("ArchR"));
   assert(kp_str_matches_archr("archr"));
   assert(kp_str_matches_archr("Arch R"));
