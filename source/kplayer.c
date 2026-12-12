@@ -388,7 +388,21 @@ static float measure(const char *s, int size) {
   }
   return x;
 }
+static unsigned char kp_font_alpha_lut[256];
+static bool kp_font_alpha_lut_ready = false;
+static void kp_font_init_lut(void) {
+  if (kp_font_alpha_lut_ready) return;
+  for (int i = 0; i < 256; i++) {
+    float v = (float)i / 255.0f;
+    /* Perceptual gamma boost + contrast lift so text reads dense and sharp on R36S LCD. */
+    float boosted = powf(v, 0.54f) * 1.12f;
+    if (boosted > 1.0f) boosted = 1.0f;
+    kp_font_alpha_lut[i] = (unsigned char)lroundf(boosted * 255.0f);
+  }
+  kp_font_alpha_lut_ready = true;
+}
 static Text *text_texture(const char *s, int size) {
+  kp_font_init_lut();
   cache_tick++;
   int slot = 0;
   for (int i = 0; i < CACHE; i++) {
@@ -407,11 +421,16 @@ static Text *text_texture(const char *s, int size) {
   t->s = strdup(s);
   t->size = size;
   t->used = cache_tick;
-  t->w = (int)ceil(measure(s, size)) + 4;
+  t->w = (int)ceil(measure(s, size)) + 6;
   t->h = font_px(size) + 8;
-  unsigned char *pixels = calloc((size_t)t->w * t->h, 4);
-  if (!pixels)
+  size_t npix = (size_t)t->w * (size_t)t->h;
+  unsigned char *alpha_buf = calloc(npix, 1);
+  unsigned char *pixels = calloc(npix, 4);
+  if (!alpha_buf || !pixels) {
+    free(alpha_buf);
+    free(pixels);
     return t;
+  }
   float scale = stbtt_ScaleForPixelHeight(size >= 17 ? &boldfont : &font,
                                           (float)font_px(size));
   int asc, desc, gap;
@@ -423,19 +442,40 @@ static Text *text_texture(const char *s, int size) {
     p = decode(p, &c);
     unsigned char *bitmap = stbtt_GetCodepointBitmap(
         size >= 17 ? &boldfont : &font, scale, scale, c, &bw, &bh, &ox, &oy);
-    for (int y = 0; y < bh; y++)
-      for (int x = 0; x < bw; x++) {
-        int tx = (int)pen + ox + x, ty = baseline + oy + y;
-        if (tx >= 0 && tx < t->w && ty >= 0 && ty < t->h) {
-          size_t n = ((size_t)ty * t->w + tx) * 4;
-          pixels[n] = pixels[n + 1] = pixels[n + 2] = 255;
-          pixels[n + 3] = bitmap[y * bw + x];
+    if (bitmap) {
+      for (int y = 0; y < bh; y++)
+        for (int x = 0; x < bw; x++) {
+          int tx = (int)pen + ox + x, ty = baseline + oy + y;
+          if (tx >= 0 && tx < t->w && ty >= 0 && ty < t->h) {
+            size_t idx = (size_t)ty * (size_t)t->w + (size_t)tx;
+            unsigned char ga = bitmap[y * bw + x];
+            if (ga > alpha_buf[idx])
+              alpha_buf[idx] = ga;
+          }
         }
-      }
-    stbtt_FreeBitmap(bitmap, NULL);
+      stbtt_FreeBitmap(bitmap, NULL);
+    }
     stbtt_GetCodepointHMetrics(size >= 17 ? &boldfont : &font, c, &a, &b);
     pen += a * scale;
   }
+  /* Subtle horizontal ink thickening + LUT density boost (stronger at small sizes). */
+  float spread = size < 17 ? 0.48f : 0.34f;
+  for (int y = 0; y < t->h; y++) {
+    for (int x = 0; x < t->w; x++) {
+      size_t idx = (size_t)y * (size_t)t->w + (size_t)x;
+      int base_a = alpha_buf[idx];
+      int neigh = 0;
+      if (x > 0 && alpha_buf[idx - 1] > neigh) neigh = alpha_buf[idx - 1];
+      if (x + 1 < t->w && alpha_buf[idx + 1] > neigh) neigh = alpha_buf[idx + 1];
+      int combined = (int)((float)base_a + (float)neigh * spread * (1.0f - (float)base_a / 255.0f));
+      if (combined > 255) combined = 255;
+      unsigned char out_a = kp_font_alpha_lut[combined];
+      size_t n = idx * 4;
+      pixels[n] = pixels[n + 1] = pixels[n + 2] = 255;
+      pixels[n + 3] = out_a;
+    }
+  }
+  free(alpha_buf);
   t->texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
                                  SDL_TEXTUREACCESS_STATIC, t->w, t->h);
   if (t->texture) {
@@ -1329,7 +1369,7 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_BLADE_PAGE_SIZE (2 * HOME_BLADE_COLUMNS)
 #define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 1)
 #define HOME_BLADE_COUNT (HOME_YOUTUBE_ITEM + 1)
-#define HOME_ORIGINAL_COLUMNS 4
+#define HOME_ORIGINAL_COLUMNS 5
 #define HOME_ORIGINAL_COUNT (2 * HOME_ORIGINAL_COLUMNS)
 static int blade_hub_item(int tile) {
   if (tile == 3) return HOME_HUB_COUNT;
@@ -1363,38 +1403,38 @@ static const KpTheme themes[] = {
   {"Cinema Glass",     {8,8,12,255},     {20,20,28,255},   {32,32,44,255},   {248,247,250,255}, {167,163,180,255}, {225,29,72,255},   {120,116,136,255}, KP_STYLE_CINEMA,   {255,255,255,255}}
 };
 #define THEME_COUNT ((int)(sizeof(themes) / sizeof(themes[0])))
+#define THEME_ORIGINAL 0
 #define THEME_CONSOLE_BLADE 14
 #define CLASSIC_COLOR_COUNT THEME_CONSOLE_BLADE
-static const int theme_groups[] = {14, 15, 16, 17, 0};
-#define THEME_GROUP_COUNT ((int)(sizeof(theme_groups) / sizeof(theme_groups[0])))
+#define THEME_GROUP_COUNT 1
 static int classic_color;
 static int theme_index;
 static int theme_group_index(void) {
-  return theme_index < CLASSIC_COLOR_COUNT ? THEME_GROUP_COUNT - 1 : theme_index - THEME_CONSOLE_BLADE;
+  return 0;
 }
 static const char *theme_group_name(int index) {
-  if (index < CLASSIC_COLOR_COUNT) return tr("Clássico");
-  if (index == THEME_CONSOLE_BLADE) return tr("Console Blade • Tema Oficial");
-  return tr(themes[index].name);
+  (void)index;
+  return tr(themes[THEME_CONSOLE_BLADE].name);
 }
 static void apply_theme(int index) {
-  if (index < 0 || index >= THEME_COUNT) index = THEME_CONSOLE_BLADE;
-  if (index < CLASSIC_COLOR_COUNT) classic_color = index;
-  theme_index = index;
-  kp_sprite_palette = (index == 16) ? 2 : index;
-  const KpTheme *t = &themes[index];
+  /* v3.0.3: Locked to the single Console Blade theme (v3 default, index 14). */
+  (void)index;
+  classic_color = THEME_CONSOLE_BLADE;
+  theme_index = THEME_CONSOLE_BLADE;
+  kp_sprite_palette = THEME_CONSOLE_BLADE;
+  const KpTheme *t = &themes[THEME_CONSOLE_BLADE];
   bg = t->background; panel = t->panel_color; elevated = t->raised;
   textc = t->text; muted = t->secondary; accent = t->highlight; dim = t->subdued;
-  ui_style = t->style;
+  ui_style = KP_STYLE_BLADE;
   accent_fg = t->fg_on_accent;
 }
 static void step_theme_group(int step) {
-  int group = (theme_group_index() + step + THEME_GROUP_COUNT) % THEME_GROUP_COUNT;
-  int index = theme_groups[group];
-  apply_theme(index == 0 ? classic_color : index);
+  (void)step;
+  apply_theme(THEME_CONSOLE_BLADE);
 }
 static void step_classic_color(int step) {
-  apply_theme((classic_color + step + CLASSIC_COLOR_COUNT) % CLASSIC_COLOR_COUNT);
+  (void)step;
+  apply_theme(THEME_CONSOLE_BLADE);
 }
 static void save_settings(void);
 static int kp_sys_inject_run(const char *cmd, const char *arg);
@@ -1404,6 +1444,7 @@ extern char **environ;
 // Online radio uses the same skin primitives and libVLC player.
 #include "radio.h"
 static void toggle_pause(void);
+static void seek_media(long long delta);
 #include "media_online.h"
 #include "iptv.h"
 static void football_open(void);
@@ -1558,7 +1599,8 @@ static void draw_menu_search_keyboard(void) {
       centered(ch, x, y + 14, 54, raw == ' ' ? 12 : 17, focus ? accent : textc);
     }
   }
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"DIR", "Mover"}, {"B", "Digitar"}, {"X", "Espaço"}, {"A", "Apagar"}, {"START", "Buscar"}};
+  footer_hints(hints, 5);
 }
 
 static void menu_search_kb_key(SDL_Keycode k) {
@@ -1634,7 +1676,7 @@ static int opt_scroll = 0;
  * 25=Protetor de tela, 20=Rever comandos, 26=Sons das teclas, 9=Tema,
  * 6=Termos de uso, 15=Timer de sono, 84=Transferir via Wi-Fi,
  * 19=[A] Verificar atualizações (penultimate), 8=Sair (last). */
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, 27, 25, 20, 26, 9, 6, 15, 84, 19, 8};
+static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, 27, 25, 20, 26, 6, 15, 84, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
 
 static const int opt_weather_ids[] = {30, 31, 32, 11, 33, -99};
@@ -1702,7 +1744,8 @@ static void draw_tutorial(void) {
                ? "B ou A  •  Voltar às Opções"
                : "B  •  Entendi, começar a usar o K PLAYER",
            20, 430, 600, 16, bg);
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"B", "Voltar"}, {"A", "Voltar"}};
+  footer_hints(hints, 2);
 }
 
 static void opt_enter_section(int sec);
@@ -1802,7 +1845,8 @@ static void draw_changelog(void) {
 
   rounded(20, 418, 600, 46, 12, accent);
   centered("B  •  Continuar para o K PLAYER", 20, 431, 600, 16, bg);
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"DIR", "Rolar"}, {"B", "Continuar"}, {"A", "Fechar"}};
+  footer_hints(hints, 3);
 }
 
 static void changelog_key(SDL_Keycode k) {
@@ -1847,13 +1891,7 @@ static int opt_current_list(const int **out_ids) {
   case OPT_SEC_SCREENSAVER:
     *out_ids = opt_screensaver_ids;
     return OPT_SCREENSAVER_COUNT;
-  case OPT_SEC_THEME: {
-    static int opt_theme_ids[THEME_GROUP_COUNT + 1];
-    for (int i = 0; i < THEME_GROUP_COUNT; i++) opt_theme_ids[i] = 1000 + theme_groups[i];
-    opt_theme_ids[THEME_GROUP_COUNT] = -99;
-    *out_ids = opt_theme_ids;
-    return THEME_GROUP_COUNT + 1;
-  }
+  case OPT_SEC_THEME:
   default:
     *out_ids = opt_root_ids;
     return OPT_ROOT_COUNT;
@@ -1870,6 +1908,7 @@ static void opt_sync_option_id(void) {
 }
 
 static void opt_enter_section(int sec) {
+  if (sec == OPT_SEC_THEME) sec = OPT_SEC_ROOT;
   if (opt_section == OPT_SEC_UPDATE && sec != OPT_SEC_UPDATE)
     updater_disarm_reinstall();
   opt_section = sec;
@@ -2170,7 +2209,7 @@ static void opt_value_for(int id, char *value, size_t cap) {
     snprintf(value, cap, "Testar ›");
     break;
   case -98:
-    snprintf(value, cap, "Tema, Clima, Update");
+    snprintf(value, cap, "Clima, Update, Idioma");
     break;
   case -99:
     value[0] = 0;
@@ -2362,7 +2401,8 @@ static void draw_options(void) {
     opt_value_for(id, val, sizeof(val));
     if (val[0]) label(val, 372, y + 11, 15, focus ? accent : muted, 230);
   }
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"DIR", "Navegar / Ajustar"}, {"B", "Abrir / Aplicar"}, {"A", "Voltar"}, {"SELECT", "Fechar"}};
+  footer_hints(hints, 4);
 }
 
 static void cycle_track(bool subtitle, int dir) {
@@ -2855,27 +2895,16 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (mode == 5) {
-    if (k == SDLK_UP || k == SDLK_DOWN)
-      welcome_focus = 1 - welcome_focus;
-    else if (k == SDLK_LEFT) {
-      if (welcome_focus == 0)
-        language = (language + LANGUAGE_COUNT - 1) % LANGUAGE_COUNT;
-      else
-        step_theme_group(-1);
-    } else if (k == SDLK_RIGHT) {
-      if (welcome_focus == 0)
-        language = (language + 1) % LANGUAGE_COUNT;
-      else
-        step_theme_group(1);
-    } else if (k == SDLK_PAGEUP) {
-      welcome_focus = 1;
-      if (theme_index < CLASSIC_COLOR_COUNT) step_classic_color(-1);
-      else step_theme_group(-1);
-    } else if (k == SDLK_PAGEDOWN) {
-      welcome_focus = 1;
-      if (theme_index < CLASSIC_COLOR_COUNT) step_classic_color(1);
-      else step_theme_group(1);
-    } else if (k == SDLK_m && !repeat)
+    welcome_focus = 0;
+    if (k == SDLK_LEFT)
+      language = (language + LANGUAGE_COUNT - 1) % LANGUAGE_COUNT;
+    else if (k == SDLK_RIGHT)
+      language = (language + 1) % LANGUAGE_COUNT;
+    else if (k == SDLK_UP)
+      language = (language + LANGUAGE_COUNT - 3) % LANGUAGE_COUNT;
+    else if (k == SDLK_DOWN)
+      language = (language + 3) % LANGUAGE_COUNT;
+    else if (k == SDLK_m && !repeat)
       open_terms(5);
     else if ((k == SDLK_RETURN || k == SDLK_SPACE) && !repeat)
       finish_onboarding();
@@ -3116,10 +3145,12 @@ static void key(SDL_Keycode k, bool repeat) {
       return;
     }
     dash_focus %= HOME_ORIGINAL_COUNT;
-    if (k == SDLK_LEFT || k == SDLK_UP)
+    if (k == SDLK_LEFT)
       dash_focus = (dash_focus + HOME_ORIGINAL_COUNT - 1) % HOME_ORIGINAL_COUNT;
-    else if (k == SDLK_RIGHT || k == SDLK_DOWN)
+    else if (k == SDLK_RIGHT)
       dash_focus = (dash_focus + 1) % HOME_ORIGINAL_COUNT;
+    else if (k == SDLK_UP || k == SDLK_DOWN)
+      dash_focus = (dash_focus + HOME_ORIGINAL_COLUMNS) % HOME_ORIGINAL_COUNT;
     else if (k == SDLK_RETURN && !repeat) {
       favorites_view = false;
       menu_search[0] = 0;
@@ -3134,24 +3165,30 @@ static void key(SDL_Keycode k, bool repeat) {
           radio_open();
         else
           open_stream_notice(7, 3);
-      } else if (dash_focus == 3) {
+      } else if (dash_focus == 3)
+        podcast_open(3);
+      else if (dash_focus == 4) {
         if (stream_notice_accepted)
           iptv_open();
         else
           open_stream_notice(8, 3);
-      } else if (dash_focus == 4)
+      } else if (dash_focus == 5)
         news_open();
-      else if (dash_focus == 5)
-        tuya_open();
       else if (dash_focus == 6)
-        weather_open(3);
+        tuya_open();
       else if (dash_focus == 7)
+        weather_open(3);
+      else if (dash_focus == 8)
         wifi_transfer_open(3);
+      else if (dash_focus == 9)
+        open_options();
     } else if (k == SDLK_SPACE && !repeat) {
       /* Button X on Home opens the Open-Meteo Weather App */
       weather_open(3);
     } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
-      mode = playing_audio ? 4 : 1;
+      if (playing_podcast) mode = PODCAST_MODE;
+      else if (playing_radio) mode = 7;
+      else mode = playing_audio ? 4 : 1;
     } else if (k == SDLK_m && !repeat)
       open_options();
     return;
@@ -3526,7 +3563,8 @@ static void load_settings(void) {
     else
       seen_version[0] = 0;
     rate = r;
-    apply_theme(saved_theme);
+    (void)saved_theme;
+    apply_theme(THEME_CONSOLE_BLADE);
     network_location_enabled = saved_location == 1;
     refresh_device_display();
   }

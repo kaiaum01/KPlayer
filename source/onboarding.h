@@ -78,43 +78,9 @@ static void draw_welcome(void) {
     centered(language_names[i], sx + 4, sy + 6, 148, 12, chosen ? bg : muted);
   }
 
-  int vc = THEME_GROUP_COUNT;
-  char theme_hdr[144];
-  if (theme_index < CLASSIC_COLOR_COUNT)
-    snprintf(theme_hdr, sizeof(theme_hdr), "%s • L2 ‹ %s › R2", tr("Clássico"), tr(themes[theme_index].name));
-  else
-    snprintf(theme_hdr, sizeof(theme_hdr), "%s • %s", tr("Tema"), theme_group_name(theme_index));
-  centered(theme_hdr, 20, 326, 600, 11, welcome_focus == 1 ? accent : muted);
-  if (welcome_focus == 1) {
-    glow_rect(54, 344, 532, 46, 23, accent, 3);
-    rounded_gradient(55, 345, 530, 44, 22, mix(panel, textc, 0.03f), panel);
-    rounded_outline(54, 344, 532, 46, 23, alpha(accent, 185));
-  } else {
-    panel_card(54, 344, 532, 46, 23);
-  }
-  int dot_step = vc > 1 ? 468 / (vc - 1) : 44;
-  int dot_start = (W - dot_step * (vc - 1)) / 2;
-  for (int group = 0; group < vc; group++) {
-    int i = theme_groups[group] == 0 ? classic_color : theme_groups[group];
-    int dcx = dot_start + group * dot_step;
-    int dcy = 367;
-    bool chosen = i == theme_index;
-    bool is_light = (i == 2 || i == 3 || i == 12 || i == 16);
-    SDL_Color outer = is_light ? themes[i].background : themes[i].highlight;
-    SDL_Color inner = is_light ? themes[i].highlight : themes[i].background;
-    if (chosen) {
-      glow_circle(dcx, dcy, 13, alpha(accent, 210), 4);
-      ring(dcx, dcy, 14, 12, textc);
-    }
-    fill_circle(dcx, dcy, chosen ? 11 : 9, outer);
-    if (is_light || i == 1)
-      fill_circle(dcx, dcy, 3, inner);
-  }
-
-  /* Minimal borderless pulsing prompt (R36S physical button only — no touch) */
-  int hint_a = (int)(120.0f + 95.0f * (0.5f + 0.5f * sinf(elapsed_s * 2.6f)));
-  centered(tr("Pressione B para continuar"), 20, 424, 600, 12,
-           alpha(muted, hint_a));
+  /* v3.0.3: Single Original theme locked; hide theme switcher on welcome. */
+  const FooterHint hints[] = {{"DIR", "Idioma"}, {"B", "Continuar"}, {"Y", "Termos"}};
+  footer_hints(hints, 3);
 }
 #define TERMS_COUNT 5
 static bool stream_notice_accepted = false;

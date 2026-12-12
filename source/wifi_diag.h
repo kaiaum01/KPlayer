@@ -269,13 +269,11 @@ static void draw_wifi_transfer(void) {
   label("O servidor é encerrado automaticamente ao sair.",
         282, 374, 11, dim, 322);
 
-  /* Bottom bar */
-  card(20, 422, 292, 42, 11, true, panel);
-  centered(wd_wifi_running ? "B  •  Reiniciar / Novo PIN" : "B  •  Iniciar servidor",
-           26, 434, 280, 14, accent);
-  card(328, 422, 292, 42, 11, false, panel);
-  centered("A  •  Parar servidor e voltar", 334, 434, 280, 14, textc);
-  footer_hints(NULL, 0);
+  /* Footer with controller button badges */
+  const FooterHint hints[] = {
+      {"B", wd_wifi_running ? "Reiniciar / Novo PIN" : "Iniciar servidor"},
+      {"A", "Parar e voltar"}};
+  footer_hints(hints, 2);
 }
 
 static void wifi_transfer_key(SDL_Keycode k) {
@@ -556,14 +554,15 @@ static void draw_diagnostics(void) {
   }
 
   /* Status message bar */
-  panel_card(20, 422, 600, 42, 11);
+  panel_card(20, 414, 600, 32, 10);
   if (busy)
-    label("Executando operação do sistema...", 36, 434, 14, accent, 560);
+    label("Executando operação do sistema...", 36, 423, 13, accent, 560);
   else if (msg[0])
-    label(msg, 36, 434, 13, accent, 560);
+    label(msg, 36, 423, 12, accent, 560);
   else
-    label("B  Executar ação selecionada  •  A  Voltar às Opções", 36, 434, 13, muted, 560);
-  footer_hints(NULL, 0);
+    label("Pronto para executar diagnóstico ou backup", 36, 423, 12, muted, 560);
+  const FooterHint hints[] = {{"DIR", "Selecionar"}, {"B", "Executar"}, {"A", "Voltar"}};
+  footer_hints(hints, 3);
 }
 
 static void diagnostics_key(SDL_Keycode k) {
@@ -635,7 +634,8 @@ static void draw_playlists_picker(void) {
       label(cnt, 490, y + 14, 13, muted, 116);
     }
   }
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"DIR", "Navegar"}, {"B", "Carregar"}, {"Y", "Apagar"}, {"A", "Voltar"}};
+  footer_hints(hints, 4);
 }
 
 static void playlists_picker_key(SDL_Keycode k) {

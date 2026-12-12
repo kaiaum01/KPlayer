@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.0.3 — Console Blade Único, Legendas com Botões, Podcasts Corrigidos, Player de Vídeos & Tipografia Mais Densa
+
+- **Console Blade único por enquanto:** o KPlayer passa a usar exclusivamente o tema **Console Blade** (padrão original a partir da versão 3) no R36S e na Preview Web, ocultando o seletor de temas nas telas de Boas-vindas e Opções.
+- **Legendas com botões do controle em todas as telas:** barra de rodapé atualizada com badges dos botões (`[DIR]`, `[A]`, `[B]`, `[X]`, `[Y]`, `[L1]`, `[R1]`, `[L2]`, `[R2]`, `[SELECT]`, `[START]`) em todos os menus, players e utilitários, incluindo as telas do Console Blade.
+- **Podcasts corrigidos e na tela inicial:** atalho **Podcasts** diretamente na tela inicial do Console Blade, correção da reprodução/pausa e retorno de erro, busca mais resiliente, fallback direto na Web e controles de progresso/busca (`±10s` / `±30s`) no painel lateral.
+- **Player de Vídeos alinhado ao Player de Música:** controles de transporte simétricos em 3 colunas (Voltar / Play-Pause em destaque / Avançar) com barra de progresso e badges dos botões.
+- **Mais densidade nas letras no R36S:** reforço perceptual de gama, composição max-alpha e leve espessamento horizontal dos glifos para leitura mais nítida na tela IPS 640×480.
+
 ## v2.2.2 — Podcasts, letras, transições e gravação
 
 - Aba Podcasts em Rádio Online, acessível com L2, com busca por nome, reprodução por streaming e episódios baixados para ouvir sem Wi-Fi.

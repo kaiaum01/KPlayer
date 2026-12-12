@@ -115,7 +115,7 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       id: 'options',
       num: '10',
       name: tr('Opções', language),
-      sub: tr('Temas · Áudio · Sistema', language),
+      sub: tr('Clima · Áudio · Sistema', language),
       icon: 'options',
     },
   ];
@@ -196,23 +196,34 @@ export function RedesignedFooterStrip({
           {toast}
         </div>
       ) : (
-        <div className="flex items-center gap-3 overflow-hidden">
-          {hints.map((h) => (
-            <span key={h.k} className="flex items-center gap-1.5 text-[10.5px] shrink-0">
-              <span
-                style={{
-                  backgroundColor: isCinema ? rgbToRgba(theme.elevated, 0.9) : theme.elevated,
-                  color: theme.text,
-                  border: `1px solid ${themeHairline(theme)}`,
-                  borderRadius: 4,
-                }}
-                className="px-1.5 py-[1px] font-mono text-[9.5px] font-semibold"
-              >
-                {h.k}
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 overflow-hidden">
+          {hints.map((h) => {
+            const keyLabel = h.k === 'D-Pad' ? 'DIR' : h.k;
+            const isRound = keyLabel.length <= 1;
+            return (
+              <span key={h.k} className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold shrink-0 whitespace-nowrap">
+                <span
+                  style={{
+                    backgroundColor: isRound
+                      ? rgbToRgba(theme.accent, 0.16)
+                      : isCinema
+                      ? rgbToRgba(theme.elevated, 0.9)
+                      : theme.elevated,
+                    color: theme.accent,
+                    border: `1px solid ${rgbToRgba(theme.accent, isRound ? 0.55 : 0.35)}`,
+                    minWidth: isRound ? 19 : 26,
+                    height: 19,
+                  }}
+                  className={`inline-flex items-center justify-center text-[9.5px] font-extrabold tracking-tight leading-none ${
+                    isRound ? 'rounded-full px-1' : 'rounded-md px-1.5'
+                  }`}
+                >
+                  {keyLabel}
+                </span>
+                <span style={{ color: theme.muted }}>{h.l}</span>
               </span>
-              <span style={{ color: theme.muted }}>{h.l}</span>
-            </span>
-          ))}
+            );
+          })}
         </div>
       )}
       <span

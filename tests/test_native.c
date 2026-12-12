@@ -178,28 +178,29 @@ int main(void) {
   char original_dir[PATH_MAX], theme_dir[] = "/tmp/kplayer-theme-XXXXXX";
   assert(getcwd(original_dir, sizeof(original_dir)) && mkdtemp(theme_dir));
   assert(chdir(theme_dir) == 0);
+  /* v3.0.3: single Console Blade theme lock (v3 default) and hidden theme switcher option */
   apply_theme(2);
+  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
   save_settings();
   apply_theme(0);
   load_settings();
-  assert(theme_index == 2 && bg.r == 248 && textc.r == 20);
+  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE && bg.r == 12 && textc.r == 244);
   const int *theme_options = NULL;
   opt_section = OPT_SEC_THEME;
-  assert(opt_current_list(&theme_options) == 6);
-  assert(theme_options[0] == 1000 + THEME_CONSOLE_BLADE && theme_options[4] == 1000);
+  assert(opt_current_list(&theme_options) == OPT_ROOT_COUNT);
+  for (int i = 0; i < OPT_ROOT_COUNT; i++) assert(opt_root_ids[i] != 9);
   opt_section = OPT_SEC_ROOT;
-  apply_theme(THEME_CONSOLE_BLADE);
   step_theme_group(1);
-  assert(ui_style == KP_STYLE_HIFI);
+  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
   step_classic_color(1);
-  assert(theme_index == 3 && ui_style == KP_STYLE_ORIGINAL);
+  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
   FILE *old_settings = fopen("settings.cfg", "w");
   assert(old_settings);
   fputs("KPLAYER_SETTINGS 2\nfit 0\nloop 0\nrate 1.00\n", old_settings);
   fclose(old_settings);
   load_settings();
   assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
-  /* Arch R detection and first-boot theme. */
+  /* Arch R detection remains active while keeping Console Blade locked in v3.0.3. */
   assert(kp_str_matches_archr("ArchR"));
   assert(kp_str_matches_archr("archr"));
   assert(kp_str_matches_archr("Arch R"));
@@ -216,12 +217,11 @@ int main(void) {
   assert(is_archr_system);
   assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
   assert(!strcmp(themes[theme_index].name, "Console Blade"));
-  /* User manual theme change on Arch R must persist across restarts */
   apply_theme(4);
   save_settings();
   apply_theme(0);
   load_settings();
-  assert(is_archr_system && theme_index == 4);
+  assert(is_archr_system && theme_index == THEME_CONSOLE_BLADE);
   assert(unlink("settings.cfg") == 0);
   /* Verify /etc/os-release detection path and non-ArchR rejection */
   unsetenv("KPLAYER_CFW");
@@ -450,6 +450,7 @@ int main(void) {
   weather_mode = saved_weather_mode;
   wd_wifi_running = true;
   key(SDLK_RIGHT, false);
+  assert(dash_focus == 9);
   key(SDLK_RETURN, false);
   assert(mode == 17 && wd_wifi_return_mode == 3);
   wd_wifi_running = false;
@@ -466,19 +467,19 @@ int main(void) {
   assert(mode == 3 && active && playing_iptv);
   active = false;
   playing_iptv = false;
-  apply_theme(0);
+  apply_theme(THEME_CONSOLE_BLADE);
   mode = 3;
   dash_focus = 0;
   key(SDLK_RETURN, false);
-  assert(mode == 0 && category == 0 && automatic_view);
+  assert(mode == 0 && category == 1 && automatic_view);
   key(SDLK_BACKSPACE, false);
   assert(mode == 3 && !automatic_view);
   key(SDLK_RIGHT, false);
   assert(dash_focus == 1);
   key(SDLK_RETURN, false);
-  assert(mode == 16);
+  assert(mode == 0 && category == 2 && automatic_view);
   key(SDLK_BACKSPACE, false);
-  assert(mode == 3);
+  assert(mode == 3 && !automatic_view);
   show_locations();
   assert(mode == 0 && locations_view);
   key(SDLK_BACKSPACE, false);

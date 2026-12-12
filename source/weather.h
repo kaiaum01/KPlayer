@@ -461,26 +461,26 @@ static void draw_home_weather_large(void) {
   int wmode = weather_mode;
   pthread_mutex_unlock(&weather_mutex);
 
-  int x = 16, y = 334, w = 608, h = 132;
-  panel_card(x, y, w, h, 18);
+  int x = 16, y = 330, w = 608, h = 114;
+  panel_card(x, y, w, h, 16);
 
-  rounded(x + w - 134, y + 14, 118, 24, 10, alpha(accent, 44));
-  centered("X • Clima completo", x + w - 134, y + 19, 118, 11, accent);
+  rounded(x + w - 134, y + 12, 118, 22, 10, alpha(accent, 44));
+  centered("X • Clima completo", x + w - 134, y + 16, 118, 10, accent);
 
   if (snap.valid) {
     /* Left big temperature block */
     char tbuf[28];
     snprintf(tbuf, sizeof(tbuf), "%.15s°C", snap.temp);
-    label(tbuf, x + 20, y + 18, 38, accent, 150);
+    label(tbuf, x + 20, y + 14, 34, accent, 150);
     char mm[64];
     snprintf(mm, sizeof(mm), "Mín %.15s°  •  Máx %.15s°", snap.tmin, snap.tmax);
-    label(mm, x + 20, y + 72, 13, muted, 180);
+    label(mm, x + 20, y + 60, 12, muted, 180);
     char feel[48];
     snprintf(feel, sizeof(feel), "Sensação %.15s°C", snap.feels);
-    label(feel, x + 20, y + 96, 12, dim, 180);
+    label(feel, x + 20, y + 84, 11, dim, 180);
 
     /* Subtle vertical divider */
-    rect(x + 202, y + 18, 1, h - 36, hairline());
+    rect(x + 202, y + 16, 1, h - 32, hairline());
 
     /* Right location + conditions + metrics */
     char loc_line[128];
@@ -488,14 +488,14 @@ static void draw_home_weather_large(void) {
       snprintf(loc_line, sizeof(loc_line), "%.63s, %.47s", snap.city.name, snap.city.region);
     else
       snprintf(loc_line, sizeof(loc_line), "%.63s", snap.city.name);
-    label("CLIMA & LOCALIZAÇÃO • OPEN-METEO", x + 220, y + 16, 10, accent, 256);
-    label(loc_line, x + 220, y + 36, 20, textc, 370);
-    label(snap.desc, x + 220, y + 66, 15, muted, 370);
+    label("CLIMA & LOCALIZAÇÃO • OPEN-METEO", x + 220, y + 14, 10, accent, 256);
+    label(loc_line, x + 220, y + 32, 19, textc, 370);
+    label(snap.desc, x + 220, y + 58, 14, muted, 370);
 
     char metrics[112];
     snprintf(metrics, sizeof(metrics), "Umidade %d%%   •   Vento %.15s km/h   •   UV %.15s",
              snap.humidity, snap.wind, snap.uv);
-    label(metrics, x + 220, y + 96, 12, textc, 372);
+    label(metrics, x + 220, y + 84, 11, textc, 372);
   } else if (busy) {
     label("CLIMA & LOCALIZAÇÃO • OPEN-METEO", x + 22, y + 18, 11, accent, 320);
     label("Consultando previsão ao vivo...", x + 22, y + 46, 21, textc, 440);
@@ -559,7 +559,8 @@ static void draw_weather(void) {
     label("em Opções (SELECT) -> Clima e Localização, ou pressionando Y aqui.",
           40, 392, 11, muted, 560);
     if (err[0]) label(err, 24, 434, 12, accent, 592);
-    footer_hints(NULL, 0);
+    const FooterHint hints[] = {{"DIR", "Escolher"}, {"B", "Confirmar"}, {"A", "Voltar"}};
+    footer_hints(hints, 3);
     return;
   }
 
@@ -623,7 +624,8 @@ static void draw_weather(void) {
       if (busy) label("Consultando Open-Meteo...", 24, 440, 12, accent, 400);
       else if (err[0]) label(err, 24, 440, 12, accent, 590);
     }
-    footer_hints(NULL, 0);
+    const FooterHint hints[] = {{"DIR", "Mover"}, {"B", "Selecionar"}, {"A", "Voltar"}};
+    footer_hints(hints, 3);
     return;
   }
 
@@ -635,7 +637,8 @@ static void draw_weather(void) {
              36, 170, 568, 18, busy ? accent : textc);
     centered("X: Tentar novamente  •  Y: Trocar cidade / IP  •  A: Voltar",
              36, 214, 568, 12, muted);
-    footer_hints(NULL, 0);
+    const FooterHint hints[] = {{"X", "Atualizar"}, {"Y", "Trocar cidade"}, {"A", "Voltar"}};
+    footer_hints(hints, 3);
     return;
   }
 
@@ -697,17 +700,18 @@ static void draw_weather(void) {
   label("PRÓXIMOS DIAS", 20, 318, 10, accent, 200);
   int dc = snap.day_count < 5 ? snap.day_count : 5;
   for (int i = 0; i < dc; i++) {
-    int dy = 334 + i * 27;
-    rounded(18, dy, 604, 23, 7, i == 0 ? elevated : panel);
-    label(snap.days[i].day, 28, dy + 5, 11, i == 0 ? accent : textc, 100);
-    label(snap.days[i].desc, 134, dy + 5, 11, muted, 220);
+    int dy = 334 + i * 23;
+    rounded(18, dy, 604, 21, 7, i == 0 ? elevated : panel);
+    label(snap.days[i].day, 28, dy + 4, 11, i == 0 ? accent : textc, 100);
+    label(snap.days[i].desc, 134, dy + 4, 11, muted, 220);
     char dp[28], dmm[40];
     snprintf(dp, sizeof(dp), "Chuva %d%%", snap.days[i].rain_prob);
     snprintf(dmm, sizeof(dmm), "%.15s° / %.15s°", snap.days[i].tmin, snap.days[i].tmax);
-    label(dp, 382, dy + 5, 11, dim, 100);
-    label(dmm, 514, dy + 5, 12, textc, 98);
+    label(dp, 382, dy + 4, 11, dim, 100);
+    label(dmm, 514, dy + 4, 12, textc, 98);
   }
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"X", "Atualizar"}, {"Y", "Trocar cidade"}, {"A", "Voltar"}, {"SELECT", "Opções"}};
+  footer_hints(hints, 4);
 }
 
 static void weather_key(SDL_Keycode k) {

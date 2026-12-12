@@ -1239,7 +1239,8 @@ static void draw_iptv_search_keyboard(void) {
       }
     }
   }
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"DIR", "Mover"}, {"B", "Digitar"}, {"X", "Apagar"}, {"START", "Buscar"}, {"A", "Voltar"}};
+  footer_hints(hints, 5);
 }
 
 static void draw_iptv(void) {
@@ -1296,7 +1297,8 @@ static void draw_iptv(void) {
       }
       label("Você pode bloquear a Seção +18 a qualquer momento em SELECT → Opções do IPTV.",
             24, 384, 11, dim, 592);
-      footer_hints(NULL, 0);
+      const FooterHint hints[] = {{"DIR", "Escolher"}, {"B", "Entrar"}, {"A", "Voltar"}};
+      footer_hints(hints, 3);
       return;
     }
     label(iptv_source == 3 ? tr("Coloque .m3u/.m3u8 em iptv_usuario/")
@@ -1321,25 +1323,26 @@ static void draw_iptv(void) {
       centered(tr("Pressione Y para atualizar"), 25, 258, 590, 15, muted);
     } else {
       for (int row = 0; row < 7 && iptv_cat_offset + row < total; row++) {
-        int pos = iptv_cat_offset + row, y = 112 + row * 51;
+        int pos = iptv_cat_offset + row, y = 110 + row * 48;
         bool focus = pos == iptv_cat_selected;
-        card(18, y, 604, 46, 10, focus, panel);
+        card(18, y, 604, 44, 10, focus, panel);
         if (iptv_source == 3 && pos == 0) {
-          label(tr("+ Adicionar URL pelo teclado"), 36, y + 12, 17, accent, 470);
-          label(tr("Teclado"), 520, y + 14, 13, focus ? accent : muted, 88);
+          label(tr("+ Adicionar URL pelo teclado"), 36, y + 11, 17, accent, 470);
+          label(tr("Teclado"), 520, y + 13, 13, focus ? accent : muted, 88);
         } else {
           int ci = iptv_source == 3 ? pos - 1 : pos;
-          label(iptv_cats[ci].name, 36, y + 12, 17, focus ? accent : textc, 476);
+          label(iptv_cats[ci].name, 36, y + 11, 17, focus ? accent : textc, 476);
           char n[32];
           snprintf(n, sizeof(n), "%d", iptv_cats[ci].count);
-          label(n, 530, y + 13, 14, muted, 78);
+          label(n, 530, y + 12, 14, muted, 78);
         }
       }
     }
-    if (radio_play_is_busy()) label(tr("Conectando canal..."), 18, 463, 12, accent, 500);
+    if (radio_play_is_busy()) label(tr("Conectando canal..."), 18, 434, 11, accent, 500);
     else if (busy && fetching_source == iptv_source)
-      label(tr("Carregando categorias..."), 18, 463, 12, accent, 500);
-    footer_hints(NULL, 0);
+      label(tr("Carregando categorias..."), 18, 434, 11, accent, 500);
+    const FooterHint hints[] = {{"DIR", "Navegar"}, {"B", "Abrir"}, {"L1", "Buscar"}, {"Y", "Atualizar"}, {"A", "Voltar"}};
+    footer_hints(hints, 5);
     return;
   }
 
@@ -1377,7 +1380,7 @@ static void draw_iptv(void) {
     int real_sel = iptv_filtered_index(list, raw_count, *sel);
     IptvChannel *channel = &list[real_sel >= 0 ? real_sel : 0];
     if (!is_ep_view && (iptv_source == 0 || iptv_source == IPTV_SOURCE_SAIMO)) iptv_epg_maybe_fetch(channel);
-    panel_card(18, 112, 206, 354, 16);
+    panel_card(18, 110, 206, 336, 16);
     rounded(40, 124, 162, 104, 8, elevated);
     radio_update_art(channel->logo);
     if (radio_art_texture && channel->logo[0] && !strcmp(radio_art_display_url, channel->logo)) {
@@ -1422,29 +1425,35 @@ static void draw_iptv(void) {
     }
 
     for (int row = 0; row < 7 && *off + row < list_count; row++) {
-      int pos = *off + row, y = 112 + row * 51;
+      int pos = *off + row, y = 110 + row * 48;
       int idx = iptv_filtered_index(list, raw_count, pos);
       if (idx < 0) continue;
       bool focus = pos == *sel;
       bool is_fav = !is_ep_view && iptv_fav_is(list[idx].url);
-      card(236, y, 386, 46, 10, focus, panel);
+      card(236, y, 386, 44, 10, focus, panel);
       char number[24];
       snprintf(number, sizeof(number), is_fav ? "★" : "%d", pos + 1);
-      label(number, 248, y + 13, 14, (focus || is_fav) ? accent : muted, 44);
-      label(list[idx].name, 294, y + 6, 16, textc, 318);
+      label(number, 248, y + 12, 14, (focus || is_fav) ? accent : muted, 44);
+      label(list[idx].name, 294, y + 5, 16, textc, 318);
       if (list[idx].group[0]) {
         char meta_line[160];
         snprintf(meta_line, sizeof(meta_line), is_fav ? "★ Favorito  •  %.120s" : "%.120s",
                  list[idx].group);
-        label(meta_line, 294, y + 27, 11, is_fav ? accent : muted, 318);
+        label(meta_line, 294, y + 25, 11, is_fav ? accent : muted, 318);
       } else if (is_fav) {
-        label("★ Favorito fixado (X remove)", 294, y + 27, 11, accent, 318);
+        label("★ Favorito fixado (X remove)", 294, y + 25, 11, accent, 318);
       }
     }
   }
 
-  if (radio_play_is_busy()) label(tr("Conectando canal..."), 18, 464, 12, accent, 500);
+  if (radio_play_is_busy()) label(tr("Conectando canal..."), 18, 434, 11, accent, 500);
   else if (busy) label(is_ep_view ? tr("Carregando episódios...") : tr("Carregando lista..."),
-                       18, 464, 12, accent, 500);
-  footer_hints(NULL, 0);
+                       18, 434, 11, accent, 500);
+  const FooterHint hints[] = {
+      {"B", "Assistir"},
+      {"X", "Favoritar"},
+      {"L1", "Buscar"},
+      {"Y", "Atualizar"},
+      {"A", "Voltar"}};
+  footer_hints(hints, 5);
 }

@@ -1,5 +1,5 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
-import { CLASSIC_COLOR_COUNT, stepClassicColor, themeGroupName, themeGroups, type KpTheme } from '../themes';
+import type { KpTheme } from '../themes';
 import { LANGUAGE_NAMES, tr } from '../i18n';
 import type {
   AppUpdateStatus,
@@ -281,8 +281,9 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
   const [reinstallArmed, setReinstallArmed] = useState<boolean>(false);
 
   useEffect(() => {
-    setSection(entrySection);
-    setReturnSection(entrySection);
+    const safeSec = entrySection === 'theme' ? 'root' : entrySection;
+    setSection(safeSec);
+    setReturnSection(safeSec);
     setCursor(0);
     setReinstallArmed(false);
   }, [entrySection]);
@@ -443,7 +444,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         {
           id: 'vid-general',
           label: 'Configurações gerais',
-          value: 'Tema, Clima, Atualizações',
+          value: 'Clima, Idioma, Atualizações',
           onSelect: () => goSection('root', 'video_opts'),
         },
       ];
@@ -536,7 +537,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         {
           id: 'mus-general',
           label: 'Configurações gerais',
-          value: 'Tema, Clima, Atualizações',
+          value: 'Clima, Idioma, Atualizações',
           onSelect: () => goSection('root', 'music_opts'),
         },
       ];
@@ -606,7 +607,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         {
           id: 'iptv-general',
           label: 'Configurações gerais',
-          value: 'Tema, Clima, Atualizações',
+          value: 'Clima, Idioma, Atualizações',
           onSelect: () => goSection('root', 'iptv_opts'),
         },
       ];
@@ -676,7 +677,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         {
           id: 'rad-general',
           label: 'Configurações gerais',
-          value: 'Tema, Clima, Atualizações',
+          value: 'Clima, Idioma, Atualizações',
           onSelect: () => goSection('root', 'radio_opts'),
         },
       ];
@@ -690,7 +691,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         : undefined;
       const updValue = updateStatus?.updateAvailable
         ? `Nova v${updateStatus.latestVersion}`
-        : `v${updateStatus?.currentVersion ?? '2.2.1'}`;
+        : `v${updateStatus?.currentVersion ?? '3.0.3'}`;
 
       return [
         {
@@ -767,13 +768,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           value: tr(uiSfxEnabled ? 'Ativada' : 'Desativada', language),
           selected: uiSfxEnabled,
           onSelect: onToggleUiSfx,
-        },
-        {
-          id: 'theme',
-          label: tr('Tema', language),
-          value: tr(themeGroupName(themeIndex), language),
-          accentDot: theme.accent,
-          onSelect: () => goSection('theme', 'root'),
         },
         {
           id: 'terms',
@@ -924,8 +918,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
             : updateStatus?.updateAvailable
             ? `Baixar e atualizar para v${updateStatus.latestVersion}`
             : reinstallArmed
-            ? `CONFIRMAR: Reinstalar v${updateStatus?.currentVersion ?? '2.2.1'} mesmo assim`
-            : `Reinstalar mesma versão v${updateStatus?.currentVersion ?? '2.2.1'} (com aviso)`,
+            ? `CONFIRMAR: Reinstalar v${updateStatus?.currentVersion ?? '3.0.3'} mesmo assim`
+            : `Reinstalar mesma versão v${updateStatus?.currentVersion ?? '3.0.3'} (com aviso)`,
           badge: updateStatus?.updateAvailable
             ? 'PRONTO'
             : reinstallArmed
@@ -958,15 +952,16 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     }
 
     if (section === 'theme') {
-      return themeGroups(themeIndex).map((t) => ({
-        id: t.id < CLASSIC_COLOR_COUNT ? 'theme-classic' : `theme-${t.id}`,
-        label: tr(themeGroupName(t.id), language),
-        accentDot: t.accent,
-        selected: t.id === themeIndex,
-        value: t.id < CLASSIC_COLOR_COUNT ? tr(t.name, language) : undefined,
-        onSelect: () => onSetThemeIndex(t.id),
-        onStep: t.id < CLASSIC_COLOR_COUNT ? (direction) => onSetThemeIndex(stepClassicColor(t.id, direction)) : undefined,
-      }));
+      return [
+        {
+          id: 'theme-blade',
+          label: tr('Console Blade', language),
+          accentDot: theme.accent,
+          selected: true,
+          value: tr('Ativo', language),
+          onSelect: () => onSetThemeIndex(14),
+        },
+      ];
     }
 
     if (section === 'language') {
@@ -1247,12 +1242,12 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 <div style={{ color: theme.accent }} className="text-[12.5px] font-extrabold">
                   {updateStatus?.updateAvailable
                     ? `Nova versão disponível: v${updateStatus.latestVersion}`
-                    : `Versão instalada: v${updateStatus?.currentVersion ?? '2.2.1'} (mesma versão mais recente)`}
+                    : `Versão instalada: v${updateStatus?.currentVersion ?? '3.0.3'} (mesma versão mais recente)`}
                 </div>
                 <div style={{ color: theme.muted }} className="text-[11.5px] mt-0.5">
                   {updateStatus?.updateAvailable
                     ? 'Pronta para baixar da pasta updates/ do GitHub e reiniciar automaticamente.'
-                    : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '2.2.1'} e próximas versões na pasta updates/.`}
+                    : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.0.3'} e próximas versões na pasta updates/.`}
                 </div>
               </div>
               <span
@@ -1283,8 +1278,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 className="px-2.5 py-2 rounded-lg text-[11px] leading-snug font-semibold"
               >
                 {reinstallArmed
-                  ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '2.2.1'}. Pressione B novamente em "CONFIRMAR" para baixar e reinstalar a mesma versão (favoritos, histórico e listas serão preservados).`
-                  : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '2.2.1'}). Atualizar novamente irá reinstalar esta mesma versão preservando seus dados.`}
+                  ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.0.3'}. Pressione B novamente em "CONFIRMAR" para baixar e reinstalar a mesma versão (favoritos, histórico e listas serão preservados).`
+                  : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.0.3'}). Atualizar novamente irá reinstalar esta mesma versão preservando seus dados.`}
               </div>
             )}
 
@@ -1500,7 +1495,16 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         </div>
       </div>
 
-      <FooterBar theme={theme} toast={toast} />
+      <FooterBar
+        theme={theme}
+        toast={toast}
+        hints={[
+          { key: 'DIR', label: 'Navegar' },
+          { key: 'B', label: 'Confirmar' },
+          { key: 'A', label: 'Voltar' },
+          { key: 'SELECT', label: 'Fechar' },
+        ]}
+      />
     </div>
   );
 });

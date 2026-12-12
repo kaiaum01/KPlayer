@@ -38,10 +38,13 @@ class MediaRedirect(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def http(url, timeout=10):
+def http(url, timeout=15):
     if not is_safe_http_url(url):
         raise ValueError("URL HTTP ou HTTPS inválida")
-    request = Request(url, headers={"User-Agent": "KPlayer/2.2.2 (kaiaum01/KPlayer)"})
+    request = Request(url, headers={
+        "User-Agent": "KPlayer/3.0.3 (kaiaum01/KPlayer)",
+        "Accept": "application/rss+xml, application/xml, application/json, audio/*, */*;q=0.8",
+    })
     return build_opener(MediaRedirect()).open(request, timeout=timeout)
 
 
@@ -79,6 +82,8 @@ def feed_key(url):
 
 
 def feed_items(data, base):
+    if isinstance(data, (bytes, bytearray)) and data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
     root = parse_rss_root(data)
     channel = root.find("channel")
     if channel is None:
@@ -137,13 +142,17 @@ def search(term):
 
 def discover():
     catalog = json.loads(Path(__file__).with_name("podcast_catalog.json").read_text(encoding="utf-8"))
-    query = urlencode({"id": ",".join(show["id"] for show in catalog), "country": "BR"})
-    data, _ = read_http("https://itunes.apple.com/lookup?" + query)
-    results = {str(row.get("collectionId")): row for row in json.loads(data)["results"]}
+    results = {}
+    try:
+        query = urlencode({"id": ",".join(show["id"] for show in catalog), "country": "BR"})
+        data, _ = read_http("https://itunes.apple.com/lookup?" + query)
+        results = {str(row.get("collectionId")): row for row in json.loads(data).get("results", [])}
+    except (OSError, ValueError, HTTPException) as error:
+        print(f"Aviso iTunes lookup: {error}", file=sys.stderr)
     rows = []
     for show in catalog:
         row = results.get(show["id"], {})
-        feed = row.get("feedUrl", "")
+        feed = row.get("feedUrl") or show.get("feedUrl", "")
         if not is_safe_http_url(feed):
             continue
         key = feed_key(feed)

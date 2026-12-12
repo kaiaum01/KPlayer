@@ -632,9 +632,8 @@ static void draw_tuya_kbd(void) {
     ax += act_w[c] + 12;
   }
 
-  label("B: Inserir  •  X: Apagar  •  L1/R1: Maiusc/Minusc  •  START: Gerar QR  •  A: Voltar",
-        18, 454, 11, muted, 608);
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"DIR", "Mover"}, {"B", "Inserir"}, {"X", "Apagar"}, {"L1", "Maiúsc."}, {"START", "Gerar QR"}, {"A", "Voltar"}};
+  footer_hints(hints, 6);
 }
 
 static void draw_tuya(void) {
@@ -722,8 +721,8 @@ static void draw_tuya(void) {
                36, 218, 568, 12, muted);
       if (st_msg[0]) centered(st_msg, 36, 258, 568, 12, accent);
     }
-    label("B / Y: Novo QR  •  X: Trocar Codigo  •  A: Voltar", 20, 452, 11, muted, 580);
-    footer_hints(NULL, 0);
+    const FooterHint hints[] = {{"B", "Novo QR"}, {"Y", "Atualizar"}, {"X", "Trocar código"}, {"A", "Voltar"}};
+    footer_hints(hints, 4);
     return;
   }
 
@@ -767,9 +766,9 @@ static void draw_tuya(void) {
       label(rvals[i], 430, ry + 15, 14, foc ? accent : muted, 180);
     }
 
-    if (st_msg[0]) label(st_msg, 18, 434, 11, accent, 580);
-    label("Esq/Dir: Ajustar  •  B: Alternar  •  A: Voltar", 18, 456, 11, muted, 580);
-    footer_hints(NULL, 0);
+    if (st_msg[0]) label(st_msg, 18, 428, 11, accent, 580);
+    const FooterHint hints[] = {{"DIR", "Ajustar"}, {"B", "Alternar"}, {"A", "Voltar"}};
+    footer_hints(hints, 3);
     return;
   }
 
@@ -814,11 +813,11 @@ static void draw_tuya(void) {
     }
   }
 
-  if (busy) label("Sincronizando Smart Life (US)...", 18, 434, 11, accent, 420);
-  else if (tuya_cloud_err[0]) label(tuya_cloud_err, 18, 434, 11, accent, 580);
-  else if (st_msg[0]) label(st_msg, 18, 434, 11, accent, 580);
-  label("B: Ligar/Desligar  •  X: Config/QR  •  L2: QR Smart Life  •  Y: Atualizar  •  R2: Sair", 18, 456, 11, muted, 608);
-  footer_hints(NULL, 0);
+  if (busy) label("Sincronizando Smart Life (US)...", 18, 430, 11, accent, 420);
+  else if (tuya_cloud_err[0]) label(tuya_cloud_err, 18, 430, 11, accent, 580);
+  else if (st_msg[0]) label(st_msg, 18, 430, 11, accent, 580);
+  const FooterHint hints[] = {{"B", "Ligar/Desl."}, {"X", "Config/QR"}, {"L2", "QR"}, {"Y", "Atualizar"}, {"R2", "Sair"}};
+  footer_hints(hints, 5);
 }
 
 #endif /* KPLAYER_TUYA_H */

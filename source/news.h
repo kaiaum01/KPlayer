@@ -442,13 +442,14 @@ static void draw_news_detail(NewsArticle *a, int cur_idx, int total_n) {
   if (max_vis < 3) max_vis = 3;
   news_draw_wrapped_scroll(full_txt, 30, body_y, 580, 14, 21, max_vis, news_detail_scroll, muted);
 
-  /* Bottom reader hint strip */
-  rect(30, 432, 580, 1, hairline());
-  centered(has_video
-               ? "A: Voltar   •   X: Assistir vídeo   •   Cima/Baixo: Rolar   •   L1/R1: Próxima"
-               : "A: Voltar   •   Cima/Baixo: Rolar   •   L1/R1: Próxima notícia   •   Y: Atualizar",
-           30, 441, 580, 11, has_video ? accent : dim);
-  footer_hints(NULL, 0);
+  /* Bottom reader footer with controller button badges */
+  if (has_video) {
+    const FooterHint hints[] = {{"DIR", "Rolar"}, {"X", "Vídeo"}, {"L1", "Anterior"}, {"R1", "Próxima"}, {"A", "Voltar"}};
+    footer_hints(hints, 5);
+  } else {
+    const FooterHint hints[] = {{"DIR", "Rolar"}, {"L1", "Anterior"}, {"R1", "Próxima"}, {"Y", "Atualizar"}, {"A", "Voltar"}};
+    footer_hints(hints, 5);
+  }
 }
 
 static bool news_poll(bool show_error) {
@@ -507,12 +508,12 @@ static void draw_news(void) {
 
     for (int row = 0; row < 5 && news_offset + row < n; row++) {
       int actual = news_offset + row;
-      int y = 74 + row * 77;
+      int y = 72 + row * 75;
       NewsArticle *a = &news_articles[vis[actual]];
       bool focus = actual == news_selected;
       bool has_video = news_valid_http_url(a->video_url);
 
-      card(16, y, 608, 71, 13, focus, panel);
+      card(16, y, 608, 69, 13, focus, panel);
 
       NewsTexSlot *thumb = news_get_thumb(a->image_path);
       int tx = 28, tw = 584;
@@ -548,11 +549,10 @@ static void draw_news(void) {
   }
 
   if (busy)
-    label("Atualizando notícias e fotos...", 18, 463, 11, accent, 380);
+    label("Atualizando notícias e fotos...", 18, 434, 11, accent, 380);
   else if (news_stale && n)
-    label("Notícias em cache • Y atualizar • L1/R1: Placar da Bola", 18, 463, 11, accent, 580);
-  else
-    label("L1/R1: Placar da Bola  •  B: Ler  •  Y: Atualizar", 18, 463, 11, muted, 580);
+    label("Notícias em cache • Y atualizar", 18, 434, 11, accent, 380);
 
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"DIR", "Navegar"}, {"B", "Ler"}, {"Y", "Atualizar"}, {"L1", "Placar"}, {"A", "Voltar"}};
+  footer_hints(hints, 5);
 }

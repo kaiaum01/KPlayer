@@ -16,26 +16,22 @@ export interface KpTheme {
 }
 
 export const DEFAULT_THEME_INDEX = 14;
-export const CLASSIC_COLOR_COUNT = DEFAULT_THEME_INDEX;
-const THEME_GROUP_IDS = [14, 15, 16, 17, 0];
+export const CLASSIC_COLOR_COUNT = 1;
 
-export function themeGroupName(index: number): string {
-  if (index < CLASSIC_COLOR_COUNT) return 'Clássico';
-  return index === DEFAULT_THEME_INDEX ? 'Console Blade • Tema Oficial' : KP_THEMES[index].name;
+export function themeGroupName(_index: number): string {
+  return 'Console Blade';
 }
 
-export function themeGroups(index: number): KpTheme[] {
-  return THEME_GROUP_IDS.map((id) => KP_THEMES[id === 0 && index < CLASSIC_COLOR_COUNT ? index : id]);
+export function themeGroups(_index: number): KpTheme[] {
+  return [KP_THEMES[DEFAULT_THEME_INDEX]];
 }
 
-export function stepThemeGroup(index: number, step: number): number {
-  const group = THEME_GROUP_IDS.indexOf(index < CLASSIC_COLOR_COUNT ? 0 : index);
-  return THEME_GROUP_IDS[(group + step + THEME_GROUP_IDS.length) % THEME_GROUP_IDS.length];
+export function stepThemeGroup(_index: number, _step: number): number {
+  return DEFAULT_THEME_INDEX;
 }
 
-export function stepClassicColor(index: number, step: number): number {
-  if (index >= CLASSIC_COLOR_COUNT) return 0;
-  return (index + step + CLASSIC_COLOR_COUNT) % CLASSIC_COLOR_COUNT;
+export function stepClassicColor(_index: number, _step: number): number {
+  return DEFAULT_THEME_INDEX;
 }
 
 // Stable theme IDs shared with the native player and saved preferences.

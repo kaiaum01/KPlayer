@@ -852,7 +852,8 @@ static void draw_radio_search_kb(void) {
       }
     }
   }
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"DIR", "Mover"}, {"B", "Digitar"}, {"X", "Apagar"}, {"START", "Buscar"}, {"A", "Voltar"}};
+  footer_hints(hints, 5);
 }
 
 static void draw_radio(void) {
@@ -895,7 +896,7 @@ static void draw_radio(void) {
   int list_x = modern ? 16 : 252;
   int center_x = player_x + 112;
   radio_update_art(featured.favicon);
-  panel_card(player_x, 42, 224, 424, 16);
+  panel_card(player_x, 42, 224, 404, 16);
   bool on_air = playing_radio && active && !paused;
   pulse(center_x, 128, 62, on_air);
   vinyl(center_x, 128, 62, on_air);
@@ -941,7 +942,7 @@ static void draw_radio(void) {
     fill_circle(center_x + 46, control_y, 14, mix(elevated, textc, 0.05f));
     media_ui_skip(center_x + 46, control_y, true);
   }
-  rounded(player_x + 28, 420, 168, 26, 12, elevated);
+  rounded(player_x + 28, 412, 168, 24, 12, elevated);
   const char *play_status = tr("B  Ouvir estação");
   if (radio_retry_waiting) play_status = tr("Reconectando...");
   if (radio_play_is_busy()) play_status = tr("Conectando...");
@@ -949,10 +950,9 @@ static void draw_radio(void) {
     libvlc_state_t state = libvlc_media_player_get_state(player);
     play_status = state == libvlc_Playing ? tr("Transmitindo agora") : tr("Conectando...");
   }
-  centered(play_status, player_x + 32, 426, 160, 11, playing_radio ? accent : muted);
-  centered(tr("L2 Podcasts  •  Y Gravar"), player_x + 7, 450, 210, 11, muted);
+  centered(play_status, player_x + 32, 417, 160, 11, playing_radio ? accent : muted);
 
-  panel_card(list_x, 42, 372, 424, 16);
+  panel_card(list_x, 42, 372, 404, 16);
   label(tr(radio_filter == 5 ? "Rádio do Usuário" : radio_filter == 6 ? "Favoritas" : "Estações"), list_x + 12, 52, 18, textc, 180);
   rounded(list_x + 192, 49, 168, 22, 9, radio_search_query[0] ? alpha(accent, 42) : elevated);
   char sbadge[72];
@@ -977,9 +977,9 @@ static void draw_radio(void) {
       centered("ports/kplayer/radios_usuario", list_x + 12, 288, 348, 12, muted);
   } else {
     for (int row = 0; row < visible_count && row < 6; row++) {
-      int actual = offset_station + row, y = 112 + row * 57;
+      int actual = offset_station + row, y = 112 + row * 54;
       bool focus = actual == selected_station;
-      card(list_x + 12, y, 348, 51, 10, focus, elevated);
+      card(list_x + 12, y, 348, 48, 10, focus, elevated);
       rounded(list_x + 22, y + 14, 22, 22, 11,
               (playing_radio && !strcmp(current_path, visible[row].url))
                   ? accent
@@ -997,7 +997,14 @@ static void draw_radio(void) {
       label(bitrate, list_x + 270, y + 29, 11, muted, 80);
     }
   }
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {
+      {"B", "Ouvir"},
+      {"X", "Favoritar"},
+      {"Y", "Gravar"},
+      {"L1", "Buscar"},
+      {"L2", "Podcasts"},
+      {"A", "Voltar"}};
+  footer_hints(hints, 6);
 }
 
 static void radio_cycle_filter(int dir) {

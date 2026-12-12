@@ -123,8 +123,16 @@ static bool podcast_offline_path(const PodcastRow *row, char *path) {
 }
 
 static void podcast_play(const PodcastRow *row) {
+  if (active && playing_podcast && !strcmp(current_path, row->source)) {
+    toggle_pause();
+    return;
+  }
   char local[PATH_MAX];
   if (podcast_offline_path(row, local)) {
+    if (active && playing_podcast && !strcmp(current_path, local)) {
+      toggle_pause();
+      return;
+    }
     clear_queue();
     play_path(local);
     if (!active || strcmp(current_path, local)) return;
@@ -143,7 +151,11 @@ static void podcast_play(const PodcastRow *row) {
     stop_media();
     clear_queue();
     sfx_release_device();
-    if (p_libvlc_media_add_option) p_libvlc_media_add_option(media, ":no-video");
+    if (p_libvlc_media_add_option) {
+      p_libvlc_media_add_option(media, ":no-video");
+      p_libvlc_media_add_option(media, ":network-caching=1500");
+      p_libvlc_media_add_option(media, ":http-reconnect");
+    }
     libvlc_media_player_set_media(player, media);
     libvlc_media_release(media);
     mode = PODCAST_MODE;
@@ -162,6 +174,7 @@ static void podcast_play(const PodcastRow *row) {
     artist[0] = album[0] = 0;
     meta_pending = false;
     resume_pending_ms = -1;
+    paused = false;
     active = playing_audio = true;
   }
   snprintf(title, sizeof(title), "%s", row->name);
@@ -222,9 +235,8 @@ static void draw_podcasts(void) {
         card(x, y, 54, 48, 10, focus, panel);
         centered(ch[0] == ' ' ? "ESP" : ch, x, y + 13, 54, 16, textc);
       }
-    label(tr("B Digitar  •  A Apagar  •  X Símbolos  •  START Confirmar"),
-          24, 426, 13, muted, 590);
-    footer_hints(NULL, 0);
+    const FooterHint hints[] = {{"DIR", "Mover"}, {"B", "Digitar"}, {"X", "Símbolos"}, {"START", "Buscar"}, {"A", "Apagar"}};
+    footer_hints(hints, 5);
     return;
   }
   const char *heading[] = {tr("Feeds salvos"), tr("Resultados da busca"), podcast_feed.name,
@@ -253,13 +265,35 @@ static void draw_podcasts(void) {
       wrapped(featured->description, px + 12, 280, pw - 24, 14, 17, 3, muted);
     }
     bool on_air = playing_podcast && active && !paused;
-    if (playing_podcast) label(title, px + 12, 341, 12, muted, pw - 24);
-    visualizer(px + 12, 367, pw - 24, 19, 16, on_air);
-    rounded(px + 12, 397, pw - 24, 32, 6, accent);
-    transport_icon(px + 30, 413, on_air ? KP_PAUSE : KP_PLAY, accent_fg);
-    label(playing_podcast ? tr("START Pausar/Tocar") :
-          podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS ? tr("B Ouvir") : tr("B Abrir"),
-          px + 47, 405, 13, accent_fg, pw - 61);
+    if (playing_podcast) {
+      long long pos = now_ms(), len = duration_ms();
+      double amt = len > 0 ? fmax(0.0, fmin(1.0, (double)pos / (double)len)) : 0.0;
+      char cur_s[24], dur_s[24];
+      time_string(pos, cur_s, sizeof(cur_s));
+      if (len > 0) time_string(len, dur_s, sizeof(dur_s));
+      else snprintf(dur_s, sizeof(dur_s), "--:--");
+      label(title[0] ? title : media_name, px + 12, 336, 12, textc, pw - 24);
+      const int bx = px + 12, bw = pw - 24, by = 358;
+      rounded(bx, by, bw, 4, 2, track_color());
+      int fill = (int)(bw * amt);
+      if (fill > 0) rounded(bx, by, fill > 4 ? fill : 4, 4, 2, accent);
+      media_ui_circle(bx + fill, by + 2, 4, textc);
+      label(cur_s, bx, 366, 9, muted, 52);
+      label(dur_s, bx + bw - 42, 366, 9, dim, 42);
+      visualizer(px + 12, 381, pw - 24, 14, 16, on_air);
+      int cx = px + pw / 2, cy = 416;
+      fill_circle(cx - 46, cy, 13, mix(elevated, textc, 0.06f));
+      media_ui_skip(cx - 46, cy, false);
+      fill_circle(cx + 46, cy, 13, mix(elevated, textc, 0.06f));
+      media_ui_skip(cx + 46, cy, true);
+      play_disc(cx, cy, 17, on_air);
+    } else {
+      visualizer(px + 12, 367, pw - 24, 19, 16, on_air);
+      rounded(px + 12, 397, pw - 24, 32, 6, accent);
+      transport_icon(px + 30, 413, KP_PLAY, accent_fg);
+      label(podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS ? tr("B Ouvir") : tr("B Abrir"),
+            px + 47, 405, 13, accent_fg, pw - 61);
+    }
 
     int first = podcast_selection >= 6 ? podcast_selection - 5 : 0;
     for (int i = first; i < podcast_count && i < first + 6; i++) {
@@ -269,25 +303,67 @@ static void draw_podcasts(void) {
       label(podcast_rows[i].name, lx + 24, y + 7, 17, focus ? accent : textc, lw - 48);
       label(podcast_rows[i].description, lx + 24, y + 26, 11, muted, lw - 48);
     }
-    footer_hints(NULL, 0);
+    const FooterHint hints[] = {
+        {"DIR", playing_podcast ? "Lista / ±10s" : "Navegar"},
+        {"B", podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS ? "Ouvir / Pausa" : "Abrir"},
+        {"X", podcast_view == PODCAST_EPISODES ? "Baixar" : "Buscar"},
+        {"Y", "Salvos / Baix."},
+        {"A", "Voltar"}};
+    footer_hints(hints, 5);
     return;
   }
-  label(shortcuts[podcast_view], 350, 82, 13, muted, 266);
+  label(shortcuts[podcast_view], 330, 82, 11, muted, 288);
   if (podcast_count) {
     const PodcastRow *featured = podcast_view == PODCAST_EPISODES ? &podcast_feed : &podcast_rows[podcast_selection];
-    panel_card(24, 105, 592, 100, 10);
-    draw_podcast_art(featured, 35, 115, 80);
-    label(featured->name, 128, 119, 22, textc, 474);
-    wrapped(featured->description, 128, 151, 474, 14, 18, 2, muted);
+    panel_card(20, 102, 600, 84, 10);
+    draw_podcast_art(featured, 30, 110, 68);
+    label(featured->name, 110, 112, 20, textc, 496);
+    wrapped(featured->description, 110, 140, 496, 12, 16, 2, muted);
   }
-  int first = podcast_selection >= 5 ? podcast_selection - 4 : 0;
-  for (int i = first; i < podcast_count && i < first + 5; i++) {
-    int y = 212 + (i - first) * 46;
+  int max_rows = playing_podcast ? 4 : 5;
+  int first = podcast_selection >= max_rows ? podcast_selection - (max_rows - 1) : 0;
+  for (int i = first; i < podcast_count && i < first + max_rows; i++) {
+    int y = 194 + (i - first) * 44;
     bool focus = i == podcast_selection;
-    card(24, y, 592, 42, 8, focus, panel);
-    label(podcast_rows[i].name, 39, y + 10, 16, focus ? accent : textc, 560);
+    card(20, y, 600, 39, 8, focus, panel);
+    bool is_playing_row = active && playing_podcast && !strcmp(current_path, podcast_rows[i].source);
+    label(podcast_rows[i].name, 36, y + 10, 15, (focus || is_playing_row) ? accent : textc, 536);
+    if (is_playing_row)
+      label(paused ? "PAUSA" : "PLAY", 574, y + 13, 9, accent, 38);
   }
-  footer_hints(NULL, 0);
+  if (playing_podcast) {
+    /* Compact Podcast Player Bar with Music-Player-style transport buttons */
+    const int py = 376;
+    panel_card(16, py, 608, 68, 12);
+    long long pos = now_ms(), len = duration_ms();
+    double amt = len > 0 ? fmax(0.0, fmin(1.0, (double)pos / (double)len)) : 0.0;
+    label(paused ? tr("PAUSADO") : "PODCAST", 28, py + 8, 9, accent, 90);
+    label(title[0] ? title : media_name, 28, py + 22, 13, textc, 340);
+    char cur_s[24], dur_s[24];
+    time_string(pos, cur_s, sizeof(cur_s));
+    if (len > 0) time_string(len, dur_s, sizeof(dur_s));
+    else snprintf(dur_s, sizeof(dur_s), "--:--");
+    const int bx = 28, bw = 340, by = py + 48;
+    rounded(bx, by, bw, 4, 2, track_color());
+    int fill = (int)(bw * amt);
+    if (fill > 0) rounded(bx, by, fill > 4 ? fill : 4, 4, 2, accent);
+    media_ui_circle(bx + fill, by + 2, 4, textc);
+    label(cur_s, bx + bw + 8, py + 42, 10, muted, 44);
+    label(dur_s, bx + bw + 52, py + 42, 10, dim, 44);
+    int cx = 532, cy = py + 34;
+    fill_circle(cx - 42, cy, 12, mix(elevated, textc, 0.05f));
+    media_ui_skip(cx - 42, cy, false);
+    fill_circle(cx + 42, cy, 12, mix(elevated, textc, 0.05f));
+    media_ui_skip(cx + 42, cy, true);
+    play_disc(cx, cy, 15, active && !paused);
+  }
+  const FooterHint hints[] = {
+      {"DIR", playing_podcast ? "Lista / ±10s" : "Navegar"},
+      {"B", podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS ? "Ouvir / Pausa" : "Abrir"},
+      {"X", podcast_view == PODCAST_EPISODES ? "Baixar" : "Buscar"},
+      {"Y", podcast_view == PODCAST_DOWNLOADS ? "Destaques" : "Salvos / Baix."},
+      {"A", "Voltar"}};
+  footer_hints(hints, 5);
 }
 
 static void podcast_submit(void) {
@@ -332,6 +408,14 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
   }
   if ((key == SDLK_UP || key == SDLK_DOWN) && podcast_count) {
     podcast_selection = (podcast_selection + podcast_count + (key == SDLK_UP ? -1 : 1)) % podcast_count;
+    return;
+  }
+  if ((key == SDLK_LEFT || key == SDLK_RIGHT) && playing_podcast && active) {
+    seek_media(key == SDLK_LEFT ? -10000 : 10000);
+    return;
+  }
+  if ((key == SDLK_q || key == SDLK_e) && playing_podcast && active && !repeat) {
+    seek_media(key == SDLK_q ? -30000 : 30000);
     return;
   }
   if (repeat) return;

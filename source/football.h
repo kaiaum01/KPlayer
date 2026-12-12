@@ -328,7 +328,8 @@ static void draw_football_detail(FootballMatch *m, bool busy) {
       }
     }
   }
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"DIR", "Rolar"}, {"L1", "Aba ant."}, {"R1", "Próx. aba"}, {"Y", "Atualizar"}, {"A", "Voltar"}};
+  footer_hints(hints, 5);
 }
 
 static void draw_football(void) {
@@ -375,11 +376,11 @@ static void draw_football(void) {
     if (football_selected >= football_offset + 5) football_offset = football_selected - 4;
     for (int row = 0; row < 5 && football_offset + row < n; row++) {
       int actual = football_offset + row;
-      int y = 76 + row * 77;
+      int y = 74 + row * 74;
       FootballMatch *m = &football_matches[vis[actual]];
       bool focus = actual == football_selected;
       bool live = !strcmp(m->state, "in");
-      card(16, y, 608, 71, 13, focus, panel);
+      card(16, y, 608, 69, 13, focus, panel);
       label(m->league, 30, y + 6, 12, accent, 270);
       if (m->venue[0]) label(m->venue, 306, y + 6, 11, dim, 182);
       rounded(498, y + 5, 114, 20, 9, live ? accent : elevated);
@@ -395,9 +396,9 @@ static void draw_football(void) {
     }
   }
 
-  if (busy) label(tr("Atualizando placares..."), 18, 463, 11, accent, 380);
-  else if (football_stale && n) label("L1/R1: Notícias  •  Dados salvos (Y atualizar)", 18, 463, 11, accent, 580);
-  else label("L1/R1: Notícias  •  B: Detalhes  •  Y: Atualizar", 18, 463, 11, muted, 580);
+  if (busy) label(tr("Atualizando placares..."), 18, 434, 11, accent, 380);
+  else if (football_stale && n) label("Dados salvos • Y atualizar", 18, 434, 11, accent, 380);
 
-  footer_hints(NULL, 0);
+  const FooterHint hints[] = {{"DIR", "Navegar"}, {"B", "Detalhes"}, {"Y", "Atualizar"}, {"L1", "Notícias"}, {"A", "Voltar"}};
+  footer_hints(hints, 5);
 }

@@ -3075,8 +3075,14 @@ async function createServer() {
       entity: id ? 'podcastEpisode' : 'podcast', limit: '30',
     }).toString();
     try {
-      const upstream = await fetch(url, { signal: AbortSignal.timeout(12000) });
-      if (!upstream.ok) return res.status(502).json({ results: [] });
+      const upstream = await fetch(url, {
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          'User-Agent': 'KPlayer/3.0.3 (kaiaum01/KPlayer)',
+          Accept: 'application/json',
+        },
+      });
+      if (!upstream.ok) return res.status(502).json({ results: [], error: `HTTP ${upstream.status}` });
       const data = await upstream.json() as { results?: Array<Record<string, unknown>> };
       const rows = Array.isArray(data.results) ? data.results.slice(0, 31) : [];
       const results = rows.flatMap((row) => {
@@ -3093,7 +3099,7 @@ async function createServer() {
       });
       return res.json({ results });
     } catch {
-      return res.status(502).json({ results: [] });
+      return res.status(502).json({ results: [], error: 'podcasts_unavailable' });
     }
   });
 
@@ -5784,7 +5790,7 @@ async function createServer() {
         };
       }
       const headers: Record<string, string> = {
-        'User-Agent': hostMeta?.userAgent || 'KPlayer-R36S/2.2.0',
+        'User-Agent': hostMeta?.userAgent || 'Mozilla/5.0 KPlayer/3.0.3',
         Accept: '*/*',
       };
       if (hostMeta?.referer) {
@@ -5808,8 +5814,16 @@ async function createServer() {
         return res.status(upstream.status || 502).end();
       }
 
-      const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
+      let contentType = upstream.headers.get('content-type') || 'application/octet-stream';
       const lowerTarget = target.toLowerCase();
+      if (contentType.toLowerCase().includes('octet-stream')) {
+        const pathOnly = lowerTarget.split('?')[0];
+        if (pathOnly.endsWith('.mp3')) contentType = 'audio/mpeg';
+        else if (pathOnly.endsWith('.m4a') || pathOnly.endsWith('.aac')) contentType = 'audio/mp4';
+        else if (pathOnly.endsWith('.ogg') || pathOnly.endsWith('.opus')) contentType = 'audio/ogg';
+        else if (pathOnly.endsWith('.wav')) contentType = 'audio/wav';
+        else if (pathOnly.endsWith('.flac')) contentType = 'audio/flac';
+      }
       const isPlaylist =
         contentType.toLowerCase().includes('mpegurl') ||
         lowerTarget.includes('.m3u8') ||

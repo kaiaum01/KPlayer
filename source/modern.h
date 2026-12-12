@@ -9,14 +9,7 @@ enum {
   KP_STYLE_EDITORIAL = 3,
   KP_STYLE_CINEMA = 4
 };
-static int ui_style = KP_STYLE_ORIGINAL;
-static const char *ui_style_label(void) {
-  if (ui_style == KP_STYLE_BLADE) return "Console Blade";
-  if (ui_style == KP_STYLE_HIFI) return "Hi-Fi Deck";
-  if (ui_style == KP_STYLE_EDITORIAL) return "Editorial Claro";
-  if (ui_style == KP_STYLE_CINEMA) return "Cinema Glass";
-  return "Original";
-}
+static int ui_style = KP_STYLE_BLADE;
 static SDL_Color accent_fg = {18, 18, 18, 255};
 static SDL_Color elevated = {36, 36, 36, 255}, dim = {117, 117, 117, 255};
 

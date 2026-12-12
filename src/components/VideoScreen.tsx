@@ -11,14 +11,12 @@ import React, {
 import Hls from 'hls.js';
 import {
   Captions,
-  FastForward,
   Gauge,
   Lock,
   Maximize2,
   Pause,
   Play,
   Repeat,
-  Rewind,
   Sun,
   Unlock,
   Volume2,
@@ -28,7 +26,7 @@ import type { LanguageCode, VideoFit } from '../types';
 import { tr } from '../i18n';
 import { formatTime } from '../utils/media';
 import { UpdateBannerContext } from './HeaderBar';
-import { rgbToRgba } from './R36SIcons';
+import { PlayDisc, TransportSkipButton, rgbToRgba } from './R36SIcons';
 import type { R36SButton } from './R36SControls';
 
 export interface VideoScreenHandle {
@@ -752,115 +750,12 @@ export const VideoScreen = forwardRef<
             </div>
           </div>
 
-          {/* Bottom Gradient Scrim: Seek Bar + Transport + 8-Action Quick Dock */}
+          {/* Bottom Gradient Scrim: Slim Quick Dock + Music-Player-Matched Transport Card */}
           <div
-            className="absolute bottom-0 inset-x-0 z-20 px-4 pt-10 pb-3 bg-gradient-to-t from-black/95 via-black/75 to-transparent flex flex-col gap-2.5"
+            className="absolute bottom-0 inset-x-0 z-20 px-4 pt-8 pb-2.5 bg-gradient-to-t from-black/95 via-black/78 to-transparent flex flex-col gap-2"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Time row */}
-            <div className="flex items-center justify-between text-[11px] text-white/80 tabular-nums">
-              <div className="flex items-center gap-2">
-                {!isLive ? (
-                  <>
-                    <span className="font-semibold text-white">{formatTime(curMs)}</span>
-                    <span className="text-white/45">/</span>
-                    <span>{formatTime(durMs)}</span>
-                    {durMs > 0 && (
-                      <span className="text-white/55 hidden @min-[420px]:inline">
-                        (-{formatTime(remainingMs)})
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  <span style={{ color: theme.accent }} className="font-bold tracking-wider">
-                    {tr('AO VIVO', lang)}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2 text-[10.5px] text-white/65">
-                {!isLive && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => seekAndFlash(-30)}
-                      className="hover:text-white cursor-pointer flex items-center gap-0.5"
-                    >
-                      <Rewind className="w-3 h-3" /> 30s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => seekAndFlash(-10)}
-                      className="hover:text-white cursor-pointer"
-                    >
-                      -10s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => seekAndFlash(10)}
-                      className="hover:text-white cursor-pointer"
-                    >
-                      +10s
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => seekAndFlash(30)}
-                      className="hover:text-white cursor-pointer flex items-center gap-0.5"
-                    >
-                      30s <FastForward className="w-3 h-3" />
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Interactive Scrubbing Bar with A-B Loop Highlight */}
-            <div
-              className="w-full h-[6px] rounded-full bg-white/20 relative cursor-pointer group"
-              onClick={(e) => {
-                if (isLive || !durMs || !localRef.current) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                localRef.current.currentTime = (ratio * durMs) / 1000;
-                bumpOsd();
-              }}
-            >
-              {/* A-B Range Segment */}
-              {abStartPct !== null && abEndPct !== null && (
-                <div
-                  style={{
-                    left: `${abStartPct}%`,
-                    width: `${Math.max(1, abEndPct - abStartPct)}%`,
-                    backgroundColor: 'rgba(250, 204, 21, 0.55)',
-                  }}
-                  className="absolute top-0 bottom-0 rounded-full"
-                />
-              )}
-              <div
-                style={{ width: `${progressPct}%`, backgroundColor: theme.accent }}
-                className="h-full rounded-full relative"
-              >
-                <span
-                  style={{ backgroundColor: '#ffffff', boxShadow: `0 0 8px ${theme.accent}` }}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-[10px] h-[10px] rounded-full"
-                />
-              </div>
-              {abStartPct !== null && (
-                <span
-                  style={{ left: `${abStartPct}%` }}
-                  className="absolute -top-1 w-[2px] h-[14px] bg-amber-300"
-                  title="Ponto A"
-                />
-              )}
-              {abEndPct !== null && (
-                <span
-                  style={{ left: `${abEndPct}%` }}
-                  className="absolute -top-1 w-[2px] h-[14px] bg-amber-300"
-                  title="Ponto B"
-                />
-              )}
-            </div>
-
-            {/* 8-Action Interactive Quick-Action Dock */}
+            {/* Compact 1-Row Quick-Action Dock */}
             <div className="grid grid-cols-4 @min-[540px]:grid-cols-8 gap-1.5">
               {dockActions.map((act, idx) => {
                 const focused = dockFocused && idx === dockCursor;
@@ -892,7 +787,7 @@ export const VideoScreen = forwardRef<
                       }`,
                       color: focused || act.active ? '#ffffff' : 'rgba(255,255,255,0.82)',
                     }}
-                    className="h-[34px] px-1.5 rounded-lg flex items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer transition-colors whitespace-nowrap overflow-hidden"
+                    className="h-[30px] px-1.5 rounded-lg flex items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer transition-colors whitespace-nowrap overflow-hidden"
                   >
                     <span style={{ color: focused || act.active ? theme.accent : 'rgba(255,255,255,0.75)' }} className="shrink-0">
                       {act.icon}
@@ -903,10 +798,142 @@ export const VideoScreen = forwardRef<
               })}
             </div>
 
-            {/* Compact R36S Controls Hint Line */}
-            <div className="flex items-center justify-between text-[9.5px] text-white/55 pt-0.5">
-              <span>B Pausa · ←→ 10s · L2/R2 30s · ↓ Barra rápida</span>
-              <span>L1/R1 Brilho · Y Loop A-B · X Ocultar</span>
+            {/* Symmetric 3-Column Transport Card (matching Music Player) */}
+            <div
+              style={{
+                backgroundColor: 'rgba(18, 20, 24, 0.88)',
+                border: '1px solid rgba(255,255,255,0.12)',
+              }}
+              className="rounded-2xl px-3.5 py-2.5 flex flex-col gap-2 backdrop-blur-md"
+            >
+              {/* Interactive Scrubbing Bar with A-B Loop Highlight */}
+              <div
+                className="w-full h-[6px] rounded-full bg-white/20 relative cursor-pointer"
+                onClick={(e) => {
+                  if (isLive || !durMs || !localRef.current) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                  localRef.current.currentTime = (ratio * durMs) / 1000;
+                  bumpOsd();
+                }}
+              >
+                {abStartPct !== null && abEndPct !== null && (
+                  <div
+                    style={{
+                      left: `${abStartPct}%`,
+                      width: `${Math.max(1, abEndPct - abStartPct)}%`,
+                      backgroundColor: 'rgba(250, 204, 21, 0.55)',
+                    }}
+                    className="absolute top-0 bottom-0 rounded-full"
+                  />
+                )}
+                <div
+                  style={{ width: `${progressPct}%`, backgroundColor: theme.accent }}
+                  className="h-full rounded-full relative"
+                >
+                  <span
+                    style={{ backgroundColor: '#ffffff', boxShadow: `0 0 8px ${theme.accent}` }}
+                    className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-[10px] h-[10px] rounded-full"
+                  />
+                </div>
+                {abStartPct !== null && (
+                  <span style={{ left: `${abStartPct}%` }} className="absolute -top-1 w-[2px] h-[14px] bg-amber-300" title="Ponto A" />
+                )}
+                {abEndPct !== null && (
+                  <span style={{ left: `${abEndPct}%` }} className="absolute -top-1 w-[2px] h-[14px] bg-amber-300" title="Ponto B" />
+                )}
+              </div>
+
+              {/* 3-Column Row: Time | Prev / PlayDisc / Next | Format & Resolution */}
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                <div className="flex items-center gap-1.5 text-[11px] text-white/85 tabular-nums min-w-0">
+                  {!isLive ? (
+                    <>
+                      <span className="font-semibold text-white">{formatTime(curMs)}</span>
+                      <span className="text-white/45">/</span>
+                      <span className="text-white/75">{formatTime(durMs)}</span>
+                      {durMs > 0 && (
+                        <span className="text-white/50 hidden @min-[480px]:inline">(-{formatTime(remainingMs)})</span>
+                      )}
+                    </>
+                  ) : (
+                    <span style={{ color: theme.accent }} className="font-extrabold tracking-wider">
+                      {tr('AO VIVO', lang)}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <TransportSkipButton
+                    theme={theme}
+                    direction="prev"
+                    size={30}
+                    onClick={() => seekAndFlash(-10)}
+                    title="Voltar 10s"
+                  />
+                  <PlayDisc
+                    theme={theme}
+                    size={42}
+                    playing={!paused}
+                    onClick={() => {
+                      onTogglePause();
+                      flashHud(paused ? 'Reproduzindo' : 'Pausado');
+                    }}
+                    title={paused ? 'Tocar' : 'Pausar'}
+                  />
+                  <TransportSkipButton
+                    theme={theme}
+                    direction="next"
+                    size={30}
+                    onClick={() => seekAndFlash(10)}
+                    title="Avançar 10s"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 min-w-0">
+                  <span
+                    style={{
+                      backgroundColor: rgbToRgba(theme.accent, 0.18),
+                      color: theme.accent,
+                      border: `1px solid ${rgbToRgba(theme.accent, 0.38)}`,
+                    }}
+                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0"
+                  >
+                    {isLive ? 'LIVE' : 'VIDEO'}
+                  </span>
+                  <span className="text-[11px] font-medium text-white/80 tabular-nums truncate hidden @min-[440px]:inline">
+                    {resolution || `${rate.toFixed(2).replace(/\.00$/, '')}x`}
+                  </span>
+                </div>
+              </div>
+
+              {/* Controller Button Badge Legend Strip */}
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1 border-t border-white/10 text-[10px] font-semibold text-white/70">
+                {[
+                  { key: 'B', label: paused ? 'Tocar' : 'Pausa' },
+                  { key: 'DIR', label: '±10s / Barra' },
+                  { key: 'L2/R2', label: '±30s' },
+                  { key: 'Y', label: 'Loop A-B' },
+                  { key: 'X', label: 'Ocultar' },
+                  { key: 'A', label: 'Voltar' },
+                ].map((h) => (
+                  <span key={h.key} className="inline-flex items-center gap-1 whitespace-nowrap">
+                    <span
+                      style={{
+                        backgroundColor: h.key.length === 1 ? rgbToRgba(theme.accent, 0.18) : 'rgba(255,255,255,0.10)',
+                        color: theme.accent,
+                        border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
+                      }}
+                      className={`inline-flex items-center justify-center h-[17px] text-[9px] font-extrabold leading-none ${
+                        h.key.length === 1 ? 'w-[17px] rounded-full' : 'px-1.5 rounded-md'
+                      }`}
+                    >
+                      {h.key}
+                    </span>
+                    <span>{h.label}</span>
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
         </>

@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "3.0.2",
+  "latest": "3.0.3",
   "releases": [
+    {
+      "version": "3.0.3",
+      "releaseTag": "v3.0.3",
+      "releasedAt": "2026-12-12T06:00:00Z",
+      "r36s": "updates/v3.0.3/KPlayer-v3.0.3-R36S.zip",
+      "sha256": "pending",
+      "notes": [
+        "Tema Console Blade (padrão da versão 3) definido como único tema ativo por enquanto, com seletor de tema oculto nas Opções e boas-vindas.",
+        "Legendas com botões do controle ([A], [B], [X], [Y], [DIR], [L1], [R1], [SELECT], [START]) em todas as telas do R36S e Preview Web.",
+        "Player de Podcasts corrigido (reprodução, pausa/retomada, avanço/retrocesso ±10s/±30s, mini-player e busca mais estável) com atalho direto na tela inicial.",
+        "Player de Vídeos com botões de transporte no mesmo estilo do player de música e letras mais densas e nítidas na tela do R36S."
+      ]
+    },
     {
       "version": "3.0.2",
       "releaseTag": "v3.0.2",

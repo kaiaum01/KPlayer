@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CLASSIC_COLOR_COUNT, DEFAULT_THEME_INDEX, KP_THEMES, stepClassicColor, stepThemeGroup, themeGroupName, themeGroups } from './themes';
+import { DEFAULT_THEME_INDEX, KP_THEMES } from './themes';
 import { detectRegionalLanguage, getRegionForLanguage, LANGUAGE_NAMES, TERMS_PAGES, tr } from './i18n';
 import type {
   AppUpdateStatus,
@@ -56,7 +56,7 @@ import {
 } from './components/R36SIcons';
 import { R36SControls, type R36SButton } from './components/R36SControls';
 import { VideoScreen, type VideoScreenHandle } from './components/VideoScreen';
-import { CloudSun, Newspaper, Lightbulb, Pause, Play, SkipBack, SkipForward, Wifi } from 'lucide-react';
+import { CloudSun, Mic, Newspaper, Lightbulb, Pause, Play, SkipBack, SkipForward, SlidersHorizontal, Wifi } from 'lucide-react';
 import { PlacarDaBolaScreen, type PlacarDaBolaHandle } from './components/PlacarDaBolaScreen';
 import { NewsScreen, type NewsScreenHandle } from './components/NewsScreen';
 import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScreen';
@@ -86,7 +86,7 @@ import latestRelease from '../updates/latest.json';
 
 const APP_VERSION = latestRelease.web.version;
 const DEFAULT_CHANGELOG_NOTES = latestRelease.notes;
-const ORIGINAL_HOME_COLUMNS = 4;
+const ORIGINAL_HOME_COLUMNS = 5;
 const ORIGINAL_HOME_COUNT = 2 * ORIGINAL_HOME_COLUMNS;
 
 const TRAINER_DEMO_FALLBACK_TRACKS = [
@@ -176,10 +176,7 @@ export default function App() {
     return detectRegionalLanguage();
   });
   const [onboarded, setOnboarded] = useState<boolean>(() => loadStorage('kp_onboarded', false));
-  const [themeIndex, setThemeIndex] = useState<number>(() => {
-    const saved = loadStorage('kp_theme', DEFAULT_THEME_INDEX);
-    return Number.isInteger(saved) && saved >= 0 && saved < KP_THEMES.length ? saved : DEFAULT_THEME_INDEX;
-  });
+  const [themeIndex, setThemeIndex] = useState<number>(DEFAULT_THEME_INDEX);
   const [welcomeFocus, setWelcomeFocus] = useState<0 | 1>(0);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>(() => loadStorage('kp_repeat', 0));
   const [shuffle, setShuffle] = useState<boolean>(() => loadStorage('kp_shuffle', false));
@@ -386,9 +383,8 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  const effectiveThemeIndex =
-    themeIndex >= 0 && themeIndex < KP_THEMES.length ? themeIndex : DEFAULT_THEME_INDEX;
-  const theme = KP_THEMES[effectiveThemeIndex] ?? KP_THEMES[DEFAULT_THEME_INDEX];
+  const effectiveThemeIndex = DEFAULT_THEME_INDEX;
+  const theme = KP_THEMES[effectiveThemeIndex];
 
   // Screen navigation — always starts on animated boot splash screen every time player turns on
   const [screen, setScreen] = useState<ScreenMode>('boot');
@@ -1224,8 +1220,8 @@ export default function App() {
           return;
         }
         const d = parsed.data;
-        if (typeof d.themeIndex === 'number' && d.themeIndex >= 0 && Number.isInteger(d.themeIndex) && d.themeIndex < KP_THEMES.length) {
-          setThemeIndex(d.themeIndex);
+        if (typeof d.themeIndex === 'number') {
+          setThemeIndex(DEFAULT_THEME_INDEX);
         }
         if (d.language === 0 || d.language === 1 || d.language === 2) setLanguage(d.language);
         if (typeof d.brightnessPct === 'number') setBrightnessPct(Math.max(20, Math.min(100, d.brightnessPct)));
@@ -1320,7 +1316,10 @@ export default function App() {
       setActiveTrack(track);
       setDurationMs(track.durationMs || 0);
       setCurrentMs(0);
-      audio.src = track.url;
+      const rawUrl = track.url;
+      const isPodcastProxy = track.id.startsWith('podcast-') && rawUrl.startsWith('/api/stream?url=');
+      audio.crossOrigin = isPodcastProxy ? '' : 'anonymous';
+      audio.src = rawUrl;
       audio.playbackRate = playbackRate;
       recordHistory('audio', track.title, track.artist);
       audio
@@ -1330,6 +1329,27 @@ export default function App() {
           setIsPaused(false);
         })
         .catch(() => {
+          if (isPodcastProxy) {
+            try {
+              const directUrl = new URL(rawUrl, window.location.origin).searchParams.get('url');
+              if (directUrl && (directUrl.startsWith('https://') || directUrl.startsWith('http://'))) {
+                audio.removeAttribute('crossorigin');
+                audio.src = directUrl;
+                audio
+                  .play()
+                  .then(() => {
+                    setIsPlaying(true);
+                    setIsPaused(false);
+                  })
+                  .catch(() => {
+                    notify(tr('Não foi possível abrir o podcast', language));
+                  });
+                return;
+              }
+            } catch {
+              // fall through to generic notification
+            }
+          }
           notify(tr('Não foi possível abrir a mídia', language));
         });
     },
@@ -1720,36 +1740,6 @@ export default function App() {
     setScreen(pendingStreamTarget);
   }, [noticeReturn, notify, pendingStreamTarget]);
 
-  // Open dashboard card
-  const openDashboardCard = useCallback(
-    (idx: number) => {
-      setDashFocus(idx);
-      if (idx === 0) {
-        setLibFavoritesOnly(false);
-        setLibLocationsView(false);
-        setLibFilter(0);
-        setLibSelected(0);
-        setScreen('library');
-      } else if (idx === 1) {
-        setScreen('filemanager');
-      } else if (idx === 2) {
-        openStreamingScreen('radio', 'home');
-      } else if (idx === 3) {
-        openStreamingScreen('iptv', 'home');
-      } else if (idx === 4) {
-        setScreen('news');
-      } else if (idx === 5) {
-        setScreen('smarthome');
-      } else if (idx === 6) {
-        openWeatherScreen('auto');
-      } else if (idx === 7) {
-        setWifiReturn('home');
-        setScreen('wifi');
-      }
-    },
-    [openStreamingScreen, openWeatherScreen]
-  );
-
   const openOptionsScreen = useCallback(
     (initialSec?: OptionSectionId) => {
       const origin = screen === 'options' ? prevScreen : screen;
@@ -1785,6 +1775,41 @@ export default function App() {
       }, 0);
     },
     [screen, prevScreen]
+  );
+
+  // Open dashboard card (v3.0.3 Original 5x2 grid with dedicated Podcasts & Opções)
+  const openDashboardCard = useCallback(
+    (idx: number) => {
+      setDashFocus(idx);
+      if (idx === 0) {
+        setLibFavoritesOnly(false);
+        setLibLocationsView(false);
+        setLibFilter(0);
+        setLibSelected(0);
+        setScreen('library');
+      } else if (idx === 1) {
+        setScreen('filemanager');
+      } else if (idx === 2) {
+        openStreamingScreen('radio', 'home');
+      } else if (idx === 3) {
+        setPodcastReturn('home');
+        setScreen('podcast');
+      } else if (idx === 4) {
+        openStreamingScreen('iptv', 'home');
+      } else if (idx === 5) {
+        setScreen('news');
+      } else if (idx === 6) {
+        setScreen('smarthome');
+      } else if (idx === 7) {
+        openWeatherScreen('auto');
+      } else if (idx === 8) {
+        setWifiReturn('home');
+        setScreen('wifi');
+      } else if (idx === 9) {
+        openOptionsScreen('root');
+      }
+    },
+    [openStreamingScreen, openWeatherScreen, openOptionsScreen]
   );
 
   const openRedesignedHubItem = useCallback(
@@ -2184,25 +2209,11 @@ export default function App() {
 
       if (screen === 'welcome') {
         if (btn === 'UP' || btn === 'DOWN') {
-          setWelcomeFocus((f) => (f === 0 ? 1 : 0));
+          setWelcomeFocus(0);
         } else if (btn === 'LEFT') {
-          if (welcomeFocus === 0) {
-            setLanguage(((language + LANGUAGE_NAMES.length - 1) % LANGUAGE_NAMES.length) as LanguageCode);
-          } else {
-            setThemeIndex((t) => stepThemeGroup(t, -1));
-          }
+          setLanguage(((language + LANGUAGE_NAMES.length - 1) % LANGUAGE_NAMES.length) as LanguageCode);
         } else if (btn === 'RIGHT') {
-          if (welcomeFocus === 0) {
-            setLanguage(((language + 1) % LANGUAGE_NAMES.length) as LanguageCode);
-          } else {
-            setThemeIndex((t) => stepThemeGroup(t, 1));
-          }
-        } else if (btn === 'L1') {
-          setWelcomeFocus(1);
-          setThemeIndex((t) => t < CLASSIC_COLOR_COUNT ? stepClassicColor(t, -1) : stepThemeGroup(t, -1));
-        } else if (btn === 'R1') {
-          setWelcomeFocus(1);
-          setThemeIndex((t) => t < CLASSIC_COLOR_COUNT ? stepClassicColor(t, 1) : stepThemeGroup(t, 1));
+          setLanguage(((language + 1) % LANGUAGE_NAMES.length) as LanguageCode);
         } else if (btn === 'B') {
           setOnboarded(true);
           if (!tutorialDone) {
@@ -3030,92 +3041,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Row 1: Slim Theme Color Dots ("bolinhas") */}
-                  <div
-                    className="mt-3 w-full flex flex-col items-center kp-boot-rise"
-                    style={{ animationDelay: '250ms' }}
-                  >
-                    <div
-                      style={{ color: welcomeFocus === 1 ? theme.accent : theme.muted }}
-                      className="text-[10px] font-bold tracking-wider uppercase mb-1.5 transition-colors"
-                    >
-                      {tr('Tema', language)} • {tr(themeGroupName(effectiveThemeIndex), language)}
-                      {effectiveThemeIndex < CLASSIC_COLOR_COUNT && (
-                        <span className="inline-flex items-center gap-2 ml-2">
-                          <button type="button" aria-label={tr('Cor anterior', language)} onClick={() => setThemeIndex((t) => stepClassicColor(t, -1))}>‹</button>
-                          {tr(theme.name, language)}
-                          <button type="button" aria-label={tr('Próxima cor', language)} onClick={() => setThemeIndex((t) => stepClassicColor(t, 1))}>›</button>
-                        </span>
-                      )}
-                    </div>
-                    <div
-                      style={{
-                        ...modernPanelStyle(theme, 23),
-                        minHeight: 46,
-                        borderColor:
-                          welcomeFocus === 1
-                            ? rgbToRgba(theme.accent, 0.65)
-                            : themeHairline(theme),
-                        boxShadow:
-                          welcomeFocus === 1
-                            ? `0 0 14px ${rgbToRgba(theme.accent, 0.22)}`
-                            : undefined,
-                      }}
-                      className="w-full max-w-[532px] px-2.5 py-1.5 flex items-center justify-between gap-1 flex-wrap transition-all"
-                    >
-                      {themeGroups(effectiveThemeIndex).map((tItem) => {
-                        const idx = tItem.id;
-                        const chosen = idx === effectiveThemeIndex;
-                        const isLight = Boolean(tItem.isLight);
-                        const outerColor = isLight ? tItem.bg : tItem.accent;
-                        const innerColor = isLight ? tItem.accent : tItem.bg;
-                        return (
-                          <button
-                            key={tItem.id}
-                            type="button"
-                            title={tr(themeGroupName(idx), language)}
-                            aria-label={tr(themeGroupName(idx), language)}
-                            onClick={() => {
-                              playUiSfx('move');
-                              setWelcomeFocus(1);
-                              setThemeIndex(idx);
-                            }}
-                            style={{
-                              width: 28,
-                              height: 28,
-                              boxShadow: chosen
-                                ? `0 0 0 2px ${theme.text}, 0 0 14px ${rgbToRgba(theme.accent, 0.65)}`
-                                : 'none',
-                            }}
-                            className={`rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
-                              chosen ? 'scale-115' : 'hover:scale-110 opacity-85 hover:opacity-100'
-                            }`}
-                          >
-                            <span
-                              style={{
-                                width: 20,
-                                height: 20,
-                                backgroundColor: outerColor,
-                                border: `1px solid ${rgbToRgba(theme.text, 0.22)}`,
-                              }}
-                              className="rounded-full flex items-center justify-center"
-                            >
-                              {(isLight || idx === 1 || idx === 11 || idx === 13) && (
-                                <span
-                                  style={{
-                                    width: 7,
-                                    height: 7,
-                                    backgroundColor: innerColor,
-                                  }}
-                                  className="rounded-full"
-                                />
-                              )}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  {/* Theme selector hidden in v3.0.3 — Original theme locked as default */}
 
                   {/* Minimal borderless pulsing continue hint (R36S physical button only — no touch) */}
                   <button
@@ -3894,6 +3820,13 @@ export default function App() {
                         desc: tr('Estações do mundo', language),
                       },
                       {
+                        kind: 'podcast',
+                        spriteCol: -3,
+                        tag: 'Áudio Online',
+                        name: 'Podcasts',
+                        desc: tr('Episódios e busca', language),
+                      },
+                      {
                         kind: 'iptv',
                         spriteCol: 4,
                         tag: tr('TV Online', language),
@@ -3914,8 +3847,9 @@ export default function App() {
                         name: tr('Casa Smart', language),
                         desc: tr('Luzes, tomadas e sensores', language),
                       },
-                      { kind: 'weather', spriteCol: -1, tag: 'Open-Meteo', name: tr('Clima', language), desc: '' },
+                      { kind: 'weather', spriteCol: -1, tag: 'Open-Meteo', name: tr('Clima', language), desc: 'Previsão 5 dias' },
                       { kind: 'wifi', spriteCol: -1, tag: 'Wi-Fi', name: tr('Transferência Wi-Fi', language), desc: tr('Arquivos', language) },
+                      { kind: 'options', spriteCol: -4, tag: 'Sistema', name: tr('Opções', language), desc: 'Clima, Idioma, Update' },
                     ] as const;
 
                     const uiStyle = theme.uiStyle ?? 'original';
@@ -4057,7 +3991,7 @@ export default function App() {
                     }
 
                     return (
-                      <div className="grid grid-cols-2 @min-[520px]:grid-cols-4 gap-2.5 @min-[520px]:gap-3.5 flex-1 content-center">
+                      <div className="grid grid-cols-2 @min-[520px]:grid-cols-5 gap-2 @min-[520px]:gap-2.5 flex-1 content-center">
                         {homeCards.map((cardItem, i) => {
                           const focused = i === dashFocus % ORIGINAL_HOME_COUNT;
                           const isSolidFocus =
@@ -4167,6 +4101,10 @@ export default function App() {
                                     <CloudSun style={{ color: iconTint }} className="w-5 h-5" />
                                   ) : cardItem.kind === 'wifi' ? (
                                     <Wifi style={{ color: iconTint }} className="w-5 h-5" />
+                                  ) : cardItem.kind === 'podcast' ? (
+                                    <Mic style={{ color: iconTint }} className="w-5 h-5" />
+                                  ) : cardItem.kind === 'options' ? (
+                                    <SlidersHorizontal style={{ color: iconTint }} className="w-5 h-5" />
                                   ) : cardItem.spriteCol === -1 ? (
                                     <Newspaper style={{ color: iconTint }} className="w-5 h-5" />
                                   ) : cardItem.spriteCol === -2 ? (
@@ -4392,7 +4330,18 @@ export default function App() {
                   )}
                 </div>
 
-                <FooterBar theme={theme} themeIndex={themeIndex} toast={toast} />
+                <FooterBar
+                  theme={theme}
+                  themeIndex={effectiveThemeIndex}
+                  toast={toast}
+                  hints={[
+                    { key: 'DIR', label: 'Navegar' },
+                    { key: 'B', label: 'Abrir' },
+                    { key: 'X', label: 'Clima' },
+                    { key: 'Y', label: 'Opções' },
+                    { key: 'SELECT', label: 'Menu' },
+                  ]}
+                />
               </div>
               );
             })()}
@@ -4653,7 +4602,26 @@ export default function App() {
                   )}
                 </div>
 
-                <FooterBar theme={theme} themeIndex={themeIndex} toast={toast} />
+                <FooterBar
+                  theme={theme}
+                  themeIndex={effectiveThemeIndex}
+                  toast={toast}
+                  hints={
+                    libLocationsView
+                      ? [
+                          { key: 'DIR', label: 'Navegar' },
+                          { key: 'B', label: 'Abrir pasta' },
+                          { key: 'A', label: 'Voltar' },
+                        ]
+                      : [
+                          { key: 'DIR', label: 'Navegar' },
+                          { key: 'B', label: 'Tocar' },
+                          { key: 'X', label: 'Buscar' },
+                          { key: 'Y', label: 'Favoritar' },
+                          { key: 'A', label: 'Voltar' },
+                        ]
+                  }
+                />
               </div>
             )}
 
@@ -5171,16 +5139,36 @@ export default function App() {
             )}
 
             {screen === 'podcast' && (
-              <PodcastScreen ref={podcastRef} theme={theme} language={language} locationLabel={locationLabel}
+              <PodcastScreen
+                ref={podcastRef}
+                theme={theme}
+                language={language}
+                locationLabel={locationLabel}
+                toast={toast}
                 onBack={() => setScreen(podcastReturn)}
-                activeEpisode={!activeVideoSrc && activeTrack?.id.startsWith('podcast-') ? { title: activeTrack.title, paused: isPaused } : null}
+                activeEpisode={
+                  !activeVideoSrc && activeTrack?.id.startsWith('podcast-')
+                    ? { id: activeTrack.id, title: activeTrack.title, show: activeTrack.album, paused: isPaused }
+                    : null
+                }
+                currentMs={currentMs}
+                durationMs={durationMs}
+                onSeekDelta={(deltaSec) => seekAudioMs(currentMs + deltaSec * 1000)}
+                onSeekTo={(ms) => seekAudioMs(ms)}
                 onTogglePlayback={togglePlayPause}
                 onPlay={(episode, showTitle) => {
                   if (!episode.url) return;
                   playMediaTrack({
-                    id: `podcast-${episode.id}`, name: episode.title, title: episode.title,
-                    artist: episode.artist || showTitle, album: showTitle, kind: 'audio',
-                    format: 'PODCAST', sizeBytes: 0, durationMs: 0, folder: 'Podcasts',
+                    id: `podcast-${episode.id}`,
+                    name: episode.title,
+                    title: episode.title,
+                    artist: episode.artist || showTitle,
+                    album: showTitle,
+                    kind: 'audio',
+                    format: 'PODCAST',
+                    sizeBytes: 0,
+                    durationMs: 0,
+                    folder: 'Podcasts',
                     url: `/api/stream?url=${encodeURIComponent(episode.url)}`,
                   });
                 }}
