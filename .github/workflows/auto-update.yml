@@ -33,14 +33,21 @@ jobs:
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json
+          import re
           from tools.publish_update_manifest import UPDATES_DIR, read_version
 
           version = read_version()
-          latest = json.loads((UPDATES_DIR / "latest.json").read_text(encoding="utf-8"))["version"]
+          latest_data = json.loads((UPDATES_DIR / "latest.json").read_text(encoding="utf-8"))
+          latest = str(latest_data.get("version") or "0.0.0")
           new_version = tuple(map(int, version.split(".")))
           stable_version = tuple(map(int, latest.split(".")))
+          r36s_info = latest_data.get("r36s") or {}
+          sha = str(r36s_info.get("sha256") or "").strip().lower()
+          sha_file = UPDATES_DIR / f"v{version}" / f"KPlayer-v{version}-R36S.zip.sha256"
+          has_valid_publish = bool(re.fullmatch(r"[0-9a-f]{64}", sha)) and sha_file.is_file()
+          should_publish = (new_version > stable_version) or (new_version == stable_version and not has_valid_publish)
           print(f"version={version}")
-          print(f"publish={'true' if new_version > stable_version else 'false'}")
+          print(f"publish={'true' if should_publish else 'false'}")
           PY
 
       - uses: actions/setup-go@v5
