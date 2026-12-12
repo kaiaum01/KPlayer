@@ -1,7 +1,21 @@
 {
   "schemaVersion": 2,
-  "latest": "2.2.2",
+  "latest": "2.2.3",
   "releases": [
+    {
+      "version": "2.2.3",
+      "releaseTag": "v2.2.3",
+      "releasedAt": "2026-12-12T00:34:53Z",
+      "r36s": "updates/v2.2.3/KPlayer-v2.2.3-R36S.zip",
+      "sha256": "b0a1f1efc718312ddb31e53778c9f3386955d966eee886ae40dead147a7a2568",
+      "notes": [
+        "Console Blade como tema padrão, com oito cartões na primeira página e navegação vertical para os demais atalhos.",
+        "Pôster com saudação, última previsão disponível e rodízio de manchetes e clima quando há dados online.",
+        "Nova barra com o ícone do K Player e indicadores de Wi-Fi, bateria e relógio.",
+        "Mini-player na tela inicial para áudio em segundo plano e mini tela para vídeo e IPTV.",
+        "Atalhos para Podcasts, Clima e Transferência Wi-Fi no menu inicial."
+      ]
+    },
     {
       "version": "2.2.2",
       "releaseTag": "v2.2.2",

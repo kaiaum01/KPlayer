@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "2.2.2",
-  "nextVersion": "2.2.3",
+  "version": "2.2.3",
+  "nextVersion": "3.0.0",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v2.2.2",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.2.2",
-  "releasedAt": "2026-12-10T04:43:53Z",
+  "releaseTag": "v2.2.3",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v2.2.3",
+  "releasedAt": "2026-12-12T00:34:53Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,22 +25,23 @@
     "resume.cfg"
   ],
   "notes": [
-    "Aba Podcasts em Rádio Online, acessível com L2, com busca por nome, reprodução por streaming e episódios baixados para ouvir sem Wi-Fi.",
-    "Busca opcional de letras sincronizadas no LRCLIB e de capas via MusicBrainz e Cover Art Archive para faixas MP3 e FLAC. Os arquivos ficam ao lado da música.",
-    "Crossfade de até três segundos na fila de músicas quando a saída de áudio permite dois players, e nivelamento por tags ReplayGain.",
-    "Gravação de trechos de rádios com fluxo de áudio HTTP direto em musicas/Gravacoes."
+    "Console Blade como tema padrão, com oito cartões na primeira página e navegação vertical para os demais atalhos.",
+    "Pôster com saudação, última previsão disponível e rodízio de manchetes e clima quando há dados online.",
+    "Nova barra com o ícone do K Player e indicadores de Wi-Fi, bateria e relógio.",
+    "Mini-player na tela inicial para áudio em segundo plano e mini tela para vídeo e IPTV.",
+    "Atalhos para Podcasts, Clima e Transferência Wi-Fi no menu inicial."
   ],
   "r36s": {
-    "filename": "KPlayer-v2.2.2-R36S.zip",
-    "path": "updates/v2.2.2/KPlayer-v2.2.2-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.2/KPlayer-v2.2.2-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.2.2/KPlayer-v2.2.2-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.2/KPlayer-v2.2.2-R36S.zip.sha256",
-    "sha256": "49937faf3235852d7b37c3573e433965682d906759db93163b2d6183486c5680",
-    "sizeBytes": 20642603
+    "filename": "KPlayer-v2.2.3-R36S.zip",
+    "path": "updates/v2.2.3/KPlayer-v2.2.3-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.3/KPlayer-v2.2.3-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v2.2.3/KPlayer-v2.2.3-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v2.2.3/KPlayer-v2.2.3-R36S.zip.sha256",
+    "sha256": "b0a1f1efc718312ddb31e53778c9f3386955d966eee886ae40dead147a7a2568",
+    "sizeBytes": 20648203
   },
   "web": {
-    "version": "2.2.2",
+    "version": "2.2.3",
     "reloadRequired": true
   }
 }
