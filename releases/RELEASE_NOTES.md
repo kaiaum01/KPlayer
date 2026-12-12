@@ -1,10 +1,11 @@
-# KPlayer v2.2.2 — Edição R36S
+# KPlayer v3.0.0 — Edição R36S
 
-## Novidades da v2.2.2
+## Novidades da v3.0.0
 
-- Aba Podcasts em Rádio Online, acessível com L2, com busca por nome, reprodução por streaming e episódios baixados para ouvir sem Wi-Fi.
-- Busca opcional de letras sincronizadas no LRCLIB e de capas via MusicBrainz e Cover Art Archive para faixas MP3 e FLAC. Os arquivos ficam ao lado da música.
-- Crossfade de até três segundos na fila de músicas quando a saída de áudio permite dois players, e nivelamento por tags ReplayGain.
-- Gravação de trechos de rádios com fluxo de áudio HTTP direto em musicas/Gravacoes.
+- Console Blade como tema padrão, com oito cartões na primeira página e navegação vertical para os demais atalhos.
+- Pôster com saudação, última previsão disponível e rodízio de manchetes e clima quando há dados online.
+- Nova barra com o ícone do K Player e indicadores de Wi-Fi, bateria e relógio.
+- Mini-player na tela inicial para áudio em segundo plano e mini tela para vídeo e IPTV.
+- Atalhos para Podcasts, Clima e Transferência Wi-Fi no menu inicial.
 
 Consulte o [guia de instalação](../docs/INSTALL.md) e o [changelog](../CHANGELOG.md).
