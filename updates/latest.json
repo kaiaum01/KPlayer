@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.0.1",
-  "nextVersion": "3.0.2",
+  "version": "3.0.2",
+  "nextVersion": "3.0.3",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.0.1",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.1",
-  "releasedAt": "2026-12-12T04:24:07Z",
+  "releaseTag": "v3.0.2",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.2",
+  "releasedAt": "2026-12-12T04:56:23Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,21 +25,22 @@
     "resume.cfg"
   ],
   "notes": [
-    "Gerenciador de arquivos via Wi-Fi no navegador. Use o PIN do console para navegar pelas pastas dos cartões SD, enviar vários arquivos, baixar, criar pastas, renomear e excluir arqu",
-    "Banner com fonte em negrito. No Console Blade, o banner e o miniplayer ocupam mais espaço que os atalhos, e a mini tela de vídeos e IPTV ficou maior.",
-    "Aba YouTube no Console Blade. No R36S, o atalho abre o PilasTube instalado na pasta ports. Na web, a aba aceita links e IDs de vídeo."
+    "Novo layout de Música, Rádio e Podcasts no Console Blade, Hi-Fi Deck, Editorial Claro e Cinema Glass.",
+    "Player de música com fonte maior, próxima faixa sob a capa, mini visualizador de 16 barras e controles de repetição, ordem aleatória, favoritos e saltos de 10 segundos.",
+    "Rádio e Podcasts com a lista à esquerda e o destaque e os controles à direita. A aba Podcasts inclui capas, descrições e uma seleção inicial de programas.",
+    "Saimo TV e IPTV-Org em abas próprias, com listas de canais separadas."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.0.1-R36S.zip",
-    "path": "updates/v3.0.1/KPlayer-v3.0.1-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.1/KPlayer-v3.0.1-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.1/KPlayer-v3.0.1-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.1/KPlayer-v3.0.1-R36S.zip.sha256",
-    "sha256": "b2a587e3e7bd8707c027756aa556154cab891204d705103e7f657235b9c308f9",
-    "sizeBytes": 21545600
+    "filename": "KPlayer-v3.0.2-R36S.zip",
+    "path": "updates/v3.0.2/KPlayer-v3.0.2-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.2/KPlayer-v3.0.2-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.2/KPlayer-v3.0.2-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.2/KPlayer-v3.0.2-R36S.zip.sha256",
+    "sha256": "17eb224964ed840d8169e42139c1090ed747f50433577c4acafe7a310bb0a2d0",
+    "sizeBytes": 21549708
   },
   "web": {
-    "version": "3.0.1",
+    "version": "3.0.2",
     "reloadRequired": true
   }
 }

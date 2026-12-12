@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "3.0.1",
+  "latest": "3.0.2",
   "releases": [
+    {
+      "version": "3.0.2",
+      "releaseTag": "v3.0.2",
+      "releasedAt": "2026-12-12T04:56:23Z",
+      "r36s": "updates/v3.0.2/KPlayer-v3.0.2-R36S.zip",
+      "sha256": "17eb224964ed840d8169e42139c1090ed747f50433577c4acafe7a310bb0a2d0",
+      "notes": [
+        "Novo layout de Música, Rádio e Podcasts no Console Blade, Hi-Fi Deck, Editorial Claro e Cinema Glass.",
+        "Player de música com fonte maior, próxima faixa sob a capa, mini visualizador de 16 barras e controles de repetição, ordem aleatória, favoritos e saltos de 10 segundos.",
+        "Rádio e Podcasts com a lista à esquerda e o destaque e os controles à direita. A aba Podcasts inclui capas, descrições e uma seleção inicial de programas.",
+        "Saimo TV e IPTV-Org em abas próprias, com listas de canais separadas."
+      ]
+    },
     {
       "version": "3.0.1",
       "releaseTag": "v3.0.1",
