@@ -1,5 +1,5 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
-import { getVisibleThemes, type KpTheme } from '../themes';
+import { CLASSIC_COLOR_COUNT, stepClassicColor, themeGroupName, themeGroups, type KpTheme } from '../themes';
 import { LANGUAGE_NAMES, tr } from '../i18n';
 import type {
   AppUpdateStatus,
@@ -58,7 +58,6 @@ export type OptionSectionId =
 export interface OptionsMenuProps {
   theme: KpTheme;
   themeIndex: number;
-  secretThemesUnlocked?: boolean;
   language: LanguageCode;
   locationLabel: string;
   toast: string | null;
@@ -159,6 +158,7 @@ interface MenuEntry {
   selected?: boolean;
   hideChevron?: boolean;
   onSelect: () => void;
+  onStep?: (direction: number) => void;
 }
 
 const SPEED_STEPS = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
@@ -178,7 +178,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
   const {
     theme,
     themeIndex,
-    secretThemesUnlocked = false,
     language,
     locationLabel,
     toast,
@@ -772,7 +771,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         {
           id: 'theme',
           label: tr('Tema', language),
-          value: tr(theme.name, language),
+          value: tr(themeGroupName(themeIndex), language),
           accentDot: theme.accent,
           onSelect: () => goSection('theme', 'root'),
         },
@@ -959,14 +958,14 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     }
 
     if (section === 'theme') {
-      return getVisibleThemes(secretThemesUnlocked).map((t, idx) => ({
-        id: `theme-${idx}`,
-        label: tr(t.name, language),
+      return themeGroups(themeIndex).map((t) => ({
+        id: t.id < CLASSIC_COLOR_COUNT ? 'theme-classic' : `theme-${t.id}`,
+        label: tr(themeGroupName(t.id), language),
         accentDot: t.accent,
-        badge: t.secret ? 'NOVA UI' : undefined,
-        selected: idx === themeIndex,
-        value: idx === themeIndex ? 'Ativo' : undefined,
-        onSelect: () => onSetThemeIndex(idx),
+        selected: t.id === themeIndex,
+        value: t.id < CLASSIC_COLOR_COUNT ? tr(t.name, language) : undefined,
+        onSelect: () => onSetThemeIndex(t.id),
+        onStep: t.id < CLASSIC_COLOR_COUNT ? (direction) => onSetThemeIndex(stepClassicColor(t.id, direction)) : undefined,
       }));
     }
 
@@ -1057,7 +1056,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     theme.name,
     theme.accent,
     themeIndex,
-    secretThemesUnlocked,
     language,
     activeDisplayLabel,
     weatherSummary,
@@ -1167,7 +1165,9 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           setCursor((c) => (c + 1) % entries.length);
           return;
         }
-        if (btn === 'B' && entries[cursor]) {
+        if (btn === 'LEFT' || btn === 'RIGHT') {
+          entries[cursor]?.onStep?.(btn === 'LEFT' ? -1 : 1);
+        } else if (btn === 'B' && entries[cursor]) {
           entries[cursor].onSelect();
         }
       },
@@ -1425,8 +1425,9 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           {entries.map((entry, idx) => {
             const focused = idx === cursor;
             return (
+              <div key={entry.id} className="flex items-stretch gap-1">
+              {entry.onStep && <button type="button" className="px-2" aria-label={tr('Cor anterior', language)} onClick={() => { setCursor(idx); entry.onStep?.(-1); }}>‹</button>}
               <button
-                key={entry.id}
                 type="button"
                 onMouseEnter={() => setCursor(idx)}
                 onClick={entry.onSelect}
@@ -1434,7 +1435,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                   ...modernCardStyle(theme, focused, 11, theme.panel),
                   minHeight: 46,
                 }}
-                className={`w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer kp-tile-anim active:scale-[0.985] ${
+                className={`min-w-0 flex-1 px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer kp-tile-anim active:scale-[0.985] ${
                   focused ? 'translate-x-[2px]' : ''
                 }`}
               >
@@ -1492,6 +1493,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                   )}
                 </div>
               </button>
+              {entry.onStep && <button type="button" className="px-2" aria-label={tr('Próxima cor', language)} onClick={() => { setCursor(idx); entry.onStep?.(1); }}>›</button>}
+              </div>
             );
           })}
         </div>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_THEME_INDEX, getVisibleThemes, KP_THEMES, PUBLIC_THEME_COUNT } from './themes';
+import { CLASSIC_COLOR_COUNT, DEFAULT_THEME_INDEX, KP_THEMES, stepClassicColor, stepThemeGroup, themeGroupName, themeGroups } from './themes';
 import { detectRegionalLanguage, getRegionForLanguage, LANGUAGE_NAMES, TERMS_PAGES, tr } from './i18n';
 import type {
   AppUpdateStatus,
@@ -175,17 +175,10 @@ export default function App() {
     return detectRegionalLanguage();
   });
   const [onboarded, setOnboarded] = useState<boolean>(() => loadStorage('kp_onboarded', false));
-  const [secretThemesUnlocked, setSecretThemesUnlocked] = useState<boolean>(() =>
-    loadStorage('kp_secret_themes', false)
-  );
   const [themeIndex, setThemeIndex] = useState<number>(() => {
-    const unlocked = loadStorage('kp_secret_themes', false);
     const saved = loadStorage('kp_theme', DEFAULT_THEME_INDEX);
-    const max = unlocked ? KP_THEMES.length : PUBLIC_THEME_COUNT;
-    return Number.isInteger(saved) && saved >= 0 && saved < max ? saved : DEFAULT_THEME_INDEX;
+    return Number.isInteger(saved) && saved >= 0 && saved < KP_THEMES.length ? saved : DEFAULT_THEME_INDEX;
   });
-  const secretCodeBufRef = useRef<R36SButton[]>([]);
-  const secretCodeLastTsRef = useRef<number>(0);
   const [welcomeFocus, setWelcomeFocus] = useState<0 | 1>(0);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>(() => loadStorage('kp_repeat', 0));
   const [shuffle, setShuffle] = useState<boolean>(() => loadStorage('kp_shuffle', false));
@@ -392,13 +385,9 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  const visibleThemes = useMemo(
-    () => getVisibleThemes(secretThemesUnlocked),
-    [secretThemesUnlocked]
-  );
   const effectiveThemeIndex =
-    themeIndex >= 0 && themeIndex < visibleThemes.length ? themeIndex : DEFAULT_THEME_INDEX;
-  const theme = visibleThemes[effectiveThemeIndex] ?? KP_THEMES[DEFAULT_THEME_INDEX];
+    themeIndex >= 0 && themeIndex < KP_THEMES.length ? themeIndex : DEFAULT_THEME_INDEX;
+  const theme = KP_THEMES[effectiveThemeIndex] ?? KP_THEMES[DEFAULT_THEME_INDEX];
 
   // Screen navigation — always starts on animated boot splash screen every time player turns on
   const [screen, setScreen] = useState<ScreenMode>('boot');
@@ -554,7 +543,6 @@ export default function App() {
       localStorage.setItem('kp_lang', JSON.stringify(language));
       localStorage.setItem('kp_onboarded', JSON.stringify(onboarded));
       localStorage.setItem('kp_theme', JSON.stringify(effectiveThemeIndex));
-      localStorage.setItem('kp_secret_themes', JSON.stringify(secretThemesUnlocked));
       localStorage.setItem('kp_repeat', JSON.stringify(repeatMode));
       localStorage.setItem('kp_shuffle', JSON.stringify(shuffle));
       localStorage.setItem('kp_ip_loc', JSON.stringify(weatherMode === 'ip'));
@@ -574,7 +562,7 @@ export default function App() {
     language,
     onboarded,
     effectiveThemeIndex,
-    secretThemesUnlocked,
+
     repeatMode,
     shuffle,
     weatherMode,
@@ -1184,7 +1172,7 @@ export default function App() {
       data: {
         language,
         themeIndex: effectiveThemeIndex,
-        secretThemesUnlocked,
+
         repeatMode,
         shuffle,
         brightnessPct,
@@ -1210,7 +1198,7 @@ export default function App() {
   }, [
     language,
     effectiveThemeIndex,
-    secretThemesUnlocked,
+
     repeatMode,
     shuffle,
     brightnessPct,
@@ -1235,14 +1223,7 @@ export default function App() {
           return;
         }
         const d = parsed.data;
-        const restoredSecret =
-          d.secretThemesUnlocked === true ||
-          (typeof d.themeIndex === 'number' && d.themeIndex >= PUBLIC_THEME_COUNT);
-        if (restoredSecret) {
-          setSecretThemesUnlocked(true);
-        }
-        const maxTheme = restoredSecret || secretThemesUnlocked ? KP_THEMES.length : PUBLIC_THEME_COUNT;
-        if (typeof d.themeIndex === 'number' && d.themeIndex >= 0 && d.themeIndex < maxTheme) {
+        if (typeof d.themeIndex === 'number' && d.themeIndex >= 0 && Number.isInteger(d.themeIndex) && d.themeIndex < KP_THEMES.length) {
           setThemeIndex(d.themeIndex);
         }
         if (d.language === 0 || d.language === 1 || d.language === 2) setLanguage(d.language);
@@ -2010,31 +1991,6 @@ export default function App() {
       lastActivityRef.current = Date.now();
       playSfxForButton(btn);
 
-      // Secret unlock sequence: UP, UP, DOWN, DOWN, L1, R1 (unlocks 4 redesigned UI themes)
-      {
-        const now = Date.now();
-        if (now - secretCodeLastTsRef.current > 5000) {
-          secretCodeBufRef.current = [];
-        }
-        secretCodeLastTsRef.current = now;
-        const seq: R36SButton[] = ['UP', 'UP', 'DOWN', 'DOWN', 'L1', 'R1'];
-        const buf = secretCodeBufRef.current;
-        buf.push(btn);
-        if (buf.length > seq.length) buf.shift();
-        if (buf.length === seq.length && seq.every((b, idx) => buf[idx] === b)) {
-          secretCodeBufRef.current = [];
-          if (!secretThemesUnlocked) {
-            setSecretThemesUnlocked(true);
-            playUiSfx('confirm');
-            notify('4 novos temas liberados em Opções › Tema!');
-          } else {
-            playUiSfx('confirm');
-            notify('Temas especiais já liberados em Opções › Tema');
-          }
-          return;
-        }
-      }
-
       if (screenOffActive) {
         setScreenOffActive(false);
         notify('Tela reativada');
@@ -2228,20 +2184,20 @@ export default function App() {
           if (welcomeFocus === 0) {
             setLanguage(((language + LANGUAGE_NAMES.length - 1) % LANGUAGE_NAMES.length) as LanguageCode);
           } else {
-            setThemeIndex((t) => (t + visibleThemes.length - 1) % visibleThemes.length);
+            setThemeIndex((t) => stepThemeGroup(t, -1));
           }
         } else if (btn === 'RIGHT') {
           if (welcomeFocus === 0) {
             setLanguage(((language + 1) % LANGUAGE_NAMES.length) as LanguageCode);
           } else {
-            setThemeIndex((t) => (t + 1) % visibleThemes.length);
+            setThemeIndex((t) => stepThemeGroup(t, 1));
           }
         } else if (btn === 'L1') {
           setWelcomeFocus(1);
-          setThemeIndex((t) => (t + visibleThemes.length - 1) % visibleThemes.length);
+          setThemeIndex((t) => t < CLASSIC_COLOR_COUNT ? stepClassicColor(t, -1) : stepThemeGroup(t, -1));
         } else if (btn === 'R1') {
           setWelcomeFocus(1);
-          setThemeIndex((t) => (t + 1) % visibleThemes.length);
+          setThemeIndex((t) => t < CLASSIC_COLOR_COUNT ? stepClassicColor(t, 1) : stepThemeGroup(t, 1));
         } else if (btn === 'B') {
           setOnboarded(true);
           if (!tutorialDone) {
@@ -2538,8 +2494,7 @@ export default function App() {
       pinModalMode,
       playlistsModalOpen,
       stepBrightness,
-      secretThemesUnlocked,
-      visibleThemes.length,
+
       theme.uiStyle,
     ]
   );
@@ -3074,7 +3029,14 @@ export default function App() {
                       style={{ color: welcomeFocus === 1 ? theme.accent : theme.muted }}
                       className="text-[10px] font-bold tracking-wider uppercase mb-1.5 transition-colors"
                     >
-                      {tr('Tema', language)} • {tr(theme.name, language)} ({effectiveThemeIndex + 1}/{visibleThemes.length})
+                      {tr('Tema', language)} • {tr(themeGroupName(effectiveThemeIndex), language)}
+                      {effectiveThemeIndex < CLASSIC_COLOR_COUNT && (
+                        <span className="inline-flex items-center gap-2 ml-2">
+                          <button type="button" aria-label={tr('Cor anterior', language)} onClick={() => setThemeIndex((t) => stepClassicColor(t, -1))}>‹</button>
+                          {tr(theme.name, language)}
+                          <button type="button" aria-label={tr('Próxima cor', language)} onClick={() => setThemeIndex((t) => stepClassicColor(t, 1))}>›</button>
+                        </span>
+                      )}
                     </div>
                     <div
                       style={{
@@ -3091,7 +3053,8 @@ export default function App() {
                       }}
                       className="w-full max-w-[532px] px-2.5 py-1.5 flex items-center justify-between gap-1 flex-wrap transition-all"
                     >
-                      {visibleThemes.map((tItem, idx) => {
+                      {themeGroups(effectiveThemeIndex).map((tItem) => {
+                        const idx = tItem.id;
                         const chosen = idx === effectiveThemeIndex;
                         const isLight = Boolean(tItem.isLight);
                         const outerColor = isLight ? tItem.bg : tItem.accent;
@@ -3100,8 +3063,8 @@ export default function App() {
                           <button
                             key={tItem.id}
                             type="button"
-                            title={tr(tItem.name, language)}
-                            aria-label={tr(tItem.name, language)}
+                            title={tr(themeGroupName(idx), language)}
+                            aria-label={tr(themeGroupName(idx), language)}
                             onClick={() => {
                               playUiSfx('move');
                               setWelcomeFocus(1);
@@ -5700,7 +5663,7 @@ export default function App() {
                 ref={optionsRef}
                 theme={theme}
                 themeIndex={effectiveThemeIndex}
-                secretThemesUnlocked={secretThemesUnlocked}
+
                 language={language}
                 locationLabel={locationLabel}
                 toast={toast}
@@ -6063,7 +6026,7 @@ export default function App() {
               theme={theme}
               themeIndex={effectiveThemeIndex}
               setThemeIndex={setThemeIndex}
-              secretThemesUnlocked={secretThemesUnlocked}
+
               language={language}
               setLanguage={setLanguage}
               audioTracks={audioTracks}

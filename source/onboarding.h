@@ -78,11 +78,12 @@ static void draw_welcome(void) {
     centered(language_names[i], sx + 4, sy + 6, 148, 12, chosen ? bg : muted);
   }
 
-  /* Row 1: Slim Theme color selector dots ("bolinhas" — 14 public themes, 18 when unlocked) */
-  int vc = visible_theme_count();
-  char theme_hdr[96];
-  snprintf(theme_hdr, sizeof(theme_hdr), "%s (%d/%d)  •  %s", tr("Tema"),
-           theme_index + 1, vc, tr(themes[theme_index].name));
+  int vc = THEME_GROUP_COUNT;
+  char theme_hdr[144];
+  if (theme_index < CLASSIC_COLOR_COUNT)
+    snprintf(theme_hdr, sizeof(theme_hdr), "%s • L2 ‹ %s › R2", tr("Clássico"), tr(themes[theme_index].name));
+  else
+    snprintf(theme_hdr, sizeof(theme_hdr), "%s • %s", tr("Tema"), theme_group_name(theme_index));
   centered(theme_hdr, 20, 326, 600, 11, welcome_focus == 1 ? accent : muted);
   if (welcome_focus == 1) {
     glow_rect(54, 344, 532, 46, 23, accent, 3);
@@ -93,8 +94,9 @@ static void draw_welcome(void) {
   }
   int dot_step = vc > 1 ? 468 / (vc - 1) : 44;
   int dot_start = (W - dot_step * (vc - 1)) / 2;
-  for (int i = 0; i < vc; i++) {
-    int dcx = dot_start + i * dot_step;
+  for (int group = 0; group < vc; group++) {
+    int i = theme_groups[group] == 0 ? classic_color : theme_groups[group];
+    int dcx = dot_start + group * dot_step;
     int dcy = 367;
     bool chosen = i == theme_index;
     bool is_light = (i == 2 || i == 3 || i == 12 || i == 16);

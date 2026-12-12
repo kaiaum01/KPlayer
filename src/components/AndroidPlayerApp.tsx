@@ -35,7 +35,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { getVisibleThemes, type KpTheme } from '../themes';
+import { CLASSIC_COLOR_COUNT, KP_THEMES, stepClassicColor, themeGroupName, themeGroups, type KpTheme } from '../themes';
 import { LANGUAGE_NAMES, TERMS_PAGES, tr } from '../i18n';
 import type {
   AppUpdateStatus,
@@ -63,7 +63,6 @@ export interface AndroidPlayerAppProps {
   theme: KpTheme;
   themeIndex: number;
   setThemeIndex: (idx: number) => void;
-  secretThemesUnlocked?: boolean;
   language: LanguageCode;
   setLanguage: (lang: LanguageCode) => void;
   audioTracks: MediaTrack[];
@@ -131,7 +130,6 @@ export const AndroidPlayerApp: React.FC<AndroidPlayerAppProps> = ({
   theme,
   themeIndex,
   setThemeIndex,
-  secretThemesUnlocked = false,
   language,
   setLanguage,
   audioTracks,
@@ -2083,40 +2081,50 @@ export const AndroidPlayerApp: React.FC<AndroidPlayerAppProps> = ({
               <section>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[13.5px] font-bold">
-                    {getVisibleThemes(secretThemesUnlocked).length} Temas
+                    {tr('Tema', language)}
                   </span>
                   <span className="text-[12px]" style={{ color: theme.accent }}>
-                    {tr(theme.name, language)}
+                    {tr(themeGroupName(themeIndex), language)}
                   </span>
                 </div>
                 <div
                   className="p-3 rounded-2xl flex items-center flex-wrap gap-2"
                   style={{ backgroundColor: theme.panel, border: `1px solid ${subtleBorder}` }}
                 >
-                  {getVisibleThemes(secretThemesUnlocked).map((tItem, idx) => {
+                  {themeGroups(themeIndex).map((tItem) => {
+                    const idx = tItem.id;
                     const chosen = idx === themeIndex;
                     const light = Boolean(tItem.isLight);
                     return (
                       <button
                         key={tItem.id}
                         type="button"
-                        aria-label={tItem.name}
+                        aria-label={tr(themeGroupName(idx), language)}
+                        title={tr(themeGroupName(idx), language)}
                         onClick={() => setThemeIndex(idx)}
                         style={{
                           boxShadow: chosen ? `0 0 0 2px ${theme.text}` : undefined,
                         }}
-                        className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-transform active:scale-95"
+                        className="px-2 py-1.5 rounded-lg flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
                       >
                         <span
-                          className="w-6 h-6 rounded-full"
+                          className="w-4 h-4 rounded-full shrink-0"
                           style={{
                             backgroundColor: light ? tItem.bg : tItem.accent,
                             border: `1px solid ${subtleBorder}`,
                           }}
                         />
+                        <span className="text-xs">{tr(themeGroupName(idx), language)}</span>
                       </button>
                     );
                   })}
+                  {themeIndex < CLASSIC_COLOR_COUNT && (
+                    <div className="flex w-full items-center justify-between gap-2 text-xs">
+                      <button type="button" className="p-2" aria-label={tr('Cor anterior', language)} onClick={() => setThemeIndex(stepClassicColor(themeIndex, -1))}>‹</button>
+                      <span>{tr(KP_THEMES[themeIndex].name, language)}</span>
+                      <button type="button" className="p-2" aria-label={tr('Próxima cor', language)} onClick={() => setThemeIndex(stepClassicColor(themeIndex, 1))}>›</button>
+                    </div>
+                  )}
                 </div>
               </section>
 

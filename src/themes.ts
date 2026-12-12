@@ -13,17 +13,32 @@ export interface KpTheme {
   isLight?: boolean;
   uiStyle?: KpUiStyle;
   accentFg?: string;
-  secret?: boolean;
 }
 
 export const DEFAULT_THEME_INDEX = 14;
-export const PUBLIC_THEME_COUNT = 15;
+export const CLASSIC_COLOR_COUNT = DEFAULT_THEME_INDEX;
+const THEME_GROUP_IDS = [14, 15, 16, 17, 0];
 
-export function getVisibleThemes(secretUnlocked: boolean): KpTheme[] {
-  return secretUnlocked ? KP_THEMES : KP_THEMES.slice(0, PUBLIC_THEME_COUNT);
+export function themeGroupName(index: number): string {
+  if (index < CLASSIC_COLOR_COUNT) return 'Clássico';
+  return index === DEFAULT_THEME_INDEX ? 'Console Blade • Tema Oficial' : KP_THEMES[index].name;
 }
 
-// 14 public R36S themes + 4 secret UI themes matching source/kplayer.c themes[] 1:1
+export function themeGroups(index: number): KpTheme[] {
+  return THEME_GROUP_IDS.map((id) => KP_THEMES[id === 0 && index < CLASSIC_COLOR_COUNT ? index : id]);
+}
+
+export function stepThemeGroup(index: number, step: number): number {
+  const group = THEME_GROUP_IDS.indexOf(index < CLASSIC_COLOR_COUNT ? 0 : index);
+  return THEME_GROUP_IDS[(group + step + THEME_GROUP_IDS.length) % THEME_GROUP_IDS.length];
+}
+
+export function stepClassicColor(index: number, step: number): number {
+  if (index >= CLASSIC_COLOR_COUNT) return 0;
+  return (index + step + CLASSIC_COLOR_COUNT) % CLASSIC_COLOR_COUNT;
+}
+
+// Stable theme IDs shared with the native player and saved preferences.
 export const KP_THEMES: KpTheme[] = [
   {
     id: 0,
@@ -208,7 +223,6 @@ export const KP_THEMES: KpTheme[] = [
     dim: 'rgb(122, 113, 100)',
     uiStyle: 'hifi',
     accentFg: 'rgb(20, 13, 2)',
-    secret: true,
   },
   {
     id: 16,
@@ -223,7 +237,6 @@ export const KP_THEMES: KpTheme[] = [
     isLight: true,
     uiStyle: 'editorial',
     accentFg: 'rgb(255, 255, 255)',
-    secret: true,
   },
   {
     id: 17,
@@ -237,6 +250,5 @@ export const KP_THEMES: KpTheme[] = [
     dim: 'rgb(120, 116, 136)',
     uiStyle: 'cinema',
     accentFg: 'rgb(255, 255, 255)',
-    secret: true,
   },
 ];

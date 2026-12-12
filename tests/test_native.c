@@ -183,6 +183,16 @@ int main(void) {
   apply_theme(0);
   load_settings();
   assert(theme_index == 2 && bg.r == 248 && textc.r == 20);
+  const int *theme_options = NULL;
+  opt_section = OPT_SEC_THEME;
+  assert(opt_current_list(&theme_options) == 6);
+  assert(theme_options[0] == 1000 + THEME_CONSOLE_BLADE && theme_options[4] == 1000);
+  opt_section = OPT_SEC_ROOT;
+  apply_theme(THEME_CONSOLE_BLADE);
+  step_theme_group(1);
+  assert(ui_style == KP_STYLE_HIFI);
+  step_classic_color(1);
+  assert(theme_index == 3 && ui_style == KP_STYLE_ORIGINAL);
   FILE *old_settings = fopen("settings.cfg", "w");
   assert(old_settings);
   fputs("KPLAYER_SETTINGS 2\nfit 0\nloop 0\nrate 1.00\n", old_settings);

@@ -1357,22 +1357,28 @@ static const KpTheme themes[] = {
   {"Retrô Game Boy",   {155,188,15,255}, {139,172,15,255}, {122,156,16,255}, {15,56,15,255},    {40,86,36,255},    {15,56,15,255},    {48,98,48,255},    KP_STYLE_ORIGINAL, {155,188,15,255}},
   {"Oceano Profundo",  {7,19,32,255},    {12,31,52,255},   {20,46,74,255},   {240,249,255,255}, {158,192,220,255}, {56,189,248,255},  {114,150,180,255}, KP_STYLE_ORIGINAL, {7,19,32,255}},
   {"Console Blade",    {12,14,19,255},   {21,25,34,255},   {28,33,45,255},   {244,246,250,255}, {143,153,173,255}, {29,185,84,255},   {100,110,130,255}, KP_STYLE_BLADE,    {5,17,9,255}},
-  /* Secret themes unlocked via UP, UP, DOWN, DOWN, L1, R1. */
   {"Hi-Fi Deck",       {19,18,16,255},   {28,26,23,255},   {37,34,30,255},   {245,239,228,255}, {163,154,140,255}, {245,158,11,255},  {122,113,100,255}, KP_STYLE_HIFI,     {20,13,2,255}},
   {"Editorial Claro",  {243,241,235,255},{255,255,255,255},{233,229,220,255},{18,21,28,255},    {91,98,112,255},   {37,99,235,255},   {120,128,142,255}, KP_STYLE_EDITORIAL,{255,255,255,255}},
   {"Cinema Glass",     {8,8,12,255},     {20,20,28,255},   {32,32,44,255},   {248,247,250,255}, {167,163,180,255}, {225,29,72,255},   {120,116,136,255}, KP_STYLE_CINEMA,   {255,255,255,255}}
 };
 #define THEME_COUNT ((int)(sizeof(themes) / sizeof(themes[0])))
 #define THEME_CONSOLE_BLADE 14
-#define PUBLIC_THEME_COUNT 15
-static bool secret_themes_unlocked = false;
-static int visible_theme_count(void) {
-  return secret_themes_unlocked ? THEME_COUNT : PUBLIC_THEME_COUNT;
-}
+#define CLASSIC_COLOR_COUNT THEME_CONSOLE_BLADE
+static const int theme_groups[] = {14, 15, 16, 17, 0};
+#define THEME_GROUP_COUNT ((int)(sizeof(theme_groups) / sizeof(theme_groups[0])))
+static int classic_color;
 static int theme_index;
+static int theme_group_index(void) {
+  return theme_index < CLASSIC_COLOR_COUNT ? THEME_GROUP_COUNT - 1 : theme_index - THEME_CONSOLE_BLADE;
+}
+static const char *theme_group_name(int index) {
+  if (index < CLASSIC_COLOR_COUNT) return tr("Clássico");
+  if (index == THEME_CONSOLE_BLADE) return tr("Console Blade • Tema Oficial");
+  return tr(themes[index].name);
+}
 static void apply_theme(int index) {
-  int max_t = visible_theme_count();
-  if (index < 0 || index >= max_t) index = THEME_CONSOLE_BLADE;
+  if (index < 0 || index >= THEME_COUNT) index = THEME_CONSOLE_BLADE;
+  if (index < CLASSIC_COLOR_COUNT) classic_color = index;
   theme_index = index;
   kp_sprite_palette = (index == 16) ? 2 : index;
   const KpTheme *t = &themes[index];
@@ -1380,6 +1386,14 @@ static void apply_theme(int index) {
   textc = t->text; muted = t->secondary; accent = t->highlight; dim = t->subdued;
   ui_style = t->style;
   accent_fg = t->fg_on_accent;
+}
+static void step_theme_group(int step) {
+  int group = (theme_group_index() + step + THEME_GROUP_COUNT) % THEME_GROUP_COUNT;
+  int index = theme_groups[group];
+  apply_theme(index == 0 ? classic_color : index);
+}
+static void step_classic_color(int step) {
+  apply_theme((classic_color + step + CLASSIC_COLOR_COUNT) % CLASSIC_COLOR_COUNT);
 }
 static void save_settings(void);
 static int kp_sys_inject_run(const char *cmd, const char *arg);
@@ -1807,12 +1821,11 @@ static int opt_current_list(const int **out_ids) {
     *out_ids = opt_screensaver_ids;
     return OPT_SCREENSAVER_COUNT;
   case OPT_SEC_THEME: {
-    static int opt_theme_ids[THEME_COUNT + 1];
-    int vc = visible_theme_count();
-    for (int i = 0; i < vc; i++) opt_theme_ids[i] = 1000 + i;
-    opt_theme_ids[vc] = -99;
+    static int opt_theme_ids[THEME_GROUP_COUNT + 1];
+    for (int i = 0; i < THEME_GROUP_COUNT; i++) opt_theme_ids[i] = 1000 + theme_groups[i];
+    opt_theme_ids[THEME_GROUP_COUNT] = -99;
     *out_ids = opt_theme_ids;
-    return vc + 1;
+    return THEME_GROUP_COUNT + 1;
   }
   default:
     *out_ids = opt_root_ids;
@@ -1840,7 +1853,7 @@ static void opt_enter_section(int sec) {
 
 static const char *opt_label_for(int id) {
   if (id >= 1000 && id < 1000 + THEME_COUNT)
-    return tr(themes[id - 1000].name);
+    return theme_group_name(id - 1000);
   switch (id) {
   case 0: return tr("Velocidade");
   case 1: return tr("Formato da imagem");
@@ -1915,8 +1928,8 @@ static void opt_value_for(int id, char *value, size_t cap) {
   value[0] = 0;
   if (id >= 1000 && id < 1000 + THEME_COUNT) {
     int tidx = id - 1000;
-    if (tidx >= PUBLIC_THEME_COUNT)
-      snprintf(value, cap, "%s", tidx == theme_index ? "Ativo • NOVA UI" : "NOVA UI");
+    if (tidx == 0)
+      snprintf(value, cap, "‹ %s ›", tr(themes[classic_color].name));
     else if (tidx == theme_index)
       snprintf(value, cap, "%s", "Ativo");
     return;
@@ -1960,7 +1973,7 @@ static void opt_value_for(int id, char *value, size_t cap) {
     value[0] = 0; /* Only "Sair", nothing extra */
     break;
   case 9:
-    snprintf(value, cap, "%s ›", tr(themes[theme_index].name));
+    snprintf(value, cap, "%s ›", theme_group_name(theme_index));
     break;
   case 11:
     snprintf(value, cap, "%s", tr(network_location_enabled ? "Ativada" : "Desativada"));
@@ -2169,7 +2182,7 @@ static void draw_options(void) {
     sec_sub = tr("Visualizadores estilo WMP, relógio/data/clima e letras (.LRC) ao tocar música/rádio");
   } else if (opt_section == OPT_SEC_THEME) {
     sec_title = tr("Tema");
-    sec_sub = tr("Escolha o visual do K PLAYER • B aplicar • A voltar");
+    sec_sub = tr("← → Cor do Clássico • B aplicar • A voltar");
   }
   label(sec_title, 24, 42, 23, textc, 580);
   label(sec_sub, 24, 71, 12, muted, 592);
@@ -2307,7 +2320,7 @@ static void draw_options(void) {
       centered("A", 36, y + 12, 25, 14, focus ? bg : accent);
       text_x = 70;
     } else if (id >= 1000 && id < 1000 + THEME_COUNT) {
-      int tidx = id - 1000;
+      int tidx = id == 1000 ? classic_color : id - 1000;
       bool is_light = (tidx == 2 || tidx == 3 || tidx == 12 || tidx == 16);
       SDL_Color dot_c = is_light ? themes[tidx].background : themes[tidx].highlight;
       fill_circle(48, y + 20, 8, dot_c);
@@ -2349,7 +2362,7 @@ static void cycle_track(bool subtitle, int dir) {
 }
 static void change_option(int dir) {
   if (option >= 1000 && option < 1000 + THEME_COUNT) {
-    apply_theme(option - 1000);
+    apply_theme(option == 1000 ? classic_color : option - 1000);
     save_settings();
     return;
   }
@@ -2401,8 +2414,7 @@ static void change_option(int dir) {
     running = 0;
     break;
   case 9: {
-    int vc = visible_theme_count();
-    apply_theme((theme_index + dir + vc) % vc);
+    step_theme_group(dir);
     save_settings();
     break;
   }
@@ -2787,38 +2799,6 @@ static void key(SDL_Keycode k, bool repeat) {
   }
   if (!repeat || k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT)
     sfx_play_for_key(k);
-  /* Secret unlock code: UP, UP, DOWN, DOWN, L1 (q), R1 (e) */
-  if (!repeat) {
-    static SDL_Keycode kp_secret_buf[6];
-    static int kp_secret_len = 0;
-    static uint32_t kp_secret_last = 0;
-    uint32_t now_ms_t = SDL_GetTicks();
-    if (now_ms_t - kp_secret_last > 5000u) kp_secret_len = 0;
-    kp_secret_last = now_ms_t;
-    if (kp_secret_len < 6) {
-      kp_secret_buf[kp_secret_len++] = k;
-    } else {
-      memmove(kp_secret_buf, kp_secret_buf + 1, 5 * sizeof(SDL_Keycode));
-      kp_secret_buf[5] = k;
-    }
-    if (kp_secret_len == 6 &&
-        kp_secret_buf[0] == SDLK_UP && kp_secret_buf[1] == SDLK_UP &&
-        kp_secret_buf[2] == SDLK_DOWN && kp_secret_buf[3] == SDLK_DOWN &&
-        kp_secret_buf[4] == SDLK_q && kp_secret_buf[5] == SDLK_e) {
-      kp_secret_len = 0;
-      if (!secret_themes_unlocked) {
-        secret_themes_unlocked = true;
-        save_settings();
-        sfx_play(SFX_CONFIRM);
-        notify("4 novos temas liberados em Opções › Tema!");
-      } else {
-        sfx_play(SFX_CONFIRM);
-        notify("Temas especiais já liberados em Opções › Tema");
-      }
-      menu_dirty = true;
-      return;
-    }
-  }
   if (radio_play_is_busy()) {
     if (mode == 8 && !repeat) { iptv_key(k); return; }
     if (mode == 7 && k != SDLK_ESCAPE && k != SDLK_F1 && k != SDLK_TAB)
@@ -2848,25 +2828,26 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (mode == 5) {
-    int vc = visible_theme_count();
     if (k == SDLK_UP || k == SDLK_DOWN)
       welcome_focus = 1 - welcome_focus;
     else if (k == SDLK_LEFT) {
       if (welcome_focus == 0)
         language = (language + LANGUAGE_COUNT - 1) % LANGUAGE_COUNT;
       else
-        apply_theme((theme_index + vc - 1) % vc);
+        step_theme_group(-1);
     } else if (k == SDLK_RIGHT) {
       if (welcome_focus == 0)
         language = (language + 1) % LANGUAGE_COUNT;
       else
-        apply_theme((theme_index + 1) % vc);
+        step_theme_group(1);
     } else if (k == SDLK_PAGEUP) {
       welcome_focus = 1;
-      apply_theme((theme_index + vc - 1) % vc);
+      if (theme_index < CLASSIC_COLOR_COUNT) step_classic_color(-1);
+      else step_theme_group(-1);
     } else if (k == SDLK_PAGEDOWN) {
       welcome_focus = 1;
-      apply_theme((theme_index + 1) % vc);
+      if (theme_index < CLASSIC_COLOR_COUNT) step_classic_color(1);
+      else step_theme_group(1);
     } else if (k == SDLK_m && !repeat)
       open_terms(5);
     else if ((k == SDLK_RETURN || k == SDLK_SPACE) && !repeat)
@@ -2985,7 +2966,10 @@ static void key(SDL_Keycode k, bool repeat) {
       opt_cursor = (opt_cursor + 1) % cnt;
       opt_sync_option_id();
     } else if (k == SDLK_LEFT) {
-      if (option == 0 || option == 1 || option == 2 || option == 3 ||
+      if (opt_section == OPT_SEC_THEME && option == 1000) {
+        step_classic_color(-1);
+        save_settings();
+      } else if (option == 0 || option == 1 || option == 2 || option == 3 ||
           option == 4 || option == 5 || option == 9 || option == 11 ||
           option == 12 || option == 15 || option == 16 || option == 18 ||
           option == 24 || option == 26 || option == 27 || option == 28 ||
@@ -2994,7 +2978,10 @@ static void key(SDL_Keycode k, bool repeat) {
           option == 81 || option == 88)
         change_option(-1);
     } else if (k == SDLK_RIGHT) {
-      if (option == 0 || option == 1 || option == 2 || option == 3 ||
+      if (opt_section == OPT_SEC_THEME && option == 1000) {
+        step_classic_color(1);
+        save_settings();
+      } else if (option == 0 || option == 1 || option == 2 || option == 3 ||
           option == 4 || option == 5 || option == 9 || option == 11 ||
           option == 12 || option == 15 || option == 16 || option == 18 ||
           option == 24 || option == 26 || option == 27 || option == 28 ||
@@ -3005,7 +2992,7 @@ static void key(SDL_Keycode k, bool repeat) {
     } else if (k == SDLK_RETURN && !repeat) {
       if (opt_section == OPT_SEC_ROOT && option == 9) {
         opt_enter_section(OPT_SEC_THEME);
-        opt_cursor = theme_index;
+        opt_cursor = theme_group_index();
         opt_sync_option_id();
       } else {
         change_option(1);
@@ -3402,7 +3389,7 @@ static void save_settings(void) {
           seen_version[0] ? seen_version : "-", ui_sfx_enabled ? 1 : 0,
           bg_audio_preview ? 1 : 0, adult_section_unlocked ? 1 : 0,
           sleep_action, kp_hw_brightness_pct, adult_pin_enabled ? 1 : 0,
-          (unsigned long long)adult_pin_hash, secret_themes_unlocked ? 1 : 0);
+          (unsigned long long)adult_pin_hash, 0);
   if (fclose(f) == 0)
     rename("settings.tmp", "settings.cfg");
 }
@@ -3421,7 +3408,7 @@ static void load_settings(void) {
                                 saved_ss_lyrics = 1, saved_ui_sfx = 1,
                                 saved_bg_audio = 0, saved_adult_18 = 0,
                                 saved_sleep_act = 0, saved_brightness = 100,
-                                saved_pin_on = 0, saved_secret_themes = 0;
+                                saved_pin_on = 0;
   unsigned long long saved_pin_h = 0;
   float r;
   bool valid = false;
@@ -3448,7 +3435,6 @@ static void load_settings(void) {
       if (valid && fscanf(f, "\nbrightness %d", &saved_brightness) != 1) saved_brightness = 100;
       if (valid && fscanf(f, "\nadult_pin_on %d", &saved_pin_on) != 1) saved_pin_on = 0;
       if (valid && fscanf(f, "\nadult_pin_h %llu", &saved_pin_h) != 1) saved_pin_h = 0;
-      if (valid && fscanf(f, "\nsecret_themes %d", &saved_secret_themes) != 1) saved_secret_themes = 0;
     } else
       valid = sscanf(line, "%d %d %d %f", &legacy_setting, &ft, &loop, &r) == 4;
   }
@@ -3473,7 +3459,6 @@ static void load_settings(void) {
     kp_hw_set_brightness_pct(saved_brightness);
     adult_pin_enabled = saved_pin_on == 1;
     adult_pin_hash = (uint64_t)saved_pin_h;
-    secret_themes_unlocked = (saved_secret_themes == 1) || (saved_theme >= PUBLIC_THEME_COUNT);
     if (saved_seen[0] && strcmp(saved_seen, "-") != 0)
       snprintf(seen_version, sizeof(seen_version), "%.31s", saved_seen);
     else
