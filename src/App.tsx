@@ -63,7 +63,7 @@ import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScr
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
-import { BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_YOUTUBE_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import { BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
 import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
 import { YouTubeScreen } from './components/YouTubeScreen';
 import { BootSplashScreen, type BootPreloadStatus } from './components/BootSplashScreen';
@@ -456,6 +456,14 @@ export default function App() {
   const optionsRef = useRef<OptionsMenuHandle | null>(null);
   const weatherRef = useRef<WeatherScreenHandle | null>(null);
   const podcastRef = useRef<PodcastScreenHandle | null>(null);
+  const openPodcastPlayerOnMountRef = useRef(false);
+
+  useEffect(() => {
+    if (screen === 'podcast' && openPodcastPlayerOnMountRef.current) {
+      openPodcastPlayerOnMountRef.current = false;
+      podcastRef.current?.openPlayer();
+    }
+  }, [screen]);
 
   const [activeTrack, setActiveTrack] = useState<MediaTrack | null>(() => tracks[0] ?? null);
   const [activeRadio, setActiveRadio] = useState<RadioStation | null>(null);
@@ -1824,10 +1832,6 @@ export default function App() {
       }
       if (blade && focus === BLADE_FOOTBALL_INDEX) {
         setScreen('football');
-        return;
-      }
-      if (blade && focus === BLADE_YOUTUBE_INDEX) {
-        setScreen('youtube');
         return;
       }
       const safe = blade && focus > BLADE_PODCAST_INDEX ? focus - 1 : focus;
@@ -3622,6 +3626,7 @@ export default function App() {
                         playUiSfx('confirm');
                         if (activeVideoSrc) setScreen('video');
                         else if (activeTrack?.id.startsWith('podcast-')) {
+                          openPodcastPlayerOnMountRef.current = true;
                           setPodcastReturn('home');
                           setScreen('podcast');
                         } else setScreen(activeRadio ? 'radio' : 'music');
@@ -5152,7 +5157,15 @@ export default function App() {
                 onBack={() => setScreen(podcastReturn)}
                 activeEpisode={
                   !activeVideoSrc && activeTrack?.id.startsWith('podcast-')
-                    ? { id: activeTrack.id, title: activeTrack.title, show: activeTrack.album, paused: isPaused }
+                    ? {
+                        id: activeTrack.id,
+                        title: activeTrack.title,
+                        show: activeTrack.album,
+                        artist: activeTrack.artist,
+                        artwork: activeTrack.coverUrl,
+                        url: activeTrack.url,
+                        paused: isPaused,
+                      }
                     : null
                 }
                 currentMs={currentMs}

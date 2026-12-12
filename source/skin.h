@@ -71,10 +71,12 @@ typedef struct {
   SDL_Texture *image;
   int image_width, image_height;
   int slide;
+  int slide_count;
 } HomePoster;
 static void home_poster_data(HomePoster *poster);
 static void refresh_video_texture(void);
 static bool home_layout_inverted;
+static int home_top_focus;
 static char menu_search[64];
 static bool menu_search_kb;
 static void draw_menu_search_keyboard(void);
@@ -323,6 +325,16 @@ static void draw_home_poster_text(int x, int y, int w, int h) {
   label(poster.tag, tx + tag_offset, top, 17, accent, text_width - tag_offset);
   int lines = wrapped(poster.heading, tx, top + 25, text_width, 23, 25, 2, (SDL_Color){244, 246, 250, 255});
   wrapped(poster.subtitle, tx, top + 30 + lines * 25, text_width, 17, 18, 2, (SDL_Color){210, 216, 228, 255});
+  if (poster.slide_count > 1) {
+    int dots = poster.slide_count > 8 ? 8 : poster.slide_count;
+    int active_dot = poster.slide % dots;
+    int dx_start = x + w - 16 - dots * 11;
+    int dy = y + h - 14;
+    for (int d = 0; d < dots; d++) {
+      if (d == active_dot) rounded(dx_start + d * 11, dy - 2, 12, 5, 2, accent);
+      else fill_circle(dx_start + d * 11 + (d > active_dot ? 7 : 3), dy, 2, (SDL_Color){255, 255, 255, 130});
+    }
+  }
 }
 
 static void draw_home_redesigned(void) {
@@ -333,14 +345,13 @@ static void draw_home_redesigned(void) {
   const char *hub_names[HOME_BLADE_COUNT] = {
       tr("Músicas"),     tr("Vídeos"),   tr("Rádio Online"), "IPTV",
       tr("Notícias"),    tr("Casa Smart"), tr("Arquivos"),   tr("Clima"),
-      tr("Transferir via Wi-Fi"), tr("Opções"), tr("Podcasts"), tr("Placar da Bola"),
-      "YouTube"};
+      tr("Transferir via Wi-Fi"), tr("Opções"), tr("Podcasts"), tr("Placar da Bola")};
   const char *hub_subs[HOME_BLADE_COUNT] = {
       tr("FLAC • MP3 • Letras"),   tr("MP4 • MKV • Legendas"),
       tr("Estações ao vivo"),      "Saimo TV • IPTV-Org",
       tr("Manchetes do dia"),      tr("Tuya • Luzes & Tomadas"),
       tr("Raiz • Editor • 7-Zip"), "Open-Meteo", tr("Arquivos"), tr("Sistema"),
-      tr("Feeds e episódios"),     tr("Jogos ao vivo"), tr("Vídeos online")};
+      tr("Feeds e episódios"),     tr("Jogos ao vivo")};
 
   bool blade = ui_style == KP_STYLE_BLADE;
   int count = blade ? HOME_BLADE_COUNT : HOME_HUB_COUNT;
@@ -399,12 +410,21 @@ static void draw_home_redesigned(void) {
                            ? (SDL_Color){18, 22, 32, 255}
                            : mix(bg, panel, 0.90f);
   rounded_gradient(hx, hy, hw, hh, r, hero_top, hero_bot);
-  rounded_outline(hx, hy, hw, hh, r, hairline());
+  if (blade && home_top_focus == 1) {
+    rounded_outline(hx, hy, hw, hh, r, accent);
+    rounded_outline(hx + 1, hy + 1, hw - 2, hh - 2, r - 1, accent);
+  } else {
+    rounded_outline(hx, hy, hw, hh, r, hairline());
+  }
   draw_home_poster_text(hx, hy, hw, hh);
 
   /* Right Now Playing Card */
   int nx = hx + hw + 10, ny = hy, nw = W - nx - 14, nh = hh;
   panel_card(nx, ny, nw, nh, r);
+  if (blade && home_top_focus == 2) {
+    rounded_outline(nx, ny, nw, nh, r, accent);
+    rounded_outline(nx + 1, ny + 1, nw - 2, nh - 2, r - 1, accent);
+  }
   bool mini_video = blade && active && !playing_audio && !playing_radio;
   if (mini_video) {
     int vx = nx + 8, vy = ny + 8, vw = nw - 16, vh = nh - 48;
@@ -476,7 +496,7 @@ static void draw_home_redesigned(void) {
     int row = blade ? (tile - first) / HOME_BLADE_COLUMNS : tile / HOME_HUB_COLUMNS;
     int tx = 14 + col * (gw + gap);
     int ty = tile_top + row * (gh + gap) + slide_y;
-    bool foc = (tile == fi);
+    bool foc = (tile == fi) && (!blade || home_top_focus == 0);
     if (foc) {
       rounded(tx, ty, gw, gh, r, accent);
     } else {
@@ -597,10 +617,6 @@ static void draw_home_redesigned(void) {
         rounded_outline(ix + 25, iy + 7, 7, 9, 3, ic);
         rect(ix + 16, iy + 20, 4, 7, ic);
         rounded(ix + 10, iy + 27, 16, 4, 2, ic);
-      } else if (i == HOME_YOUTUBE_ITEM) {
-        /* SquarePlay (YouTube) */
-        rounded_outline(ix + 2, iy + 6, 32, 24, 6, ic);
-        triangle(ix + 14, iy + 11, 14, ic);
       }
     } else {
       icon(i == 6 ? 2 : (i == 1 || i == 3) ? 1 : 0, ix, iy, icon_size, ic);

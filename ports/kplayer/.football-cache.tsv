@@ -1,9 +1,12 @@
-Spanish LALIGA	Levante	3 - 2	Alavés	90'+3'	Estadi Ciutat de València	401882771	esp.1	in|EU	Gols: 5' P. Ratkov, 18' P. Ratkov • Posse 42.6% x 57.4% • No gol 4 x 3 • Escanteios 2 x 2
-Italian Serie A	Cagliari	0 - 0	Venezia	INT	Unipol Domus	401874820	ita.1	in|EU	Posse 56.8% x 43.2% • No gol 2 x 1 • Escanteios 4 x 4
-German Bundesliga	Dortmund	1 - 0	Augsburg	23'	Signal Iduna Park	401884709	ger.1	in|EU	Gols: 17' J. Bah • Posse 58.7% x 41.3% • No gol 0 x 0 • Escanteios 5 x 0
-German Bundesliga	Cologne	1 - 0	RB Leipzig	23'	RheinEnergieStadion	401884703	ger.1	in|EU	Gols: 5' M. Moore • Posse 33.9% x 66.1% • No gol 1 x 1 • Escanteios 3 x 3
-German Bundesliga	Paderborn	0 - 0	Elversberg	23'	Home Deluxe Arena	401884701	ger.1	in|EU	Posse 53.1% x 46.9% • No gol 0 x 1 • Escanteios 0 x 3
-German Bundesliga	Stuttgart	0 - 0	Union Berlin	22'	MHPArena	401884708	ger.1	in|EU	Posse 61.9% x 38.1% • No gol 1 x 0 • Escanteios 1 x 0
+English Premier League	Fulham	0 - 2	Brentford	30'	Craven Cottage	401879206	eng.1	in|EU	Gols: 5' J. Anthony, 12' K. Lewis-Potter • Posse 42.4% x 57.6% • No gol 0 x 3 • Escanteios 1 x 0
+English Premier League	Ipswich	0 - 3	Newcastle	30'	Portman Road	401878744	eng.1	in|EU	Gols: 1' M. Fernandez-Pardo, 7' M. Fernandez-Pardo • Posse 53.1% x 46.9% • No gol 0 x 3 • Escanteios 2 x 2
+English Premier League	Liverpool	0 - 0	Leeds	30'	Anfield	401878743	eng.1	in|EU	Posse 47% x 53% • No gol 1 x 0 • Escanteios 2 x 0
+Spanish LALIGA	Villarreal	0 - 0	Rayo	15'	Estadio de la Cerámica	401882767	esp.1	in|EU	Posse 67.2% x 32.8% • No gol 0 x 0 • Escanteios 3 x 0
+Italian Serie A	Cagliari	0 - 0	Venezia	75'	Unipol Domus	401874820	ita.1	in|EU	Posse 54.5% x 45.5% • No gol 3 x 1 • Escanteios 5 x 6
+German Bundesliga	Dortmund	4 - 0	Augsburg	INT	Signal Iduna Park	401884709	ger.1	in|EU	Gols: 17' J. Bah, 27' F. Silva • Posse 59.8% x 40.2% • No gol 5 x 0 • Escanteios 9 x 1
+German Bundesliga	Cologne	3 - 1	RB Leipzig	INT	RheinEnergieStadion	401884703	ger.1	in|EU	Gols: 5' M. Moore, 32' M. Moore • Posse 34% x 66% • No gol 3 x 2 • Escanteios 3 x 5
+German Bundesliga	Paderborn	0 - 2	Elversberg	INT	Home Deluxe Arena	401884701	ger.1	in|EU	Gols: 43' L. Petkov, 45'+1' F. Onyeka • Posse 46.8% x 53.2% • No gol 0 x 5 • Escanteios 0 x 6
+German Bundesliga	Stuttgart	1 - 0	Union Berlin	INT	MHPArena	401884708	ger.1	in|EU	Gols: 37' C. Führich • Posse 62.5% x 37.5% • No gol 3 x 0 • Escanteios 2 x 2
 Brazilian Serie A	Athletico-PR	1 - 1	São Paulo	FIM	Arena da Baixada	401841338	bra.1	post|BR	Gols: 22' K. Vargas, 36' G. Benavídez • Posse 45.7% x 54.3% • No gol 5 x 2 • Escanteios 1 x 3
 Brazilian Serie A	Bahia	2 - 1	Atlético-MG	FIM	Arena Fonte Nova	401841339	bra.1	post|BR	Gols: 2' M. Sanabria, 34' R. Lodi • Posse 47% x 53% • No gol 2 x 4 • Escanteios 7 x 4
 Brazilian Serie A	Cruzeiro	3 - 2	Internacional	FIM	Estadio Mineirão	401841340	bra.1	post|BR	Gols: 24' Alerrando, 60' G. Rojas • Posse 62.1% x 37.9% • No gol 5 x 4 • Escanteios 4 x 10
@@ -17,6 +20,7 @@ Brazilian Serie A	Vasco	3 - 0	Vitória	FIM	Estádio São Januário	401841342	bra
 Brazilian Serie B	Fortaleza	2 - 0	Criciúma	FIM	Arena Castelão	401912709	bra.2	post|BR	Gols: 27' M. dos Santos, 45'+4' L. Gazal • Posse 42.7% x 57.3% • No gol 5 x 1 • Escanteios 2 x 8
 CONMEBOL Libertadores	Palmeiras	1 - 0	Estudiantes	FIM	Estadio Centenario	401912519	conmebol.libertadores	post|BR	Gols: 52' R. Sosa • Posse 54.5% x 45.5% • No gol 4 x 3 • Escanteios 2 x 5
 CONMEBOL Sudamericana	Atlético-MG	0 - 2	Boca	FIM	Metropolitano Roberto Meléndez	401913961	conmebol.sudamericana	post|BR	Gols: 16' S. Ascacibar, 48' M. Merentiel • Posse 43.3% x 56.7% • No gol 2 x 7 • Escanteios 4 x 4
+Spanish LALIGA	Levante	3 - 3	Alavés	FIM	Estadi Ciutat de València	401882771	esp.1	post|EU	Gols: 5' P. Ratkov, 18' P. Ratkov • Posse 43.1% x 56.9% • No gol 5 x 4 • Escanteios 2 x 2
 UEFA Champions League	Betis	0 - 0	Como	FIM	Estadio La Cartuja	401915283	uefa.champions	post|EU	Posse 43.5% x 56.5% • No gol 0 x 3 • Escanteios 6 x 5
 UEFA Champions League	S Bratislava	0 - 3	Shakhtar	FIM	Národny Futbalovy Stadión	401915282	uefa.champions	post|EU	Gols: 4' A. Santana, 55' M. Gomes • Posse 30.6% x 69.4% • No gol 1 x 7 • Escanteios 3 x 4
 UEFA Champions League	Arsenal	2 - 4	Real Madrid	FIM	Emirates Stadium	401915367	uefa.champions	post|EU	Gols: 2' K. Mbappé, 4' Y. Diomande • Posse 50.1% x 49.9% • No gol 3 x 6 • Escanteios 9 x 4
@@ -26,11 +30,7 @@ UEFA Champions League	Lens	4 - 0	Bodo/Glimt	FIM	Stade Bollaert-Delelis	401915370
 UEFA Champions League	Liverpool	1 - 2	FC Porto	FIM	Anfield	401915369	uefa.champions	post|EU	Gols: 60' F. Wirtz, 80' Pepê • Posse 58.8% x 41.2% • No gol 7 x 3 • Escanteios 8 x 3
 UEFA Champions League	PSV	1 - 1	Atlético	FIM	Philips Stadion	401915366	uefa.champions	post|EU	Gols: 20' A. Grimaldo, 85' R. Pepi • Posse 53.2% x 46.8% • No gol 2 x 5 • Escanteios 3 x 4
 UEFA Champions League	Stuttgart	0 - 1	Lille	FIM	MHPArena	401915365	uefa.champions	post|EU	Gols: 3' A. Ueda • Posse 56.1% x 43.9% • No gol 0 x 5 • Escanteios 9 x 3
-English Premier League	Fulham	- : -	Brentford	Agendado	Craven Cottage	401879206	eng.1	pre|EU	Posse 0% x 0% • No gol 0 x 0 • Escanteios 0 x 0
-English Premier League	Ipswich	- : -	Newcastle	Agendado	Portman Road	401878744	eng.1	pre|EU	Posse 0% x 0% • No gol 0 x 0 • Escanteios 0 x 0
-English Premier League	Liverpool	- : -	Leeds	Agendado	Anfield	401878743	eng.1	pre|EU	Posse 0% x 0% • No gol 0 x 0 • Escanteios 0 x 0
 English Premier League	Man City	- : -	Chelsea	Agendado	Etihad Stadium	401878742	eng.1	pre|EU	B para estatísticas, eventos e escalações
-Spanish LALIGA	Villarreal	- : -	Rayo	Agendado	Estadio de la Cerámica	401882767	esp.1	pre|EU	Posse 0% x 0% • No gol 0 x 0 • Escanteios 0 x 0
 Spanish LALIGA	Málaga	- : -	Barcelona	Agendado	La Rosaleda	401882770	esp.1	pre|EU	B para estatísticas, eventos e escalações
 Spanish LALIGA	Betis	- : -	Racing	Agendado	Estadio La Cartuja	401882775	esp.1	pre|EU	B para estatísticas, eventos e escalações
 Italian Serie A	Lecce	- : -	Sassuolo	Agendado	Via Del Mare	401874982	ita.1	pre|EU	B para estatísticas, eventos e escalações

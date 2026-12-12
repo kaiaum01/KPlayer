@@ -460,8 +460,9 @@ int main(void) {
   assert(mode == PODCAST_MODE && podcast_return_mode == 3);
   key(SDLK_BACKSPACE, false);
   assert(mode == 3);
-  /* v3.0.4: Verify all 13 Console Blade tiles are unique (no duplicate Podcasts; Placar da Bola at 11, YouTube at 12) */
+  /* v3.0.4: Verify all 12 Console Blade tiles are unique (YouTube temporarily hidden; Podcasts at 3, Placar da Bola at 11) */
   {
+    assert(HOME_BLADE_COUNT == 12);
     int seen[HOME_BLADE_COUNT] = {0};
     for (int t = 0; t < HOME_BLADE_COUNT; t++) {
       int item = blade_hub_item(t);
@@ -471,7 +472,41 @@ int main(void) {
     }
     assert(blade_hub_item(3) == HOME_PODCAST_ITEM);
     assert(blade_hub_item(11) == HOME_FOOTBALL_ITEM);
-    assert(blade_hub_item(12) == HOME_YOUTUBE_ITEM);
+  }
+  /* v3.0.4: Verify clickable/focusable Banner cycling and Mini-player returning to Podcast Episode Player */
+  {
+    HomePoster p1 = {0}, p2 = {0};
+    home_poster_manual_offset = 0;
+    home_poster_data(&p1);
+    assert(p1.slide_count >= 4);
+    home_poster_next_slide();
+    home_poster_data(&p2);
+    assert(p2.slide != p1.slide);
+
+    mode = 3;
+    dash_focus = 0;
+    home_top_focus = 0;
+    key(SDLK_UP, false);
+    assert(home_top_focus == 1);
+    key(SDLK_RIGHT, false);
+    assert(home_top_focus == 2);
+    key(SDLK_DOWN, false);
+    assert(home_top_focus == 0);
+
+    active = true;
+    playing_podcast = true;
+    playing_radio = false;
+    playing_audio = true;
+    podcast_player_open = false;
+    home_top_focus = 2;
+    key(SDLK_RETURN, false);
+    assert(mode == PODCAST_MODE && podcast_player_open);
+    active = false;
+    playing_podcast = false;
+    playing_audio = false;
+    podcast_player_open = false;
+    home_top_focus = 0;
+    home_poster_manual_offset = 0;
   }
   mode = 1;
   active = true;

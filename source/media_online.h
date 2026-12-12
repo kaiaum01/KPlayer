@@ -197,6 +197,40 @@ static void podcast_step_episode(int delta) {
   podcast_play(&podcast_rows[next]);
 }
 
+static void podcast_mouse_down(int mx, int my) {
+  if (podcast_typing) return;
+  if (podcast_player_open) {
+    /* ← Episódios back button */
+    if (mx >= 20 && mx <= 138 && my >= 44 && my <= 70) {
+      podcast_player_open = false;
+      return;
+    }
+    /* Seek bar */
+    if (mx >= 86 && mx <= 554 && my >= 402 && my <= 428) {
+      long long len = duration_ms();
+      if (len > 0 && active && player) {
+        double ratio = fmax(0.0, fmin(1.0, (double)(mx - 86) / 468.0));
+        long long target = (long long)(ratio * (double)len);
+        seek_media(target - now_ms());
+      }
+      return;
+    }
+    /* Transport row centered at cx=320, cy=445 */
+    if (my >= 428 && my <= 468) {
+      if (mx >= 202 && mx <= 236) podcast_step_episode(-1);
+      else if (mx >= 252 && mx <= 290) seek_media(-10000);
+      else if (mx >= 300 && mx <= 340) toggle_pause();
+      else if (mx >= 350 && mx <= 388) seek_media(10000);
+      else if (mx >= 404 && mx <= 438) podcast_step_episode(1);
+    }
+    return;
+  }
+  /* Clicking mini-player bar in episode/show list reopens the full Episode Player */
+  if (playing_podcast && mx >= 16 && mx <= 624 && my >= 376 && my <= 466) {
+    podcast_player_open = true;
+  }
+}
+
 static const char *podcast_keys[] = {
     "1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm. _",
     ":/?&=%+#@~", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM.,_"};
@@ -375,6 +409,7 @@ static void draw_podcasts(void) {
       fill_circle(cx + 46, cy, 13, mix(elevated, textc, 0.06f));
       media_ui_skip(cx + 46, cy, true);
       play_disc(cx, cy, 17, on_air);
+      centered("B  Abrir player completo", px + 12, 434, pw - 24, 9, accent);
     } else {
       visualizer(px + 12, 367, pw - 24, 19, 16, on_air);
       rounded(px + 12, 397, pw - 24, 32, 6, accent);

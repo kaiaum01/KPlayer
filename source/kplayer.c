@@ -1370,14 +1370,14 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_PODCAST_ITEM HOME_HUB_COUNT
 #define HOME_FOOTBALL_ITEM (HOME_HUB_COUNT + 1)
 #define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 2)
-#define HOME_BLADE_COUNT (HOME_YOUTUBE_ITEM + 1)
+#define HOME_BLADE_COUNT (HOME_FOOTBALL_ITEM + 1)
 #define HOME_ORIGINAL_COLUMNS 5
 #define HOME_ORIGINAL_COUNT (2 * HOME_ORIGINAL_COLUMNS)
+static int home_top_focus = 0; /* 0 = grid tiles, 1 = banner, 2 = mini-player */
 static int blade_hub_item(int tile) {
   if (tile == 3) return HOME_PODCAST_ITEM;
   if (tile >= 4 && tile <= 10) return tile - 1;
   if (tile == 11) return HOME_FOOTBALL_ITEM;
-  if (tile == 12) return HOME_YOUTUBE_ITEM;
   return tile;
 }
 #include "skin.h"
@@ -1458,7 +1458,7 @@ static void football_open(void);
 #include "tuya.h"
 #include "file_manager.h"
 
-static void open_youtube_addon(void) {
+static void __attribute__((unused)) open_youtube_addon(void) {
   static const char *const launchers[] = {
     "../PilasTube.sh",
     "/roms/ports/PilasTube.sh",
@@ -1483,6 +1483,32 @@ static void open_youtube_addon(void) {
 #include "bg_miniplayer.h"
 #include "updater.h"
 #include "weather.h"
+static int home_poster_manual_offset = 0;
+static int home_poster_slide_count = 4;
+static void home_poster_next_slide(void) {
+  int total = home_poster_slide_count > 0 ? home_poster_slide_count : 1;
+  home_poster_manual_offset = (home_poster_manual_offset + 1) % total;
+  if (ui_sfx_enabled) sfx_play(SFX_MOVE);
+  ui_anim_kick(360);
+}
+static void home_open_active_player(void) {
+  if (active) {
+    if (playing_podcast) {
+      podcast_player_open = true;
+      mode = PODCAST_MODE;
+    } else if (playing_radio) {
+      mode = 7;
+    } else {
+      mode = playing_audio ? 4 : 1;
+    }
+  } else {
+    favorites_view = false;
+    menu_search[0] = 0;
+    menu_search_kb = false;
+    category = 1;
+    scan_automatic_media();
+  }
+}
 static void home_poster_data(HomePoster *poster) {
   const Uint32 rotation_ms = 300000u;
   static Uint32 refreshed_at, entered_at;
@@ -1505,15 +1531,39 @@ static void home_poster_data(HomePoster *poster) {
   char weather_title[96] = "", weather_sub[160] = "";
   bool have_weather = weather_home_hero_copy(weather_title, sizeof(weather_title),
                                               weather_sub, sizeof(weather_sub));
+  static const struct {
+    const char *tag;
+    const char *heading;
+    const char *subtitle;
+  } promos[] = {
+      {"PODCASTS", "Ouça seus episódios favoritos", "Player completo com progresso e saltos de ±10s"},
+      {"IPTV • SAIMO TV", "Canais brasileiros em destaque", "Saimo TV agora em primeiro com guia EPG ao vivo"},
+      {"PLACAR DA BOLA", "Resultados e jogos ao vivo", "Acompanhe partidas em tempo real direto no R36S"},
+  };
+  const int promo_count = (int)(sizeof(promos) / sizeof(promos[0]));
   int headlines = !news_stale && !preview_mode ? news_count : 0;
   if (headlines > 4) headlines = 4;
+  int total_slides = 1 + promo_count + headlines;
+  home_poster_slide_count = total_slides;
   kp_load_banner();
   poster->image = kp_banner_texture;
   poster->image_width = kp_banner_width;
   poster->image_height = kp_banner_height;
-  poster->slide = ((ticks - entered_at) / rotation_ms) % (1 + headlines);
-  if (poster->slide > 0) {
-    const NewsArticle *article = &news_articles[poster->slide - 1];
+  int auto_step = (int)((ticks - entered_at) / rotation_ms);
+  poster->slide = (auto_step + home_poster_manual_offset) % total_slides;
+  poster->slide_count = total_slides;
+  if (poster->slide == 0) {
+    snprintf(poster->tag, sizeof(poster->tag), "%s", have_weather ? weather_title : "K PLAYER");
+    snprintf(poster->heading, sizeof(poster->heading), "%s", greeting);
+    if (have_weather) snprintf(poster->subtitle, sizeof(poster->subtitle), "%s", weather_sub);
+    else snprintf(poster->subtitle, sizeof(poster->subtitle), "%s %s", tr("Seu som."), tr("Sua tela."));
+  } else if (poster->slide <= promo_count) {
+    int p = poster->slide - 1;
+    snprintf(poster->tag, sizeof(poster->tag), "%s", promos[p].tag);
+    snprintf(poster->heading, sizeof(poster->heading), "%s", tr(promos[p].heading));
+    snprintf(poster->subtitle, sizeof(poster->subtitle), "%s", tr(promos[p].subtitle));
+  } else {
+    const NewsArticle *article = &news_articles[poster->slide - 1 - promo_count];
     news_tex_frame_budget = 1;
     NewsTexSlot *thumb = news_get_thumb(article->image_path);
     if (thumb) {
@@ -1524,11 +1574,6 @@ static void home_poster_data(HomePoster *poster) {
     snprintf(poster->tag, sizeof(poster->tag), "%s", tr("Notícias"));
     snprintf(poster->heading, sizeof(poster->heading), "%s", article->title);
     snprintf(poster->subtitle, sizeof(poster->subtitle), "%s", article->source);
-  } else {
-    snprintf(poster->tag, sizeof(poster->tag), "%s", have_weather ? weather_title : "K PLAYER");
-    snprintf(poster->heading, sizeof(poster->heading), "%s", greeting);
-    if (have_weather) snprintf(poster->subtitle, sizeof(poster->subtitle), "%s", weather_sub);
-    else snprintf(poster->subtitle, sizeof(poster->subtitle), "%s %s", tr("Seu som."), tr("Sua tela."));
   }
 }
 #include "screensaver.h"
@@ -3069,6 +3114,25 @@ static void key(SDL_Keycode k, bool repeat) {
     if (ui_style != KP_STYLE_ORIGINAL) {
       dash_focus %= ui_style == KP_STYLE_BLADE ? HOME_BLADE_COUNT : HOME_HUB_COUNT;
       if (ui_style == KP_STYLE_BLADE) {
+        if (home_top_focus == 1 || home_top_focus == 2) {
+          if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+            home_top_focus = (home_top_focus == 1) ? 2 : 1;
+          } else if (k == SDLK_DOWN) {
+            home_top_focus = 0;
+          } else if (k == SDLK_RETURN && !repeat) {
+            if (home_top_focus == 1) home_poster_next_slide();
+            else home_open_active_player();
+          } else if (k == SDLK_SPACE && !repeat) {
+            weather_open(3);
+          } else if (k == SDLK_TAB && !repeat && active) {
+            toggle_pause();
+          } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
+            home_open_active_player();
+          } else if (k == SDLK_m && !repeat) {
+            open_options();
+          }
+          return;
+        }
         int row = dash_focus / HOME_BLADE_COLUMNS;
         int column = dash_focus % HOME_BLADE_COLUMNS;
         if (k == SDLK_LEFT || k == SDLK_RIGHT) {
@@ -3077,10 +3141,18 @@ static void key(SDL_Keycode k, bool repeat) {
           int row_size = HOME_BLADE_COUNT - row_start;
           if (row_size > HOME_BLADE_COLUMNS) row_size = HOME_BLADE_COLUMNS;
           dash_focus = row_start + (column + step + row_size) % row_size;
-        } else if (k == SDLK_UP || k == SDLK_DOWN) {
+        } else if (k == SDLK_UP) {
+          if (row == 0) {
+            home_top_focus = (column < 2) ? 1 : 2;
+            return;
+          }
           int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
-          int step = k == SDLK_UP ? -1 : 1;
-          int next_row = (row + step + row_count) % row_count;
+          int next_row = (row - 1 + row_count) % row_count;
+          int next = next_row * HOME_BLADE_COLUMNS + column;
+          dash_focus = next < HOME_BLADE_COUNT ? next : HOME_BLADE_COUNT - 1;
+        } else if (k == SDLK_DOWN) {
+          int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
+          int next_row = (row + 1) % row_count;
           int next = next_row * HOME_BLADE_COLUMNS + column;
           dash_focus = next < HOME_BLADE_COUNT ? next : HOME_BLADE_COUNT - 1;
         }
@@ -3135,17 +3207,13 @@ static void key(SDL_Keycode k, bool repeat) {
           podcast_open(3);
         } else if (df == HOME_FOOTBALL_ITEM) {
           football_open();
-        } else if (df == HOME_YOUTUBE_ITEM) {
-          open_youtube_addon();
         }
       } else if (k == SDLK_SPACE && !repeat) {
         weather_open(3);
       } else if (k == SDLK_TAB && !repeat && active) {
         toggle_pause();
       } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
-        if (playing_podcast) mode = PODCAST_MODE;
-        else if (playing_radio) mode = 7;
-        else mode = playing_audio ? 4 : 1;
+        home_open_active_player();
       } else if (k == SDLK_m && !repeat) {
         open_options();
       }
@@ -3193,9 +3261,7 @@ static void key(SDL_Keycode k, bool repeat) {
       /* Button X on Home opens the Open-Meteo Weather App */
       weather_open(3);
     } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
-      if (playing_podcast) mode = PODCAST_MODE;
-      else if (playing_radio) mode = 7;
-      else mode = playing_audio ? 4 : 1;
+      home_open_active_player();
     } else if (k == SDLK_m && !repeat)
       open_options();
     return;
@@ -4164,8 +4230,22 @@ int main(int argc, char **argv) {
                  (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
                   e.window.event == SDL_WINDOWEVENT_RESIZED)) {
         refresh_device_display();
-      } else if (e.type == SDL_KEYDOWN)
+      } else if (e.type == SDL_KEYDOWN) {
         key(e.key.keysym.sym, e.key.repeat != 0);
+      } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
+        int mx = e.button.x, my = e.button.y;
+        if (mode == 3 && ui_style == KP_STYLE_BLADE) {
+          if (mx >= 14 && mx <= 386 && my >= 50 && my <= 216) {
+            home_top_focus = 1;
+            home_poster_next_slide();
+          } else if (mx >= 396 && mx <= 626 && my >= 50 && my <= 216) {
+            home_top_focus = 2;
+            home_open_active_player();
+          }
+        } else if (mode == PODCAST_MODE) {
+          podcast_mouse_down(mx, my);
+        }
+      }
     }
     radio_poll_play();
     online_poll();

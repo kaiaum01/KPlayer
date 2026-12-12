@@ -43,8 +43,7 @@ export const BLADE_COLUMNS = 4;
 export const BLADE_PAGE_SIZE = 2 * BLADE_COLUMNS;
 export const BLADE_PODCAST_INDEX = 3;
 export const BLADE_FOOTBALL_INDEX = HOME_HUB_COUNT + 1;
-export const BLADE_YOUTUBE_INDEX = HOME_HUB_COUNT + 2;
-export const BLADE_HUB_COUNT = BLADE_YOUTUBE_INDEX + 1;
+export const BLADE_HUB_COUNT = BLADE_FOOTBALL_INDEX + 1;
 const POSTER_ROTATION_MS = 5 * 60_000;
 const POSTER_BACKGROUND = '/assets/previews/cinema_still.jpg';
 
@@ -210,7 +209,7 @@ interface RedesignedHomeProps {
   onOpenNowPlaying: () => void;
   onToggleMiniPlayback: () => void;
   miniVideo: { title: string; label: string } | null;
-  onOpenPoster: (section: 'news' | 'weather') => void;
+  onOpenPoster?: (section: 'news' | 'weather') => void;
   activeTrack: MediaTrack | null;
   activeRadio: RadioStation | null;
   isPlaying: boolean;
@@ -252,7 +251,6 @@ export function RedesignedHomeView({
       icon: 'podcast',
     });
     apps.push({ id: 'football', num: '', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
-    apps.push({ id: 'youtube', num: '', name: 'YouTube', sub: tr('Vídeos online', language), icon: 'youtube' });
     apps.forEach((app, index) => { app.num = String(index + 1).padStart(2, '0'); });
   }
   const safeFocus = ((dashFocus % apps.length) + apps.length) % apps.length;
@@ -307,7 +305,7 @@ export function RedesignedHomeView({
   const accentFg = theme.accentFg ?? theme.bg;
   const isPlayingActive = isPlaying && !isPaused;
   const miniPlaybackButton = (
-    <button type="button" onClick={onToggleMiniPlayback} className="shrink-0 p-1.5"
+    <button type="button" onClick={(e) => { e.stopPropagation(); onToggleMiniPlayback(); }} className="shrink-0 p-1.5 cursor-pointer"
       style={{ color: theme.accent }} aria-label={tr(isPlayingActive ? 'Pausar' : 'Tocar', language)}>
       {isPlayingActive ? <Pause size={18} /> : <Play size={18} />}
     </button>
@@ -337,25 +335,53 @@ export function RedesignedHomeView({
     image: POSTER_BACKGROUND,
     section: 'weather' as const,
   };
+  const promoSlides = [
+    {
+      tag: 'PODCASTS',
+      title: tr('Episódios sob demanda', language),
+      sub: tr('Player completo igual ao de música', language),
+      image: POSTER_BACKGROUND,
+      section: 'promo' as const,
+    },
+    {
+      tag: 'IPTV · SAIMO TV',
+      title: tr('Canais ao vivo em primeiro lugar', language),
+      sub: tr('Abra o IPTV direto pelo Console Blade', language),
+      image: POSTER_BACKGROUND,
+      section: 'promo' as const,
+    },
+    {
+      tag: tr('PLACAR DA BOLA', language),
+      title: tr('Rodada e placares ao vivo', language),
+      sub: tr('Acompanhe os jogos sem sair do player', language),
+      image: POSTER_BACKGROUND,
+      section: 'promo' as const,
+    },
+  ];
   const newsSlides = (online ? headlines : []).map((article) => ({
     tag: tr('Notícias', language), title: article.title, sub: article.source,
     image: article.imageUrl || POSTER_BACKGROUND, section: 'news' as const,
   }));
-  const slides = [welcomeSlide, ...newsSlides];
-  const currentPoster = slides[posterStep % slides.length];
+  const slides = [welcomeSlide, ...promoSlides, ...newsSlides];
+  const activeSlideIndex = posterStep % slides.length;
+  const currentPoster = slides[activeSlideIndex];
   const bannerImage = currentPoster.image;
   const posterBanner = (
     <button
       type="button"
-      onClick={() => onOpenPoster(currentPoster.section)}
+      onClick={() => {
+        void onOpenPoster;
+        setPosterStep((step) => step + 1);
+      }}
+      aria-label={tr('Próximo anúncio', language)}
       style={{
         borderRadius: r,
         border: `1px solid ${themeHairline(theme)}`,
         background: `linear-gradient(112deg, ${theme.elevated}, ${theme.bg})`,
       }}
-      className={`relative overflow-hidden text-left cursor-pointer ${theme.uiStyle === 'hifi' ? 'flex-1 min-h-[140px]' : blade ? 'min-h-0' : 'min-h-[118px]'}`}
+      className={`relative overflow-hidden text-left cursor-pointer transition-all hover:brightness-105 ${theme.uiStyle === 'hifi' ? 'flex-1 min-h-[140px]' : blade ? 'min-h-0' : 'min-h-[118px]'}`}
     >
-      <div key={`${currentPoster.section}-${currentPoster.title}`} className="absolute inset-0 motion-safe:animate-[kp-banner-slide_360ms_ease-out]">
+      <div key={`${currentPoster.section}-${activeSlideIndex}-${currentPoster.title}`} className="absolute inset-0 motion-safe:animate-[kp-banner-slide_360ms_ease-out]">
       {bannerImage && (
         <>
           <img key={bannerImage} src={bannerImage} alt=""
@@ -372,9 +398,24 @@ export function RedesignedHomeView({
         <div style={{ color: bannerImage ? '#fff' : theme.text }} className="text-[17px] @min-[560px]:text-[21px] font-bold tracking-tight leading-tight mt-0.5 line-clamp-2">
           {currentPoster.title}
         </div>
-        <div style={{ color: bannerImage ? 'rgba(255,255,255,0.75)' : theme.muted }} className="text-[11px] mt-1 line-clamp-2">{currentPoster.sub}</div>
+        <div style={{ color: bannerImage ? 'rgba(255,255,255,0.75)' : theme.muted }} className="text-[11px] mt-1 line-clamp-2 pr-12">{currentPoster.sub}</div>
       </div>
       </div>
+      {slides.length > 1 && (
+        <div className="absolute bottom-2 right-2.5 z-20 flex items-center gap-1.5 pointer-events-none">
+          {slides.map((_, idx) => (
+            <span
+              key={idx}
+              className="rounded-full transition-all"
+              style={{
+                width: idx === activeSlideIndex ? 14 : 6,
+                height: 6,
+                backgroundColor: idx === activeSlideIndex ? theme.accent : 'rgba(255,255,255,0.38)',
+              }}
+            />
+          ))}
+        </div>
+      )}
     </button>
   );
 
@@ -440,18 +481,27 @@ export function RedesignedHomeView({
 
             {/* Hi-Fi VU-Meter & Now Playing Box */}
             <div
+              role="button"
+              tabIndex={0}
+              onClick={onOpenNowPlaying}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onOpenNowPlaying();
+                }
+              }}
               style={surfaceStyle(theme)}
-              className="p-3 flex flex-col gap-2 text-left shrink-0"
+              className="p-3 flex flex-col gap-2 text-left shrink-0 cursor-pointer transition-all hover:brightness-105"
             >
               <div className="flex items-center justify-between gap-2">
-                <button type="button" onClick={onOpenNowPlaying} className="min-w-0 text-left cursor-pointer">
+                <div className="min-w-0 text-left">
                   <div style={{ color: theme.text }} className="text-[12px] font-bold truncate">
                     {nowTitle}
                   </div>
                   <div style={{ color: theme.muted }} className="text-[10px] font-mono truncate">
                     {activeTrack?.format ?? 'AUDIO'} · {nowSub}
                   </div>
-                </button>
+                </div>
                 <span style={{ color: theme.muted }} className="ml-auto text-[10px] font-mono tabular-nums shrink-0">{formatTime(currentMs)}</span>
                 {miniPlaybackButton}
               </div>
@@ -481,20 +531,53 @@ export function RedesignedHomeView({
           {posterBanner}
 
           {blade && miniVideo ? (
-            <div style={surfaceStyle(theme)} className="min-h-0 flex flex-col p-2 gap-1">
-              <button type="button" aria-label={tr('Abrir vídeo', language)} onClick={onOpenNowPlaying}
-                className="min-h-0 flex-1 rounded bg-black/70" />
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={onOpenNowPlaying}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onOpenNowPlaying();
+                }
+              }}
+              aria-label={tr('Abrir vídeo', language)}
+              style={surfaceStyle(theme)}
+              className="min-h-0 flex flex-col p-2 gap-1 cursor-pointer transition-all hover:brightness-105"
+            >
+              <div className="min-h-0 flex-1 rounded bg-black/70" />
               <div className="h-5 shrink-0 flex items-center gap-1.5" style={{ color: theme.text }}>
-                <button type="button" onClick={onToggleMiniPlayback} className="shrink-0" aria-label={tr(isPaused ? 'Tocar' : 'Pausar', language)}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onToggleMiniPlayback();
+                  }}
+                  className="shrink-0 cursor-pointer"
+                  aria-label={tr(isPaused ? 'Tocar' : 'Pausar', language)}
+                >
                   {isPaused ? <Play size={14} /> : <Pause size={14} />}
                 </button>
                 <span title={miniVideo.title} className="min-w-0 flex-1 truncate text-[10px] font-bold">{miniVideo.label} · {miniVideo.title}</span>
-                <button type="button" onClick={onOpenNowPlaying} aria-label={tr('Ampliar', language)} className="shrink-0"><Maximize2 size={13} /></button>
+                <Maximize2 size={13} className="shrink-0" aria-hidden="true" />
               </div>
             </div>
           ) : (
-          <div style={surfaceStyle(theme)} className={`min-h-0 overflow-hidden flex flex-col justify-between ${blade ? 'gap-1 p-2' : 'gap-2 p-3'}`}>
-            <button type="button" onClick={onOpenNowPlaying} className="text-left w-full min-w-0 cursor-pointer">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={onOpenNowPlaying}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onOpenNowPlaying();
+              }
+            }}
+            aria-label={tr('Abrir player completo', language)}
+            style={surfaceStyle(theme)}
+            className={`min-h-0 overflow-hidden flex flex-col justify-between cursor-pointer transition-all hover:brightness-105 ${blade ? 'gap-1 p-2' : 'gap-2 p-3'}`}
+          >
+            <div className="text-left w-full min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <img
                 src={nowCover}
@@ -514,7 +597,7 @@ export function RedesignedHomeView({
                 </div>
               </div>
             </div>
-            </button>
+            </div>
 
             <div className="flex items-center gap-2">
               {miniPlaybackButton}

@@ -19,6 +19,7 @@ import type { R36SButton } from './R36SControls';
 
 export interface PodcastScreenHandle {
   handleButton: (button: R36SButton) => void;
+  openPlayer: () => void;
 }
 
 interface Props {
@@ -28,7 +29,15 @@ interface Props {
   toast?: string | null;
   onBack: () => void;
   onPlay: (episode: PodcastResult, showTitle: string) => void;
-  activeEpisode: { id: string; title: string; show?: string; paused: boolean } | null;
+  activeEpisode: {
+    id: string;
+    title: string;
+    show?: string;
+    artist?: string;
+    artwork?: string;
+    url?: string;
+    paused: boolean;
+  } | null;
   currentMs?: number;
   durationMs?: number;
   onSeekDelta?: (deltaSec: number) => void;
@@ -153,7 +162,47 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
   const selected = results[selection];
   const progressPct = durationMs > 0 ? Math.min(100, (currentMs / durationMs) * 100) : 0;
 
+  const openActiveEpisodePlayer = () => {
+    if (playerCtx) {
+      setPlayerOpen(true);
+      return;
+    }
+    if (!activeEpisode) return;
+    const rawId = activeEpisode.id.replace(/^podcast-/, '');
+    const matchedShow =
+      podcastCatalog.find(
+        (entry) =>
+          (activeEpisode.show && entry.title.toLowerCase() === activeEpisode.show.toLowerCase()) ||
+          (activeEpisode.artist && entry.artist.toLowerCase() === activeEpisode.artist.toLowerCase()),
+      ) ?? podcastCatalog[0];
+    const fallbackShow: PodcastResult = matchedShow ?? {
+      id: 'podcast-active',
+      title: activeEpisode.show || 'Podcasts',
+      artist: activeEpisode.artist || 'Podcast',
+      description: '',
+      artwork: activeEpisode.artwork || '',
+    };
+    const fallbackEpisode: PodcastResult = {
+      id: rawId,
+      title: activeEpisode.title,
+      artist: activeEpisode.artist || fallbackShow.artist,
+      description: fallbackShow.description || '',
+      artwork: activeEpisode.artwork || fallbackShow.artwork || '',
+      url: activeEpisode.url,
+    };
+    setPlayerCtx({
+      show: fallbackShow,
+      episode: fallbackEpisode,
+      episodes: [fallbackEpisode],
+      index: 0,
+    });
+    setPlayerOpen(true);
+  };
+
   useImperativeHandle(ref, () => ({
+    openPlayer() {
+      openActiveEpisodePlayer();
+    },
     handleButton(button) {
       if (playerOpen && playerCtx) {
         if (button === 'A') {
@@ -518,10 +567,10 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
                 <p className="mt-1 text-xs leading-snug line-clamp-2 @min-[540px]:line-clamp-4" style={{ color: theme.muted }}>{featured.description}</p>
               </div>
               <div className="shrink-0 @min-[540px]:mt-auto space-y-2">
-                {activeEpisode && playerCtx && (
+                {activeEpisode && (
                   <button
                     type="button"
-                    onClick={() => setPlayerOpen(true)}
+                    onClick={openActiveEpisodePlayer}
                     className="w-full rounded-xl p-2 flex items-center gap-2 cursor-pointer text-left transition-all hover:brightness-110"
                     style={{
                       backgroundColor: rgbToRgba(theme.accent, 0.14),
