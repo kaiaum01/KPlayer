@@ -89,14 +89,24 @@ jobs:
       - name: Executar testes nativos R36S e scripts Python
         if: steps.version.outputs.publish == 'true'
         run: |
+          set -o pipefail
+          TEST_LOG="$(mktemp)"
+          report_failure() {
+            message="$(tail -n 32 "$TEST_LOG")"
+            message="${message//'%'/'%25'}"
+            message="${message//$'\r'/'%0D'}"
+            message="${message//$'\n'/'%0A'}"
+            printf '::error title=Falha nos testes R36S::%s\n' "$message"
+          }
+          trap report_failure ERR
           mkdir -p output
           gcc -O1 -g -fsanitize=address,undefined -I source/include tests/test_native.c -o output/test-native -ldl -lpthread -lm
           gcc -O1 -g -fsanitize=address,undefined tests/test_tags.c -o output/test-tags
-          ASAN_OPTIONS=detect_leaks=0 output/test-tags
-          (cd ports/kplayer && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ASAN_OPTIONS=detect_leaks=0 ../../output/test-native)
+          ASAN_OPTIONS=detect_leaks=0 output/test-tags 2>&1 | tee "$TEST_LOG"
+          (cd ports/kplayer && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ASAN_OPTIONS=detect_leaks=0 ../../output/test-native) 2>&1 | tee "$TEST_LOG"
           rm -f *.bmp
-          python3 -m py_compile ports/kplayer/updater.py ports/kplayer/weather_fetch.py ports/kplayer/iptv_fetch.py ports/kplayer/football_fetch.py ports/kplayer/news_fetch.py ports/kplayer/media_online.py ports/kplayer/file_ops.py ports/kplayer/bg_audio.py ports/kplayer/pdf_ops.py
-          python3 -m unittest discover -s tests -p "test_*.py" -v
+          python3 -m py_compile ports/kplayer/updater.py ports/kplayer/weather_fetch.py ports/kplayer/iptv_fetch.py ports/kplayer/football_fetch.py ports/kplayer/news_fetch.py ports/kplayer/media_online.py ports/kplayer/file_ops.py ports/kplayer/bg_audio.py ports/kplayer/pdf_ops.py ports/kplayer/wifi_transfer.py 2>&1 | tee "$TEST_LOG"
+          python3 -m unittest discover -s tests -p "test_*.py" -v 2>&1 | tee "$TEST_LOG"
 
       - name: Compilar KPlayer ARM64 (R36S)
         if: steps.version.outputs.publish == 'true'
