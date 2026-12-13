@@ -95,6 +95,8 @@ def main() -> None:
         elif not rel_base:
             raise SystemExit("A GitHub Release is required for packages larger than 45 MiB")
 
+        if not stored_in_repo:
+            (ver_dir / f"{filename}.sha256").write_text(f"{sha}  {filename}\n", encoding="utf-8")
         raw_url = f"{raw_base}/{rel_path}" if stored_in_repo and raw_base else ""
         release_url = f"{rel_base}/{filename}" if rel_base else ""
         primary_url = raw_url or release_url

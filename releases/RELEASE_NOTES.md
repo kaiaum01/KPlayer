@@ -1,5 +1,6 @@
-# KPlayer v3.0.10 — R36S
+# K Player 3.1.3 para R36S — YouTube
 
-- Versão intermediária para quem está na 3.0.9. Inclui as correções de áudio e inicialização do miniplayer da 3.1.0.
-- Depois de instalar, abra Opções → Verificar nova versão agora para receber a 3.1.0.
-- Se você já usa a 3.1.0, mantenha a instalação atual.
+- YouTube nativo no R36S com Início, Buscar e Biblioteca. Acesse pelo menu principal ou por Opções → YouTube.
+- Use ← e → para trocar de aba, X para alternar música e vídeo e Y para buscar. O histórico de reprodução fica no console.
+- O pacote inclui yt-dlp, QuickJS e decodificadores H.264 e AAC. Não requer PilasTube.
+- Para usar QR, curtidas, playlists e inscrições, configure o endereço HTTPS do seu servidor K Player Web em ports/kplayer/youtube-server.txt. A busca pública funciona sem conta.

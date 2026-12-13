@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.1.3 — YouTube no R36S
+
+- YouTube nativo no R36S com Início, Buscar e Biblioteca. Acesse pelo menu principal ou por Opções → YouTube.
+- Use ← e → para trocar de aba, X para alternar música e vídeo e Y para buscar. O histórico de reprodução fica no console.
+- O pacote inclui yt-dlp, QuickJS e decodificadores H.264 e AAC. Não requer PilasTube.
+- Para usar QR, curtidas, playlists e inscrições, configure o endereço HTTPS do seu servidor K Player Web em ports/kplayer/youtube-server.txt. A busca pública funciona sem conta.
+
 ## v3.1.0 — Áudio e inicialização do miniplayer
 
 - O miniplayer decodifica MP3, FLAC e WAV locais e envia o áudio ao SDL2 quando o VLC do pacote não tem saída nativa. A rádio continua usando VLC.

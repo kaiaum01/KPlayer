@@ -1091,11 +1091,13 @@ static void crossfade_cancel(void) {
   libvlc_audio_set_volume(player, crossfade_volume);
 }
 
+static void yt_stop_relay(void);
 static void stop_media(void) {
   crossfade_cancel();
   crossfade_attempted = false;
   radio_record_stop();
   playing_podcast = false;
+  if (playing_youtube) yt_stop_relay();
   playing_youtube = false;
   playing_youtube_video = false;
   if (player && active && !preview_mode && resume_pending_ms < 0) save_resume();
@@ -1868,8 +1870,8 @@ static int opt_scroll = 0;
  * 25=Protetor de tela, 20=Rever comandos, 26=Sons das teclas, 9=Tema,
  * 6=Termos de uso, 15=Timer de sono, 84=Transferir via Wi-Fi,
  * 19=[A] Verificar atualizações (penultimate), 8=Sair (last). */
-enum { OPT_SWAP_AB = 90, OPT_ORGANIZE_HOME = 91, OPT_RESET_HOME = 92 };
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 27, 25, 20, 26, 6, 15, 84, OPT_SWAP_AB, 19, 8};
+enum { OPT_SWAP_AB = 90, OPT_ORGANIZE_HOME = 91, OPT_RESET_HOME = 92, OPT_YOUTUBE = 93 };
+static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 27, 25, 20, 26, 6, 15, 84, OPT_YOUTUBE, OPT_SWAP_AB, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
 
 static const int opt_weather_ids[] = {30, 31, 32, 11, 33, -99};
@@ -2174,6 +2176,7 @@ static const char *opt_label_for(int id) {
   case 81: return tr("Brilho da tela");
   case 82: return tr("Backup e restauração (.zip)");
   case 83: return tr("Diagnóstico do sistema");
+  case OPT_YOUTUBE: return "YouTube";
   case 84: return tr("Transferir via Wi-Fi");
   case 85: return tr("Salvar fila como playlist (.m3u)");
   case 86: return tr("Carregar playlist salva (.m3u)");
@@ -2330,6 +2333,9 @@ static void opt_value_for(int id, char *value, size_t cap) {
     break;
   case 83:
     snprintf(value, cap, "Hardware & Som ›");
+    break;
+  case OPT_YOUTUBE:
+    snprintf(value, cap, "Música e vídeo ›");
     break;
   case 84:
     snprintf(value, cap, "QR + PIN ›");
@@ -2818,6 +2824,9 @@ static void change_option(int dir) {
   case 83:
     diag_open(2, 0);
     break;
+  case OPT_YOUTUBE:
+    youtube_open(2);
+    break;
   case 84:
     wifi_transfer_open(2);
     break;
@@ -3111,6 +3120,7 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (k == SDLK_F1 && !repeat) {
+    if (mode == YOUTUBE_MODE) yt_cancel();
     if (mode == 2)
       mode = return_mode;
     else
@@ -3592,6 +3602,10 @@ static void key(SDL_Keycode k, bool repeat) {
     } else if (k == SDLK_SPACE && !repeat && active)
       mode = playing_audio ? 4 : 1;
     return;
+  }
+  if (playing_youtube && (mode == 4 || mode == 1) && !repeat) {
+    if (k == SDLK_q || k == SDLK_e) { youtube_step(k == SDLK_q ? -1 : 1); return; }
+    if (k == SDLK_BACKSPACE && (mode == 1 || music_control_focus < 0)) { mode = YOUTUBE_MODE; return; }
   }
   if (mode == 4) {
     if (ui_style != KP_STYLE_ORIGINAL && audio_panel == 0 && k == SDLK_m && !repeat) {
@@ -4539,11 +4553,15 @@ int main(int argc, char **argv) {
         } else if (playing_youtube) {
           bool yt_audio = !playing_youtube_video;
           int prev_mode = mode;
-          if (yt_audio && youtube_count > 1) {
-            youtube_step(1);
-            if (prev_mode == 3) mode = 3;
+          bool repeat_current = repeat_mode == 1;
+          bool advance = yt_audio && yt_queue_count > 1;
+          stop_media();
+          mode = prev_mode;
+          if (repeat_current || advance) {
+            int next = repeat_current ? yt_queue_idx : (yt_queue_idx + 1) % yt_queue_count;
+            if (!repeat_current && shuffle_enabled) next = (yt_queue_idx + 1 + rand() % (yt_queue_count - 1)) % yt_queue_count;
+            if (!yt_job) yt_play(yt_queue, yt_queue_count, next, yt_audio);
           } else {
-            stop_media();
             mode = (prev_mode == 3) ? 3 : YOUTUBE_MODE;
           }
         } else if (playing_radio) {

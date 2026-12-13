@@ -20,6 +20,7 @@ fi
 if [ "$FORCE" -eq 0 ] \
    && [ -s "$OUT_DIR/libvlc.so.5" ] \
    && [ -s "$OUT_DIR/libvlccore.so.9" ] \
+   && [ -s "$PLUGINS_OUT/codec/libavcodec_plugin.so" ] \
    && [ -s "$PLUGINS_OUT/video_output/libvmem_plugin.so" ] \
    && [ -s "$PLUGINS_OUT/audio_output/libamem_plugin.so" ]; then
   echo "libvlc.so.5, libvlccore.so.9, and core ARM64 plugins already present in $OUT_DIR; skipping rebuild."
@@ -61,10 +62,27 @@ tar --no-same-owner -xf "$TAR_PATH" -C "$WORK_DIR"
 
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
+# Minimal software decoding for the standalone VLC build. No network or GPU stack.
+curl -fsSL --retry 3 https://ffmpeg.org/releases/ffmpeg-6.1.4.tar.xz -o "$WORK_DIR/ffmpeg.tar.xz"
+echo "a231e3d5742c44b1cdaebfb98ad7b6200d12763e0b6db9e1e2c5891f2c083a18  $WORK_DIR/ffmpeg.tar.xz" | sha256sum -c -
+tar --no-same-owner -xf "$WORK_DIR/ffmpeg.tar.xz" -C "$WORK_DIR"
+(
+  cd "$WORK_DIR/ffmpeg-6.1.4"
+  ./configure --prefix="$WORK_DIR/av" --enable-cross-compile --cross-prefix=aarch64-linux-gnu- \
+    --target-os=linux --arch=aarch64 --disable-autodetect --disable-everything --disable-network \
+    --disable-programs --disable-doc --disable-debug --disable-avdevice --disable-avfilter \
+    --disable-avformat --enable-pic --enable-static --disable-shared --enable-small \
+    --enable-decoder=h264,aac,aac_latm,mp3,opus,flac,vorbis,vp9 \
+    --enable-parser=h264,aac,aac_latm,mpegaudio,opus,flac,vorbis,vp9
+  make -j"$JOBS"
+  make install
+)
+
 (
   cd "$WORK_DIR/build"
   export PKG_CONFIG_LIBDIR="$WORK_DIR/empty-pc"
-  export PKG_CONFIG_PATH=""
+  export PKG_CONFIG_PATH="$WORK_DIR/av/lib/pkgconfig"
+  export PKG_CONFIG="pkg-config --static"
   export CC="${CC:-aarch64-linux-gnu-gcc}"
   export CXX="${CXX:-aarch64-linux-gnu-g++}"
   export AR="${AR:-aarch64-linux-gnu-ar}"
@@ -85,7 +103,7 @@ JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
     --libdir=/usr/lib/aarch64-linux-gnu \
     --without-x \
     --disable-nls --disable-dbus --disable-lua --disable-qt --disable-skins2 --disable-vlc \
-    --disable-avcodec --disable-swscale --disable-a52 --disable-mad --disable-png --disable-jpeg \
+    --enable-avcodec --enable-swscale --disable-a52 --disable-mad --disable-png --disable-jpeg \
     --disable-xcb --disable-xvideo --disable-glx --disable-wayland --disable-kms --disable-gles2 \
     --disable-v4l2 --disable-sout --disable-vlm \
     --disable-alsa --disable-libgcrypt --disable-gnutls --disable-freetype --disable-fribidi --disable-fontconfig
@@ -122,6 +140,7 @@ done
 
 # Sanity check essential Arch R plugins
 for req in \
+  "$PLUGINS_OUT/codec/libavcodec_plugin.so" \
   "$PLUGINS_OUT/video_output/libvmem_plugin.so" \
   "$PLUGINS_OUT/audio_output/libamem_plugin.so" \
   "$PLUGINS_OUT/access/libfilesystem_plugin.so"; do

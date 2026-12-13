@@ -61,7 +61,9 @@ jobs:
             ports/kplayer/licencas/7-Zip-License.txt
           key: 7zip-arm64-${{ hashFiles('tools/fetch_7zip_arm64.sh') }}
       - name: Baixar 7-Zip oficial ARM64 (ip7z/7zip)
-        run: bash tools/fetch_7zip_arm64.sh
+        run: |
+          bash tools/fetch_7zip_arm64.sh
+          bash tools/fetch_youtube_arm64.sh
       - name: Testar interface e metadados com sanitizadores
         run: |
           mkdir -p output

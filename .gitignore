@@ -36,3 +36,6 @@ __pycache__/
 /ports/kplayer/.news-cache.tsv
 /ports/kplayer/.news-thumbs/
 
+
+/ports/kplayer/yt-dlp
+/ports/kplayer/qjs

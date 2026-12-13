@@ -520,6 +520,28 @@ int main(void) {
     assert(blade_hub_item(3) == HOME_PODCAST_ITEM);
     assert(blade_hub_item(11) == HOME_FOOTBALL_ITEM);
     assert(blade_hub_item(12) == HOME_YOUTUBE_ITEM);
+    assert(youtube_valid_id("aZ-_3456789") && !youtube_valid_id("invalid"));
+    int old_mode = mode;
+    bool old_preview = preview_mode;
+    preview_mode = true;
+    youtube_open(3);
+    draw_youtube();
+    youtube_key(SDLK_RIGHT, false);
+    assert(yt_tab == YT_SEARCH);
+    youtube_key(SDLK_m, false);
+    yt_edit();
+    youtube_key(SDLK_RETURN, false);
+    assert(yt_query[0] == '1');
+    draw_youtube();
+    youtube_key(SDLK_BACKSPACE, false);
+    youtube_key(SDLK_BACKSPACE, false);
+    youtube_key(SDLK_RIGHT, false);
+    assert(yt_tab == YT_LIBRARY);
+    draw_youtube();
+    youtube_key(SDLK_BACKSPACE, false);
+    assert(mode == 3);
+    preview_mode = old_preview;
+    mode = old_mode;
   }
   /* v3.0.4: Verify clickable/focusable Banner cycling and Mini-player returning to Podcast Episode Player */
   {

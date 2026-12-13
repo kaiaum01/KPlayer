@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Public YouTube Music & Video feed fetcher and optional yt-dlp resolver for K Player R36S.
-
-Zero API key and zero login required for browsing official public YouTube Atom RSS feeds.
-If `yt-dlp` is installed on the handheld, `--resolve <id>` resolves a direct stream URL
-for playback inside K Player's native libVLC audio/video players and miniplayer.
-"""
+"""R36S YouTube client with optional K Player Web account pairing."""
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import base64
+import hashlib
+import json
+import secrets
+import stat
+import time
+import urllib.parse
 import argparse
 import os
 import re
@@ -15,9 +20,9 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-USER_AGENT = "KPlayer/3.1.2 (+https://github.com/kplayer)"
+USER_AGENT = "KPlayer/3.1.3 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
-VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
+VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 # Verified public official YouTube RSS feeds (HTTP 200, live entries)
 MUSIC_FEEDS = [
@@ -99,7 +104,15 @@ def fetch_feed(mode: str, out_path: str) -> int:
     seen = set()
     rows = []
     # Interleave across channels so the first page feels varied
-    buckets = [fetch_channel_rss(name, cid, per_channel) for name, cid in feeds]
+    if web_origin():
+        try:
+            tracks = api("home", mode=mode)["tracks"]
+            if tracks:
+                return save_tracks(tracks, out_path)
+        except (OSError, ValueError, KeyError):
+            pass
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        buckets = list(pool.map(lambda item: fetch_channel_rss(*item, per_channel), feeds))
     max_len = max((len(b) for b in buckets), default=0)
     for idx in range(max_len):
         for bucket in buckets:
@@ -114,52 +127,202 @@ def fetch_feed(mode: str, out_path: str) -> int:
             break
 
     if not rows:
-        return 1
+        return search("Brasil em alta", mode, out_path)
     write_atomic(out_path, "".join(rows))
     return 0
 
 
-def find_ytdlp() -> str | None:
-    found = shutil.which("yt-dlp")
-    if found:
-        return found
-    for candidate in (
-        "./yt-dlp",
-        "/roms/tools/yt-dlp",
-        "/roms2/tools/yt-dlp",
-        "/storage/roms/tools/yt-dlp",
-        os.path.expanduser("~/.local/bin/yt-dlp"),
-    ):
-        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-            return candidate
-    return None
+def ytdlp(*options):
+    # Never use unrelated port files, user plugins or config files.
+    root = Path(__file__).resolve().parent
+    exe = root / "yt-dlp"
+    if not exe.is_file() or not (root / "qjs").is_file():
+        raise FileNotFoundError("YouTube runtime")
+    command = [str(exe), "--ignore-config", "--no-plugin-dirs", "--no-warnings",
+               "--js-runtimes", "quickjs:" + str(root / "qjs"), "--socket-timeout", "12",
+               "--retries", "1", *options]
+    env = os.environ.copy()
+    for key in ("LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONHOME", "PYTHONPATH"):
+        env.pop(key, None)
+    proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=65, check=True, env=env)
+    return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
 
 
-def resolve_stream(video_id: str, kind: str, out_path: str) -> int:
-    if not VIDEO_ID_RE.match(video_id):
+def web_origin():
+    cfg = Path("youtube-server.txt")
+    if not cfg.is_file():
+        return ""
+    url = cfg.read_text(encoding="utf-8").strip().rstrip("/")
+    if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", url):
+        raise ValueError("HTTPS server required")
+    return url
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def session_file():
+    # Never store Google credentials or the web session on the shared ROM card.
+    folder = Path("/tmp") / ("kplayer-youtube-%d" % os.getuid())
+    folder.mkdir(mode=0o700, exist_ok=True)
+    info = folder.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError("Unsafe session directory")
+    return folder / hashlib.sha256(web_origin().encode()).hexdigest()
+
+
+def api(path, post=False, **params):
+    origin = web_origin()
+    if not origin:
+        raise ValueError("Missing server")
+    url = origin + "/api/youtube/" + path
+    if params:
+        url += "?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, data=b"" if post else None)
+    token = session_file()
+    if token.is_file() and not path.startswith("auth/device"):
+        req.add_unredirected_header("Authorization", "Bearer " + token.read_text().strip())
+    with urllib.request.build_opener(NoRedirect).open(req, timeout=15) as resp:
+        return json.loads(resp.read(2 * 1024 * 1024))
+
+
+def login():
+    flow = api("auth/device/start", post=True)
+    image = flow["qrDataUrl"]
+    if not image.startswith("data:image/png;base64,"):
         return 1
-    ytdlp = find_ytdlp()
-    if not ytdlp:
-        return 2  # Distinct exit code: yt-dlp not installed
-    fmt = "bestaudio[ext=m4a]/bestaudio/best" if kind == "music" else "best[height<=480]/best[height<=720]/best"
-    watch_url = f"https://www.youtube.com/watch?v={video_id}"
-    try:
-        proc = subprocess.run(
-            [ytdlp, "--no-playlist", "--no-warnings", "-g", "-f", fmt, watch_url],
-            capture_output=True,
-            text=True,
-            timeout=25,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return 1
-    if proc.returncode != 0:
-        return 1
-    lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip().startswith("https://")]
-    if not lines:
-        return 1
-    write_atomic(out_path, lines[0] + "\n")
+    Path(".youtube-qr.png").write_bytes(base64.b64decode(image.split(",", 1)[1], validate=True))
+    write_atomic(".youtube-code", clean_tsv(flow["userCode"], 20))
+    interval = max(5, int(flow["interval"]))
+    deadline = time.monotonic() + min(1800, int(flow["expiresIn"]))
+    while time.monotonic() < deadline:
+        time.sleep(interval)
+        reply = api("auth/device/poll", flowId=flow["flowId"])
+        if reply["status"] == "pending":
+            interval = max(interval, int(reply.get("interval", interval)))
+        elif reply["status"] == "authorized" and re.fullmatch("[0-9a-f]{64}", reply["sessionToken"]):
+            write_atomic(str(session_file()), reply["sessionToken"])
+            return 0
+        else:
+            break
+    return 1
+
+
+def save_tracks(items, out_path):
+    rows = {}
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        vid = item.get("id") or ""
+        if not VIDEO_ID_RE.fullmatch(vid):
+            continue
+        title = clean_tsv(item.get("title") or vid, 180)
+        artist = clean_tsv(item.get("artist") or item.get("channel") or item.get("uploader") or "YouTube", 80)
+        rows[vid] = f"{vid}\t{title}\t{artist}\thttps://i.ytimg.com/vi/{vid}/hqdefault.jpg\n"
+        if len(rows) >= 48:
+            break
+    write_atomic(out_path, "".join(rows.values()))
     return 0
+
+
+def search(query, mode, out_path):
+    query = query.strip()[:256]
+    if not query:
+        return 1
+    parsed = urllib.parse.urlparse(query)
+    if parsed.scheme in ("https", "http"):
+        host = parsed.hostname or ""
+        if host not in ("youtu.be", "www.youtube.com", "youtube.com", "music.youtube.com", "m.youtube.com"):
+            return 1
+        args = urllib.parse.parse_qs(parsed.query)
+        playlist = args.get("list", [""])[0]
+        vid = args.get("v", [""])[0] or parsed.path.rsplit("/", 1)[-1]
+        if VIDEO_ID_RE.fullmatch(vid):
+            target = "https://www.youtube.com/watch?v=" + vid
+        elif re.fullmatch("[A-Za-z0-9_-]{2,128}", playlist):
+            target = "https://www.youtube.com/playlist?list=" + playlist
+        else:
+            return 1
+    else:
+        if web_origin():
+            try:
+                tracks = api("search", q=query, mode=mode)["tracks"]
+                if tracks:
+                    return save_tracks(tracks, out_path)
+            except (OSError, ValueError, KeyError):
+                pass
+        target = "ytsearch24:" + query + (" music" if mode == "music" else "")
+    return save_tracks(ytdlp("--flat-playlist", "--playlist-end", "48", "-j", "--", target), out_path)
+
+
+def library(out_path):
+    data = api("library")
+    groups = []
+    for key, prefix, label in (("playlists", "P", "Playlist"), ("subscriptions", "C", "Canal")):
+        for item in data.get(key, [])[:48]:
+            ident = item.get("id", "")
+            if re.fullmatch("[a-zA-Z0-9_-]{2,128}", ident):
+                groups.append(f"{prefix}:{ident}\t{clean_tsv(item['title'], 120)}\t{label}\t-\n")
+    write_atomic(".youtube-groups.tsv", "".join(groups))
+    return save_tracks(data["likedTracks"], out_path)
+
+
+def serve_media(url, headers, out_path):
+    # The standalone VLC build lacks TLS. Proxy one resolved stream locally,
+    # including byte ranges for seeking. No URLs are accepted from clients.
+    if urllib.parse.urlparse(url).scheme != "https":
+        return 1
+    endpoint = "/" + secrets.token_hex(20)
+    upstream = {k: v for k, v in headers.items() if k.lower() in ("user-agent", "referer", "origin", "accept")}
+    class Stream(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_HEAD(self):
+            self.do_GET()
+
+        def do_GET(self):
+            if self.path != endpoint:
+                self.send_error(404)
+                return
+            req = urllib.request.Request(url, headers=upstream, method=self.command)
+            if "Range" in self.headers:
+                req.add_header("Range", self.headers["Range"])
+            try:
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    self.send_response(resp.status)
+                    for key in ("Content-Length", "Content-Type", "Content-Range", "Accept-Ranges"):
+                        if key in resp.headers:
+                            self.send_header(key, resp.headers[key])
+                    self.end_headers()
+                    if self.command == "GET":
+                        shutil.copyfileobj(resp, self.wfile, 65536)
+            except urllib.error.HTTPError as err:
+                self.send_error(err.code)
+            except OSError:
+                self.close_connection = True
+
+    parent = os.getppid()
+    with ThreadingHTTPServer(("127.0.0.1", 0), Stream) as server:
+        server.timeout = 1
+        write_atomic(out_path, "http://127.0.0.1:%d%s\n" % (server.server_port, endpoint))
+        while os.getppid() == parent and parent != 1:
+            server.handle_request()
+    return 0
+
+
+def resolve_stream(video_id, kind, out_path):
+    if not VIDEO_ID_RE.fullmatch(video_id):
+        return 1
+    video = "best[protocol=https][ext=mp4][vcodec^=avc1][height<=480]"
+    fmt = "bestaudio[protocol=https][ext=m4a]/" + video if kind == "music" else video
+    items = ytdlp("--no-playlist", "-j", "-f", fmt, "--", "https://www.youtube.com/watch?v=" + video_id)
+    if not items:
+        return 1
+    return serve_media(items[0]["url"], items[0].get("http_headers", {}), out_path)
 
 
 def fetch_thumb(video_id: str, out_path: str) -> int:
@@ -188,7 +351,40 @@ def main() -> int:
     parser.add_argument("--kind", choices=["music", "video"], default="music")
     parser.add_argument("--thumb", metavar="VIDEO_ID", help="Download video thumbnail")
     parser.add_argument("--out", help="Output file path")
+    parser.add_argument("--search")
+    parser.add_argument("--account", choices=["login", "logout", "library"])
+    parser.add_argument("--group")
     args = parser.parse_args()
+
+    if args.search:
+        return search(args.search, args.kind, args.out)
+    if args.account:
+        if not web_origin():
+            return 3
+        if args.account == "login":
+            return login()
+        if args.account == "logout":
+            try:
+                api("auth/logout", post=True)
+            finally:
+                if session_file().exists():
+                    session_file().unlink()
+            return 0
+        if not session_file().exists():
+            return 4
+        try:
+            return library(args.out)
+        except urllib.error.HTTPError as err:
+            if err.code in (401, 403):
+                session_file().unlink()
+                return 4
+            raise
+    if args.group and re.fullmatch("[PC]:[A-Za-z0-9_-]{2,128}", args.group):
+        ident = args.group[2:]
+        if args.group.startswith("P:"):
+            return save_tracks(api("playlist", id=ident)["tracks"], args.out)
+        videos = fetch_channel_rss("YouTube", ident, 24)
+        return save_tracks([dict(id=v, title=t, artist=a) for v,t,a,_ in videos], args.out)
 
     if args.mode:
         out = args.out or (".youtube-music.tsv" if args.mode == "music" else ".youtube-video.tsv")
@@ -205,4 +401,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except FileNotFoundError:
+        raise SystemExit(2)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        raise SystemExit(1)
