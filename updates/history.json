@@ -15,6 +15,18 @@
       ]
     },
     {
+      "version": "3.0.10",
+      "releaseTag": "v3.0.10",
+      "releasedAt": "2026-12-13T16:33:35Z",
+      "r36s": "updates/v3.0.10/KPlayer-v3.0.10-R36S.zip",
+      "sha256": "0b4f3505dce89777bb0af97a24163c0c5fb2c10a761b5c3cc49564991ae97138",
+      "notes": [
+        "Versão intermediária para quem está na 3.0.9. Inclui as correções de áudio e inicialização do miniplayer da 3.1.0.",
+        "Depois de instalar, abra Opções → Verificar nova versão agora para receber a 3.1.0.",
+        "Se você já usa a 3.1.0, mantenha a instalação atual."
+      ]
+    },
+    {
       "version": "3.0.9",
       "releaseTag": "v3.0.9",
       "releasedAt": "2026-12-13T15:54:48Z",
