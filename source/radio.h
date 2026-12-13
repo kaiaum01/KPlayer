@@ -947,7 +947,7 @@ static void draw_radio(void) {
     media_ui_skip(center_x + 46, control_y, true);
   }
   rounded(player_x + 28, 430, 168, 26, 12, elevated);
-  const char *play_status = tr("B  Ouvir estação");
+  const char *play_status = ab_hint(tr("B  Ouvir estação"));
   if (radio_retry_waiting) play_status = tr("Reconectando...");
   if (radio_play_is_busy()) play_status = tr("Conectando...");
   else if (playing_radio && active && player) {

@@ -717,7 +717,7 @@ static void draw_tuya(void) {
       centered(busy ? "Gerando QR Code oficial no servidor Smart Life (US)..."
                     : "Nao foi possivel gerar o QR Code",
                36, 178, 568, 17, busy ? accent : textc);
-      centered("Pressione X para editar o Codigo do Usuario ou B para tentar novamente.",
+      centered(ab_hint("Pressione X para editar o Codigo do Usuario ou B para tentar novamente."),
                36, 218, 568, 12, muted);
       if (st_msg[0]) centered(st_msg, 36, 258, 568, 12, accent);
     }

@@ -26,6 +26,9 @@ typedef struct {
 } Translation;
 
 static const Translation translations[] = {
+    {"Trocar A e B", "Swap A and B", "Intercambiar A y B", "Поменять A и B", "Inverser A et B", "A und B tauschen"},
+    {"B confirma • A volta", "B confirm • A back", "B confirma • A atrás", "B выбор • A назад", "B valider • A retour", "B bestätigen • A zurück"},
+    {"A confirma • B volta", "A confirm • B back", "A confirma • B atrás", "A выбор • B назад", "A valider • B retour", "A bestätigen • B zurück"},
     {"Seu som.", "Your sound.", "Tu sonido.", "Ваш звук.", "Votre son.", "Dein Sound."},
     {"Sua tela.", "Your screen.", "Tu pantalla.", "Ваш экран.", "Votre écran.", "Dein Bildschirm."},
     {"Músicas, vídeos, rádios e TV ao vivo num player só.",

@@ -543,7 +543,7 @@ static void draw_news(void) {
 
       /* Headline & preview */
       label(a->title, tx, y + 28, 15, textc, tw);
-      label(a->summary[0] ? a->summary : "B para ler a matéria completa",
+      label(a->summary[0] ? a->summary : ab_hint("B para ler a matéria completa"),
             tx, y + 49, 11, muted, tw);
     }
   }

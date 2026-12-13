@@ -32,6 +32,7 @@ static void media_ui_skip(int cx, int cy, bool next) {
   }
 }
 static void media_ui_button_circle(const char *name, int cx, int cy) {
+  name = ab_hint(name);
   int id = !strcmp(name,"A") ? 1 : !strcmp(name,"B") ? 2 :
            !strcmp(name,"X") ? 3 : !strcmp(name,"Y") ? 4 :
            !strcmp(name,"FN") ? 5 : -1;

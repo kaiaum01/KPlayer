@@ -418,7 +418,7 @@ static void draw_football(void) {
       centered(m->score, 250, y + 27, 98, 17, live ? accent : textc);
       label(m->away, 358, y + 27, 16, textc, 254);
 
-      label(m->preview[0] ? m->preview : tr("B para estatísticas, eventos e escalações"),
+      label(m->preview[0] ? m->preview : ab_hint(tr("B para estatísticas, eventos e escalações")),
             30, y + 52, 11, muted, 580);
     }
   }

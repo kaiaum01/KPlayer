@@ -151,11 +151,11 @@ static void draw_stream_notice(void) {
             36, 276, 568, 13, 20, 4, textc);
 
     rounded(36, 372, 272, 36, 12, accent);
-    centered("B  Tenho +18 e aceito", 36, 383, 272, 13, bg);
+    centered(ab_hint("B  Tenho +18 e aceito"), 36, 383, 272, 13, bg);
     rounded(320, 372, 164, 36, 12, elevated);
     centered("Y  Ler Termos", 320, 383, 164, 13, textc);
     rounded(494, 372, 110, 36, 12, elevated);
-    centered("A  Cancelar", 494, 383, 110, 13, muted);
+    centered(ab_hint("A  Cancelar"), 494, 383, 110, 13, muted);
 
     const FooterHint hints[] = {
         {"B", "Tenho +18 e desbloquear"},
@@ -186,9 +186,9 @@ static void draw_stream_notice(void) {
             36, 276, 568, 13, 20, 4, textc);
 
     rounded(36, 372, 336, 36, 12, warn_col);
-    centered("B  Entendi o risco — Injetar e reiniciar", 36, 383, 336, 13, bg);
+    centered(ab_hint("B  Entendi o risco — Injetar e reiniciar"), 36, 383, 336, 13, bg);
     rounded(384, 372, 220, 36, 12, elevated);
-    centered("A  Cancelar (não injetar)", 384, 383, 220, 13, muted);
+    centered(ab_hint("A  Cancelar (não injetar)"), 384, 383, 220, 13, muted);
 
     const FooterHint hints[] = {
         {"B", "Aceito o risco e reiniciar"},
@@ -217,9 +217,9 @@ static void draw_stream_notice(void) {
             36, 276, 568, 13, 20, 4, textc);
 
     rounded(36, 372, 336, 36, 12, accent);
-    centered("B  Desativar e reiniciar aparelho", 36, 383, 336, 13, bg);
+    centered(ab_hint("B  Desativar e reiniciar aparelho"), 36, 383, 336, 13, bg);
     rounded(384, 372, 220, 36, 12, elevated);
-    centered("A  Cancelar", 384, 383, 220, 13, muted);
+    centered(ab_hint("A  Cancelar"), 384, 383, 220, 13, muted);
 
     const FooterHint hints[] = {
         {"B", "Desativar e reiniciar"},
@@ -247,11 +247,11 @@ static void draw_stream_notice(void) {
           36, 276, 568, 13, 20, 4, textc);
 
   rounded(36, 372, 272, 36, 12, accent);
-  centered(tr("B  Concordo e continuar"), 36, 383, 272, 13, bg);
+  centered(ab_hint(tr("B  Concordo e continuar")), 36, 383, 272, 13, bg);
   rounded(320, 372, 174, 36, 12, elevated);
   centered(tr("Y  Termos"), 320, 383, 174, 13, textc);
   rounded(504, 372, 100, 36, 12, elevated);
-  centered(tr("A  Voltar"), 504, 383, 100, 13, muted);
+  centered(ab_hint(tr("A  Voltar")), 504, 383, 100, 13, muted);
 
   const FooterHint hints[] = {
       {"B", "Concordo e continuar"},

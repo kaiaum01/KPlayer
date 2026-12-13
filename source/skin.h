@@ -865,7 +865,7 @@ static void draw_menu(void) {
              : folder_error[0] ? folder_error : tr("Nenhuma mídia neste filtro"),
              14, 224, 612, 22, textc);
     centered(menu_search[0] ? "Pressione R1 para limpar a busca ou L1 para editar."
-                            : tr("A volta. Esquerda/direita muda o filtro. Y atualiza."),
+                            : ab_hint(tr("A volta. Esquerda/direita muda o filtro. Y atualiza.")),
              14, 264, 612, 14, muted);
   }
   const FooterHint hints[] = {{"DIR", "Navegar"}, {"B", "Abrir"}, {"L1", "Buscar"}, {"Y", "Atualizar"}, {"A", "Voltar"}};
@@ -956,7 +956,7 @@ static void draw_audio_rows(bool files) {
           284);
     label(dir       ? tr("Pasta")
           : playing ? tr("Em reprodução")
-                    : tr("B  Reproduzir"),
+                    : ab_hint(tr("B  Reproduzir")),
           310, y + 25, 10, muted, 280);
   }
 }

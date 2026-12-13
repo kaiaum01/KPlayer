@@ -188,6 +188,19 @@ int main(void) {
   assert(bg.r == 0 && bg.g == 0 && bg.b == 0 && bg.a == 255);
   assert(panel.r < elevated.r && elevated.r < hairline().r);
   assert(textc.r == 255 && textc.g == 255 && textc.b == 255);
+  assert(!swap_ab && map_ab_key(SDLK_RETURN) == SDLK_RETURN);
+  swap_ab = true;
+  save_settings();
+  swap_ab = false;
+  load_settings();
+  assert(swap_ab && map_ab_key(SDLK_BACKSPACE) == SDLK_RETURN);
+  assert(map_ab_key(SDLK_RETURN) == SDLK_BACKSPACE && map_ab_key(SDLK_TAB) == SDLK_TAB);
+  assert(!strcmp(ab_hint("B Abrir • A Voltar"), "A Abrir • B Voltar"));
+  swap_ab = false;
+  bg_read_buttons(".");
+  assert(swap_ab);
+  swap_ab = false;
+  save_settings();
   const int *theme_options = NULL;
   opt_section = OPT_SEC_THEME;
   assert(opt_current_list(&theme_options) == OPT_ROOT_COUNT);
@@ -276,6 +289,25 @@ int main(void) {
     return 1;
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
   assert(SDL_Init(SDL_INIT_VIDEO) == 0);
+  /* Exercise the same callback path as the bundled amem-only VLC build. */
+  assert(bg_mp_needs_bridge(NULL, "amem"));
+  assert(!bg_mp_needs_bridge("/nonexistent/kplayer/plugins", "alsa"));
+  if (getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
+    int16_t pcm[4096] = {16000, -16000};
+    kp_amem_play(NULL, pcm, 2048, 0);
+    assert(kp_amem_dev && kp_amem_packets == 1);
+    kp_amem_pause(NULL, 0);
+    kp_amem_flush(NULL, 0);
+    kp_amem_gain = 50;
+    kp_amem_play(NULL, pcm, 2048, 0);
+    assert(SDL_GetQueuedAudioSize(kp_amem_dev) == sizeof(pcm));
+    kp_amem_resume(NULL, 0);
+    kp_amem_shutdown();
+    assert(!kp_amem_dev);
+    kp_amem_gain = 100;
+  }
+  assert(kp_ov_text_width("Música", 1) > 0);
+  assert(kp_ov_text_width("WWW", 1) > kp_ov_text_width("iii", 1));
   window = SDL_CreateWindow("test", 0, 0, W, H, 0);
   assert(window);
   renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
@@ -787,6 +819,22 @@ int main(void) {
     if (opt_root_ids[i] == 20) idx_cmd = i;
   }
   assert(idx_layout >= 0 && idx_sys_mp >= 0 && idx_ss >= 0 && idx_cmd >= 0);
+  for (int i = 0; i < OPT_ROOT_COUNT; i++)
+    if (opt_root_ids[i] == OPT_SWAP_AB) opt_cursor = i;
+  opt_sync_option_id();
+  assert(option == OPT_SWAP_AB && !swap_ab);
+  key(SDLK_RIGHT, false);
+  assert(swap_ab);
+  key(SDLK_RIGHT, true);
+  assert(swap_ab);
+  key(SDLK_RETURN, false);
+  assert(mode == 3);
+  open_options();
+  for (int i = 0; i < OPT_ROOT_COUNT; i++)
+    if (opt_root_ids[i] == OPT_SWAP_AB) opt_cursor = i;
+  opt_sync_option_id();
+  key(SDLK_BACKSPACE, false);
+  assert(!swap_ab && mode == 2);
   /* Navigate to Layout da tela inicial (24) and toggle */
   opt_cursor = idx_layout;
   opt_sync_option_id();
@@ -1191,8 +1239,8 @@ int main(void) {
            mp_st.paused);
     assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_PAUSE_TOGGLED) &&
            !mp_st.paused);
-    /* D-Pad DOWN moves to row 1 (PROXIMA MUSICA) and CONFIRM skips track (1 -> 2) */
-    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
+    /* D-Pad RIGHT moves to row 1 (PROXIMA MUSICA) and CONFIRM skips track (1 -> 2) */
+    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_REDRAW) &&
            mp_st.selected_row == 1);
     unsigned int r_next = bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM);
     assert((r_next & BG_RES_TRACK_CHANGED) && mp_st.current_index == 2);
@@ -1215,17 +1263,13 @@ int main(void) {
     assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_VOLUME_CHANGED) &&
            mp_st.volume_pct == 10);
     mp_st.volume_pct = 55;
-    /* Navigate through rows 4 (ALEATORIO), 5 (REPETIR), 6 (MENU DE RADIO), 7 (TUYA SMART), 8 (OCULTAR MENU) */
-    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
-           mp_st.selected_row == 4);
-    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_REDRAW) &&
-           mp_st.shuffle);
-    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
-           mp_st.selected_row == 5);
-    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_REDRAW) &&
-           mp_st.repeat_mode == 1);
-    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
-           mp_st.selected_row == 6);
+    /* Volume -> repeat, left -> shuffle, right -> repeat -> radio. */
+    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) && mp_st.selected_row == 5);
+    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_LEFT) & BG_RES_REDRAW) && mp_st.selected_row == 4);
+    assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_REDRAW) && mp_st.shuffle);
+    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_REDRAW) && mp_st.selected_row == 5);
+    assert((bg_mp_handle_action(&mp_st, BG_ACT_CONFIRM) & BG_RES_REDRAW) && mp_st.repeat_mode == 1);
+    assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_REDRAW) && mp_st.selected_row == 6);
     assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
            mp_st.selected_row == 7);
     assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_DOWN) & BG_RES_REDRAW) &&
@@ -1387,9 +1431,9 @@ int main(void) {
       bg_mp_load_tuya_from_dir(&mp_st, fm_tmp);
       assert(!mp_st.tuya_window_open);
 
-      /* Row 6 NAV_LEFT switches back to Music queue */
+      /* Row 6 NAV_RIGHT switches back to Music queue */
       mp_st.selected_row = 6;
-      assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_LEFT) & BG_RES_TRACK_CHANGED) &&
+      assert((bg_mp_handle_action(&mp_st, BG_ACT_NAV_RIGHT) & BG_RES_TRACK_CHANGED) &&
              !mp_st.playing_radio_menu);
 
       /* Verify SHM fill + dual-window AND centered single-window RGBA rendering */
@@ -1426,8 +1470,8 @@ int main(void) {
       assert(rgba[0] == 0);
       assert(rgba[20 * KP_OV_CARD_W + (KP_OV_PANEL_W + 4)] == 0);
       assert(rgba[1 * KP_OV_CARD_W + 20] == kp_ov_rgba(0x22, 0xd3, 0xee, 255));
-      int sel_y = 92 + 1 * 24 + 6;
-      assert(rgba[sel_y * KP_OV_CARD_W + 11] == kp_ov_rgba(0x22, 0xd3, 0xee, 255));
+      int sel_y = 94 + 6;
+      assert(rgba[sel_y * KP_OV_CARD_W + 212] == kp_ov_rgba(0x22, 0xd3, 0xee, 255));
       /* Focus Tuya side window and verify right window top accent bar lights up */
       mp_st.active_pane = (int)KP_OV_PANE_TUYA;
       bg_mp_fill_shared(&ov, &mp_st);

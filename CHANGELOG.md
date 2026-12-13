@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.9 — Botões A/B e miniplayer
+
+- Em Opções → Trocar A e B, escolha qual botão confirma e qual volta. A preferência fica salva e vale também no miniplayer.
+- Miniplayer com ícones de reprodução, fonte Manrope e navegação pelo direcional. L2 e R2 continuam trocando de faixa.
+- Correção de áudio do miniplayer para o VLC que acompanha o R36S. A saída usa SDL2 quando os módulos de áudio nativos estão ausentes.
+- Reinicie o console após a atualização para recarregar o miniplayer do sistema, se estiver ativado.
+
 ## v3.0.8 — Console Blade em preto AMOLED
 
 - Console Blade com fundo e barra superior em preto puro, texto branco e seleção em verde. A cor das capas fica mais discreta nos players.

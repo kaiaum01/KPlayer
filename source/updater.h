@@ -145,7 +145,7 @@ static void kp_upd_parse_tsv(const char *path, bool notify_user) {
   if (avail) {
     kp_upd_progress = 100;
     snprintf(kp_upd_stage, sizeof(kp_upd_stage), "Atualização v%.31s pronta", lat);
-    snprintf(kp_upd_detail, sizeof(kp_upd_detail), "Pressione B em Baixar e atualizar");
+    snprintf(kp_upd_detail, sizeof(kp_upd_detail), "%s", ab_hint("Pressione B em Baixar e atualizar"));
     snprintf(kp_upd_message, sizeof(kp_upd_message),
              "Nova versão v%.31s pronta na pasta updates/!", lat);
   } else if (err[0]) {

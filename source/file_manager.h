@@ -2502,7 +2502,7 @@ static void draw_file_manager_keyboard(void) {
   }
   char tip[128];
   snprintf(tip, sizeof(tip),
-           "B digita • A apaga/fecha • L1 MAIUSC • R1 Símbolos%s",
+           "%s%s", ab_hint("B digita • A apaga/fecha • L1 MAIUSC • R1 Símbolos"),
            (fm_kb_purpose == FM_KB_PASSWORD_OPEN ||
             fm_kb_purpose == FM_KB_PASSWORD_EXTRACT ||
             fm_kb_purpose == FM_KB_PDF_PASSWORD)
@@ -2555,7 +2555,7 @@ static void draw_file_manager(void) {
       }
       wrapped(*p ? p : txt, 36, 104, 568, 13, 18, 16, textc);
     }
-    centered("L1/R1 Página • X Zoom • Y Modo Texto/Imagem • D-Pad Rolar • A Voltar",
+    centered(ab_hint("L1/R1 Página • X Zoom • Y Modo Texto/Imagem • D-Pad Rolar • A Voltar"),
              16, 436, W - 32, 11, muted);
   } else if (fm_view == FM_VIEW_EDITOR) {
     char title_buf[160];
@@ -2587,7 +2587,7 @@ static void draw_file_manager(void) {
       const char *txt = fm_ed_lines[idx] ? fm_ed_lines[idx] : "";
       label(txt[0] ? txt : " ", 86, ry + 6, 13, focus ? textc : mix(textc, muted, 0.14f), 514);
     }
-    centered("B Editar linha • Y Nova linha • X Salvar/Menu • L1/R1 Página • A Sair",
+    centered(ab_hint("B Editar linha • Y Nova linha • X Salvar/Menu • L1/R1 Página • A Sair"),
              20, 434, W - 40, 11, muted);
   } else if (fm_view == FM_VIEW_MEDIA_LIST) {
     char title_buf[140];
@@ -2618,7 +2618,7 @@ static void draw_file_manager(void) {
             42, ry + 10, 10, accent, 54);
       label(it->title, 100, ry + 9, 13, focus ? textc : mix(textc, muted, 0.14f), 496);
     }
-    centered("B Reproduzir selecionado • X Abrir no Editor de Texto • A Voltar",
+    centered(ab_hint("B Reproduzir selecionado • X Abrir no Editor de Texto • A Voltar"),
              20, 434, W - 40, 12, muted);
   } else if (fm_view == FM_VIEW_ARCHIVE) {
     char title_buf[140];
@@ -2659,7 +2659,7 @@ static void draw_file_manager(void) {
         }
       }
     }
-    centered("B/X Extrair em subpasta • Y Extrair aqui • A Voltar", 20, 434, W - 40, 12, muted);
+    centered(ab_hint("B/X Extrair em subpasta • Y Extrair aqui • A Voltar"), 20, 434, W - 40, 12, muted);
   } else {
     /* Top path bar + clipboard status */
     label(fm_cwd, 24, 42, 18, textc, 456);
@@ -2672,8 +2672,8 @@ static void draw_file_manager(void) {
       snprintf(sub, sizeof(sub), "%d itens • %d marcado(s) • X Ações • L1 Raízes",
                fm_count, sel_n);
     else
-      snprintf(sub, sizeof(sub), "%d itens • B Abrir/Editar/Tocar • X Ações • Y Marcar",
-               fm_count);
+      snprintf(sub, sizeof(sub), "%d itens • %s",
+               fm_count, ab_hint("B Abrir/Editar/Tocar • X Ações • Y Marcar"));
     label(sub, 24, 67, 12, fm_clip_count > 0 ? accent : muted, 592);
 
     panel_card(24, 90, 592, 336, 12);
@@ -2722,7 +2722,7 @@ static void draw_file_manager(void) {
         }
       }
     }
-    centered("B Abrir/PDF/Editor/.sh/Mídia • X Ações • Y Selecionar • L1 Raiz/SD • A Voltar",
+    centered(ab_hint("B Abrir/PDF/Editor/.sh/Mídia • X Ações • Y Selecionar • L1 Raiz/SD • A Voltar"),
              20, 438, W - 40, 11, muted);
   }
 
@@ -2900,7 +2900,7 @@ static void draw_file_manager(void) {
     else
       snprintf(desc, sizeof(desc), "Apagar item selecionado?");
     label(desc, 118, 198, 13, textc, 404);
-    centered("B Confirmar exclusão   •   A Cancelar", 118, 286, 404, 14, accent);
+    centered(ab_hint("B Confirmar exclusão   •   A Cancelar"), 118, 286, 404, 14, accent);
   } else if (fm_modal == FM_MODAL_PROGRESS) {
     pthread_mutex_lock(&fm_job_mutex);
     float pct = fm_job_pct;
@@ -2946,6 +2946,6 @@ static void draw_file_manager(void) {
     label(metrics1, 88, 236, 13, textc, 464);
     label(metrics2, 88, 262, 12, muted, 464);
 
-    centered("Pressione A para cancelar", 88, 316, 464, 13, (SDL_Color){251, 191, 36, 255});
+    centered(ab_hint("Pressione A para cancelar"), 88, 316, 464, 13, (SDL_Color){251, 191, 36, 255});
   }
 }

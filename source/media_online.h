@@ -348,7 +348,7 @@ static void draw_podcasts(void) {
     wrapped(ep_title, 260, 138, 342, 20, 26, 4, textc);
     if (podcast_feed.description[0])
       wrapped(podcast_feed.description, 260, 262, 342, 13, 18, 4, muted);
-    label("DIR ←/→ ±10s   •   ↑/↓ Episódio   •   A Voltar", 260, 352, 10, dim, 342);
+    label(ab_hint("DIR ←/→ ±10s   •   ↑/↓ Episódio   •   A Voltar"), 260, 352, 10, dim, 342);
 
     /* Bottom Music-Player-style transport bar */
     rounded(20, 396, 600, 72, 14, mix(panel, bg, 0.14f));
@@ -389,10 +389,10 @@ static void draw_podcasts(void) {
     label(online_action == ONLINE_DISCOVER ? tr("Carregando...") : tr("Nenhum item nesta lista"),
           24, 82, 14, muted, 300);
   const char *shortcuts[] = {tr("X Buscar / RSS  •  Y Baixados"),
-                             tr("B Adicionar  •  X Nova busca"),
-                             tr("B Ouvir  •  X Baixar  •  Y Atualizar"),
-                             tr("B Ouvir  •  Y Destaques"),
-                             tr("B Abrir  •  X Buscar  •  Y Salvos")};
+                             ab_hint(tr("B Adicionar  •  X Nova busca")),
+                             ab_hint(tr("B Ouvir  •  X Baixar  •  Y Atualizar")),
+                             ab_hint(tr("B Ouvir  •  Y Destaques")),
+                             ab_hint(tr("B Abrir  •  X Buscar  •  Y Salvos"))};
   if (ui_style != KP_STYLE_ORIGINAL) {
     int lx = 16, lw = 372, px = 400, pw = 224;
     panel_card(lx, 105, lw, 339, 12);
@@ -427,12 +427,12 @@ static void draw_podcasts(void) {
       fill_circle(cx + 46, cy, 13, mix(elevated, textc, 0.06f));
       media_ui_skip(cx + 46, cy, true);
       play_disc(cx, cy, 17, on_air);
-      centered("B  Abrir player completo", px + 12, 434, pw - 24, 9, accent);
+      centered(ab_hint("B  Abrir player completo"), px + 12, 434, pw - 24, 9, accent);
     } else {
       visualizer(px + 12, 367, pw - 24, 19, 16, on_air);
       rounded(px + 12, 397, pw - 24, 32, 6, accent);
       transport_icon(px + 30, 413, KP_PLAY, accent_fg);
-      label(podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS ? tr("B Ouvir") : tr("B Abrir"),
+      label(podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS ? ab_hint(tr("B Ouvir")) : ab_hint(tr("B Abrir")),
             px + 47, 405, 13, accent_fg, pw - 61);
     }
 

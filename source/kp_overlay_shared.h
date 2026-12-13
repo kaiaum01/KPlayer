@@ -96,7 +96,8 @@ typedef struct {
   uint8_t accent_b;
   uint8_t has_music_tracks;   /* 1 if local music queue has >= 1 track */
   uint8_t playing_radio_menu; /* 1 if currently playing from Radio Menu */
-  uint8_t reserved[3];
+  uint8_t swap_ab;
+  uint8_t reserved[2];
   char clock_hhmm[8];         /* "HH:MM" local time */
   char title[160];            /* Current track or radio station name */
   char toast_text[128];       /* Discreet track-change banner when menu is closed */
@@ -166,127 +167,29 @@ static inline void kp_ov_compute_rect(int sw, int sh, int *rx, int *ry, int *rw,
   *ry = (sh - h) / 2;
 }
 
-/* Compact 5x7 uppercase/ASCII bitmap font for crisp pixel rendering */
-static inline void kp_ov_glyph(char ch, uint8_t rows[7]) {
-  unsigned char uc = (unsigned char)ch;
-  if (uc >= 'a' && uc <= 'z') uc = (unsigned char)(uc - 'a' + 'A');
-  memset(rows, 0, 7);
-  switch (uc) {
-    case 'A': { static const uint8_t g[7]={0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}; memcpy(rows,g,7); break; }
-    case 'B': { static const uint8_t g[7]={0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}; memcpy(rows,g,7); break; }
-    case 'C': { static const uint8_t g[7]={0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}; memcpy(rows,g,7); break; }
-    case 'D': { static const uint8_t g[7]={0x1E,0x11,0x11,0x11,0x11,0x11,0x1E}; memcpy(rows,g,7); break; }
-    case 'E': { static const uint8_t g[7]={0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}; memcpy(rows,g,7); break; }
-    case 'F': { static const uint8_t g[7]={0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}; memcpy(rows,g,7); break; }
-    case 'G': { static const uint8_t g[7]={0x0E,0x11,0x10,0x17,0x11,0x11,0x0F}; memcpy(rows,g,7); break; }
-    case 'H': { static const uint8_t g[7]={0x11,0x11,0x11,0x1F,0x11,0x11,0x11}; memcpy(rows,g,7); break; }
-    case 'I': { static const uint8_t g[7]={0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}; memcpy(rows,g,7); break; }
-    case 'J': { static const uint8_t g[7]={0x07,0x02,0x02,0x02,0x12,0x12,0x0C}; memcpy(rows,g,7); break; }
-    case 'K': { static const uint8_t g[7]={0x11,0x12,0x14,0x18,0x14,0x12,0x11}; memcpy(rows,g,7); break; }
-    case 'L': { static const uint8_t g[7]={0x10,0x10,0x10,0x10,0x10,0x10,0x1F}; memcpy(rows,g,7); break; }
-    case 'M': { static const uint8_t g[7]={0x11,0x1B,0x15,0x15,0x11,0x11,0x11}; memcpy(rows,g,7); break; }
-    case 'N': { static const uint8_t g[7]={0x11,0x19,0x15,0x13,0x11,0x11,0x11}; memcpy(rows,g,7); break; }
-    case 'O': { static const uint8_t g[7]={0x0E,0x11,0x11,0x11,0x11,0x11,0x0E}; memcpy(rows,g,7); break; }
-    case 'P': { static const uint8_t g[7]={0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}; memcpy(rows,g,7); break; }
-    case 'Q': { static const uint8_t g[7]={0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}; memcpy(rows,g,7); break; }
-    case 'R': { static const uint8_t g[7]={0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}; memcpy(rows,g,7); break; }
-    case 'S': { static const uint8_t g[7]={0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}; memcpy(rows,g,7); break; }
-    case 'T': { static const uint8_t g[7]={0x1F,0x04,0x04,0x04,0x04,0x04,0x04}; memcpy(rows,g,7); break; }
-    case 'U': { static const uint8_t g[7]={0x11,0x11,0x11,0x11,0x11,0x11,0x0E}; memcpy(rows,g,7); break; }
-    case 'V': { static const uint8_t g[7]={0x11,0x11,0x11,0x11,0x11,0x0A,0x04}; memcpy(rows,g,7); break; }
-    case 'W': { static const uint8_t g[7]={0x11,0x11,0x11,0x15,0x15,0x1B,0x11}; memcpy(rows,g,7); break; }
-    case 'X': { static const uint8_t g[7]={0x11,0x11,0x0A,0x04,0x0A,0x11,0x11}; memcpy(rows,g,7); break; }
-    case 'Y': { static const uint8_t g[7]={0x11,0x11,0x0A,0x04,0x04,0x04,0x04}; memcpy(rows,g,7); break; }
-    case 'Z': { static const uint8_t g[7]={0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}; memcpy(rows,g,7); break; }
-    case '0': { static const uint8_t g[7]={0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}; memcpy(rows,g,7); break; }
-    case '1': { static const uint8_t g[7]={0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}; memcpy(rows,g,7); break; }
-    case '2': { static const uint8_t g[7]={0x0E,0x11,0x01,0x06,0x08,0x10,0x1F}; memcpy(rows,g,7); break; }
-    case '3': { static const uint8_t g[7]={0x1E,0x01,0x01,0x0E,0x01,0x01,0x1E}; memcpy(rows,g,7); break; }
-    case '4': { static const uint8_t g[7]={0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}; memcpy(rows,g,7); break; }
-    case '5': { static const uint8_t g[7]={0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E}; memcpy(rows,g,7); break; }
-    case '6': { static const uint8_t g[7]={0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}; memcpy(rows,g,7); break; }
-    case '7': { static const uint8_t g[7]={0x1F,0x01,0x02,0x04,0x08,0x08,0x08}; memcpy(rows,g,7); break; }
-    case '8': { static const uint8_t g[7]={0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}; memcpy(rows,g,7); break; }
-    case '9': { static const uint8_t g[7]={0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}; memcpy(rows,g,7); break; }
-    case '+': { static const uint8_t g[7]={0x00,0x04,0x04,0x1F,0x04,0x04,0x00}; memcpy(rows,g,7); break; }
-    case '-': { static const uint8_t g[7]={0x00,0x00,0x00,0x1F,0x00,0x00,0x00}; memcpy(rows,g,7); break; }
-    case '/': { static const uint8_t g[7]={0x01,0x02,0x02,0x04,0x08,0x08,0x10}; memcpy(rows,g,7); break; }
-    case ':': { static const uint8_t g[7]={0x00,0x04,0x04,0x00,0x04,0x04,0x00}; memcpy(rows,g,7); break; }
-    case '.': { static const uint8_t g[7]={0x00,0x00,0x00,0x00,0x00,0x0C,0x0C}; memcpy(rows,g,7); break; }
-    case ',': { static const uint8_t g[7]={0x00,0x00,0x00,0x00,0x04,0x04,0x08}; memcpy(rows,g,7); break; }
-    case '%': { static const uint8_t g[7]={0x19,0x19,0x02,0x04,0x08,0x13,0x13}; memcpy(rows,g,7); break; }
-    case '(': { static const uint8_t g[7]={0x02,0x04,0x08,0x08,0x08,0x04,0x02}; memcpy(rows,g,7); break; }
-    case ')': { static const uint8_t g[7]={0x08,0x04,0x02,0x02,0x02,0x04,0x08}; memcpy(rows,g,7); break; }
-    case '[': { static const uint8_t g[7]={0x0E,0x08,0x08,0x08,0x08,0x08,0x0E}; memcpy(rows,g,7); break; }
-    case ']': { static const uint8_t g[7]={0x0E,0x02,0x02,0x02,0x02,0x02,0x0E}; memcpy(rows,g,7); break; }
-    case '>': { static const uint8_t g[7]={0x10,0x08,0x04,0x02,0x04,0x08,0x10}; memcpy(rows,g,7); break; }
-    case '<': { static const uint8_t g[7]={0x02,0x04,0x08,0x10,0x08,0x04,0x02}; memcpy(rows,g,7); break; }
-    case '^': { static const uint8_t g[7]={0x04,0x0A,0x11,0x00,0x00,0x00,0x00}; memcpy(rows,g,7); break; }
-    case '|': { static const uint8_t g[7]={0x04,0x04,0x04,0x04,0x04,0x04,0x04}; memcpy(rows,g,7); break; }
-    case '!': { static const uint8_t g[7]={0x04,0x04,0x04,0x04,0x04,0x00,0x04}; memcpy(rows,g,7); break; }
-    case '?': { static const uint8_t g[7]={0x0E,0x11,0x02,0x04,0x04,0x00,0x04}; memcpy(rows,g,7); break; }
-    case '_': { static const uint8_t g[7]={0x00,0x00,0x00,0x00,0x00,0x00,0x1F}; memcpy(rows,g,7); break; }
-    case '&': { static const uint8_t g[7]={0x0C,0x12,0x14,0x08,0x15,0x12,0x0D}; memcpy(rows,g,7); break; }
-    case '\'': { static const uint8_t g[7]={0x04,0x04,0x08,0x00,0x00,0x00,0x00}; memcpy(rows,g,7); break; }
-    case '*': { static const uint8_t g[7]={0x00,0x15,0x0E,0x1F,0x0E,0x15,0x00}; memcpy(rows,g,7); break; }
-    case '~': { static const uint8_t g[7]={0x00,0x00,0x08,0x15,0x02,0x00,0x00}; memcpy(rows,g,7); break; }
-    case ' ': break;
-    default: { static const uint8_t g[7]={0x00,0x00,0x0E,0x0E,0x0E,0x00,0x00}; memcpy(rows,g,7); break; }
+#include "kp_overlay_font.h"
+
+/* The two baked faces use the same Latin-1 repertoire and proportional metrics. */
+static inline const KpGlyph *kp_ov_next(const char **p, int style) {
+  const unsigned char *s = (const unsigned char *)*p;
+  unsigned code = *s++;
+  if ((code == 0xc2 || code == 0xc3) && (*s & 192) == 128)
+    code = ((code & 3) << 6) | (*s++ & 63);
+  else if (code == 0xe2 && s[0] == 0x80 && (s[1] == 0xa2 || s[1] == 0x93 || s[1] == 0x94)) {
+    code = s[1] == 0xa2 ? 0xb7 : '-';
+    s += 2;
+  } else if (code >= 128) {
+    code = '?';
+    while ((*s & 192) == 128) s++;
   }
+  *p = (const char *)s;
+  return &kp_letters[style == 2][(code < 32 ? 32 : code) - 32];
 }
 
-static inline char kp_ov_utf8_ascii(const char **pp) {
-  const unsigned char *s = (const unsigned char *)(*pp);
-  unsigned char c = s[0];
-  if (c == 0) return 0;
-  if (c < 0x80) {
-    (*pp) += 1;
-    return (char)c;
-  }
-  if (c == 0xC3 && s[1]) {
-    unsigned char d = s[1];
-    (*pp) += 2;
-    switch (d) {
-      case 0x80: case 0x81: case 0x82: case 0x83: case 0x84: case 0x85:
-      case 0xA0: case 0xA1: case 0xA2: case 0xA3: case 0xA4: case 0xA5: return 'A';
-      case 0x87: case 0xA7: return 'C';
-      case 0x88: case 0x89: case 0x8A: case 0x8B:
-      case 0xA8: case 0xA9: case 0xAA: case 0xAB: return 'E';
-      case 0x8C: case 0x8D: case 0x8E: case 0x8F:
-      case 0xAC: case 0xAD: case 0xAE: case 0xAF: return 'I';
-      case 0x91: case 0xB1: return 'N';
-      case 0x92: case 0x93: case 0x94: case 0x95: case 0x96:
-      case 0xB2: case 0xB3: case 0xB4: case 0xB5: case 0xB6: return 'O';
-      case 0x99: case 0x9A: case 0x9B: case 0x9C:
-      case 0xB9: case 0xBA: case 0xBB: case 0xBC: return 'U';
-      default: return ' ';
-    }
-  }
-  if (c == 0xE2 && s[1] == 0x80 && (s[2] == 0x93 || s[2] == 0x94)) {
-    (*pp) += 3;
-    return '-';
-  }
-  if (c == 0xE2 && s[1] == 0x80 && s[2] == 0xA2) {
-    (*pp) += 3;
-    return '.';
-  }
-  if ((c & 0xE0) == 0xC0 && s[1]) (*pp) += 2;
-  else if ((c & 0xF0) == 0xE0 && s[1] && s[2]) (*pp) += 3;
-  else if ((c & 0xF8) == 0xF0 && s[1] && s[2] && s[3]) (*pp) += 4;
-  else (*pp) += 1;
-  return ' ';
-}
-
-static inline int kp_ov_text_width(const char *text, int scale) {
-  if (!text || !text[0]) return 0;
-  int chars = 0;
-  const char *p = text;
-  while (*p) {
-    (void)kp_ov_utf8_ascii(&p);
-    chars++;
-  }
-  if (chars <= 0) return 0;
-  return chars * (6 * scale) - scale;
+static inline int kp_ov_text_width(const char *text, int style) {
+  int width = 0;
+  while (text && *text) width += kp_ov_next(&text, style)->advance;
+  return width;
 }
 
 static inline void kp_ov_fill_rect(uint32_t *buf, int w, int h, int x, int y,
@@ -359,23 +262,26 @@ static inline void kp_ov_stroke_rounded(uint32_t *buf, int w, int h,
 static inline void kp_ov_draw_text(uint32_t *buf, int w, int h, int x, int y,
                                    int scale, int max_w, const char *text, uint32_t col) {
   if (!text) return;
-  int cx = x;
-  int limit_x = (max_w > 0) ? (x + max_w) : w;
-  const char *p = text;
-  while (*p) {
-    char ch = kp_ov_utf8_ascii(&p);
-    if (cx + 5 * scale > limit_x) break;
-    uint8_t rows[7];
-    kp_ov_glyph(ch, rows);
-    for (int gy = 0; gy < 7; gy++) {
-      uint8_t bits = rows[gy];
-      for (int gx = 0; gx < 5; gx++) {
-        if (bits & (1u << (4 - gx))) {
-          kp_ov_fill_rect(buf, w, h, cx + gx * scale, y + gy * scale, scale, scale, col);
-        }
+  int end = max_w > 0 ? x + max_w : w;
+  int baseline = y + (scale == 2 ? 9 : 8);
+  while (*text) {
+    const KpGlyph *g = kp_ov_next(&text, scale);
+    if (x + g->advance > end) break;
+    for (int j = 0; j < g->h; j++) {
+      int py = baseline + g->y + j;
+      if (py < 0 || py >= h) continue;
+      for (int i = 0; i < g->w; i++) {
+        int px = x + g->x + i;
+        if (px < 0 || px >= w || px >= end) continue;
+        unsigned a = kp_ink[g->offset + j * g->w + i];
+        if (!a) continue;
+        uint32_t *dst = buf + py * w + px;
+        *dst = kp_ov_rgba(kp_ov_lerp8(*dst, col, a, 255),
+                          kp_ov_lerp8(*dst >> 8, col >> 8, a, 255),
+                          kp_ov_lerp8(*dst >> 16, col >> 16, a, 255), 255);
       }
     }
-    cx += 6 * scale;
+    x += g->advance;
   }
 }
 
@@ -401,6 +307,53 @@ static inline void kp_ov_fmt_time(uint32_t sec, char *out, size_t cap) {
   snprintf(out, cap, "%u:%02u", (unsigned)m, (unsigned)s);
 }
 
+/* Draw directly into the shared panel, including the framebuffer fallback. */
+static inline void kp_ov_control(uint32_t *buf, int x, int y, unsigned id,
+                                 const KpOverlayShared *st, uint32_t ink) {
+  const int w = KP_OV_CARD_W, h = KP_OV_CARD_H;
+  if (id == 0 && !st->paused) {
+    kp_ov_fill_rect(buf,w,h,x-7,y-9,5,18,ink);
+    kp_ov_fill_rect(buf,w,h,x+2,y-9,5,18,ink);
+  } else if (id <= 2) {
+    int dir = id == 2 ? -1 : 1;
+    int n = id == 0 ? 16 : 13;
+    for (int i = 0; i < n; i++) {
+      int half = (n-i)*3/5;
+      kp_ov_fill_rect(buf,w,h,x+dir*(i-8),y-half,1,2*half+1,ink);
+    }
+    if (id) kp_ov_fill_rect(buf,w,h,x+(dir>0 ? 6 : -8),y-8,3,17,ink);
+  } else if (id == 4 || id == 5) {
+    for (int sign = -1; sign <= 1; sign += 2) {
+      int d = id == 4 ? 1 : sign;
+      int edge = y - sign*6;
+      for (int k = 0; k < 5; k++) {
+        kp_ov_fill_rect(buf,w,h,x+d*(9-k),edge-k-1,2,2,ink);
+        kp_ov_fill_rect(buf,w,h,x+d*(9-k),edge+k,2,2,ink);
+      }
+      if (id == 5) {
+        kp_ov_fill_rect(buf,w,h,x-8,edge-1,17,2,ink);
+        kp_ov_fill_rect(buf,w,h,x-sign*9-1,sign>0 ? edge : y+1,2,6,ink);
+      } else {
+        kp_ov_fill_rect(buf,w,h,x-10,y+sign*6-1,5,2,ink);
+        kp_ov_fill_rect(buf,w,h,x+5,edge-1,5,2,ink);
+        for (int k = -6; k <= 6; k++) {
+          if (sign < 0 && k >= -2 && k <= 2) continue;
+          kp_ov_fill_rect(buf,w,h,x+k-1,y-sign*k-1,3,2,ink);
+        }
+      }
+    }
+    if (id == 5 && st->repeat_mode == 1)
+      kp_ov_draw_text_centered(buf,w,h,x-4,y-4,8,1,"1",ink);
+  } else if (id == 6) {
+    kp_ov_stroke_rounded(buf,w,h,x-11,y-5,23,15,3,ink);
+    kp_ov_stroke_rounded(buf,w,h,x-10,y-4,21,13,2,ink);
+    for (int k=0;k<16;k++) kp_ov_fill_rect(buf,w,h,x-9+k,y-6-k/3,2,2,ink);
+    kp_ov_stroke_rounded(buf,w,h,x-7,y-1,7,7,3,ink);
+    kp_ov_fill_rect(buf,w,h,x+2,y,6,2,ink);
+    kp_ov_fill_rect(buf,w,h,x+2,y+4,5,2,ink);
+  }
+}
+
 /* Render Toast OR Single-Window (Tuya hidden) OR Dual-Window (Player/Radio + Tuya Smart) */
 static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_out) {
   if (!st || !rgba_out) return;
@@ -422,11 +375,11 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
   uint32_t acc_dim = kp_ov_rgba(kp_ov_lerp8(24, ar, 45, 100),
                                 kp_ov_lerp8(30, ag, 45, 100),
                                 kp_ov_lerp8(40, ab, 45, 100), 255);
-  uint32_t white = kp_ov_rgba(244, 248, 255, 255);
-  uint32_t light = kp_ov_rgba(204, 214, 228, 255);
-  uint32_t muted = kp_ov_rgba(126, 140, 160, 255);
+  uint32_t white = kp_ov_rgba(255, 255, 255, 255);
+  uint32_t light = kp_ov_rgba(232, 232, 232, 255);
+  uint32_t muted = kp_ov_rgba(172, 172, 172, 255);
   uint32_t border = kp_ov_rgba(58, 70, 90, 255);
-  uint32_t card_border = kp_ov_rgba(40, 48, 64, 255);
+  uint32_t card_border = kp_ov_rgba(52, 52, 52, 255);
   uint32_t dark_fg = kp_ov_rgba(10, 14, 18, 255);
   uint32_t on_green = kp_ov_rgba(34, 197, 94, 255);
   uint32_t off_pill = kp_ov_rgba(42, 50, 66, 255);
@@ -437,7 +390,7 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
     const int tw = KP_OV_TOAST_W;
     const int th = KP_OV_TOAST_H;
     kp_ov_fill_rounded_grad(rgba_out, w, h, 0, 0, tw, th, 9,
-                            16, 20, 29, 10, 13, 19, 240);
+                            8, 8, 8, 0, 0, 0, 251);
     kp_ov_stroke_rounded(rgba_out, w, h, 0, 0, tw, th, 9, acc);
     kp_ov_fill_rect(rgba_out, w, h, 8, 8, 3, th - 16, acc);
 
@@ -449,11 +402,11 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
       tbuf[sizeof(tbuf) - 1] = 0;
     }
     kp_ov_draw_text(rgba_out, w, h, 17, 7, 1, tw - 76,
-                    st->is_radio ? "KPLAYER RADIO" : "KPLAYER TOCANDO", acc);
+                    st->is_radio ? "K PLAYER   /   Rádio" : "K PLAYER   /   Tocando agora", acc);
     char vbuf[16];
     snprintf(vbuf, sizeof(vbuf), "VOL %u%%", (unsigned)st->volume_pct);
     kp_ov_draw_text_right(rgba_out, w, h, tw - 10, 7, 1, vbuf, muted);
-    kp_ov_draw_text(rgba_out, w, h, 17, 20, 1, tw - 26,
+    kp_ov_draw_text(rgba_out, w, h, 17, 20, 2, tw - 26,
                     tbuf[0] ? tbuf : "KPlayer Mini-Player", white);
     return;
   }
@@ -476,22 +429,21 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
 
   /* ==================== LEFT WINDOW: MINI-PLAYER (PLAYER / RADIO) ==================== */
   kp_ov_fill_rounded_grad(rgba_out, w, h, lx, 0, pw, h, 12,
-                          16, 20, 29, 9, 12, 18, 244);
+                          0, 0, 0, 0, 0, 0, 255);
   kp_ov_stroke_rounded(rgba_out, w, h, lx, 0, pw, h, 12, left_focused ? acc : border);
 
   /* Left window header */
   kp_ov_fill_rounded_grad(rgba_out, w, h, lx + 1, 1, pw - 2, 33, 11,
-                          24, 30, 42, 16, 20, 29, 250);
+                          8, 8, 8, 0, 0, 0, 255);
   kp_ov_fill_rect(rgba_out, w, h, lx + 12, 1, pw - 24, 3, left_focused ? acc : acc_dim);
   kp_ov_fill_rect(rgba_out, w, h, lx + 1, 33, pw - 2, 1, card_border);
 
   /* Left brand badge */
   kp_ov_fill_rounded_grad(rgba_out, w, h, lx + 10, 8, 19, 19, 5, ar, ag, ab, ar, ag, ab, 255);
   kp_ov_draw_text(rgba_out, w, h, lx + 17, 14, 1, 10, in_radio ? "R" : "K", dark_fg);
-  kp_ov_draw_text(rgba_out, w, h, lx + 35, 9, 1, 155,
-                  in_radio ? "MENU DE RADIO" : "KPLAYER", white);
-  kp_ov_draw_text(rgba_out, w, h, lx + 35, 20, 1, 155,
-                  in_radio ? "ESTACOES ONLINE" : "MINI-PLAYER", acc);
+  kp_ov_draw_text(rgba_out, w, h, lx + 36, 13, 2, 89, "K PLAYER", white);
+  kp_ov_draw_text(rgba_out, w, h, lx + 107, 14, 1, 89,
+                  in_radio ? "Rádio online" : "Miniplayer", acc);
 
   /* Telemetry right side (clock + battery) */
   char tele[32] = "";
@@ -517,7 +469,7 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
     if (rf > 3u) rf = 0u;
 
     kp_ov_fill_rounded_grad(rgba_out, w, h, lx + 8, 40, pw - 16, 20, 6,
-                            19, 24, 33, 14, 18, 26, 246);
+                            23, 23, 23, 12, 12, 12, 255);
     kp_ov_stroke_rounded(rgba_out, w, h, lx + 8, 40, pw - 16, 20, 6, card_border);
     kp_ov_draw_text(rgba_out, w, h, lx + 15, 47, 1, 145, rfilters[rf], acc);
     char rcnt[28];
@@ -539,7 +491,7 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
 
     if (rvis == 0u) {
       kp_ov_fill_rounded_grad(rgba_out, w, h, lx + 8, 66, pw - 16, 178, 7,
-                              18, 22, 31, 13, 16, 23, 240);
+                              15, 15, 15, 8, 8, 8, 255);
       kp_ov_stroke_rounded(rgba_out, w, h, lx + 8, 66, pw - 16, 178, 7, card_border);
       if (st->radio_loading) {
         kp_ov_draw_text_centered(rgba_out, w, h, lx + 12, 132, pw - 24, 1,
@@ -548,7 +500,7 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
                                  "AGUARDE UM INSTANTE", muted);
       } else {
         kp_ov_draw_text_centered(rgba_out, w, h, lx + 12, 114, pw - 24, 1,
-                                 "NENHUMA RADIO NESTA ABA", white);
+                                 "Nenhuma rádio nesta aba", white);
         kp_ov_draw_text_centered(rgba_out, w, h, lx + 12, 136, pw - 24, 1,
                                  "SELECIONE ATUALIZAR ABAIXO", acc);
         kp_ov_draw_text_centered(rgba_out, w, h, lx + 12, 156, pw - 24, 1,
@@ -619,7 +571,7 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
                          ref_sel ? acc : card_border);
     if (ref_sel) kp_ov_fill_rect(rgba_out, w, h, lx + 10, ract1_y + 4, 3, 14, acc);
     kp_ov_draw_text_centered(rgba_out, w, h, lx + 12, ract1_y + 7, pw - 24, 1,
-                             st->radio_loading ? "BUSCANDO ESTACOES..." : "ATUALIZAR RADIOS ONLINE",
+                             st->radio_loading ? "BUSCANDO ESTACOES..." : "Atualizar rádios online",
                              ref_sel ? white : acc);
 
     /* Action Row 2: Back to Player menu */
@@ -644,16 +596,16 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
     memcpy(rstat, st->radio_status, sizeof(rstat));
     rstat[sizeof(rstat) - 1] = 0;
     kp_ov_draw_text(rgba_out, w, h, lx + 12, 303, 1, pw - 24,
-                    rstat[0] ? rstat : "ESCOLHA UMA ESTACAO E APERTE B",
+                    rstat[0] ? rstat : (st->swap_ab ? "Escolha uma estação e aperte A" : "Escolha uma estação e aperte B"),
                     rstat[0] ? acc : muted);
 
     kp_ov_fill_rect(rgba_out, w, h, lx + 12, 316, pw - 24, 1, card_border);
-    kp_ov_draw_text(rgba_out, w, h, lx + 12, 322, 1, pw - 24, "^v RADIO   <> FILTRO   B OUVIR", muted);
-    kp_ov_draw_text(rgba_out, w, h, lx + 12, 334, 1, pw - 24, "A VOLTAR AO PLAYER   L3+R3 FECHAR", acc);
+    kp_ov_draw_text(rgba_out, w, h, lx + 12, 322, 1, pw - 24, (st->swap_ab ? "^v RADIO   <> FILTRO   A OUVIR" : "^v RADIO   <> FILTRO   B OUVIR"), muted);
+    kp_ov_draw_text(rgba_out, w, h, lx + 12, 334, 1, pw - 24, (st->swap_ab ? "B VOLTAR AO PLAYER   L3+R3 FECHAR" : "A VOLTAR AO PLAYER   L3+R3 FECHAR"), acc);
   } else {
     /* ---------- LEFT WINDOW CONTENT: PLAYER CONTROLS (9 MENU ROWS) ---------- */
     kp_ov_fill_rounded_grad(rgba_out, w, h, lx + 8, 40, pw - 16, 46, 7,
-                            19, 24, 33, 13, 17, 24, 246);
+                            22, 22, 22, 10, 10, 10, 255);
     kp_ov_stroke_rounded(rgba_out, w, h, lx + 8, 40, pw - 16, 46, 7, card_border);
 
     if (!st->paused) {
@@ -669,21 +621,21 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
     unsigned int ti = (tc > 0) ? ((unsigned int)st->track_index + 1u) : 0u;
     char status_left[64], status_right[32];
     snprintf(status_left, sizeof(status_left), "%s",
-             st->paused ? "PAUSADO" : "TOCANDO AGORA");
+             !tc ? "SEM FAIXAS" : st->paused ? "PAUSADO" : "TOCANDO AGORA");
     snprintf(status_right, sizeof(status_right), "%s %u/%u",
-             st->is_radio ? "RADIO" : "FAIXA", ti, tc);
+             st->is_radio ? "RÁDIO" : "FAIXA", ti, tc);
     kp_ov_draw_text(rgba_out, w, h, lx + 35, 45, 1, 140, status_left, st->paused ? muted : acc);
     kp_ov_draw_text_right(rgba_out, w, h, lx + pw - 15, 45, 1, status_right, muted);
 
     char title_copy[160];
     memcpy(title_copy, st->title, sizeof(title_copy));
     title_copy[sizeof(title_copy) - 1] = 0;
-    const char *tname = title_copy[0] ? title_copy : "Nenhuma faixa disponivel";
-    kp_ov_draw_text(rgba_out, w, h, lx + 35, 57, 1, pw - 50, tname, white);
+    const char *tname = title_copy[0] ? title_copy : "Nenhuma faixa disponível";
+    kp_ov_draw_text(rgba_out, w, h, lx + 35, 58, 2, pw - 50, tname, white);
 
     int pbar_x = lx + 16;
     int pbar_y = 72;
-    int pbar_w = pw - 108;
+    int pbar_w = pw - 112;
     kp_ov_fill_rect(rgba_out, w, h, pbar_x, pbar_y + 2, pbar_w, 4, kp_ov_rgba(36, 44, 58, 255));
     if (st->is_radio) {
       kp_ov_fill_rect(rgba_out, w, h, pbar_x, pbar_y + 2, pbar_w, 4, acc);
@@ -704,95 +656,46 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
     if (vol < 0) vol = 0;
     if (vol > 100) vol = 100;
 
-    char vol_val[24];
-    if (vol == 0) {
-      snprintf(vol_val, sizeof(vol_val), "< MUDO >");
-    } else {
-      snprintf(vol_val, sizeof(vol_val), "< %d%% >", vol);
-    }
-    const char *rep_val = st->repeat_mode == 1 ? "FAIXA"
-                          : st->repeat_mode == 2 ? "FILA"
-                                                 : "OFF";
-    char radio_row_val[28];
-    if (st->playing_radio_menu && st->has_music_tracks) {
-      snprintf(radio_row_val, sizeof(radio_row_val), "< MUSICA");
-    } else if (st->radio_total > 0) {
-      snprintf(radio_row_val, sizeof(radio_row_val), "%u EST. >", (unsigned)st->radio_total);
-    } else {
-      snprintf(radio_row_val, sizeof(radio_row_val), "ABRIR >");
-    }
-
-    const char *tuya_row_val = tuya_open ? "ABERTO >" : "OCULTO >";
-
-    const char *row_labels[KP_OV_ROW_COUNT] = {
-        "TOCAR / PAUSAR",
-        st->is_radio ? "PROXIMA RADIO" : "PROXIMA MUSICA",
-        st->is_radio ? "VOLTAR RADIO" : "VOLTAR MUSICA",
-        "VOLUME DO PLAYER",
-        "MODO ALEATORIO",
-        "REPETIR",
-        "MENU DE RADIO",
-        "TUYA SMART",
-        "OCULTAR MENU",
-    };
-    const char *row_vals[KP_OV_ROW_COUNT] = {
-        st->paused ? "PAUSADO" : "TOCANDO",
-        "R2",
-        "L2",
-        vol_val,
-        st->shuffle ? "ATIVO" : "OFF",
-        rep_val,
-        radio_row_val,
-        tuya_row_val,
-        "L3+R3",
-    };
-
-    for (unsigned int i = 0; i < KP_OV_ROW_COUNT; i++) {
-      int ry = 92 + (int)i * 24;
-      int rh = 21;
-      bool active = (left_focused && i == sel);
-
-      if (active) {
-        kp_ov_fill_rounded_grad(
-            rgba_out, w, h, lx + 8, ry, pw - 16, rh, 6,
-            kp_ov_lerp8(24, ar, 30, 100), kp_ov_lerp8(30, ag, 30, 100), kp_ov_lerp8(40, ab, 30, 100),
-            kp_ov_lerp8(16, ar, 18, 100), kp_ov_lerp8(21, ag, 18, 100), kp_ov_lerp8(29, ab, 18, 100),
-            252);
-        kp_ov_stroke_rounded(rgba_out, w, h, lx + 8, ry, pw - 16, rh, 6, acc);
-        kp_ov_fill_rect(rgba_out, w, h, lx + 10, ry + 4, 3, rh - 8, acc);
-      } else {
-        uint8_t br = (i & 1u) ? 17 : 14;
-        uint8_t bg = (i & 1u) ? 21 : 18;
-        uint8_t bb = (i & 1u) ? 29 : 25;
-        kp_ov_fill_rounded_grad(rgba_out, w, h, lx + 8, ry, pw - 16, rh, 6,
-                                br, bg, bb, br, bg, bb, 232);
+    /* Keep the original action IDs so the shortcuts and shared state stay compatible. */
+    const unsigned controls[2][3] = {{2,0,1}, {4,5,6}};
+    for (int row=0; row<2; row++) {
+      for (int col=0; col<3; col++) {
+        unsigned id = controls[row][col];
+        int x = lx + 8 + col*95, y = row ? 189 : 94;
+        int height = row ? 44 : 50;
+        bool focus = left_focused && sel == id;
+        bool enabled = (id == 4 && st->shuffle) || (id == 5 && st->repeat_mode) ||
+                       (id == 6 && st->playing_radio_menu);
+        uint8_t r = focus ? ar : 20, g = focus ? ag : 20, b = focus ? ab : 20;
+        kp_ov_fill_rounded_grad(rgba_out,w,h,x,y,90,height,10,r,g,b,r,g,b,255);
+        uint32_t ink = focus ? dark_fg : (enabled || id == 0 ? acc : white);
+        kp_ov_control(rgba_out,x+45,y+height/2,id,st,ink);
+        if (enabled) kp_ov_fill_rect(rgba_out,w,h,x+36,y+height-5,18,2,ink);
       }
-
-      bool highlight_val = active ||
-                           (i == 0 && !st->paused) ||
-                           (i == 4 && st->shuffle) ||
-                           (i == 5 && st->repeat_mode != 0) ||
-                           (i == 6 && st->playing_radio_menu) ||
-                           (i == 7 && tuya_open);
-      uint32_t fg = active ? white : light;
-      uint32_t vcol = highlight_val ? acc : muted;
-
-      kp_ov_draw_text(rgba_out, w, h, lx + 18, ry + (i == 3 ? 4 : 7), 1, 175, row_labels[i], fg);
-      kp_ov_draw_text_right(rgba_out, w, h, lx + pw - 15, ry + (i == 3 ? 4 : 7), 1, row_vals[i], vcol);
-
-      if (i == 3) {
-        int bx = lx + 18;
-        int by = ry + 15;
-        int bw = pw - 36;
-        int fill = (bw * vol) / 100;
-        kp_ov_fill_rect(rgba_out, w, h, bx, by, bw, 3, kp_ov_rgba(38, 46, 62, 255));
-        if (fill > 0) kp_ov_fill_rect(rgba_out, w, h, bx, by, fill, 3, acc);
-      }
+    }
+    char level[12];
+    snprintf(level,sizeof(level),"%d%%",vol);
+    bool volume_focus = left_focused && sel == 3;
+    kp_ov_fill_rounded_grad(rgba_out,w,h,lx+8,150,pw-16,33,8,13,13,13,13,13,13,255);
+    if (volume_focus) kp_ov_stroke_rounded(rgba_out,w,h,lx+8,150,pw-16,33,8,acc);
+    kp_ov_draw_text(rgba_out,w,h,lx+17,162,1,50,"Volume",light);
+    kp_ov_fill_rect(rgba_out,w,h,lx+69,164,161,5,card_border);
+    kp_ov_fill_rect(rgba_out,w,h,lx+69,164,161*vol/100,5,acc);
+    kp_ov_draw_text_right(rgba_out,w,h,lx+pw-17,162,1,level,white);
+    for (unsigned id=7;id<=8;id++) {
+      int y = id == 7 ? 240 : 276;
+      bool focus = left_focused && sel == id;
+      uint8_t r = focus ? ar : 14, g = focus ? ag : 14, b = focus ? ab : 14;
+      kp_ov_fill_rounded_grad(rgba_out,w,h,lx+8,y,pw-16,30,8,r,g,b,r,g,b,255);
+      kp_ov_draw_text(rgba_out,w,h,lx+18,y+10,1,154,id == 7 ? "Casa Smart" : "Ocultar painel",focus ? dark_fg : light);
+      kp_ov_draw_text_right(rgba_out,w,h,lx+pw-18,y+10,1,
+                            id == 8 ? "L3 + R3" : tuya_open ? "Aberto >" : "Oculto >",focus ? dark_fg : muted);
     }
 
     kp_ov_fill_rect(rgba_out, w, h, lx + 12, 313, pw - 24, 1, card_border);
-    kp_ov_draw_text(rgba_out, w, h, lx + 12, 320, 1, pw - 24, "^v MENU   <> AJUSTAR   B OK", muted);
-    kp_ov_draw_text(rgba_out, w, h, lx + 12, 333, 1, pw - 24, "A OCULTAR   L3+R3 FECHAR", acc);
+    kp_ov_draw_text(rgba_out, w, h, lx + 12, 320, 1, pw - 24, (st->swap_ab ? "Direcional   •   Navegar      A   •   Confirmar" : "Direcional   •   Navegar      B   •   Confirmar"), muted);
+    kp_ov_draw_text(rgba_out, w, h, lx + 12, 333, 1, pw - 24, sel == 6 && st->playing_radio_menu && st->has_music_tracks ?
+                           "Direita   •   Voltar para músicas" : (st->swap_ab ? "L2 / R2   •   Trocar faixa      B   •   Voltar" : "L2 / R2   •   Trocar faixa      A   •   Voltar"), acc);
   }
 
   /* ==================== RIGHT WINDOW: TUYA SMART SIDE WINDOW ==================== */
@@ -802,12 +705,12 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
 
   const int rx0 = KP_OV_RIGHT_X;
   kp_ov_fill_rounded_grad(rgba_out, w, h, rx0, 0, pw, h, 12,
-                          16, 20, 29, 9, 12, 18, 244);
+                          0, 0, 0, 0, 0, 0, 255);
   kp_ov_stroke_rounded(rgba_out, w, h, rx0, 0, pw, h, 12, right_focused ? acc : border);
 
   /* Right window header */
   kp_ov_fill_rounded_grad(rgba_out, w, h, rx0 + 1, 1, pw - 2, 33, 11,
-                          24, 30, 42, 16, 20, 29, 250);
+                          8, 8, 8, 0, 0, 0, 255);
   kp_ov_fill_rect(rgba_out, w, h, rx0 + 12, 1, pw - 24, 3, right_focused ? acc : acc_dim);
   kp_ov_fill_rect(rgba_out, w, h, rx0 + 1, 33, pw - 2, 1, card_border);
 
@@ -828,7 +731,7 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
 
   /* Status banner */
   kp_ov_fill_rounded_grad(rgba_out, w, h, rx0 + 8, 40, pw - 16, 20, 6,
-                          19, 24, 33, 14, 18, 26, 246);
+                          23, 23, 23, 12, 12, 12, 255);
   kp_ov_stroke_rounded(rgba_out, w, h, rx0 + 8, 40, pw - 16, 20, 6, card_border);
   char tstat[64];
   memcpy(tstat, st->tuya_status, sizeof(tstat));
@@ -836,7 +739,7 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
   const char *tstat_msg = tstat[0] ? tstat
                           : st->tuya_busy ? "SINCRONIZANDO SMART LIFE..."
                           : !st->tuya_linked ? "CONECTE NO KPLAYER > CASA SMART"
-                          : ttot > 0u ? "B LIGAR/DESLIGAR DISPOSITIVO"
+                          : ttot > 0u ? (st->swap_ab ? "A LIGAR/DESLIGAR DISPOSITIVO" : "B LIGAR/DESLIGAR DISPOSITIVO")
                           : "NENHUM DISPOSITIVO CONFIGURADO";
   kp_ov_draw_text(rgba_out, w, h, rx0 + 15, 47, 1, pw - 30, tstat_msg,
                   st->tuya_busy ? warn_col : (st->tuya_linked ? acc : muted));
@@ -847,7 +750,7 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
 
   if (tvis == 0u) {
     kp_ov_fill_rounded_grad(rgba_out, w, h, rx0 + 8, 66, pw - 16, 170, 7,
-                            18, 22, 31, 13, 16, 23, 240);
+                            15, 15, 15, 8, 8, 8, 255);
     kp_ov_stroke_rounded(rgba_out, w, h, rx0 + 8, 66, pw - 16, 170, 7, card_border);
     if (!st->tuya_linked) {
       kp_ov_draw_text_centered(rgba_out, w, h, rx0 + 12, 108, pw - 24, 1,
@@ -963,8 +866,8 @@ static inline void kp_ov_render_rgba(const KpOverlayShared *st, uint32_t *rgba_o
                            "OCULTAR TUYA SMART", hide_active ? white : light);
 
   kp_ov_fill_rect(rgba_out, w, h, rx0 + 12, 313, pw - 24, 1, card_border);
-  kp_ov_draw_text(rgba_out, w, h, rx0 + 12, 320, 1, pw - 24, "^v DISP.   B LIGAR / DESLIGAR", muted);
-  kp_ov_draw_text(rgba_out, w, h, rx0 + 12, 333, 1, pw - 24, "A VOLTAR AO PLAYER", acc);
+  kp_ov_draw_text(rgba_out, w, h, rx0 + 12, 320, 1, pw - 24, (st->swap_ab ? "^v DISP.   A LIGAR / DESLIGAR" : "^v DISP.   B LIGAR / DESLIGAR"), muted);
+  kp_ov_draw_text(rgba_out, w, h, rx0 + 12, 333, 1, pw - 24, (st->swap_ab ? "B VOLTAR AO PLAYER" : "A VOLTAR AO PLAYER"), acc);
 }
 
 #endif /* KPLAYER_OVERLAY_SHARED_H */

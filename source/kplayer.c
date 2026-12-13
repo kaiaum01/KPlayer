@@ -136,16 +136,19 @@ static libvlc_media_player_t *player;
 static pthread_mutex_t kp_amem_mutex = PTHREAD_MUTEX_INITIALIZER;
 static SDL_AudioDeviceID kp_amem_dev = 0;
 static bool kp_amem_active = false;
-static bool kp_amem_subsys_tried = false;
+static bool kp_amem_initialized;
+static int kp_amem_gain = 100;
+static unsigned kp_amem_packets;
+static char kp_amem_error[160];
 
 static void kp_amem_open_locked(void) {
   if (kp_amem_dev != 0) return;
   if (!SDL_InitSubSystem || !SDL_OpenAudioDevice || !SDL_QueueAudio ||
       !SDL_PauseAudioDevice || !SDL_CloseAudioDevice)
     return;
-  if (!kp_amem_subsys_tried) {
-    kp_amem_subsys_tried = true;
-    (void)SDL_InitSubSystem(SDL_INIT_AUDIO);
+  if (!kp_amem_initialized) {
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) return;
+    kp_amem_initialized = true;
   }
   SDL_AudioSpec want, have;
   memset(&want, 0, sizeof(want));
@@ -164,9 +167,29 @@ static void kp_amem_play(void *data, const void *samples, unsigned count, int64_
   if (!samples || count == 0) return;
   pthread_mutex_lock(&kp_amem_mutex);
   kp_amem_open_locked();
-  if (kp_amem_dev != 0 && SDL_QueueAudio) {
-    Uint32 bytes = (Uint32)(count * 2u * sizeof(int16_t));
-    (void)SDL_QueueAudio(kp_amem_dev, samples, bytes);
+  int rc = -1;
+  if (kp_amem_dev && SDL_QueueAudio && count <= UINT32_MAX / 4) {
+    if (kp_amem_gain == 100) {
+      rc = SDL_QueueAudio(kp_amem_dev, samples, count * 4u);
+    } else {
+      /* The VLC memory output has no hardware mixer. Scale only this stream. */
+      const int16_t *src = samples;
+      int16_t block[2048];
+      for (unsigned left = count * 2u; left;) {
+        unsigned n = left > 2048 ? 2048 : left;
+        for (unsigned i = 0; i < n; i++) block[i] = (int16_t)(src[i] * kp_amem_gain / 100);
+        rc = SDL_QueueAudio(kp_amem_dev, block, n * sizeof(*block));
+        if (rc) break;
+        left -= n;
+        src += n;
+      }
+    }
+  }
+  if (rc == 0) {
+    kp_amem_packets++;
+    kp_amem_error[0] = 0;
+  } else if (SDL_GetError) {
+    snprintf(kp_amem_error, sizeof(kp_amem_error), "%.159s", SDL_GetError());
   }
   pthread_mutex_unlock(&kp_amem_mutex);
 }
@@ -200,6 +223,13 @@ static void kp_amem_flush(void *data, int64_t pts) {
 
 static void kp_amem_drain(void *data) {
   (void)data;
+}
+
+static void kp_amem_attach(libvlc_media_player_t *mp) {
+  libvlc_audio_set_format(mp, "S16N", 44100, 2);
+  libvlc_audio_set_callbacks(mp, kp_amem_play, kp_amem_pause,
+                            kp_amem_resume, kp_amem_flush, kp_amem_drain, NULL);
+  kp_amem_active = true;
 }
 
 static void kp_amem_shutdown(void) {
@@ -576,6 +606,35 @@ static bool playlist_file(const char *s) {
 }
 static bool home_layout_inverted = false;
 static bool bg_audio_preview = false;
+static bool swap_ab;
+
+static bool read_swap_ab(FILE *file) {
+  char line[160];
+  while (fgets(line, sizeof(line), file)) {
+    line[strcspn(line, "\r\n")] = 0;
+    if (!strcmp(line, "swap_ab 1")) return true;
+  }
+  return false;
+}
+
+static SDL_Keycode map_ab_key(SDL_Keycode k) {
+  if (!swap_ab) return k;
+  return k == SDLK_RETURN ? SDLK_BACKSPACE : k == SDLK_BACKSPACE ? SDLK_RETURN : k;
+}
+
+/* Only pass UI hints here. Never rewrite filenames, metadata or keyboard keys. */
+static const char *ab_hint(const char *text) {
+  if (!swap_ab) return text;
+  static _Thread_local char slots[8][384];
+  static _Thread_local unsigned cursor;
+  char *out = slots[cursor++ % 8];
+  snprintf(out, sizeof(slots[0]), "%.383s", text);
+  for (char *p = out; *p; ++p)
+    if ((*p == 'A' || *p == 'B') && (p == out || strchr(" (/", p[-1])) &&
+        (!p[1] || strchr(" /)", p[1])))
+      *p = *p == 'A' ? 'B' : 'A';
+  return out;
+}
 static bool system_miniplayer_installed = false;
 static bool kp_reboot_on_exit = false;
 static bool adult_section_unlocked = false;
@@ -1654,7 +1713,7 @@ static void draw_menu_search_keyboard(void) {
   backdrop();
   draw_header("PESQUISA");
   label("Pesquisar Vídeos e Arquivos", 24, 42, 23, textc, 580);
-  label("Digite parte do nome • B digita • A apaga/fecha • X espaço", 24, 72, 13, muted, 592);
+  label(ab_hint("Digite parte do nome • B digita • A apaga/fecha • X espaço"), 24, 72, 13, muted, 592);
 
   panel_card(24, 98, 592, 48, 12);
   char shown[80];
@@ -1759,7 +1818,8 @@ static int opt_scroll = 0;
  * 25=Protetor de tela, 20=Rever comandos, 26=Sons das teclas, 9=Tema,
  * 6=Termos de uso, 15=Timer de sono, 84=Transferir via Wi-Fi,
  * 19=[A] Verificar atualizações (penultimate), 8=Sair (last). */
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, 27, 25, 20, 26, 6, 15, 84, 19, 8};
+enum { OPT_SWAP_AB = 90 };
+static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, 27, 25, 20, 26, 6, 15, 84, OPT_SWAP_AB, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
 
 static const int opt_weather_ids[] = {30, 31, 32, 11, 33, -99};
@@ -1818,14 +1878,14 @@ static void draw_tutorial(void) {
     int y = 98 + i * 38;
     panel_card(20, y, 600, 34, 10);
     rounded(30, y + 5, 96, 24, 8, alpha(accent, 40));
-    centered(opt_commands[i].btn, 30, y + 10, 96, 12, accent);
+    centered(ab_hint(opt_commands[i].btn), 30, y + 10, 96, 12, accent);
     label(opt_commands[i].action, 138, y + 9, 14, textc, 470);
   }
 
   rounded(20, 416, 600, 48, 12, accent);
   centered(tutorial_from_options
                ? "B ou A  •  Voltar às Opções"
-               : "B  •  Entendi, começar a usar o K PLAYER",
+               : ab_hint("B  •  Entendi, começar a usar o K PLAYER"),
            20, 430, 600, 16, bg);
   const FooterHint hints[] = {{"B", "Voltar"}, {"A", "Voltar"}};
   footer_hints(hints, 2);
@@ -1927,7 +1987,7 @@ static void draw_changelog(void) {
   }
 
   rounded(20, 418, 600, 46, 12, accent);
-  centered("B  •  Continuar para o K PLAYER", 20, 431, 600, 16, bg);
+  centered(ab_hint("B  •  Continuar para o K PLAYER"), 20, 431, 600, 16, bg);
   const FooterHint hints[] = {{"DIR", "Rolar"}, {"B", "Continuar"}, {"A", "Fechar"}};
   footer_hints(hints, 3);
 }
@@ -2026,6 +2086,7 @@ static const char *opt_label_for(int id) {
   case 22: return tr("Clima e Localização");
   case 24: return tr("Layout da tela inicial");
   case 25: return tr("Protetor de tela");
+  case OPT_SWAP_AB: return tr("Trocar A e B");
   case 26: return tr("Sons das teclas");
   case 27: return tr("Mini-Player no Sistema Inteiro");
   case 28: return tr("Seção +18");
@@ -2180,6 +2241,9 @@ static void opt_value_for(int id, char *value, size_t cap) {
   case 25:
     snprintf(value, cap, "%s ›", ss_timeout_labels[ss_timeout_idx % SS_TIMEOUT_COUNT]);
     break;
+  case OPT_SWAP_AB:
+    snprintf(value, cap, "%s", tr(swap_ab ? "A confirma • B volta" : "B confirma • A volta"));
+    break;
   case 26:
     snprintf(value, cap, "%s", tr(ui_sfx_enabled ? "Ativada" : "Desativada"));
     break;
@@ -2194,7 +2258,7 @@ static void opt_value_for(int id, char *value, size_t cap) {
     break;
   case 29:
     snprintf(value, cap, "%s",
-             adult_pin_enabled ? "Ativo (B alterar)" : "Desativado (B ativar)");
+             adult_pin_enabled ? ab_hint("Ativo (B alterar)") : ab_hint("Desativado (B ativar)"));
     break;
   case 80:
     snprintf(value, cap, "%s",
@@ -2331,7 +2395,7 @@ static void draw_options(void) {
     sec_sub = tr("Visualizadores estilo WMP, relógio/data/clima e letras (.LRC) ao tocar música/rádio");
   } else if (opt_section == OPT_SEC_THEME) {
     sec_title = tr("Tema");
-    sec_sub = tr("← → Cor do Clássico • B aplicar • A voltar");
+    sec_sub = ab_hint(tr("← → Cor do Clássico • B aplicar • A voltar"));
   }
   label(sec_title, 24, 42, 23, textc, 580);
   label(sec_sub, 24, 71, 12, muted, 592);
@@ -2424,7 +2488,7 @@ static void draw_options(void) {
       rounded_outline(36, 205, 568, 44, 9, alpha(warn_c, armed ? 220 : 135));
       if (armed) {
         char w1[160];
-        snprintf(w1, sizeof(w1), "AVISO: Mesma versão (v%.31s)! Pressione B novamente para confirmar.", cur);
+        snprintf(w1, sizeof(w1), "AVISO: Mesma versão (v%.31s)! Pressione %s novamente para confirmar.", cur, ab_hint("B"));
         label(w1, 48, 211, 11, warn_c, 544);
         label("Todos os seus favoritos, histórico, listas, clima e notícias serão preservados.",
               48, 229, 10, textc, 544);
@@ -2464,9 +2528,9 @@ static void draw_options(void) {
 
     int text_x = 40;
     if (id == 19) {
-      /* Penultimate item: ONLY "A" badge + "Verificar atualizacoes" */
+      /* Show the active confirmation button. */
       rounded(36, y + 8, 25, 25, 7, focus ? accent : alpha(accent, 42));
-      centered("A", 36, y + 12, 25, 14, focus ? bg : accent);
+      centered(swap_ab ? "A" : "B", 36, y + 12, 25, 14, focus ? bg : accent);
       text_x = 70;
     } else if (id >= 1000 && id < 1000 + THEME_COUNT) {
       int tidx = id == 1000 ? classic_color : id - 1000;
@@ -2517,6 +2581,11 @@ static void change_option(int dir) {
     return;
   }
   switch (option) {
+  case OPT_SWAP_AB:
+    swap_ab = !swap_ab;
+    save_settings();
+    notify(tr(swap_ab ? "A confirma • B volta" : "B confirma • A volta"));
+    break;
   case 0: {
     float newrate = rate + dir * .25f;
     if (newrate < .5f)
@@ -2743,7 +2812,7 @@ static void change_option(int dir) {
     } else if (!armed) {
       char warn_msg[160];
       snprintf(warn_msg, sizeof(warn_msg),
-               "Aviso: já está na v%.31s! Pressione B de novo para reinstalar.", cur);
+               "Aviso: já está na v%.31s! Pressione %s de novo para reinstalar.", cur, ab_hint("B"));
       notify(warn_msg);
     } else {
       updater_start_apply(true);
@@ -2932,6 +3001,7 @@ static void video_exec_dock_action(void) {
 }
 
 static void key(SDL_Keycode k, bool repeat) {
+  k = map_ab_key(k);
   if (kp_hw_screen_off) {
     if (!repeat) {
       kp_hw_set_screen_off(false);
@@ -3085,6 +3155,10 @@ static void key(SDL_Keycode k, bool repeat) {
   if (mode == 2) {
     const int *ids = NULL;
     int cnt = opt_current_list(&ids);
+    if (option == OPT_SWAP_AB && (k == SDLK_LEFT || k == SDLK_RIGHT)) {
+      if (!repeat) change_option(1);
+      return;
+    }
     if ((k == SDLK_BACKSPACE || k == SDLK_m) && !repeat) {
       if (opt_section == OPT_SEC_UPDATE)
         updater_disarm_reinstall();
@@ -3585,7 +3659,7 @@ static void save_settings(void) {
           "home_inv %d\ntutorial %d\nss_sec %d\nss_viz %d\nss_clock %d\nss_lyrics %d\n"
           "seen_ver %s\nui_sfx %d\nbg_audio %d\nadult_18 %d\n"
           "sleep_act %d\nbrightness %d\nadult_pin_on %d\nadult_pin_h %llu\n"
-          "secret_themes %d\n",
+          "secret_themes %d\nswap_ab %d\n",
           fit, loop_video, rate, theme_index,
           network_location_enabled ? 1 : 0, repeat_mode,
           shuffle_enabled ? 1 : 0, display_mode,
@@ -3594,13 +3668,14 @@ static void save_settings(void) {
           seen_version[0] ? seen_version : "-", ui_sfx_enabled ? 1 : 0,
           bg_audio_preview ? 1 : 0, adult_section_unlocked ? 1 : 0,
           sleep_action, kp_hw_brightness_pct, adult_pin_enabled ? 1 : 0,
-          (unsigned long long)adult_pin_hash, 0);
+          (unsigned long long)adult_pin_hash, 0, swap_ab ? 1 : 0);
   if (fclose(f) == 0)
     rename("settings.tmp", "settings.cfg");
 }
 static void load_settings(void) {
   is_archr_system = kp_detect_archr();
   apply_theme(THEME_CONSOLE_BLADE);
+  swap_ab = false;
   FILE *f = fopen("settings.cfg", "r");
   if (!f) return;
   char line[160];
@@ -3664,6 +3739,7 @@ static void load_settings(void) {
     kp_hw_set_brightness_pct(saved_brightness);
     adult_pin_enabled = saved_pin_on == 1;
     adult_pin_hash = (uint64_t)saved_pin_h;
+    swap_ab = read_swap_ab(f);
     if (saved_seen[0] && strcmp(saved_seen, "-") != 0)
       snprintf(seen_version, sizeof(seen_version), "%.31s", saved_seen);
     else
@@ -4207,10 +4283,7 @@ int main(int argc, char **argv) {
         libvlc_video_set_callbacks(player, lock_video, unlock_video, NULL, NULL);
         libvlc_video_set_format_callbacks(player, format_video, cleanup_video);
         if (use_amem && p_libvlc_audio_set_callbacks && p_libvlc_audio_set_format) {
-          libvlc_audio_set_format(player, "S16N", 44100, 2);
-          libvlc_audio_set_callbacks(player, kp_amem_play, kp_amem_pause,
-                                     kp_amem_resume, kp_amem_flush, kp_amem_drain, NULL);
-          kp_amem_active = true;
+          kp_amem_attach(player);
         }
       }
     }

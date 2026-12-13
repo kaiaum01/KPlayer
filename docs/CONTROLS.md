@@ -4,6 +4,8 @@
 
 ## Português
 
+Em **Início → Opções → Trocar A e B**, use ←/→ para inverter os botões. O ajuste fica salvo e vale também para o miniplayer do sistema. A tabela mostra o padrão.
+
 **Direcional** navega, **B** abre ou confirma, **A** volta e **SELECT** abre as opções da tela. **START** pausa ou retoma a mídia quando o player está ativo. Use os botões físicos do console para ajustar o volume.
 
 | Tela | Comandos |
@@ -29,6 +31,8 @@
 O miniplayer do início mostra a mídia atual e abre o player completo com **B**. Para ports iniciados com o miniplayer ativado pelo gerenciador de arquivos, use **L3 + R3** para mostrar ou esconder o painel sobre o jogo. A opção experimental de integração com o sistema inteiro está nas Opções quando o firmware oferece suporte.
 
 ## English
+
+In **Home → Settings → Swap A and B**, press ←/→ to switch confirm and back. The setting is saved and also applies to the system mini-player. The table shows the defaults.
 
 | Screen | Controls |
 | --- | --- |

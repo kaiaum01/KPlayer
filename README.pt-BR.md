@@ -4,7 +4,7 @@
 
 [English](README.md) · [Baixar a versão mais recente](https://github.com/kaiaum01/KPlayer/releases/latest) · [Instalação](docs/INSTALL.md#português) · [Controles](docs/CONTROLS.md#português)
 
-O K Player é uma central de mídia nativa para o R36S com dArkOS ou Arch R. O player usa C, SDL2 e libVLC em ARM64. A versão estável atual para R36S é a **3.0.8**.
+O K Player é uma central de mídia nativa para o R36S com dArkOS ou Arch R. O player usa C, SDL2 e libVLC em ARM64. A versão estável atual para R36S é a **3.0.9**.
 
 | Tela | O que você pode fazer |
 | --- | --- |

@@ -613,7 +613,7 @@ static void draw_playlists_picker(void) {
   backdrop();
   draw_header("PLAYLISTS SALVAS");
   label("Playlists (.m3u)", 20, 42, 22, textc, 360);
-  label("B  Carregar e tocar  •  Y  Apagar playlist  •  A  Voltar", 20, 68, 12, muted, 580);
+  label(ab_hint("B  Carregar e tocar  •  Y  Apagar playlist  •  A  Voltar"), 20, 68, 12, muted, 580);
 
   if (kp_saved_playlist_count <= 0) {
     panel_card(20, 108, 600, 300, 16);
@@ -715,7 +715,7 @@ static void kp_pin_draw_modal(void) {
   } else if (kp_pin_modal_mode == KP_PIN_MODE_UNLOCK && adult_pin_hash == 0) {
     centered("PIN padrão inicial: ↑ ↑ ↓ ↓", 126, 282, 388, 12, muted);
   } else {
-    centered("A  Cancelar  •  X  Apagar dígito", 126, 282, 388, 12, muted);
+    centered(ab_hint("A  Cancelar  •  X  Apagar dígito"), 126, 282, 388, 12, muted);
   }
   centered("Os botões direcionais confirmam automaticamente no 4º toque",
            126, 330, 388, 11, dim);

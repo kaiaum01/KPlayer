@@ -1296,7 +1296,7 @@ static void draw_iptv(void) {
 
   if (iptv_view == IPTV_VIEW_CATS) {
     if (iptv_source == IPTV_SOURCE_ADULT && iptv_adult_provider == 0) {
-      label("Escolha o catálogo +18 (B para entrar)", 18, 86, 14, muted, 460);
+      label(ab_hint("Escolha o catálogo +18 (B para entrar)"), 18, 86, 14, muted, 460);
       static const char *prov_names[2] = {"PornHub", "XVideos"};
       static const char *prov_subs[2] = {
           "API Derfirm/pornhub-api • Categorias, Destaques e Busca",
@@ -1312,7 +1312,7 @@ static void draw_iptv(void) {
         centered(prov_badges[p], 44, cy + 26, 96, 11, focus ? bg : muted);
         label(prov_names[p], 156, cy + 18, 22, focus ? accent : textc, 360);
         label(prov_subs[p], 156, cy + 50, 12, muted, 440);
-        label(focus ? "B  Entrar >" : "Selecionar", 500, cy + 38, 12, focus ? accent : dim, 100);
+        label(focus ? ab_hint("B  Entrar >") : "Selecionar", 500, cy + 38, 12, focus ? accent : dim, 100);
       }
       label("Você pode bloquear a Seção +18 a qualquer momento em SELECT → Opções do IPTV.",
             24, 384, 11, dim, 592);
@@ -1321,8 +1321,8 @@ static void draw_iptv(void) {
       return;
     }
     label(iptv_source == IPTV_SOURCE_USER ? tr("Coloque .m3u/.m3u8 em iptv_usuario/")
-                           : (iptv_source == IPTV_SOURCE_ADULT ? (iptv_adult_provider == 2 ? "XVideos • Escolha a categoria (A volta)"
-                                                                           : "PornHub • Escolha a categoria (A volta)")
+                           : (iptv_source == IPTV_SOURCE_ADULT ? (iptv_adult_provider == 2 ? ab_hint("XVideos • Escolha a categoria (A volta)")
+                                                                           : ab_hint("PornHub • Escolha a categoria (A volta)"))
                                                : tr("Escolha a categoria")),
           18, 84, 14, muted, 340);
     rounded(366, 79, 254, 26, 8, iptv_search_query[0] ? alpha(accent, 38) : elevated);
