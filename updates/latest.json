@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.0.8",
-  "nextVersion": "3.0.9",
+  "version": "3.0.9",
+  "nextVersion": "3.0.10",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.0.8",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.8",
-  "releasedAt": "2026-12-13T15:18:08Z",
+  "releaseTag": "v3.0.9",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.9",
+  "releasedAt": "2026-12-13T15:54:48Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,23 +25,22 @@
     "resume.cfg"
   ],
   "notes": [
-    "Console Blade com fundo e barra superior em preto puro, texto branco e seleção em verde. A cor das capas fica mais discreta nos players.",
-    "Ícones no menu inicial e fonte regular nos botões pequenos e nas legendas.",
-    "Mais espaço para a capa, o visualizador e os controles de música e rádio. Capa maior nos podcasts.",
-    "Novo banner de clima com mínima, máxima, umidade e chance de chuva quando há previsão.",
-    "Placar da Bola mostra o resultado anterior de cada time nos detalhes da partida quando há histórico."
+    "Em Opções → Trocar A e B, escolha qual botão confirma e qual volta. A preferência fica salva e vale também no miniplayer.",
+    "Miniplayer com ícones de reprodução, fonte Manrope e navegação pelo direcional. L2 e R2 continuam trocando de faixa.",
+    "Correção de áudio do miniplayer para o VLC que acompanha o R36S. A saída usa SDL2 quando os módulos de áudio nativos estão ausentes.",
+    "Reinicie o console após a atualização para recarregar o miniplayer do sistema, se estiver ativado."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.0.8-R36S.zip",
-    "path": "updates/v3.0.8/KPlayer-v3.0.8-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.8/KPlayer-v3.0.8-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.8/KPlayer-v3.0.8-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.8/KPlayer-v3.0.8-R36S.zip.sha256",
-    "sha256": "a362652468386cc2cacd0c4d2a886396716f4c9b695e6818df65e0b5d2913b3b",
-    "sizeBytes": 22107443
+    "filename": "KPlayer-v3.0.9-R36S.zip",
+    "path": "updates/v3.0.9/KPlayer-v3.0.9-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.9/KPlayer-v3.0.9-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.9/KPlayer-v3.0.9-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.9/KPlayer-v3.0.9-R36S.zip.sha256",
+    "sha256": "512865aaf028286888887b995a599b70e859847be5fa2c7991a4fc152bf7f340",
+    "sizeBytes": 22138489
   },
   "web": {
-    "version": "3.0.8",
+    "version": "3.0.9",
     "reloadRequired": true
   }
 }
