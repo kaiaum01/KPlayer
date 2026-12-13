@@ -84,7 +84,189 @@ jobs:
         run: |
           set -o pipefail
           bash tools/build_libvlc_arm64.sh 2>&1 | tee /tmp/vlc.log || {
-            tail -n 35 /tmp/vlc.log | while IFS= read -r line; do echo "::error::$line"; done
+            message="$(grep -Ei 'error:|undefined reference|missing:|not found in the pkg-config' /tmp/vlc.log | tail -n 12 || true)"
+            message+="$(tail -n 12 /tmp/vlc.log)"
+            message="${message//'%'/'%25'}"
+            message="${message//
+            exit 1
+          }
+
+      - name: Cachear 7-Zip oficial ARM64 (ip7z/7zip)
+        if: steps.version.outputs.publish == 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ports/kplayer/7zzs
+            ports/kplayer/licencas/7-Zip-License.txt
+          key: 7zip-arm64-${{ hashFiles('tools/fetch_7zip_arm64.sh') }}
+
+      - name: Baixar 7-Zip oficial ARM64 (ip7z/7zip)
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          bash tools/fetch_7zip_arm64.sh
+          bash tools/fetch_youtube_arm64.sh
+
+      - name: Executar testes nativos R36S e scripts Python
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          set -o pipefail
+          TEST_LOG="$(mktemp)"
+          report_failure() {
+            message="$(tail -n 32 "$TEST_LOG")"
+            message="${message//'%'/'%25'}"
+            message="${message//$'\r'/'%0D'}"
+            message="${message//$'\n'/'%0A'}"
+            printf '::error title=Falha nos testes R36S::%s\n' "$message"
+          }
+          trap report_failure ERR
+          mkdir -p output
+          gcc -O1 -g -fsanitize=address,undefined -I source/include tests/test_native.c -o output/test-native -ldl -lpthread -lm
+          gcc -O1 -g -fsanitize=address,undefined tests/test_tags.c -o output/test-tags
+          ASAN_OPTIONS=detect_leaks=0 output/test-tags 2>&1 | tee "$TEST_LOG"
+          (cd ports/kplayer && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ASAN_OPTIONS=detect_leaks=0 ../../output/test-native) 2>&1 | tee "$TEST_LOG"
+          rm -f *.bmp
+          python3 -m py_compile ports/kplayer/updater.py ports/kplayer/weather_fetch.py ports/kplayer/iptv_fetch.py ports/kplayer/football_fetch.py ports/kplayer/news_fetch.py ports/kplayer/media_online.py ports/kplayer/file_ops.py ports/kplayer/bg_audio.py ports/kplayer/pdf_ops.py ports/kplayer/wifi_transfer.py 2>&1 | tee "$TEST_LOG"
+          python3 -m unittest discover -s tests -p "test_*.py" -v 2>&1 | tee "$TEST_LOG"
+
+      - name: Compilar KPlayer ARM64 (R36S)
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          aarch64-linux-gnu-gcc -O2 -std=gnu11 -Wall -Wextra -Werror \
+            -I source/include source/kplayer.c -o ports/kplayer/kplayer \
+            -ldl -lpthread -lm
+          aarch64-linux-gnu-gcc -O2 -std=gnu11 -shared -fPIC -Wall -Wextra -Werror \
+            source/kp_overlay.c -o ports/kplayer/libkp_overlay.so -ldl
+          file ports/kplayer/kplayer ports/kplayer/libkp_overlay.so
+
+      - name: Gravar repositório do canal de auto-update
+        if: steps.version.outputs.publish == 'true'
+        run: echo "${{ github.repository }}" > ports/kplayer/update-repo.txt
+
+      - name: Empacotar R36S e gerar SHA-256
+        if: steps.version.outputs.publish == 'true'
+        run: python3 tools/package_release.py
+
+      - name: Preparar manifesto e pacote estáveis
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          KPLAYER_UPDATE_BRANCH: ${{ github.ref_name }}
+        run: |
+          (cd releases && sha256sum -c "KPlayer-v${{ steps.version.outputs.version }}-R36S.zip.sha256")
+          python3 tools/publish_update_manifest.py
+
+      - name: Montar notas da Release com modificações desta versão
+        if: steps.version.outputs.publish == 'true'
+        env:
+          EXTRA_NOTES: ${{ github.event.inputs.extra_notes || '' }}
+        run: |
+          git fetch --tags origin
+          VERSION="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' source/version.h | head -n 1)"
+          TAG="v${VERSION}"
+          SHA_FILE="releases/KPlayer-v${VERSION}-R36S.zip.sha256"
+          SHA_VALUE="$(awk '{print $1}' "${SHA_FILE}" 2>/dev/null || echo 'indisponível')"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+
+          {
+            if [ -f releases/RELEASE_NOTES.md ]; then
+              cat releases/RELEASE_NOTES.md
+            else
+              echo "# KPlayer R36S ${TAG}"
+            fi
+            if [ -n "$EXTRA_NOTES" ]; then
+              echo ""
+              echo "### Observações adicionais"
+              printf '%s\n' "$EXTRA_NOTES"
+            fi
+            echo ""
+            echo "---"
+            echo ""
+            echo "## Modificações incluídas nesta atualização"
+            PREV_TAG="$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n 1 || true)"
+            if [ "$VERSION" = "3.0.10" ]; then PREV_TAG=v3.0.9; fi
+            if [ -n "$PREV_TAG" ]; then
+              git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s (%h)" | grep -v "\[skip ci\]" | head -n 30 || true
+            else
+              git log -n 15 --no-merges --pretty=format:"- %s (%h)" | grep -v "\[skip ci\]" || true
+            fi
+            echo ""
+            echo ""
+            echo "### Verificação e Canal Auto-Update R36S"
+            echo "- Versão: \`${TAG}\`"
+            echo "- Pacote R36S: \`KPlayer-${TAG}-R36S.zip\`"
+            echo "- SHA-256: \`${SHA_VALUE}\`"
+            echo "- Canal automático: \`updates/latest.json\` → \`updates/${TAG}/KPlayer-${TAG}-R36S.zip\`"
+          } > /tmp/kplayer_release_notes.md
+
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.publish == 'true'
+        with:
+          name: KPlayer-R36S-v${{ steps.version.outputs.version }}
+          path: |
+            releases/KPlayer-v*-R36S.zip
+            releases/KPlayer-v*-R36S.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Criar ou atualizar GitHub Release R36S automaticamente
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          git fetch origin "$TARGET_BRANCH"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::A branch estável mudou. Publique a partir da execução do commit mais recente."
+            exit 1
+          fi
+
+          ASSETS=(
+            "releases/KPlayer-v${VERSION}-R36S.zip"
+            "releases/KPlayer-v${VERSION}-R36S.zip.sha256"
+          )
+          for f in "${ASSETS[@]}"; do
+            test -f "$f"
+          done
+
+          LATEST=true
+          if [ "$VERSION" = "3.0.10" ]; then LATEST=false; fi
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" "${ASSETS[@]}" --clobber
+            gh release edit "${RELEASE_TAG}" \
+              --title "KPlayer ${RELEASE_TAG} — R36S" \
+              --notes-file /tmp/kplayer_release_notes.md \
+              --draft=false \
+              --prerelease=false \
+              --latest="$LATEST"
+          else
+            gh release create "${RELEASE_TAG}" "${ASSETS[@]}" \
+              --title "KPlayer ${RELEASE_TAG} — R36S" \
+              --notes-file /tmp/kplayer_release_notes.md \
+              --target "$GITHUB_SHA" \
+              --latest="$LATEST"
+          fi
+
+          {
+            echo "### GitHub Release publicada: KPlayer ${RELEASE_TAG} — R36S"
+            echo "- URL: https://github.com/${{ github.repository }}/releases/tag/${RELEASE_TAG}"
+            echo "- Pacote: \`KPlayer-${RELEASE_TAG}-R36S.zip\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar atualização no canal estável
+        if: steps.version.outputs.publish == 'true'
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates/
+          git commit -m "chore(updates): publicar auto-update R36S v$VERSION [skip ci]"
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          echo "Canal estável publicado em updates/latest.json." >> "$GITHUB_STEP_SUMMARY"
+\n'/'%0A'}"
+            echo "::error::$message"
             exit 1
           }
 

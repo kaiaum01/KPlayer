@@ -103,7 +103,7 @@ tar --no-same-owner -xf "$WORK_DIR/ffmpeg.tar.xz" -C "$WORK_DIR"
     --libdir=/usr/lib/aarch64-linux-gnu \
     --without-x \
     --disable-nls --disable-dbus --disable-lua --disable-qt --disable-skins2 --disable-vlc \
-    --enable-avcodec --enable-swscale --disable-a52 --disable-mad --disable-png --disable-jpeg \
+    --enable-avcodec --disable-avformat --enable-swscale --disable-a52 --disable-mad --disable-png --disable-jpeg \
     --disable-xcb --disable-xvideo --disable-glx --disable-wayland --disable-kms --disable-gles2 \
     --disable-v4l2 --disable-sout --disable-vlm \
     --disable-alsa --disable-libgcrypt --disable-gnutls --disable-freetype --disable-fribidi --disable-fontconfig
