@@ -1273,8 +1273,8 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
         return BG_RES_VOLUME_CHANGED | BG_RES_REDRAW;
       }
       if (id == 7) {
-        bool changed = st->tuya_window_open != right;
-        st->tuya_window_open = right;
+        bool changed = !right || !st->tuya_window_open;
+        st->tuya_window_open = right || !st->tuya_window_open;
         if (right) {
           st->active_pane = (int)KP_OV_PANE_TUYA;
           bg_mp_tuya_clamp_scroll(st);
