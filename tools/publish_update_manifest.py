@@ -152,6 +152,13 @@ def main() -> None:
         },
     }
 
+    if version == "3.0.10":
+        successor = json.loads((UPDATES_DIR / "latest.json").read_text(encoding="utf-8"))
+        if successor["version"] != "3.1.0":
+            raise SystemExit("Expected the published 3.1.0 release")
+        latest["nextVersion"] = "3.1.0"
+        latest["nextRelease"] = successor
+
     (UPDATES_DIR / "latest.json").write_text(
         json.dumps(latest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
@@ -167,7 +174,7 @@ def main() -> None:
             history_entries = []
 
     history_entries.insert(
-        0,
+        1 if version == "3.0.10" else 0,
         {
             "version": version,
             "releaseTag": f"v{version}",
@@ -179,7 +186,7 @@ def main() -> None:
     )
     hist_path.write_text(
         json.dumps(
-            {"schemaVersion": 2, "latest": version, "releases": history_entries[:30]},
+            {"schemaVersion": 2, "latest": history_entries[0]["version"], "releases": history_entries[:30]},
             indent=2,
             ensure_ascii=False,
         )

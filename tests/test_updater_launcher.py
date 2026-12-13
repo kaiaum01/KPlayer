@@ -29,6 +29,26 @@ class UpdaterLauncherTest(unittest.TestCase):
                 self.assertEqual(info["latestVersion"], "3.0.0")
                 self.assertTrue(info["updateAvailable"])
 
+    def test_bridge_309_to_3010_to_310(self) -> None:
+        manifest = {"version": "3.0.10", "nextVersion": "3.1.0", "r36s": {"sha256": "a" * 64}}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+                updater, "fetch_manifest", return_value=(manifest, "github", "")):
+            base = Path(tmp)
+            installed = base / "installed-version.txt"
+            installed.write_text("3.0.9")
+            self.assertEqual(updater.check_update(base)["latestVersion"], "3.0.10")
+            installed.write_text("3.0.10")
+            info = updater.check_update(base)
+            self.assertFalse(info["updateAvailable"])
+            self.assertEqual(info["nextExpectedVersion"], "3.1.0")
+            manifest["nextRelease"] = {"version": "3.1.0", "r36s": {"sha256": "b" * 64}}
+            info = updater.check_update(base)
+            self.assertTrue(info["updateAvailable"])
+            self.assertEqual(info["latestVersion"], "3.1.0")
+            self.assertEqual(info["r36s"]["sha256"], "b" * 64)
+            installed.write_text("3.1.0")
+            self.assertFalse(updater.check_update(base)["updateAvailable"])
+
     def test_system_managed_install_skips_port_updates(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             gamedir = Path(tmp)

@@ -38,6 +38,7 @@ jobs:
 
           version = read_version()
           latest_data = json.loads((UPDATES_DIR / "latest.json").read_text(encoding="utf-8"))
+          latest_data = latest_data.get("nextRelease", latest_data)
           latest = str(latest_data.get("version") or "0.0.0")
           new_version = tuple(map(int, version.split(".")))
           stable_version = tuple(map(int, latest.split(".")))
@@ -46,6 +47,8 @@ jobs:
           sha_file = UPDATES_DIR / f"v{version}" / f"KPlayer-v{version}-R36S.zip.sha256"
           has_valid_publish = bool(re.fullmatch(r"[0-9a-f]{64}", sha)) and sha_file.is_file()
           should_publish = (new_version > stable_version) or (new_version == stable_version and not has_valid_publish)
+          if version == "3.0.10" and latest == "3.1.0" and not sha_file.exists():
+              should_publish = True
           print(f"version={version}")
           print(f"publish={'true' if should_publish else 'false'}")
           PY
@@ -171,6 +174,7 @@ jobs:
             echo ""
             echo "## Modificações incluídas nesta atualização"
             PREV_TAG="$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n 1 || true)"
+            if [ "$VERSION" = "3.0.10" ]; then PREV_TAG=v3.0.9; fi
             if [ -n "$PREV_TAG" ]; then
               git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s (%h)" | grep -v "\[skip ci\]" | head -n 30 || true
             else
@@ -215,6 +219,8 @@ jobs:
             test -f "$f"
           done
 
+          LATEST=true
+          if [ "$VERSION" = "3.0.10" ]; then LATEST=false; fi
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release upload "${RELEASE_TAG}" "${ASSETS[@]}" --clobber
             gh release edit "${RELEASE_TAG}" \
@@ -222,13 +228,13 @@ jobs:
               --notes-file /tmp/kplayer_release_notes.md \
               --draft=false \
               --prerelease=false \
-              --latest
+              --latest="$LATEST"
           else
             gh release create "${RELEASE_TAG}" "${ASSETS[@]}" \
               --title "KPlayer ${RELEASE_TAG} — R36S" \
               --notes-file /tmp/kplayer_release_notes.md \
               --target "$GITHUB_SHA" \
-              --latest
+              --latest="$LATEST"
           fi
 
           {

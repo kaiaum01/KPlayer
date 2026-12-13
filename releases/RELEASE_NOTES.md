@@ -1,9 +1,5 @@
-# KPlayer v3.1.0 — Edição R36S
+# KPlayer v3.0.10 — R36S
 
-## Áudio e inicialização do miniplayer
-
-- O miniplayer decodifica MP3, FLAC e WAV locais e envia o áudio ao SDL2 quando o VLC do pacote não tem saída nativa. A rádio continua usando VLC.
-- Na inicialização, o miniplayer procura o áudio imediatamente no ALSA. Com PulseAudio ou PipeWire, a espera pelos sockets caiu de até 20 segundos para até 1 segundo.
-- Se o miniplayer já estiver ativo, reinicie o R36S após atualizar. O serviço padrão da 3.0.9 recebe os novos tempos quando sincroniza ou inicia com permissão de escrita. A primeira partida ainda pode usar o tempo antigo.
-
-Consulte o [guia de instalação](../docs/INSTALL.md) e o [changelog](../CHANGELOG.md).
+- Versão intermediária para quem está na 3.0.9. Inclui as correções de áudio e inicialização do miniplayer da 3.1.0.
+- Depois de instalar, abra Opções → Verificar nova versão agora para receber a 3.1.0.
+- Se você já usa a 3.1.0, mantenha a instalação atual.

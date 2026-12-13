@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-CURRENT_FALLBACK = "3.1.0"
+CURRENT_FALLBACK = "3.0.10"
 UA = f"KPlayer-Updater/{CURRENT_FALLBACK}"
 ALLOWED_HOSTS = {
     "raw.githubusercontent.com",
@@ -190,6 +190,8 @@ def parse_semver(raw: str) -> tuple[int, int, int]:
 
 def next_expected_version(ver: str) -> str:
     maj, min_, pat = parse_semver(ver)
+    if (maj, min_, pat) == (3, 0, 10):
+        return "3.1.0"
     if (maj, min_, pat) == (2, 2, 3):
         return "3.0.0"
     return f"{maj}.{min_}.{pat + 1}"
@@ -360,6 +362,12 @@ def check_update(gamedir: Path) -> dict[str, object]:
             "notes": [],
             "r36s": {},
         }
+    # Older clients see the intermediate package. Its updater can follow the
+    # published successor with its own matching download URLs and checksum.
+    successor = manifest.get("nextRelease")
+    if (manifest.get("version") == "3.0.10" and parse_semver(current) >= (3, 0, 10)
+            and isinstance(successor, dict) and successor.get("version") == "3.1.0"):
+        manifest = successor
     latest = str(manifest.get("version") or current).strip()
     available = parse_semver(latest) > parse_semver(current)
     notes = manifest.get("notes")
@@ -368,7 +376,7 @@ def check_update(gamedir: Path) -> dict[str, object]:
     return {
         "currentVersion": current,
         "latestVersion": latest,
-        "nextExpectedVersion": next_expected_version(current),
+        "nextExpectedVersion": latest if available else next_expected_version(current),
         "updateAvailable": available,
         "repository": repo,
         "branch": branch,
@@ -494,6 +502,9 @@ def apply_update(gamedir: Path, force: bool = False) -> int:
     try:
         write_progress(gamedir, 5, "Conectando ao GitHub...", "Lendo updates/latest.json")
         info = check_update(gamedir)
+        if parse_semver(info["latestVersion"]) < parse_semver(info["currentVersion"]):
+            print("Versão anterior ignorada.")
+            return 0
         same_version_reinstall = not info.get("updateAvailable")
         if same_version_reinstall and not force:
             write_progress(gamedir, 100, "KPlayer atualizado", "Nenhuma versão mais nova disponível")

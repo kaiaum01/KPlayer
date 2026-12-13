@@ -6,6 +6,10 @@
 - Na inicialização, o miniplayer procura o áudio imediatamente no ALSA. Com PulseAudio ou PipeWire, a espera pelos sockets caiu de até 20 segundos para até 1 segundo.
 - Se o miniplayer já estiver ativo, reinicie o R36S após atualizar. O serviço padrão da 3.0.9 recebe os novos tempos quando sincroniza ou inicia com permissão de escrita. A primeira partida ainda pode usar o tempo antigo.
 
+## v3.0.10 — Atualização intermediária
+
+- A 3.0.9 recebe a 3.0.10 e a próxima verificação oferece a 3.1.0 com o pacote e a soma SHA-256 correspondentes.
+
 ## v3.0.9 — Botões A/B e miniplayer
 
 - Em Opções → Trocar A e B, escolha qual botão confirma e qual volta. A preferência fica salva e vale também no miniplayer.
