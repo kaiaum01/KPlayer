@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "3.0.4",
+  "latest": "3.0.5",
   "releases": [
+    {
+      "version": "3.0.5",
+      "releaseTag": "v3.0.5",
+      "releasedAt": "2026-12-13T02:08:49Z",
+      "r36s": "updates/v3.0.5/KPlayer-v3.0.5-R36S.zip",
+      "sha256": "e56fe13fff5d43575ff70778fb96d89c919cff22da1d701b0b083135feb0ba96",
+      "notes": [
+        "O banner do Console Blade avança para o próximo destaque ao ser acionado.",
+        "O miniplayer abre diretamente a tela da mídia em reprodução, incluindo o player de episódios de podcast.",
+        "O player de podcasts no R36S ganhou suporte a cliques na barra de progresso e nos controles de reprodução.",
+        "O atalho do YouTube foi ocultado no menu inicial."
+      ]
+    },
     {
       "version": "3.0.4",
       "releaseTag": "v3.0.4",
