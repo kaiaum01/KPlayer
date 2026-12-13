@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.0.6",
-  "nextVersion": "3.0.7",
+  "version": "3.0.7",
+  "nextVersion": "3.0.8",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.0.6",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.6",
-  "releasedAt": "2026-12-13T03:49:29Z",
+  "releaseTag": "v3.0.7",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.7",
+  "releasedAt": "2026-12-13T08:12:19Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,22 +25,22 @@
     "resume.cfg"
   ],
   "notes": [
-    "Catálogo inicial com 18 podcasts. Selecionar um programa abre a lista de episódios, inclusive a partir da busca no R36S.",
-    "Reprodução de podcasts na web com transmissão de áudio corrigida e consulta ao feed RSS quando a lista do catálogo externo falha.",
-    "Barra superior sem os nomes das seções e menu inicial sem números nos ícones.",
-    "Animação vertical rápida ao abrir ou voltar de uma tela."
+    "Fundo liso no Console Blade e sem linhas no HiFi Deck.",
+    "Música, rádio e podcasts usam a cor da capa ou do logotipo no fundo do player.",
+    "Capas e fotos com cantos arredondados. O banner mantém o enquadramento e as quebras de linha durante a transição.",
+    "Oito paisagens para o clima e o horário. Sem previsão, o banner usa o relógio do aparelho."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.0.6-R36S.zip",
-    "path": "updates/v3.0.6/KPlayer-v3.0.6-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.6/KPlayer-v3.0.6-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.6/KPlayer-v3.0.6-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.6/KPlayer-v3.0.6-R36S.zip.sha256",
-    "sha256": "00409e7548fa21860e3b384177723371c25666a5d6c12e65ee543b000cc8403f",
-    "sizeBytes": 21556018
+    "filename": "KPlayer-v3.0.7-R36S.zip",
+    "path": "updates/v3.0.7/KPlayer-v3.0.7-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.7/KPlayer-v3.0.7-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.7/KPlayer-v3.0.7-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.7/KPlayer-v3.0.7-R36S.zip.sha256",
+    "sha256": "185a4fae02c65d5e8ca8e58ab1ba42db074035b92e621e51e3f0986c4a62ae65",
+    "sizeBytes": 22106044
   },
   "web": {
-    "version": "3.0.6",
+    "version": "3.0.7",
     "reloadRequired": true
   }
 }
