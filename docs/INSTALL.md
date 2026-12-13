@@ -1,51 +1,53 @@
-# Instalação / Installation — KPlayer v2.2.1 (R36S / dArkOS e Arch R)
+# Instalação do K Player no R36S
+
+[English](#english) · [Voltar ao README](../README.pt-BR.md)
 
 ## Português
 
-### Instalação nova no R36S (dArkOS ou Arch R)
-1. Baixe **[KPlayer-v2.2.1-R36S.zip](../updates/v2.2.1/KPlayer-v2.2.1-R36S.zip)**. *(Não baixe o ZIP de código-fonte do repositório como instalador.)*
-2. Extraia o pacote e copie os itens abaixo para `/roms/ports/` ou `/roms2/ports/` no dArkOS, ou para `/storage/roms/ports/` no Arch R:
-   - **`KPlayer.sh`** (lançador fixo sem espaços, com a versão atualizada internamente a cada update)
-   - pasta **`kplayer/`** (binário nativo ARM64, sprites, fontes, scripts auxiliares e artes de alta resolução em `kplayer/scraper/`)
-3. No R36S, atualize a lista de jogos se necessário e abra **Ports → KPlayer**. No Arch R, o tema inicial é **Oceano Profundo** quando ainda não há configurações salvas.
-   - O KPlayer **nunca edita nem sobrescreve** o seu arquivo `gamelist.xml`. As artes em `kplayer/scraper/` (Capa PNG transparente `1200×1200`, Marquee PNG transparente `1600×490`, Boxart `900×1200` e Fanart Full HD `1920×1080`) ficam prontas para associar manualmente quando desejar.
+### Instalação nova
 
-### Atualização automática (preservando seus dados)
-Se você já tem o KPlayer instalado (v2.0.3+):
-1. Conecte o R36S ao Wi-Fi e abra o KPlayer.
-2. Pressione **`SELECT` → `[A] Verificar atualizações` → `Baixar e atualizar (sem perder dados)`**.
-3. A barra de carregamento mostra o progresso em tempo real, valida o SHA-256, preserva favoritos, histórico, configurações, listas de IPTV/Rádio e `gamelist.xml`, atualiza o lançador fixo `KPlayer.sh` (limpando sobras antigas `KPlayer v*.sh`) e reinicia o player automaticamente exibindo o resumo de novidades da v2.2.1 uma única vez.
+1. Baixe o arquivo `KPlayer-vX.Y.Z-R36S.zip` da [release estável mais recente](https://github.com/kaiaum01/KPlayer/releases/latest). O ZIP de código-fonte do GitHub é destinado à compilação.
+2. Extraia `KPlayer.sh` e a pasta `kplayer/` lado a lado no diretório correspondente.
 
-No Arch R, o Mini-Player integrado continua disponível no KPlayer. A opção de injetar o Mini-Player no sistema inteiro fica indisponível. Se o player for distribuído com o sistema, o mantenedor pode colocar um arquivo `packaged` na pasta `kplayer/` ou definir `KPLAYER_DISABLE_UPDATER=1` para usar a atualização do sistema.
+| Firmware ou cartão | Pasta de instalação |
+| --- | --- |
+| dArkOS, cartão principal | `/roms/ports/` |
+| dArkOS, segundo cartão | `/roms2/ports/` |
+| Arch R | `/storage/roms/ports/` |
 
-### Pastas de mídia (carregamento rápido sem sobrecarregar o console)
+3. Se necessário, atualize a lista de jogos no EmulationStation. Abra **Ports → KPlayer**.
 
-- **Músicas (MP3, FLAC, WAV, OGG, M4A, AAC, OPUS + letras `.LRC`)**:
-  - `/roms/bgmusic` (SD1)
-  - `/roms2/bgmusic` (SD2)
-  - `/storage/roms/bgmusic` ou `/storage/roms/music` (Arch R)
-- **Vídeos (MP4, MKV, AVI, WEBM, MOV)**:
-  - `/roms/videos` (SD1)
-  - `/roms2/videos` (SD2)
-  - `/storage/roms/videos` ou `/storage/roms/mplayer` (Arch R)
-- **Rádios personalizadas (`.pls`, `.m3u`, `.m3u8`, `.asx`)**: `ports/kplayer/radios_usuario/`
-- **IPTV do Usuário (`.m3u`, `.m3u8`, `.txt` ou links via teclado virtual)**: `ports/kplayer/iptv_usuario/`
+O pacote contém o binário ARM64, arquivos de execução e artes opcionais em `kplayer/scraper/`. Para organizar suas músicas, vídeos ou listas, consulte [Mídias](MEDIA.md#português).
 
-### Requisitos
-- R36S ARM64 com dArkOS ou Arch R, PortMaster, SDL2 e libVLC. Os plugins do VLC ficam em `/usr/lib/aarch64-linux-gnu/vlc/plugins` no dArkOS e em `/usr/lib/vlc/plugins` no Arch R. O Arch R usa PipeWire quando disponível, com ALSA como alternativa.
-- Rádio Online, IPTV (com EPG), Clima Open-Meteo, Placar da Bola e Auto-Update exigem conexão com a internet.
-- Todos os catálogos públicos de IPTV e Rádio vêm de agregadores abertos da internet; você sempre tem o direito de usar seus próprios links (veja `TERMS.md`).
-- Se houver algum erro na execução, consulte o log em `ports/kplayer/log.txt`.
+### Atualizar de uma versão instalada
 
----
+1. Conecte o R36S à internet e abra **SELECT → Verificar atualizações**.
+2. Quando a nova versão aparecer, escolha **Baixar e atualizar**. O atualizador verifica o SHA-256 do ZIP antes da instalação e preserva mídias, configurações, favoritos, histórico e listas do usuário.
+3. Aguarde o K Player reiniciar.
+
+Se o console exibir **Atualizado pelo sistema**, use o mecanismo de atualização do firmware. Esse modo se aplica quando há um arquivo `packaged` na pasta `kplayer/` ou quando o firmware define `KPLAYER_DISABLE_UPDATER=1`.
+
+### Se a atualização não aparecer
+
+- Confirme a conexão do console e execute **Verificar atualizações** novamente. Consulte a versão anunciada em [updates/latest.json](../updates/latest.json).
+- Para atualizar manualmente uma instalação feita por ZIP, faça backup da pasta `kplayer/` e mescle o novo pacote em `ports/`. Mantenha as configurações, mídias e listas existentes. Preserve o nome `KPlayer.sh`.
+- Se o port voltar ao menu ao abrir, confira o caminho de instalação e consulte `ports/kplayer/log.txt`.
+
+O miniplayer no aplicativo funciona no Arch R. A opção experimental de integração ao sistema inteiro tem requisitos adicionais de firmware.
 
 ## English
 
-1. Download **[KPlayer-v2.2.1-R36S.zip](../updates/v2.2.1/KPlayer-v2.2.1-R36S.zip)**. *(Do not install the source archive.)*
-2. Extract and copy **`KPlayer.sh`** and the **`kplayer/`** directory into `/roms/ports/` or `/roms2/ports/` on dArkOS, or into `/storage/roms/ports/` on Arch R.
-3. Open **Ports → KPlayer** on your R36S. On Arch R, the default theme is **Deep Ocean** when there are no saved settings.
-   - High-resolution vinyl-disc scraper artwork (transparent `1200×1200` Cover, transparent `1600×490` Marquee, `900×1200` Boxart, and `1920×1080` Fanart) is stored in `kplayer/scraper/`.
-   - KPlayer keeps `KPlayer.sh` stable across updates and never modifies your `gamelist.xml`.
-   - Future updates can be installed directly inside the app via **`SELECT` → `[A] Verificar atualizações`**, preserving all user playlists, favorites, history, and settings.
+### Install
 
-On Arch R, put music in `/storage/roms/bgmusic` or `/storage/roms/music` and videos in `/storage/roms/videos` or `/storage/roms/mplayer`.
+1. Download `KPlayer-vX.Y.Z-R36S.zip` from the [latest stable release](https://github.com/kaiaum01/KPlayer/releases/latest).
+2. Extract `KPlayer.sh` and the `kplayer/` folder side by side into `/roms/ports/` or `/roms2/ports/` on dArkOS, or `/storage/roms/ports/` on Arch R.
+3. Refresh the EmulationStation game list if needed and open **Ports → KPlayer**.
+
+See [Media](MEDIA.md#english) for library folders. Optional scraper artwork is included in `kplayer/scraper/`.
+
+### Update and troubleshoot
+
+- Connect the console to the internet, then choose **SELECT → Verificar atualizações → Baixar e atualizar**. The updater checks the ZIP against its SHA-256 and preserves media, user playlists, favorites, history and settings.
+- If the app reports **Atualizado pelo sistema**, update through your firmware.
+- If you installed from a ZIP and need to update manually, back up `kplayer/` and merge the extracted release into your existing `ports/` directory. Keep your local settings, media, playlists and the `KPlayer.sh` launcher name.
+- If the port fails to start, verify the folder layout and check `ports/kplayer/log.txt`.

@@ -1,60 +1,62 @@
-# Build and Test / Compilação e Testes — KPlayer R36S
+# Compilação e testes do K Player
 
-## R36S: GitHub Actions & Local Cross-Compilation
+[Voltar ao README](../README.pt-BR.md) · [Android](ANDROID.md) · [Publicação estável](../updates/README.md)
 
-The workflow **Compilar KPlayer R36S** (`.github/workflows/r36s-build.yml`) cross-compiles the C/SDL2 frontend with `gcc-aarch64-linux-gnu` (`-O2 -std=gnu11 -D_FORTIFY_SOURCE=3 -Wall -Wextra -Werror`), fetches the official static ARM64 `7zzs` binary from `ip7z/7zip` via `tools/fetch_7zip_arm64.sh`, runs native sanitizer & Python unit tests, packages `releases/KPlayer-v2.2.1-R36S.zip` (with `KPlayer.sh`, `kplayer/`, and high-resolution transparent scraper artwork in `kplayer/scraper/`), and uploads the package as a workflow artifact.
+## R36S em Linux
 
-Pushing a version tag such as `v2.2.1` triggers **KPlayer - Compilar e preparar release R36S** (`.github/workflows/release-r36s.yml`), which builds the ARM64 binary, packages the install ZIP + `.sha256`, and publishes the GitHub Release. The [auto-update workflow](../.github/workflows/auto-update.yml) publishes the stable channel manifests.
+Para reproduzir o build do CI, use GCC e G++ para ARM64, Python 3, Go 1.25, `pkg-config`, `patch`, `xz-utils`, `make`, `flex`, `bison` e `file`. Para os testes nativos, instale também o runtime SDL2 do host.
 
-### Compile the ARM64 Frontend Locally (Linux)
+Na raiz do repositório, compile os binários ARM64.
 
 ```bash
-aarch64-linux-gnu-gcc -O2 -std=gnu11 -D_FORTIFY_SOURCE=3 -Wall -Wextra -Werror \
-  -I source -I source/include source/kplayer.c -o ports/kplayer/kplayer \
-  -ldl -lpthread -lm
+aarch64-linux-gnu-gcc -O2 -std=gnu11 -Wall -Wextra -Werror \
+  -I source/include source/kplayer.c -o ports/kplayer/kplayer -ldl -lpthread -lm
+
+aarch64-linux-gnu-gcc -O2 -std=gnu11 -Wall -Wextra -Werror -shared -fPIC \
+  source/kp_overlay.c -o ports/kplayer/libkp_overlay.so -ldl
 ```
 
-### Package the R36S Installable ZIP + SHA-256
+Prepare o runtime e gere o pacote.
 
 ```bash
+bash tools/build_libvlc_arm64.sh
 bash tools/fetch_7zip_arm64.sh
+kp_go_dir="$(mktemp -d)"
+GOPATH="$kp_go_dir" GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
+  go install github.com/0xjuanma/golazo@latest
+cp "$kp_go_dir/bin/linux_arm64/golazo" ports/kplayer/golazo
 python3 tools/package_release.py
 ```
 
-Outputs:
-- `releases/KPlayer-v2.2.1-R36S.zip`
-- `releases/KPlayer-v2.2.1-R36S.zip.sha256`
+O empacotador lê a versão de [`source/version.h`](../source/version.h) e grava `releases/KPlayer-vX.Y.Z-R36S.zip` e o respectivo `.sha256`.
 
-To rebuild the full VLC core from `upstream/vlc-3.0.23.tar.xz` with `patches/kplayer-vlc.patch`:
+## Testes
 
 ```bash
-bash build.sh
-```
-
-## Automated Tests
-
-```bash
-# Shell syntax check
 bash -n ports/KPlayer.sh
+python3 -m unittest discover -s tests -p 'test_*.py' -v
 
-# Python unit tests (updater, stable launcher, scraper assets, Placar da Bola parser)
-python3 -m unittest discover -s tests -p "test_*.py" -v
-
-# Native C/SDL2 UI + ID3 tag sanitizer tests (Linux host with gcc + libsdl2)
 mkdir -p output
-cc -O1 -g -fsanitize=address,undefined -I source -I source/include tests/test_native.c -o output/test-native -ldl -lpthread -lm
-cc -O1 -g -fsanitize=address,undefined tests/test_tags.c -o output/test-tags
+gcc -O1 -g -fsanitize=address,undefined -I source/include tests/test_native.c \
+  -o output/test-native -ldl -lpthread -lm
+gcc -O1 -g -fsanitize=address,undefined tests/test_tags.c -o output/test-tags
+
 ASAN_OPTIONS=detect_leaks=0 output/test-tags
-(cd ports/kplayer && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ASAN_OPTIONS=detect_leaks=0 ../../output/test-native)
+(cd ports/kplayer && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+  ASAN_OPTIONS=detect_leaks=0 ../../output/test-native)
 ```
 
-## Web R36S Preview & Local Server
+## Prévia web
 
 ```bash
 npm ci
 npm run preview
 ```
 
-Open [the interactive web preview](http://127.0.0.1:3000/) in your browser. It runs the current web UI and its local API. After editing the source, reload the browser to see the changes. Press Ctrl+C in the terminal to stop the server.
+Abra [http://127.0.0.1:3000/](http://127.0.0.1:3000/) no computador que iniciou o servidor. Use `npm run lint` para verificar o TypeScript e `npm run build` para gerar o site em `dist/`. Use `npm run dev` quando precisar acessar a prévia pela rede local.
 
-Use `npm run dev` when you need to access the server from another device on your network.
+## GitHub Actions
+
+- [Build R36S](../.github/workflows/r36s-build.yml) compila e disponibiliza artefatos de CI.
+- [Build por tag](../.github/workflows/release-r36s.yml) gera um pacote de artefato ao enviar uma tag.
+- [Auto-update](../.github/workflows/auto-update.yml) publica a release do GitHub e atualiza o manifesto estável quando uma nova versão entra na branch padrão.

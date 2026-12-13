@@ -2,8 +2,9 @@
 
 ## English
 
-### Dedicated Fast-Loading Folders
-To avoid slowing down the R36S by scanning thousands of ROMs, BIOS files, and emulator saves, KPlayer indexes dedicated media folders in **Music & Videos**, filtered strictly by media type (max recursion depth 8, files ≥ 50 KB, up to 4,096 items):
+### Media folders
+
+The **Music** and **Videos** tiles index dedicated folders by media type.
 
 - **Music (Audio only):** `/roms/bgmusic` (SD1) and `/roms2/bgmusic` (SD2)
 - **Videos (Video only):** `/roms/videos` (SD1) and `/roms2/videos` (SD2)
@@ -30,8 +31,9 @@ Every R36S release bundles vinyl-disc artwork inside `ports/kplayer/scraper/` wi
 
 ## Português
 
-### Pastas Dedicadas de Carregamento Rápido
-Para não sobrecarregar o R36S varrendo milhares de ROMs, BIOS e saves no cartão SD, o KPlayer indexa pastas dedicadas em **Músicas e Vídeos**, filtrando estritamente por tipo de mídia (profundidade máxima de 8 subpastas, arquivos ≥ 50 KB, limite de 4.096 entradas):
+### Pastas de mídia
+
+Os atalhos **Músicas** e **Vídeos** indexam pastas dedicadas por tipo de arquivo.
 
 - **Músicas (somente áudio):** `/roms/bgmusic` (SD1) e `/roms2/bgmusic` (SD2)
 - **Vídeos (somente vídeo):** `/roms/videos` (SD1) e `/roms2/videos` (SD2)
@@ -46,6 +48,20 @@ Para navegar a partir da **raiz do console (`/`)**, copiar, mover, apagar, renom
 - **Capas externas:** mesmo nome da faixa com `.jpg`/`.png`, ou `cover`, `folder`, `front` (`.jpg`/`.png`) na mesma pasta (até 2048×2048). Têm prioridade sobre a capa embutida.
 - **Letras sincronizadas (`.lrc`):** arquivo `Musica.lrc` / `Musica.LRC` UTF-8 ao lado da música, com tempos `[mm:ss.xx]` e suporte a `[offset:ms]`. As letras são 100% locais e também podem ser exibidas sobre os **10 visualizadores do Protetor de Tela**.
 - **Fila, Favoritas e Playlists:** a fila preserva as faixas da pasta atual; repetição (desligada / faixa / fila), aleatório, velocidade, timer de sono e equalizador libVLC ficam em `SELECT`; playlists locais `.m3u` / `.m3u8` são suportadas.
+
+### Podcasts, rádio e IPTV
+
+- Abra **Podcasts**, escolha um programa e selecione um episódio. Veja os [controles de reprodução e download](CONTROLS.md#podcasts).
+- Coloque suas listas de rádio `.pls`, `.m3u`, `.m3u8` ou `.asx` em `ports/kplayer/radios_usuario/`.
+- Para IPTV, coloque suas listas em `ports/kplayer/iptv_usuario/` ou adicione uma URL na aba **Usuário**.
+
+### Transferir arquivos via Wi-Fi
+
+1. No console, abra **Transferir via Wi-Fi**.
+2. No computador ou celular conectado à mesma rede, abra o endereço mostrado no R36S ou escaneie o QR Code.
+3. Informe o PIN do console e selecione o cartão e a pasta.
+
+O gerenciador permite enviar e baixar arquivos, criar pastas e renomear ou apagar arquivos e pastas vazias. O limite de envio é de 512 MiB por arquivo.
 
 ### Artes de Scraper em Alta Resolução (`kplayer/scraper/`)
 Cada pacote R36S inclui as artes fiéis ao disco de vinil K dentro de `ports/kplayer/scraper/`, sem alterar o seu `gamelist.xml`:
