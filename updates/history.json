@@ -1,7 +1,19 @@
 {
   "schemaVersion": 2,
-  "latest": "3.0.9",
+  "latest": "3.1.0",
   "releases": [
+    {
+      "version": "3.1.0",
+      "releaseTag": "v3.1.0",
+      "releasedAt": "2026-12-13T16:19:51Z",
+      "r36s": "updates/v3.1.0/KPlayer-v3.1.0-R36S.zip",
+      "sha256": "e69bf4d656faefe684080a04ff85b7e63eeed90524c0a9a69047fc4f330aa4d5",
+      "notes": [
+        "O miniplayer decodifica MP3, FLAC e WAV locais e envia o áudio ao SDL2 quando o VLC do pacote não tem saída nativa. A rádio continua usando VLC.",
+        "Na inicialização, o miniplayer procura o áudio imediatamente no ALSA. Com PulseAudio ou PipeWire, a espera pelos sockets caiu de até 20 segundos para até 1 segundo.",
+        "Se o miniplayer já estiver ativo, reinicie o R36S após atualizar. O serviço padrão da 3.0.9 recebe os novos tempos quando sincroniza ou inicia com permissão de escrita. A primeira "
+      ]
+    },
     {
       "version": "3.0.9",
       "releaseTag": "v3.0.9",
