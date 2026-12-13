@@ -235,7 +235,9 @@ static const char *podcast_keys[] = {
     "1234567890", "qwertyuiop", "asdfghjkl-", "zxcvbnm. _",
     ":/?&=%+#@~", "QWERTYUIOP", "ASDFGHJKL-", "ZXCVBNM.,_"};
 
-static void draw_podcast_art(const PodcastRow *row, int x, int y, int size) {
+static SDL_Color podcast_tint;
+static SDL_Rect podcast_src;
+static void load_podcast_art(const PodcastRow *row) {
   if (strcmp(row->id, podcast_art_id)) {
     if (podcast_art) SDL_DestroyTexture(podcast_art);
     podcast_art = NULL;
@@ -248,14 +250,23 @@ static void draw_podcast_art(const PodcastRow *row, int x, int y, int size) {
       if (pixels) {
         podcast_art = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
                                         SDL_TEXTUREACCESS_STATIC, w, h);
-        if (podcast_art) SDL_UpdateTexture(podcast_art, NULL, pixels, w * 4);
+        if (podcast_art) {
+          podcast_tint = artwork_color(pixels, w, h);
+          podcast_src = (SDL_Rect){0, 0, w, h};
+          SDL_SetTextureBlendMode(podcast_art, SDL_BLENDMODE_BLEND);
+          SDL_UpdateTexture(podcast_art, NULL, pixels, w * 4);
+        }
         stbi_image_free(pixels);
       }
     }
   }
+}
+
+static void draw_podcast_art(const PodcastRow *row, int x, int y, int size) {
+  load_podcast_art(row);
   if (podcast_art) {
     SDL_Rect dst = {x, y, size, size};
-    SDL_RenderCopy(renderer, podcast_art, NULL, &dst);
+    rounded_image(podcast_art, podcast_src, dst, 10);
   } else {
     rounded(x, y, size, size, 8, elevated);
     icon(0, x + size / 4, y + size / 4, size / 2, accent);
@@ -263,7 +274,15 @@ static void draw_podcast_art(const PodcastRow *row, int x, int y, int size) {
 }
 
 static void draw_podcasts(void) {
-  backdrop();
+  bool show_player = !podcast_typing && podcast_player_open && (playing_podcast ||
+      (podcast_count > 0 && (podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS)));
+  const PodcastRow *art_row = &podcast_feed;
+  if (show_player) {
+    if (!podcast_feed.id[0] && podcast_selection >= 0 && podcast_selection < podcast_count)
+      art_row = &podcast_rows[podcast_selection];
+    load_podcast_art(art_row);
+    player_backdrop(podcast_art, podcast_tint);
+  } else backdrop();
   draw_header("PODCASTS");
   if (podcast_typing) {
     size_t len = strlen(podcast_input);
@@ -290,8 +309,7 @@ static void draw_podcasts(void) {
   }
 
   /* Dedicated Music-Player-style Episode Player (v3.0.4 Console Blade) */
-  if (podcast_player_open && (playing_podcast || (podcast_count > 0 && (podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS)))) {
-    const PodcastRow *art_row = podcast_feed.id[0] ? &podcast_feed : (podcast_count ? &podcast_rows[podcast_selection] : &podcast_feed);
+  if (show_player) {
     const char *show_lbl = podcast_feed.name[0] ? podcast_feed.name : tr("Episódios baixados");
     bool on_air = playing_podcast && active && !paused;
     long long pos = now_ms(), len = duration_ms();

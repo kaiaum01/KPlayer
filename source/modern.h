@@ -285,6 +285,7 @@ static void backdrop(void) {
   begin_full_screen_pass();
   color(bg);
   SDL_RenderClear(renderer);
+  if (ui_style == KP_STYLE_BLADE) { begin_ui_pass(); return; }
   if (!glow_texture) {
     enum { GW = 64, GH = 48 };
     static Uint8 px[GW * GH * 4];
@@ -308,7 +309,6 @@ static void backdrop(void) {
   if (glow_texture) {
     float t = preview_mode ? 0.0f : (float)SDL_GetTicks() / 1000.0f;
     Uint8 glow_a = ui_style == KP_STYLE_EDITORIAL ? 24
-                   : ui_style == KP_STYLE_BLADE   ? 26
                    : ui_style == KP_STYLE_CINEMA  ? 78
                                                   : (Uint8)(42.0f + 12.0f * (0.5f + 0.5f * sinf(t * 0.85f)));
     SDL_SetTextureColorMod(glow_texture, accent.r, accent.g, accent.b);
@@ -316,21 +316,7 @@ static void backdrop(void) {
     SDL_RenderCopy(renderer, glow_texture, NULL, NULL);
   }
   begin_ui_pass();
-  if (ui_style == KP_STYLE_BLADE) {
-    color(alpha(textc, 9));
-    for (int gx = 24; gx < W; gx += 24)
-      SDL_RenderDrawLine(renderer, gx, 32, gx, H);
-    for (int gy = 48; gy < H; gy += 24)
-      SDL_RenderDrawLine(renderer, 0, gy, W, gy);
-    return;
-  }
-  if (ui_style == KP_STYLE_HIFI) {
-    color((SDL_Color){0, 0, 0, 26});
-    for (int gy = 34; gy < H; gy += 4)
-      SDL_RenderDrawLine(renderer, 0, gy, W, gy);
-    return;
-  }
-  if (ui_style == KP_STYLE_EDITORIAL) {
+  if (ui_style == KP_STYLE_HIFI || ui_style == KP_STYLE_EDITORIAL) {
     return;
   }
   if (ui_style == KP_STYLE_CINEMA) {
@@ -349,6 +335,45 @@ static void backdrop(void) {
       fill_circle(ox, oy, orad, alpha(accent, 7));
       fill_circle(ox, oy, orad / 2, alpha(accent, 6));
     }
+  }
+}
+
+/* Sample once on decode. Prefer saturated pixels over white logo backgrounds. */
+static SDL_Color artwork_color(const Uint8 *rgba, int w, int h) {
+  unsigned sum[3] = {0}, weight = 0;
+  for (int y = 0; y < h; y += h / 32 + 1)
+    for (int x = 0; x < w; x += w / 32 + 1) {
+      const Uint8 *p = rgba + 4 * (y * w + x);
+      if (p[3] < 128) continue;
+      unsigned k = 8 + abs(p[0]-p[1]) + abs(p[1]-p[2]) + abs(p[2]-p[0]);
+      for (int c = 0; c < 3; c++) sum[c] += p[c] * k;
+      weight += k;
+    }
+  if (!weight) return (SDL_Color){0};
+  return (SDL_Color){sum[0]/weight, sum[1]/weight, sum[2]/weight, 255};
+}
+
+static void player_backdrop(SDL_Texture *artwork, SDL_Color tint) {
+  if (!artwork || !tint.a) { backdrop(); return; }
+  begin_full_screen_pass();
+  color(mix(bg, tint, 0.27f));
+  SDL_RenderClear(renderer);
+  begin_ui_pass();
+}
+
+/* Keep the middle in one blit. Only the rounded ends need individual rows. */
+static void rounded_image(SDL_Texture *tex, SDL_Rect src, SDL_Rect dst, int r) {
+  if (src.w <= 0 || src.h <= 0 || dst.w <= 0 || dst.h <= 0) return;
+  if (2*r >= dst.w || 2*r >= dst.h) r = 0;
+  for (int y = 0; y < dst.h;) {
+    int rows = y == r ? dst.h - 2*r : 1;
+    int inset = corner_inset(r, y < r ? y : dst.h - y - 1);
+    int sx = inset * src.w / dst.w, sy = y * src.h / dst.h;
+    int sh = (y + rows) * src.h / dst.h - sy;
+    SDL_Rect from = {src.x + sx, src.y + sy, src.w - 2*sx, sh ? sh : 1};
+    SDL_Rect to = {dst.x + inset, dst.y + y, dst.w - 2*inset, rows};
+    SDL_RenderCopy(renderer, tex, &from, &to);
+    y += rows;
   }
 }
 

@@ -58,7 +58,7 @@ static void art(int x, int y, int size) {
     int crop = cover_w < cover_h ? cover_w : cover_h;
     SDL_Rect source = {(cover_w - crop) / 2, (cover_h - crop) / 2, crop, crop};
     glow_rect(x, y, size, size, 10, alpha(accent, 200), 6);
-    SDL_RenderCopy(renderer, cover_texture, crop > 0 ? &source : NULL, &r);
+    rounded_image(cover_texture, source, r, size < 64 ? 6 : 10);
   } else
     vinyl(x + size / 2, y + size / 2, size / 2, active && !paused);
 }
@@ -282,7 +282,7 @@ static void draw_home_player_large(void) {
   media_ui_skip(592, 387, true);
 }
 
-static void draw_home_poster_text(int x, int y, int w, int h) {
+static void draw_home_poster_text(int x, int y, int w, int h, int radius) {
   HomePoster poster = {0};
   home_poster_data(&poster);
   static int previous_slide = -1;
@@ -296,7 +296,10 @@ static void draw_home_poster_text(int x, int y, int w, int h) {
     previous_slide = poster.slide;
   }
   Uint32 elapsed = now - slide_started;
-  int shift = !preview_mode && slide_started && elapsed < 360 ? (int)(24 * (360 - elapsed) / 360) : 0;
+  float remaining = !preview_mode && slide_started && elapsed < 360
+                      ? (360 - elapsed) / 360.0f : 0.0f;
+  float ease = remaining * remaining * (3.0f - 2.0f * remaining);
+  int shift = (int)(14 * ease);
 
   if (poster.image) {
     int tw = poster.image_width, th = poster.image_height;
@@ -304,15 +307,15 @@ static void draw_home_poster_text(int x, int y, int w, int h) {
     if (tw * h > th * w) cw = th * w / h;
     else ch = tw * h / w;
     if (cw > 0 && ch > 0) {
-      SDL_Rect src = {(tw - cw) / 2, (th - ch) / 2, cw - cw * shift / w, ch};
-      SDL_Rect dst = {x + shift, y, w - shift, h};
-      SDL_RenderCopy(renderer, poster.image, &src, &dst);
-      rect(dst.x, dst.y, dst.w, dst.h, (SDL_Color){0, 0, 0, 165});
+      SDL_Rect src = {(tw - cw) / 2, (th - ch) / 2, cw, ch};
+      SDL_Rect dst = {x, y, w, h};
+      rounded_image(poster.image, src, dst, radius);
+      rounded(x, y, w, h, radius, (SDL_Color){0, 0, 0, (Uint8)(132 + 100 * ease)});
     }
   }
   int top = y + (h - 116) / 2;
   int tx = x + 16 + shift;
-  int text_width = w - 32 - shift;
+  int text_width = w - 32;
   int tag_offset = 0;
   if (poster.slide == 0) {
     ring(tx + 10, top + 8, 5, 4, accent);
@@ -374,8 +377,8 @@ static void draw_home_redesigned(void) {
     /* Right Spotlight Card */
     int sx = 232, sy = 50, sw = 394, sh = 248;
     rounded_gradient(sx, sy, sw, sh, r, mix(elevated, accent, 0.22f), mix(bg, panel, 0.85f));
+    draw_home_poster_text(sx, sy, sw, sh, r);
     rounded_outline(sx, sy, sw, sh, r, hairline());
-    draw_home_poster_text(sx, sy, sw, sh);
 
     /* Right Bottom VU-Meter Box */
     int vy = 310, vh = 122;
@@ -405,13 +408,13 @@ static void draw_home_redesigned(void) {
                            ? (SDL_Color){18, 22, 32, 255}
                            : mix(bg, panel, 0.90f);
   rounded_gradient(hx, hy, hw, hh, r, hero_top, hero_bot);
+  draw_home_poster_text(hx, hy, hw, hh, r);
   if (blade && home_top_focus == 1) {
     rounded_outline(hx, hy, hw, hh, r, accent);
     rounded_outline(hx + 1, hy + 1, hw - 2, hh - 2, r - 1, accent);
   } else {
     rounded_outline(hx, hy, hw, hh, r, hairline());
   }
-  draw_home_poster_text(hx, hy, hw, hh);
 
   /* Right Now Playing Card */
   int nx = hx + hw + 10, ny = hy, nw = W - nx - 14, nh = hh;
@@ -423,13 +426,13 @@ static void draw_home_redesigned(void) {
   bool mini_video = blade && active && !playing_audio && !playing_radio;
   if (mini_video) {
     int vx = nx + 8, vy = ny + 8, vw = nw - 16, vh = nh - 48;
-    rect(vx, vy, vw, vh, (SDL_Color){0, 0, 0, 255});
+    rounded(vx, vy, vw, vh, 8, (SDL_Color){0, 0, 0, 255});
     refresh_video_texture();
     if (video_texture && texture_w > 0 && texture_h > 0) {
       double scale = fmin((double)vw / texture_w, (double)vh / texture_h);
       int w = (int)(texture_w * scale), h = (int)(texture_h * scale);
       SDL_Rect frame = {vx + (vw - w) / 2, vy + (vh - h) / 2, w, h};
-      SDL_RenderCopy(renderer, video_texture, NULL, &frame);
+      rounded_image(video_texture, (SDL_Rect){0, 0, texture_w, texture_h}, frame, 8);
     }
     label(playing_iptv ? "IPTV" : tr("Vídeo"), vx + 2, ny + nh - 35, 11, accent, 45);
     label(media_name, vx + 48, ny + nh - 35, 12, textc, vw - 50);
@@ -959,7 +962,7 @@ static void draw_audio_rows(bool files) {
 }
 #include "transport.h"
 static void draw_music_redesigned(void) {
-  backdrop();
+  player_backdrop(cover_texture, cover_tint);
   draw_header(tr("Músicas"));
   int r = (ui_style == KP_STYLE_HIFI) ? 6 : (ui_style == KP_STYLE_EDITORIAL) ? 8 : (ui_style == KP_STYLE_CINEMA) ? 12 : 10;
   bool on = active && !paused;
@@ -1107,7 +1110,7 @@ static void draw_music(void) {
     draw_music_redesigned();
     return;
   }
-  backdrop();
+  player_backdrop(cover_texture, cover_tint);
   draw_header(tr("MÚSICAS"));
   panel_card(16, 46, 232, 320, 16);
   art(70, 58, 124);

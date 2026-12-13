@@ -143,7 +143,7 @@ static void news_draw_thumb(NewsTexSlot *slot, int x, int y, int w, int h, bool 
   }
 
   SDL_Rect dst = {x, y, w, h};
-  SDL_RenderCopy(renderer, slot->tex, &src, &dst);
+  rounded_image(slot->tex, src, dst, 8);
 
   /* Crisp 1px border frame around the image */
   SDL_Color brd = alpha(textc, 65);

@@ -475,6 +475,17 @@ int main(void) {
   }
   /* v3.0.4: Verify clickable/focusable Banner cycling and Mini-player returning to Podcast Episode Player */
   {
+    const Uint8 logo[] = {240, 20, 30, 255, 0, 0, 255, 0};
+    SDL_Color tint = artwork_color(logo, 2, 1);
+    assert(tint.r == 240 && tint.g == 20 && tint.b == 30);
+    assert(!artwork_color(logo + 4, 1, 1).a);
+    const int codes[] = {0, 0, 3, 61, 95, 85, 48, -1};
+    const char *scenes[] = {"sun", "night", "cloud", "rain", "storm", "snow", "fog", "sunset"};
+    for (int i = 0; i < 8; i++) {
+      const char *file = weather_banner(codes[i], i != 1, i == 7 ? 18 : 12);
+      int w, h, n;
+      assert(strstr(file, scenes[i]) && stbi_info(file, &w, &h, &n) && w > h);
+    }
     HomePoster p1 = {0}, p2 = {0};
     home_poster_manual_offset = 0;
     home_poster_data(&p1);

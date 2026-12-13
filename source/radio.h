@@ -135,6 +135,8 @@ static char radio_art_requested[1024], radio_art_result_url[1024];
 static unsigned char *radio_art_bytes;
 static size_t radio_art_size;
 static SDL_Texture *radio_art_texture;
+static SDL_Color radio_tint;
+static SDL_Rect radio_src;
 static char radio_art_display_url[1024];
 
 static void *radio_art_worker(void *argument) {
@@ -199,6 +201,8 @@ static void radio_update_art(const char *raw_url) {
             SDL_UpdateTexture(texture, NULL, pixels, w * 4);
             SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
             if (radio_art_texture) SDL_DestroyTexture(radio_art_texture);
+            radio_tint = artwork_color(pixels, w, h);
+            radio_src = (SDL_Rect){0, 0, w, h};
             radio_art_texture = texture;
             size_t ulen = strlen(url);
             if (ulen >= sizeof(radio_art_display_url)) ulen = sizeof(radio_art_display_url) - 1;
@@ -861,8 +865,6 @@ static void draw_radio(void) {
     draw_radio_search_kb();
     return;
   }
-  backdrop();
-  draw_header(tr("RÁDIO ONLINE"));
   pthread_mutex_lock(&radio_mutex);
   bool loading = radio_loading;
   int count = radio_filtered_count_locked();
@@ -896,6 +898,8 @@ static void draw_radio(void) {
   int list_x = modern ? 16 : 252;
   int center_x = player_x + 112;
   radio_update_art(featured.favicon);
+  player_backdrop(radio_art_texture, radio_tint);
+  draw_header(tr("RÁDIO ONLINE"));
   panel_card(player_x, 42, 224, 404, 16);
   bool on_air = playing_radio && active && !paused;
   pulse(center_x, 128, 62, on_air);
@@ -903,7 +907,7 @@ static void draw_radio(void) {
   if (radio_art_texture) {
     fill_circle(center_x, 128, 30, textc);
     SDL_Rect logo = {center_x - 20, 108, 40, 40};
-    SDL_RenderCopy(renderer, radio_art_texture, NULL, &logo);
+    rounded_image(radio_art_texture, radio_src, logo, 7);
   }
   rounded(center_x - 54, 200, 108, 20, 10, on_air ? accent : elevated);
   centered(playing_radio ? tr("AO VIVO") : tr("RÁDIO ONLINE"), center_x - 54, 203,

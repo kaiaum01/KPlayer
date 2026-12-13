@@ -1546,12 +1546,20 @@ static void home_poster_data(HomePoster *poster) {
   if (headlines > 4) headlines = 4;
   int total_slides = 1 + promo_count + headlines;
   home_poster_slide_count = total_slides;
-  kp_load_banner();
+  int auto_step = (int)((ticks - entered_at) / rotation_ms);
+  poster->slide = (auto_step + home_poster_manual_offset) % total_slides;
+  const char *path = "sprites/banner.jpg";
+  if (!poster->slide) {
+    pthread_mutex_lock(&weather_mutex);
+    int code = have_weather ? weather_data.code : -1;
+    bool day = have_weather ? weather_data.is_day : local.tm_hour >= 6 && local.tm_hour < 19;
+    pthread_mutex_unlock(&weather_mutex);
+    path = weather_banner(code, day, local.tm_hour);
+  }
+  kp_load_banner(path);
   poster->image = kp_banner_texture;
   poster->image_width = kp_banner_width;
   poster->image_height = kp_banner_height;
-  int auto_step = (int)((ticks - entered_at) / rotation_ms);
-  poster->slide = (auto_step + home_poster_manual_offset) % total_slides;
   poster->slide_count = total_slides;
   if (poster->slide == 0) {
     snprintf(poster->tag, sizeof(poster->tag), "%s", have_weather ? weather_title : "K PLAYER");

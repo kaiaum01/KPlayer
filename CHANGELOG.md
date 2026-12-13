@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.7 — Capas e clima
+
+- Fundo liso no Console Blade e sem linhas no HiFi Deck.
+- Música, rádio e podcasts usam a cor da capa ou do logotipo no fundo do player.
+- Capas e fotos com cantos arredondados. O banner mantém o enquadramento e as quebras de linha durante a transição.
+- Oito paisagens para o clima e o horário. Sem previsão, o banner usa o relógio do aparelho.
+
 ## v3.0.6 — Podcasts e navegação
 
 - Catálogo inicial com 18 podcasts e abertura da lista de episódios ao selecionar um programa.

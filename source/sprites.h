@@ -12,7 +12,18 @@ static SDL_Texture *kp_atlases[3];
 static SDL_Texture *kp_brand_texture;
 static SDL_Texture *kp_banner_texture;
 static int kp_banner_width, kp_banner_height;
-static bool kp_banner_loaded;
+static const char *kp_banner_path;
+
+static const char *weather_banner(int code, bool day, int hour) {
+  if (code >= 95) return "sprites/weather-storm.jpg";
+  if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "sprites/weather-snow.jpg";
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "sprites/weather-rain.jpg";
+  if (code == 45 || code == 48) return "sprites/weather-fog.jpg";
+  if (code == 2 || code == 3) return "sprites/weather-cloud.jpg";
+  if (!day) return "sprites/weather-night.jpg";
+  if (hour >= 17 && hour <= 19) return "sprites/weather-sunset.jpg";
+  return "sprites/weather-sun.jpg";
+}
 static SDL_Rect kp_sprite_bounds[3][7][17];
 static int kp_sprite_palette = 0;
 static const int kp_sprite_cols[3] = {17, 6, 15};
@@ -105,11 +116,15 @@ static bool kp_sprite(int atlas, int id, int x, int y, int w, int h) {
     SDL_SetTextureColorMod(kp_atlases[atlas], 255, 255, 255);
   return true;
 }
-static void kp_load_banner(void) {
-  if (kp_banner_loaded) return;
-  kp_banner_loaded = true;
+static void kp_load_banner(const char *path) {
+  if (kp_banner_path && !strcmp(path, kp_banner_path)) return;
+  kp_banner_path = path;
+  if (kp_banner_texture) SDL_DestroyTexture(kp_banner_texture);
+  kp_banner_texture = NULL;
   int channels;
-  unsigned char *pixels = stbi_load("sprites/banner.jpg", &kp_banner_width, &kp_banner_height, &channels, 4);
+  unsigned char *pixels = stbi_load(path, &kp_banner_width, &kp_banner_height, &channels, 4);
+  if (!pixels && strcmp(path, "sprites/banner.jpg"))
+    pixels = stbi_load("sprites/banner.jpg", &kp_banner_width, &kp_banner_height, &channels, 4);
   if (!pixels)
     pixels = stbi_load("../../public/assets/previews/cinema_still.jpg", &kp_banner_width, &kp_banner_height, &channels, 4);
   if (!pixels) return;
@@ -125,7 +140,7 @@ static void kp_load_banner(void) {
 static void kp_sprites_free(void) {
   if (kp_banner_texture) SDL_DestroyTexture(kp_banner_texture);
   kp_banner_texture = NULL;
-  kp_banner_loaded = false;
+  kp_banner_path = NULL;
   if (kp_brand_texture) SDL_DestroyTexture(kp_brand_texture);
   kp_brand_texture = NULL;
   for (int i=0;i<3;i++) {

@@ -9,6 +9,7 @@ static int shuffle_seen_count;
 static char *queue_paths[MAX_FILES];
 static char current_path[PATH_MAX], title[512], artist[512], album[512];
 static SDL_Texture *cover_texture;
+static SDL_Color cover_tint;
 static int cover_w = 0, cover_h = 0;
 static uint64_t media_size_bytes = 0;
 static bool media_size_known = false;
@@ -215,6 +216,7 @@ static bool image_at(const char *path) {
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
     if (cover_texture)
       SDL_DestroyTexture(cover_texture);
+    cover_tint = artwork_color(p, w, h);
     cover_texture = t;
     cover_w = w;
     cover_h = h;
@@ -283,6 +285,7 @@ static void apply_local_metadata(const char *path) {
         if (texture) {
           SDL_UpdateTexture(texture, NULL, pixels, w * 4);
           SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+          cover_tint = artwork_color(pixels, w, h);
           cover_texture = texture;
           cover_w = w;
           cover_h = h;
