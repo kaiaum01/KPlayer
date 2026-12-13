@@ -30,3 +30,10 @@
  
  /*****************************************************************************
   * Add a few defines. You do not want to read this section. Really.
+--- a/modules/codec/avcodec/avcommon.h
++++ b/modules/codec/avcodec/avcommon.h
+@@ -126,3 +126,3 @@
+-#if (LIBAVFORMAT_VERSION_MICRO < 100) || !(LIBAVCODEC_VERSION_CHECK(58, 10, 100))
++#if (LIBAVCODEC_VERSION_MICRO < 100) || !(LIBAVCODEC_VERSION_CHECK(58, 10, 100))
+     avcodec_register_all();
+ #endif
