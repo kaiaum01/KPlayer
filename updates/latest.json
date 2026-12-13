@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.0.10",
-  "nextVersion": "3.1.0",
+  "version": "3.1.1",
+  "nextVersion": "3.1.2",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.0.10",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.10",
-  "releasedAt": "2026-12-13T16:33:35Z",
+  "releaseTag": "v3.1.1",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.1.1",
+  "releasedAt": "2026-12-13T21:43:30Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -30,61 +30,16 @@
     "Se você já usa a 3.1.0, mantenha a instalação atual."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.0.10-R36S.zip",
-    "path": "updates/v3.0.10/KPlayer-v3.0.10-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.10/KPlayer-v3.0.10-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.10/KPlayer-v3.0.10-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.10/KPlayer-v3.0.10-R36S.zip.sha256",
-    "sha256": "0b4f3505dce89777bb0af97a24163c0c5fb2c10a761b5c3cc49564991ae97138",
+    "filename": "KPlayer-v3.1.1-R36S.zip",
+    "path": "updates/v3.1.1/KPlayer-v3.1.1-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.1.1/KPlayer-v3.1.1-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.1/KPlayer-v3.1.1-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.1.1/KPlayer-v3.1.1-R36S.zip.sha256",
+    "sha256": "4923048f70c472b9ec7ada5589ed10388202b19ecae8de14c374d4b4bbf2290c",
     "sizeBytes": 22335312
   },
   "web": {
-    "version": "3.0.10",
+    "version": "3.1.1",
     "reloadRequired": true
-  },
-  "nextRelease": {
-    "schemaVersion": 2,
-    "version": "3.1.0",
-    "nextVersion": "3.1.1",
-    "channel": "stable",
-    "platform": "r36s",
-    "releaseTag": "v3.1.0",
-    "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.1.0",
-    "releasedAt": "2026-12-13T16:19:51Z",
-    "repository": "kaiaum01/KPlayer",
-    "branch": "main",
-    "updatesDir": "updates",
-    "preserveUserPaths": [
-      "iptv_usuario/",
-      "radios_usuario/",
-      "midias/",
-      "settings.cfg",
-      "preferences.cfg",
-      "weather.cfg",
-      "news.cfg",
-      "gamelist.xml",
-      "history.txt",
-      "favorites.txt",
-      "radio-favorites.tsv",
-      "resume.cfg"
-    ],
-    "notes": [
-      "O miniplayer decodifica MP3, FLAC e WAV locais e envia o áudio ao SDL2 quando o VLC do pacote não tem saída nativa. A rádio continua usando VLC.",
-      "Na inicialização, o miniplayer procura o áudio imediatamente no ALSA. Com PulseAudio ou PipeWire, a espera pelos sockets caiu de até 20 segundos para até 1 segundo.",
-      "Se o miniplayer já estiver ativo, reinicie o R36S após atualizar. O serviço padrão da 3.0.9 recebe os novos tempos quando sincroniza ou inicia com permissão de escrita. A primeira "
-    ],
-    "r36s": {
-      "filename": "KPlayer-v3.1.0-R36S.zip",
-      "path": "updates/v3.1.0/KPlayer-v3.1.0-R36S.zip",
-      "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.1.0/KPlayer-v3.1.0-R36S.zip",
-      "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.0/KPlayer-v3.1.0-R36S.zip",
-      "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.1.0/KPlayer-v3.1.0-R36S.zip.sha256",
-      "sha256": "e69bf4d656faefe684080a04ff85b7e63eeed90524c0a9a69047fc4f330aa4d5",
-      "sizeBytes": 22335264
-    },
-    "web": {
-      "version": "3.1.0",
-      "reloadRequired": true
-    }
   }
 }
