@@ -305,6 +305,18 @@ int main(void) {
     kp_amem_shutdown();
     assert(!kp_amem_dev);
     kp_amem_gain = 100;
+    /* Original 440 Hz mono tone at 22050 Hz. Exercise real MP3 decoding and SDL. */
+    assert(bg_local_open("../../tests/tone.mp3", 0));
+    assert(bg_local_pump() == libvlc_Playing);
+    assert(bg_local_queued() > 0);
+    libvlc_state_t state = libvlc_Playing;
+    for (int n = 0; n < 200 && state == libvlc_Playing; ++n) {
+      SDL_Delay(10);
+      state = bg_local_pump();
+    }
+    assert(state == libvlc_Ended && bg_local_frames >= 22050);
+    bg_local_close();
+    kp_amem_shutdown();
   }
   assert(kp_ov_text_width("Música", 1) > 0);
   assert(kp_ov_text_width("WWW", 1) > kp_ov_text_width("iii", 1));

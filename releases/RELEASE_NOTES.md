@@ -1,10 +1,9 @@
-# KPlayer v3.0.9 — Edição R36S
+# KPlayer v3.1.0 — Edição R36S
 
-## Novidades da v3.0.9
+## Áudio e inicialização do miniplayer
 
-- Em Opções → Trocar A e B, escolha qual botão confirma e qual volta. A preferência fica salva e vale também no miniplayer.
-- Miniplayer com ícones de reprodução, fonte Manrope e navegação pelo direcional. L2 e R2 continuam trocando de faixa.
-- Correção de áudio do miniplayer para o VLC que acompanha o R36S. A saída usa SDL2 quando os módulos de áudio nativos estão ausentes.
-- Reinicie o console após a atualização para recarregar o miniplayer do sistema, se estiver ativado.
+- O miniplayer decodifica MP3, FLAC e WAV locais e envia o áudio ao SDL2 quando o VLC do pacote não tem saída nativa. A rádio continua usando VLC.
+- Na inicialização, o miniplayer procura o áudio imediatamente no ALSA. Com PulseAudio ou PipeWire, a espera pelos sockets caiu de até 20 segundos para até 1 segundo.
+- Se o miniplayer já estiver ativo, reinicie o R36S após atualizar. O serviço padrão da 3.0.9 recebe os novos tempos quando sincroniza ou inicia com permissão de escrita. A primeira partida ainda pode usar o tempo antigo.
 
 Consulte o [guia de instalação](../docs/INSTALL.md) e o [changelog](../CHANGELOG.md).

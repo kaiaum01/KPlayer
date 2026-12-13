@@ -531,14 +531,14 @@ for candidate in /opt/system/Tools/PortMaster /opt/tools/PortMaster /storage/rom
     fi
 done
 
-# Wait up to 20s on boot for user audio session (PulseAudio/PipeWire) before continuing
+# Probe ALSA immediately and allow up to one second for PulseAudio/PipeWire
 RUNTIME_DIR=""
 HAS_PULSE_SOCK=0
 HAS_AUDIO_DAEMON_BIN=0
 if command -v pipewire >/dev/null 2>&1 || command -v pulseaudio >/dev/null 2>&1; then
     HAS_AUDIO_DAEMON_BIN=1
 fi
-for _w in $(seq 1 40); do
+for _w in $(seq 1 10); do
     for sock in /var/run/0-runtime-dir/pulse/native /var/run/0-runtime-dir/pipewire-0 /run/user/*/pulse/native /run/user/*/pipewire-0; do
         if [ -S "$sock" ]; then
             case "$sock" in
@@ -556,11 +556,10 @@ for _w in $(seq 1 40); do
             break 2
         fi
     done
-    # On pure-ALSA CFWs without pulseaudio/pipewire binaries, stop waiting once launcher is up
-    if [ "$HAS_AUDIO_DAEMON_BIN" -eq 0 ] && [ "$_w" -ge 4 ] && command -v pgrep >/dev/null 2>&1 && {{ pgrep -x emulationstation >/dev/null 2>&1 || pgrep -x archr-launcher >/dev/null 2>&1; }}; then
+    if [ "$HAS_AUDIO_DAEMON_BIN" -eq 0 ]; then
         break
     fi
-    sleep 0.5
+    sleep 0.1
 done
 
 # Resolve console session user (e.g. ark / archr UID 1000) so PipeWire/Pulse AND ALSA dmix/.asoundrc match launcher
@@ -740,20 +739,52 @@ exec "$GAMEDIR/kplayer" --bg-audio "$ACTIVE_CFG" 0
 def _build_systemd_unit(daemon_sh: Path) -> str:
     return f"""[Unit]
 Description=KPlayer v2.2.1 Native System-Wide Mini-Player (R36S)
-After=local-fs.target sound.target multi-user.target
+After=local-fs.target sound.target
 Wants=sound.target
 
 [Service]
 Type=simple
 ExecStart={daemon_sh}
 Restart=always
-RestartSec=2
+RestartSec=1
 StandardOutput=journal
 StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
 """
+
+
+def _refresh_boot_timing(gamedir: Path, root: Path = Path("/")) -> None:
+    """Upgrade only an unmodified 3.0.9 installation, without enabling anything."""
+    daemon = _root_path(root, SYSTEM_DAEMON_SH_REL)
+    unit = _root_path(root, SYSTEM_UNIT_REL)
+    if daemon.is_symlink() or not daemon.is_file():
+        return
+    try:
+        current = daemon.read_text(encoding="utf-8")
+        expected = _build_daemon_script(
+            gamedir, gamedir / LOCAL_AUDIO_FILENAME, Path("/") / SYSTEM_AUDIO_REL
+        )
+        if current != expected:
+            migrated = current.replace(
+                "# Wait up to 20s on boot for user audio session (PulseAudio/PipeWire) before continuing",
+                "# Probe ALSA immediately and allow up to one second for PulseAudio/PipeWire",
+            ).replace("seq 1 40", "seq 1 10").replace("sleep 0.5", "sleep 0.1")
+            migrated = re.sub(
+                r"    # On pure-ALSA CFWs[^\n]*\n    if [^\n]*pgrep[^\n]*; then",
+                '    if [ "$HAS_AUDIO_DAEMON_BIN" -eq 0 ]; then', migrated,
+            )
+            if migrated != expected:
+                return
+            _atomic_write_text(daemon, expected, mode=daemon.stat().st_mode & 0o777)
+        if unit.is_file() and not unit.is_symlink():
+            updated = _build_systemd_unit(Path("/") / SYSTEM_DAEMON_SH_REL)
+            old = updated.replace("sound.target\nWants", "sound.target multi-user.target\nWants")
+            if unit.read_text(encoding="utf-8") == old.replace("RestartSec=1", "RestartSec=2"):
+                _atomic_write_text(unit, updated, mode=unit.stat().st_mode & 0o777)
+    except (OSError, UnicodeError):
+        pass  # Read-only firmware can keep running the previous wrapper.
 
 
 def _build_profile_script() -> str:
@@ -1406,6 +1437,9 @@ def main(argv: list[str]) -> int:
     if cmd == "status":
         print(json.dumps(get_status(gamedir), ensure_ascii=False))
         return 0
+
+    if cmd in ("sync-audio", "enforce-es-bgm-off"):
+        _refresh_boot_timing(gamedir)
 
     if cmd == "sync-audio":
         src = Path(argv[2]) if len(argv) >= 3 else None

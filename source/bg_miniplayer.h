@@ -2647,6 +2647,8 @@ static bool bg_mp_radio_poll(BgMpState *st, const char *gamedir) {
   return true;
 }
 
+#include "bg_decoder.h"
+
 static void bg_mp_play_current(libvlc_instance_t *inst, libvlc_media_player_t *mp,
                                BgMpState *st, long long seek_ms) {
   const char *uri = NULL;
@@ -2659,6 +2661,7 @@ static void bg_mp_play_current(libvlc_instance_t *inst, libvlc_media_player_t *m
   }
   st->started = false;
   st->paused = true;
+  bg_local_close();
   libvlc_media_player_stop(mp);
   if (kp_amem_active) {
     kp_amem_flush(NULL, 0);
@@ -2669,8 +2672,21 @@ static void bg_mp_play_current(libvlc_instance_t *inst, libvlc_media_player_t *m
     kp_amem_error[0] = 0;
     pthread_mutex_unlock(&kp_amem_mutex);
   }
+  for (int n = 1; n < cnt && !is_radio && access(uri, R_OK) != 0; ++n) {
+    st->current_index = (st->current_index + 1) % cnt;
+    if (!bg_mp_current_media(st, &uri, &title, &is_radio, &idx, NULL)) return;
+    seek_ms = 0;
+  }
   if (!is_radio && access(uri, R_OK) != 0) {
     bg_mp_log("bg_miniplayer: arquivo inacessivel (%s): %s", strerror(errno), uri);
+    return;
+  }
+  if (!is_radio && kp_amem_active && SDL_GetQueuedAudioSize && bg_local_open(uri, seek_ms)) {
+    st->started = true;
+    st->paused = false;
+    st->pos_sec = bg_local_seconds();
+    st->dur_sec = 0;
+    bg_mp_log("bg_miniplayer: decoder local SDL2 [%d/%d] %s", idx + 1, cnt, title ? title : "");
     return;
   }
   libvlc_media_t *m = is_radio
@@ -2960,7 +2976,9 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
       uint32_t prev_pos = st->pos_sec;
       uint32_t prev_dur = st->dur_sec;
       bg_mp_update_clock(st);
-      if (st->started && !st->paused) {
+      if (bg_local_active && !st->paused) {
+        st->pos_sec = bg_local_seconds();
+      } else if (st->started && !st->paused) {
         libvlc_time_t pt = libvlc_media_player_get_time(mp);
         libvlc_time_t dt = libvlc_media_player_get_length(mp);
         st->pos_sec = (pt > 0) ? (uint32_t)(pt / 1000) : 0u;
@@ -2996,6 +3014,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
           st->started = false;
           st->paused = false;
         }
+        bg_local_close();
         if (bridge) kp_amem_shutdown();
         fprintf(stderr, "bg_miniplayer: pausado enquanto o app KPlayer esta aberto\n");
       } else if (!lock_now && yielded_to_kplayer) {
@@ -3098,7 +3117,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
     int cur_cnt = 0;
     bool has_media = bg_mp_current_media(st, NULL, &cur_title, &cur_is_radio, NULL, &cur_cnt);
     if (st->started && !st->paused && has_media) {
-      libvlc_state_t vstate = libvlc_media_player_get_state(mp);
+      libvlc_state_t vstate = bg_local_active ? bg_local_pump() : libvlc_media_player_get_state(mp);
       if (vstate == libvlc_Playing) {
         err_retry_count = 0;
         if (playing_since_ms == 0) playing_since_ms = loop_now;
@@ -3107,7 +3126,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
           bg_mp_apply_volume(mp, st->volume_pct);
         }
         int64_t check_delay = cur_is_radio ? 2600 : 1800;
-        if (!aout_health_checked && (loop_now - playing_since_ms) >= check_delay) {
+        if (!bg_local_active && !aout_health_checked && (loop_now - playing_since_ms) >= check_delay) {
           aout_health_checked = true;
           int cur_vol = p_libvlc_audio_get_volume ? libvlc_audio_get_volume(mp) : st->volume_pct;
           int dec_audio = 0;
@@ -3196,9 +3215,17 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         playing_vol_applied = false;
         aout_health_checked = false;
         err_retry_count++;
-        bg_mp_log("bg_miniplayer: erro de audio VLC (tentativa %d, stage=%d), recuperando...",
-                  err_retry_count, aout_fail_stage);
-        if (aout_fail_stage < 5) {
+        bg_mp_log("bg_miniplayer: erro de audio %s (tentativa %d, stage=%d): %s",
+                  bg_local_active ? "local" : "VLC", err_retry_count, aout_fail_stage,
+                  bg_local_active ? kp_amem_error : "falha de reproducao");
+        if (bg_local_active && kp_amem_error[0]) {
+          /* Device may still be starting. Retry without skipping the selected song. */
+          kp_amem_shutdown();
+          kp_amem_active = true;
+          bg_mp_play_current(inst, mp, st, (long long)st->pos_sec * 1000);
+          continue;
+        }
+        if (!bg_local_active && aout_fail_stage < 5) {
           const char *next_aout = "alsa";
           const char *next_dev = "default";
           if (bridge) next_aout = "amem";
@@ -3303,7 +3330,10 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
           vol_sync_ticks = 30;
         }
         if (flags & BG_RES_PAUSE_TOGGLED) {
-          if (!st->paused) {
+          if (bg_local_active) {
+            if (st->paused) kp_amem_pause(NULL, 0);
+            else kp_amem_resume(NULL, 0);
+          } else if (!st->paused) {
             libvlc_state_t cur_vs = libvlc_media_player_get_state(mp);
             if (cur_vs == libvlc_NothingSpecial || cur_vs == libvlc_Stopped ||
                 cur_vs == libvlc_Ended || cur_vs == libvlc_Error) {
@@ -3377,6 +3407,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
     bg_mp_signal_game(game_pid, SIGCONT);
     game_stopped = false;
   }
+  bg_local_close();
   libvlc_media_player_stop(mp);
   libvlc_media_player_release(mp);
   libvlc_release(inst);

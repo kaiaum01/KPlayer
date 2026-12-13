@@ -11,3 +11,4 @@
 *.zip binary
 *.so.* binary
 ports/kplayer/kplayer binary
+source/vendor/miniaudio.h binary

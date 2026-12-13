@@ -29,3 +29,9 @@ Original sources:
 - https://api.radio-browser.info/
 
 The in-app usage notices do not replace or restrict the rights granted by component licenses.
+
+## miniaudio 0.11.23
+
+[David Reid, miniaudio.h](https://github.com/mackron/miniaudio/blob/0.11.23/miniaudio.h)
+is vendored unmodified in source/vendor under MIT-0 (license included in the header).
+The miniplayer uses its MP3, FLAC and WAV decoders and sample conversion.
