@@ -1088,7 +1088,7 @@ static void crossfade_cancel(void) {
   libvlc_media_player_stop(crossfade_player);
   libvlc_media_player_release(crossfade_player);
   crossfade_player = NULL;
-  libvlc_audio_set_volume(player, crossfade_volume);
+  if (player) libvlc_audio_set_volume(player, crossfade_volume);
 }
 
 static void yt_stop_relay(void);
@@ -1097,7 +1097,7 @@ static void stop_media(void) {
   crossfade_attempted = false;
   radio_record_stop();
   playing_podcast = false;
-  if (playing_youtube) yt_stop_relay();
+  yt_stop_relay();
   playing_youtube = false;
   playing_youtube_video = false;
   if (player && active && !preview_mode && resume_pending_ms < 0) save_resume();
@@ -1511,6 +1511,9 @@ static void read_home_order(FILE *file) {
     return;
   }
 }
+static int yt_queue_size(void);
+static int yt_queue_index(void);
+static const char *yt_queue_title(int idx);
 #include "skin.h"
 typedef struct {
   const char *name;
@@ -3655,7 +3658,9 @@ static void key(SDL_Keycode k, bool repeat) {
     if (k == SDLK_SPACE && !repeat)
       switch_audio_panel();
     else if (k == SDLK_RETURN && !repeat) {
-      if (audio_panel == 1 && queue_count) {
+      if (audio_panel == 1 && playing_youtube && yt_queue_count > 0) {
+        yt_play(yt_queue, yt_queue_count, queue_selected, !playing_youtube_video);
+      } else if (audio_panel == 1 && queue_count) {
         queue_index = queue_selected;
         memset(shuffle_seen, 0, sizeof(shuffle_seen));
         shuffle_seen_count = 0;
@@ -3666,7 +3671,9 @@ static void key(SDL_Keycode k, bool repeat) {
         toggle_pause();
     } else if (k == SDLK_UP || k == SDLK_DOWN) {
       int d = k == SDLK_UP ? -1 : 1;
-      if (audio_panel == 1 && queue_count)
+      if (audio_panel == 1 && playing_youtube && yt_queue_count > 0)
+        queue_selected = (queue_selected + d + yt_queue_count) % yt_queue_count;
+      else if (audio_panel == 1 && queue_count)
         queue_selected = (queue_selected + d + queue_count) % queue_count;
       else if (audio_panel == 2 && music_total)
         music_selected = (music_selected + d + music_total) % music_total;

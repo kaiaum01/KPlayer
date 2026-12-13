@@ -203,6 +203,8 @@ static int current_lyric(void) {
   return idx;
 }
 static bool image_at(const char *path) {
+  if (!renderer || !path || !path[0])
+    return false;
   int w, h, n;
   if (!stbi_info(path, &w, &h, &n) || w < 1 || h < 1 || w > 2048 || h > 2048)
     return false;

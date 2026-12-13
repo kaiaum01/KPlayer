@@ -216,16 +216,132 @@ def save_tracks(items, out_path):
     for item in items:
         if not isinstance(item, dict):
             continue
-        vid = item.get("id") or ""
-        if not VIDEO_ID_RE.fullmatch(vid):
+        vid = (item.get("id") or "").strip()
+        if not VIDEO_ID_RE.fullmatch(vid) or vid in rows:
             continue
         title = clean_tsv(item.get("title") or vid, 180)
-        artist = clean_tsv(item.get("artist") or item.get("channel") or item.get("uploader") or "YouTube", 80)
-        rows[vid] = f"{vid}\t{title}\t{artist}\thttps://i.ytimg.com/vi/{vid}/hqdefault.jpg\n"
+        artist = clean_tsv(item.get("artist") or item.get("channel") or item.get("uploader") or "YouTube", 80) or "YouTube"
+        dur_raw = item.get("duration") or ""
+        if isinstance(dur_raw, (int, float)) and dur_raw > 0:
+            total = int(dur_raw)
+            h, rem = divmod(total, 3600)
+            m, s = divmod(rem, 60)
+            duration = f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+        else:
+            duration = clean_tsv(str(dur_raw), 16)
+            if duration.startswith("http"):
+                duration = ""
+        rows[vid] = f"{vid}\t{title}\t{artist}\t{duration}\thttps://i.ytimg.com/vi/{vid}/hqdefault.jpg\n"
         if len(rows) >= 48:
             break
     write_atomic(out_path, "".join(rows.values()))
     return 0
+
+
+def read_runs_text(node):
+    if not isinstance(node, dict):
+        return ""
+    simple = node.get("simpleText")
+    if isinstance(simple, str):
+        return simple.strip()
+    runs = node.get("runs")
+    if isinstance(runs, list):
+        return "".join(r.get("text", "") for r in runs if isinstance(r, dict) and isinstance(r.get("text"), str)).strip()
+    return ""
+
+
+def fetch_public_youtube_search(query: str, mode: str, max_items: int = 24):
+    """Fast zero-login YouTube search via ytInitialData (matches Web player, no yt-dlp/qjs needed)."""
+    q = (query or "").strip()
+    if not q:
+        return []
+    url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(q)
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+            ),
+            "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+            raw = resp.read(5 * 1024 * 1024)
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return []
+
+    html = raw.decode("utf-8", errors="replace")
+    marker = "var ytInitialData = "
+    start_idx = html.find(marker)
+    if start_idx == -1:
+        return []
+    json_start = start_idx + len(marker)
+    end_idx = html.find(";</script>", json_start)
+    if end_idx == -1:
+        return []
+    blob = html[json_start:end_idx].strip()
+    if not blob.startswith("{") or len(blob) > 4_000_000:
+        return []
+    try:
+        data = json.loads(blob)
+    except (ValueError, TypeError):
+        return []
+
+    sections = (
+        data.get("contents", {})
+        .get("twoColumnSearchResultsRenderer", {})
+        .get("primaryContents", {})
+        .get("sectionListRenderer", {})
+        .get("contents", [])
+    )
+    if not isinstance(sections, list):
+        return []
+
+    seen = set()
+    tracks = []
+    for section in sections:
+        items = section.get("itemSectionRenderer", {}).get("contents", []) if isinstance(section, dict) else []
+        if not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            v = item.get("videoRenderer")
+            if not isinstance(v, dict):
+                continue
+            vid = (v.get("videoId") or "").strip() if isinstance(v.get("videoId"), str) else ""
+            if not VIDEO_ID_RE.fullmatch(vid) or vid in seen:
+                continue
+            nav_url = (
+                v.get("navigationEndpoint", {})
+                .get("commandMetadata", {})
+                .get("webCommandMetadata", {})
+                .get("url", "")
+            )
+            if isinstance(nav_url, str) and "/shorts/" in nav_url:
+                continue
+            title = read_runs_text(v.get("title"))
+            if not title:
+                continue
+            artist = (
+                read_runs_text(v.get("ownerText"))
+                or read_runs_text(v.get("longBylineText"))
+                or read_runs_text(v.get("shortBylineText"))
+                or "YouTube"
+            )
+            duration = read_runs_text(v.get("lengthText"))
+            seen.add(vid)
+            tracks.append({
+                "id": vid,
+                "title": title,
+                "artist": artist,
+                "duration": duration,
+            })
+            if len(tracks) >= max_items:
+                return tracks
+    return tracks
 
 
 def search(query, mode, out_path):
@@ -234,7 +350,7 @@ def search(query, mode, out_path):
         return 1
     parsed = urllib.parse.urlparse(query)
     if parsed.scheme in ("https", "http"):
-        host = parsed.hostname or ""
+        host = (parsed.hostname or "").lower()
         if host not in ("youtu.be", "www.youtube.com", "youtube.com", "music.youtube.com", "m.youtube.com"):
             return 1
         args = urllib.parse.parse_qs(parsed.query)
@@ -246,15 +362,23 @@ def search(query, mode, out_path):
             target = "https://www.youtube.com/playlist?list=" + playlist
         else:
             return 1
-    else:
-        if web_origin():
-            try:
-                tracks = api("search", q=query, mode=mode)["tracks"]
-                if tracks:
-                    return save_tracks(tracks, out_path)
-            except (OSError, ValueError, KeyError):
-                pass
-        target = "ytsearch24:" + query + (" music" if mode == "music" else "")
+        return save_tracks(ytdlp("--flat-playlist", "--playlist-end", "48", "-j", "--", target), out_path)
+
+    if web_origin():
+        try:
+            tracks = api("search", q=query, mode=mode)["tracks"]
+            if tracks:
+                return save_tracks(tracks, out_path)
+        except (OSError, ValueError, KeyError):
+            pass
+
+    # Primary zero-login search (fast, works without yt-dlp/qjs, matches Web player)
+    public_tracks = fetch_public_youtube_search(query, mode, max_items=32)
+    if public_tracks:
+        return save_tracks(public_tracks, out_path)
+
+    # Fallback to yt-dlp only if public HTML search yielded nothing
+    target = "ytsearch24:" + query + (" music" if mode == "music" else "")
     return save_tracks(ytdlp("--flat-playlist", "--playlist-end", "48", "-j", "--", target), out_path)
 
 
@@ -265,19 +389,38 @@ def library(out_path):
         for item in data.get(key, [])[:48]:
             ident = item.get("id", "")
             if re.fullmatch("[a-zA-Z0-9_-]{2,128}", ident):
-                groups.append(f"{prefix}:{ident}\t{clean_tsv(item['title'], 120)}\t{label}\t-\n")
+                groups.append(f"{prefix}:{ident}\t{clean_tsv(item['title'], 120)}\t{label}\t\t-\n")
     write_atomic(".youtube-groups.tsv", "".join(groups))
     return save_tracks(data["likedTracks"], out_path)
+
+
+def _safe_send_error(handler, code):
+    try:
+        handler.send_error(code)
+    except OSError:
+        handler.close_connection = True
 
 
 def serve_media(url, headers, out_path):
     # The standalone VLC build lacks TLS. Proxy one resolved stream locally,
     # including byte ranges for seeking. No URLs are accepted from clients.
-    if urllib.parse.urlparse(url).scheme != "https":
+    parsed = urllib.parse.urlparse(url or "")
+    if parsed.scheme != "https" or not parsed.netloc:
         return 1
     endpoint = "/" + secrets.token_hex(20)
-    upstream = {k: v for k, v in headers.items() if k.lower() in ("user-agent", "referer", "origin", "accept")}
+    upstream = {
+        k: v for k, v in (headers or {}).items()
+        if isinstance(k, str) and isinstance(v, str)
+        and k.lower() in ("user-agent", "referer", "origin", "accept")
+    }
+
+    class LocalRelayServer(ThreadingHTTPServer):
+        daemon_threads = True
+        allow_reuse_address = True
+
     class Stream(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
         def log_message(self, *args):
             pass
 
@@ -286,7 +429,7 @@ def serve_media(url, headers, out_path):
 
         def do_GET(self):
             if self.path != endpoint:
-                self.send_error(404)
+                _safe_send_error(self, 404)
                 return
             req = urllib.request.Request(url, headers=upstream, method=self.command)
             if "Range" in self.headers:
@@ -294,33 +437,65 @@ def serve_media(url, headers, out_path):
             try:
                 with urllib.request.urlopen(req, timeout=20) as resp:
                     self.send_response(resp.status)
+                    has_len = False
                     for key in ("Content-Length", "Content-Type", "Content-Range", "Accept-Ranges"):
                         if key in resp.headers:
+                            if key == "Content-Length":
+                                has_len = True
                             self.send_header(key, resp.headers[key])
+                    if not has_len:
+                        self.send_header("Connection", "close")
+                        self.close_connection = True
                     self.end_headers()
                     if self.command == "GET":
                         shutil.copyfileobj(resp, self.wfile, 65536)
             except urllib.error.HTTPError as err:
-                self.send_error(err.code)
+                _safe_send_error(self, err.code)
             except OSError:
                 self.close_connection = True
 
+    stop_flag = False
+    try:
+        import signal
+
+        def _on_term(_signum, _frame):
+            nonlocal stop_flag
+            stop_flag = True
+
+        signal.signal(signal.SIGTERM, _on_term)
+    except (ImportError, ValueError, OSError):
+        pass
+
     parent = os.getppid()
-    with ThreadingHTTPServer(("127.0.0.1", 0), Stream) as server:
-        server.timeout = 1
+    with LocalRelayServer(("127.0.0.1", 0), Stream) as server:
+        server.timeout = 0.5
         write_atomic(out_path, "http://127.0.0.1:%d%s\n" % (server.server_port, endpoint))
-        while os.getppid() == parent and parent != 1:
-            server.handle_request()
+        while not stop_flag and os.getppid() == parent and parent != 1:
+            try:
+                server.handle_request()
+            except OSError:
+                break
     return 0
 
 
 def resolve_stream(video_id, kind, out_path):
     if not VIDEO_ID_RE.fullmatch(video_id):
         return 1
-    video = "best[protocol=https][ext=mp4][vcodec^=avc1][height<=480]"
-    fmt = "bestaudio[protocol=https][ext=m4a]/" + video if kind == "music" else video
+    video_fmt = (
+        "best[protocol=https][ext=mp4][vcodec^=avc1][height<=480]/"
+        "best[protocol=https][ext=mp4][height<=480]/"
+        "best[protocol=https][height<=480]/"
+        "best[protocol=https]"
+    )
+    fmt = (
+        "bestaudio[protocol=https][ext=m4a]/"
+        "bestaudio[protocol=https][acodec^=mp4a]/"
+        "bestaudio[protocol=https]/" + video_fmt
+        if kind == "music"
+        else video_fmt
+    )
     items = ytdlp("--no-playlist", "-j", "-f", fmt, "--", "https://www.youtube.com/watch?v=" + video_id)
-    if not items:
+    if not items or not isinstance(items[0], dict) or not items[0].get("url"):
         return 1
     return serve_media(items[0]["url"], items[0].get("http_headers", {}), out_path)
 

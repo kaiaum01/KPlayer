@@ -11,19 +11,84 @@ SPEC.loader.exec_module(yt)
 
 
 class YouTubeTest(unittest.TestCase):
-    def test_public_search(self):
+    def test_public_search_zero_login_and_duration(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(yt, "web_origin", return_value=""), \
+                patch.object(yt, "fetch_public_youtube_search") as public_fn, \
                 patch.object(yt, "ytdlp") as helper:
             out = Path(tmp) / "list"
-            helper.return_value = [{"id": "Abcdefg-123", "title": "A\tB", "channel": "Áudio\nBR"}] * 2
+            public_fn.return_value = [
+                {"id": "Abcdefg-123", "title": "A\tB", "artist": "Áudio\nBR", "duration": "3:45"},
+                {"id": "Abcdefg-123", "title": "Dup", "artist": "Dup", "duration": "3:45"},
+            ]
+            self.assertEqual(yt.search("bohemian rhapsody", "music", str(out)), 0)
+            public_fn.assert_called_once()
+            helper.assert_not_called()
+            lines = out.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 1)
+            self.assertEqual(lines[0].split("\t")[:4], ["Abcdefg-123", "A B", "Áudio BR", "3:45"])
+
+    def test_public_search_fallback_and_urls(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(yt, "web_origin", return_value=""), \
+                patch.object(yt, "fetch_public_youtube_search", return_value=[]), \
+                patch.object(yt, "ytdlp") as helper:
+            out = Path(tmp) / "list"
+            helper.return_value = [{"id": "Abcdefg-123", "title": "A\tB", "channel": "Áudio\nBR", "duration": 185}] * 2
             self.assertEqual(yt.search("canal", "music", str(out)), 0)
             self.assertEqual(helper.call_args.args[-1], "ytsearch24:canal music")
-            self.assertEqual(out.read_text(encoding="utf-8").splitlines()[0].split("\t")[:3],
-                             ["Abcdefg-123", "A B", "Áudio BR"])
+            self.assertEqual(out.read_text(encoding="utf-8").splitlines()[0].split("\t")[:4],
+                             ["Abcdefg-123", "A B", "Áudio BR", "3:05"])
             self.assertEqual(len(out.read_text(encoding="utf-8").splitlines()), 1)
             self.assertEqual(yt.search("https://youtu.be/Abcdefg-123", "video", str(out)), 0)
             self.assertEqual(helper.call_args.args[-1], "https://www.youtube.com/watch?v=Abcdefg-123")
             self.assertEqual(yt.search("https://elsewhere.test/Abcdefg-123", "video", str(out)), 1)
+
+    def test_yt_initial_data_skips_shorts(self):
+        payload = {
+            "contents": {
+                "twoColumnSearchResultsRenderer": {
+                    "primaryContents": {
+                        "sectionListRenderer": {
+                            "contents": [{
+                                "itemSectionRenderer": {
+                                    "contents": [
+                                        {
+                                            "videoRenderer": {
+                                                "videoId": "Short123456",
+                                                "title": {"simpleText": "Short"},
+                                                "navigationEndpoint": {"commandMetadata": {"webCommandMetadata": {"url": "/shorts/Short123456"}}},
+                                            }
+                                        },
+                                        {
+                                            "videoRenderer": {
+                                                "videoId": "Track123456",
+                                                "title": {"runs": [{"text": "Musica Real"}]},
+                                                "ownerText": {"simpleText": "Banda X"},
+                                                "lengthText": {"simpleText": "4:12"},
+                                                "navigationEndpoint": {"commandMetadata": {"webCommandMetadata": {"url": "/watch?v=Track123456"}}},
+                                            }
+                                        },
+                                    ]
+                                }
+                            }]
+                        }
+                    }
+                }
+            }
+        }
+        html = ("<html><script>var ytInitialData = " + json.dumps(payload) + ";</script></html>").encode("utf-8")
+
+        class FakeResp:
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self, _n): return html
+
+        with patch.object(yt.urllib.request, "urlopen", return_value=FakeResp()):
+            tracks = yt.fetch_public_youtube_search("musica", "music")
+            self.assertEqual(len(tracks), 1)
+            self.assertEqual(tracks[0]["id"], "Track123456")
+            self.assertEqual(tracks[0]["title"], "Musica Real")
+            self.assertEqual(tracks[0]["artist"], "Banda X")
+            self.assertEqual(tracks[0]["duration"], "4:12")
 
     def test_web_library(self):
         with patch.object(yt, "api") as api, patch.object(yt, "write_atomic") as write:
@@ -44,5 +109,7 @@ class YouTubeTest(unittest.TestCase):
                 self.assertEqual(yt.resolve_stream("Abcdefg-123", mode, "out"), 0)
                 fmt = helper.call_args.args[3]
                 self.assertIn("height<=480", fmt)
+                self.assertIn("best[protocol=https]", fmt)
                 self.assertEqual("bestaudio" in fmt, mode == "music")
         self.assertEqual(yt.serve_media("file:///bad", {}, "out"), 1)
+        self.assertEqual(yt.serve_media("https://", {}, "out"), 1)

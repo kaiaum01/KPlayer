@@ -571,7 +571,12 @@ static void draw_home_redesigned(void) {
     transport_icon(nx + nw - 23, ny + 22, on ? KP_PAUSE : KP_PLAY, accent);
     label(active ? (title[0] ? title : media_name) : tr("Nada tocando"), caption_x,
           ny + (blade ? 42 : 31), blade ? 17 : 13, textc, caption_width);
-    label(active ? (playing_youtube ? "YouTube Music" :
+    char yt_sub[160];
+    if (playing_youtube) {
+      snprintf(yt_sub, sizeof(yt_sub), "%s%s%.120s", "YouTube Music",
+               artist[0] ? " · " : "", artist[0] ? artist : "");
+    }
+    label(active ? (playing_youtube ? yt_sub :
                     playing_podcast ? "Podcasts" : playing_radio ? tr("Rádio Online") :
                     artist[0] ? artist : "Local") : tr("Pronto"),
           caption_x, ny + (blade ? 66 : 49), blade ? 13 : 10, muted, caption_width);
@@ -1006,7 +1011,9 @@ static void draw_music_redesigned(void) {
   panel_card(14, 52, 236, 236, r);
   art(19, 57, 226);
   char spec_l[48], spec_r[32];
-  snprintf(spec_l, sizeof(spec_l), "Faixa %d/%d", queue_count > 0 ? (queue_selected + 1) : 0, queue_count);
+  int display_qcount = playing_youtube ? yt_queue_size() : queue_count;
+  int display_qsel = playing_youtube ? yt_queue_index() : queue_selected;
+  snprintf(spec_l, sizeof(spec_l), "Faixa %d/%d", display_qcount > 0 ? (display_qsel + 1) : 0, display_qcount);
   if (media_bitrate_kbps)
     snprintf(spec_r, sizeof(spec_r), "%u kbps", media_bitrate_kbps);
   else
@@ -1019,6 +1026,8 @@ static void draw_music_redesigned(void) {
   const char *next_song = tr("Fim da fila");
   if (active && repeat_mode == 1) {
     next_song = title[0] ? title : media_name;
+  } else if (playing_youtube && yt_queue_size() > 1 && yt_queue_index() >= 0 && yt_queue_index() < yt_queue_size()) {
+    next_song = shuffle_enabled ? tr("Faixa aleatória") : yt_queue_title((yt_queue_index() + 1) % yt_queue_size());
   } else if (queue_index >= 0 && queue_index < queue_count) {
     if (shuffle_enabled && (queue_count > 1 || repeat_mode == 2)) {
       next_song = tr("Faixa aleatória");
@@ -1075,7 +1084,8 @@ static void draw_music_redesigned(void) {
       label(tr("Use um .lrc com o mesmo nome do áudio."), rx, 224, 11, muted, rw);
     }
   } else {
-    int count = (audio_panel == 2) ? music_total : queue_count;
+    bool yt_q = (audio_panel == 1 && playing_youtube && yt_queue_size() > 0);
+    int count = (audio_panel == 2) ? music_total : yt_q ? yt_queue_size() : queue_count;
     int *cursor = (audio_panel == 2) ? &music_selected : &queue_selected;
     int *scroll = (audio_panel == 2) ? &music_offset : &queue_offset;
     if (count && *cursor >= count) *cursor = count - 1;
@@ -1085,9 +1095,14 @@ static void draw_music_redesigned(void) {
       int idx = *scroll + row;
       int ry = 148 + row * 34;
       bool foc = (idx == *cursor);
-      const char *p = (audio_panel == 2) ? music_entries[idx].name : queue_paths[idx];
-      const char *base = strrchr(p, '/');
-      base = base ? base + 1 : p;
+      const char *base;
+      if (yt_q) {
+        base = yt_queue_title(idx);
+      } else {
+        const char *p = (audio_panel == 2) ? music_entries[idx].name : queue_paths[idx];
+        base = strrchr(p, '/');
+        base = base ? base + 1 : p;
+      }
       if (foc) rounded(rx, ry, rw, 28, 5, accent);
       char rowbuf[128];
       snprintf(rowbuf, sizeof(rowbuf), "%02d • %.80s", idx + 1, base);
@@ -1265,7 +1280,8 @@ static void draw_video(void) {
   uint32_t now_t = SDL_GetTicks();
   if (!video_texture) {
     centered(preview_mode ? tr("PRÉVIA DA INTERFACE")
-                          : (playing_iptv ? "Conectando transmissão..." : tr("Carregando vídeo...")),
+                          : (playing_youtube_video ? "Conectando ao YouTube..." :
+                             playing_iptv ? "Conectando transmissão..." : tr("Carregando vídeo...")),
              16, 210, 608, 22, (SDL_Color){225, 230, 240, 255});
     if (!preview_mode) {
       centered(media_name, 40, 246, 560, 14, muted);
