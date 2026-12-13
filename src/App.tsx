@@ -388,6 +388,21 @@ export default function App() {
 
   // Screen navigation — always starts on animated boot splash screen every time player turns on
   const [screen, setScreen] = useState<ScreenMode>('boot');
+  const screenSurface = useRef<HTMLDivElement>(null);
+  const screenTrail = useRef<ScreenMode[]>([]);
+  useEffect(() => {
+    const trail = screenTrail.current;
+    if (trail.at(-1) === screen) return;
+    const backTo = trail.lastIndexOf(screen);
+    if (backTo >= 0) trail.splice(backTo + 1);
+    else trail.push(screen);
+    if ((trail.length < 2 && backTo < 0) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const movement = screenSurface.current?.animate(
+      [{ translate: backTo >= 0 ? '0 -22px' : '0 22px', opacity: .72 }, { translate: '0 0', opacity: 1 }],
+      { duration: 150, easing: 'cubic-bezier(.2,.75,.25,1)' },
+    );
+    return () => movement?.cancel();
+  }, [screen]);
   const [prevScreen, setPrevScreen] = useState<ScreenMode>('home');
   const [wifiReturn, setWifiReturn] = useState<'home' | 'options'>('options');
   const [podcastReturn, setPodcastReturn] = useState<'home' | 'radio'>('home');
@@ -1326,7 +1341,7 @@ export default function App() {
       setCurrentMs(0);
       const rawUrl = track.url;
       const isPodcastProxy = track.id.startsWith('podcast-') && rawUrl.startsWith('/api/stream?url=');
-      audio.crossOrigin = isPodcastProxy ? '' : 'anonymous';
+      audio.crossOrigin = 'anonymous';
       audio.src = rawUrl;
       audio.playbackRate = playbackRate;
       recordHistory('audio', track.title, track.artist);
@@ -1337,28 +1352,8 @@ export default function App() {
           setIsPaused(false);
         })
         .catch(() => {
-          if (isPodcastProxy) {
-            try {
-              const directUrl = new URL(rawUrl, window.location.origin).searchParams.get('url');
-              if (directUrl && (directUrl.startsWith('https://') || directUrl.startsWith('http://'))) {
-                audio.removeAttribute('crossorigin');
-                audio.src = directUrl;
-                audio
-                  .play()
-                  .then(() => {
-                    setIsPlaying(true);
-                    setIsPaused(false);
-                  })
-                  .catch(() => {
-                    notify(tr('Não foi possível abrir o podcast', language));
-                  });
-                return;
-              }
-            } catch {
-              // fall through to generic notification
-            }
-          }
-          notify(tr('Não foi possível abrir a mídia', language));
+          if (audio.src === new URL(rawUrl, window.location.href).href)
+            notify(tr(isPodcastProxy ? 'Não foi possível abrir o podcast' : 'Não foi possível abrir a mídia', language));
         });
     },
     [ensureAudioEq, playbackRate, screen, language, notify, recordHistory]
@@ -1423,6 +1418,10 @@ export default function App() {
     }
     const audio = audioRef.current;
     if (!audio) return;
+    if (audio.error && activeTrack?.id.startsWith('podcast-')) {
+      playMediaTrack(activeTrack);
+      return;
+    }
     if (!audio.src) {
       if (activeTrack) {
         playMediaTrack(activeTrack);
@@ -2878,6 +2877,7 @@ export default function App() {
                         }
                   }
                   className="kp-screen"
+                  ref={screenSurface}
                 >
             {/* ==================== ANIMATED BOOT SPLASH SCREEN ==================== */}
             {screen === 'boot' && (
@@ -5181,6 +5181,7 @@ export default function App() {
                     title: episode.title,
                     artist: episode.artist || showTitle,
                     album: showTitle,
+                    coverUrl: episode.artwork,
                     kind: 'audio',
                     format: 'PODCAST',
                     sizeBytes: 0,

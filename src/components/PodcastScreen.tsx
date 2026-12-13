@@ -112,6 +112,7 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
     setPlayerCtx({ show: targetShow, episode: item, episodes: epList, index });
     setPlayerOpen(true);
     if (activeEpisode && activeEpisode.id === `podcast-${item.id}`) {
+      if (activeEpisode.paused) onTogglePlayback();
       return;
     }
     onPlay(item, targetShow.title);
@@ -120,11 +121,6 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
   const open = (item: PodcastResult, index = selection) => {
     if (!show) {
       setShow(item);
-      return;
-    }
-    if (activeEpisode && activeEpisode.id === `podcast-${item.id}`) {
-      setPlayerCtx({ show, episode: item, episodes: results, index });
-      setPlayerOpen(true);
       return;
     }
     startEpisode(item, index, show, results);

@@ -21,7 +21,6 @@ export const UpdateBannerContext = createContext<UpdateBannerContextValue>({
 
 export function HeaderBar({
   theme,
-  section,
   location,
 }: {
   theme: KpTheme;
@@ -107,15 +106,6 @@ export function HeaderBar({
           >
             K PLAYER
           </span>
-          <span style={{ color: theme.muted }} className="text-[12px] shrink-0">
-            ·
-          </span>
-          <span
-            style={{ color: theme.muted }}
-            className="text-[12px] font-medium truncate"
-          >
-            {section}
-          </span>
         </div>
 
         <div className="flex items-center justify-end gap-3 text-[11px] tabular-nums shrink-0">
@@ -173,12 +163,6 @@ export function HeaderBar({
         </span>
       </div>
 
-      <div
-        style={{ backgroundColor: theme.elevated, color: theme.muted }}
-        className="max-w-[34%] @min-[520px]:w-[144px] h-[20px] rounded-full flex items-center justify-center text-[10px] sm:text-[10.5px] font-semibold tracking-wider shrink-0 px-2.5"
-      >
-        <span className="truncate">{section}</span>
-      </div>
 
       <div className="flex items-center justify-end gap-2 sm:gap-2.5 text-[11.5px] sm:text-[12px] flex-1 min-w-0">
         {sleepMin > 0 && (

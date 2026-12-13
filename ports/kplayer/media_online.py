@@ -1,6 +1,7 @@
 """Network jobs for the native player. The UI runs each job in a child process."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from http.client import HTTPException
@@ -133,7 +134,7 @@ def subscribe(url):
 
 
 def search(term):
-    query = urlencode({"term": term, "media": "podcast", "entity": "podcast", "limit": 30})
+    query = urlencode({"term": term, "media": "podcast", "entity": "podcast", "country": "BR", "limit": 30})
     data, _ = read_http("https://itunes.apple.com/search?" + query)
     rows = [(item.get("collectionName"), item["feedUrl"], feed_key(item["feedUrl"])) for item in json.loads(data)["results"]
             if is_safe_http_url(item.get("feedUrl", ""))]
@@ -142,33 +143,33 @@ def search(term):
 
 def discover():
     catalog = json.loads(Path(__file__).with_name("podcast_catalog.json").read_text(encoding="utf-8"))
-    results = {}
-    try:
-        query = urlencode({"id": ",".join(show["id"] for show in catalog), "country": "BR"})
-        data, _ = read_http("https://itunes.apple.com/lookup?" + query)
-        results = {str(row.get("collectionId")): row for row in json.loads(data).get("results", [])}
-    except (OSError, ValueError, HTTPException) as error:
-        print(f"Aviso iTunes lookup: {error}", file=sys.stderr)
     rows = []
+    covers = []
     for show in catalog:
-        row = results.get(show["id"], {})
-        feed = row.get("feedUrl") or show.get("feedUrl", "")
+        feed = show.get("feedUrl", "")
         if not is_safe_http_url(feed):
             continue
         key = feed_key(feed)
         rows.append((show["title"], feed, key, show["description"]))
-        art = row.get("artworkUrl100", "")
+        art = show.get("artwork", "")
         target = DATA / ("art-" + key)
         if is_safe_http_url(art) and not target.exists():
-            try:
-                image, _ = read_http(art, limit=512 * 1024)
-                if detect_image_ext(image) in (".jpg", ".png"):
-                    atomic_write(target, image)
-            except (OSError, ValueError, HTTPException):
-                pass
+            covers.append((art, target))
     if not rows:
         raise ValueError("Catálogo de podcasts indisponível")
-    write_rows(DATA / "discover.tsv", rows)
+    write_rows(DATA / "discover-v2.tsv", rows)
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        list(workers.map(cache_podcast_art, covers))
+
+
+def cache_podcast_art(cover):
+    url, target = cover
+    try:
+        image, _ = read_http(url, limit=512 * 1024)
+        if detect_image_ext(image) in (".jpg", ".png"):
+            atomic_write(target, image)
+    except (OSError, ValueError, HTTPException):
+        pass
 
 
 def audio_save(url, directory, stem, recording=False):

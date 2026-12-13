@@ -3074,6 +3074,47 @@ async function createServer() {
       ...(id ? { id } : { term }), media: 'podcast', country: 'BR',
       entity: id ? 'podcastEpisode' : 'podcast', limit: '30',
     }).toString();
+    const featured = id ? podcastCatalog.find((show) => show.id === id) : undefined;
+    const fromFeed = async () => {
+      if (!featured?.feedUrl) return [];
+      const response = await fetch(featured.feedUrl, { signal: AbortSignal.timeout(10000) });
+      if (!response.ok || !response.body) return [];
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let xml = '', bytes = 0;
+      try {
+        while (bytes < 8 * 1024 * 1024) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          bytes += value.length;
+          xml += decoder.decode(value, { stream: true });
+        }
+      } finally {
+        await reader.cancel().catch(() => {});
+      }
+      const seen = new Set<string>();
+      const episodes = [];
+      for (const [, item] of xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)) {
+        const enclosure = item.match(/<enclosure\b([^>]*)>/i)?.[1] ?? '';
+        const media = enclosure.match(/\burl\s*=\s*(["'])(.*?)\1/i)?.[2];
+        const rawTitle = item.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+        if (!media || !rawTitle) continue;
+        let audio: string;
+        try { audio = new URL(decodeXmlEntities(media), response.url || featured.feedUrl).href; }
+        catch { continue; }
+        const type = enclosure.match(/\btype\s*=\s*(["'])(.*?)\1/i)?.[2] ?? '';
+        if (!isSafeExternalUrl(audio) || seen.has(audio) ||
+            (!/^audio\//i.test(type) && !/\.(mp3|m4a|aac|ogg|opus|wav)(?:[?#]|$)/i.test(audio))) continue;
+        const clean = (value: string) => decodeHtmlEntities(value.replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1'))
+          .replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        seen.add(audio);
+        episodes.push({ id: `${id}-${createHash('sha256').update(audio).digest('hex').slice(0, 16)}`,
+          title: clean(rawTitle), artist: featured.artist, artwork: featured.artwork, url: audio,
+          description: clean(item.match(/<description\b[^>]*>([\s\S]*?)<\/description>/i)?.[1] ?? '').slice(0, 500) });
+        if (episodes.length >= 30) break;
+      }
+      return episodes;
+    };
     try {
       const upstream = await fetch(url, {
         signal: AbortSignal.timeout(15000),
@@ -3082,12 +3123,12 @@ async function createServer() {
           Accept: 'application/json',
         },
       });
-      if (!upstream.ok) return res.status(502).json({ results: [], error: `HTTP ${upstream.status}` });
+      if (!upstream.ok) throw new Error(`HTTP ${upstream.status}`);
       const data = await upstream.json() as { results?: Array<Record<string, unknown>> };
       const rows = Array.isArray(data.results) ? data.results.slice(0, 31) : [];
       const results = rows.flatMap((row) => {
         const key = String(row.trackId ?? row.collectionId ?? '');
-        const title = typeof row.trackName === 'string' ? row.trackName.trim() : '';
+        const title = String(row.trackName ?? row.collectionName ?? '').trim();
         const artist = typeof row.artistName === 'string' ? row.artistName : '';
         const media = typeof row.episodeUrl === 'string' ? row.episodeUrl : '';
         if (!title || !/^\d+$/.test(key) || (id && !isSafeExternalUrl(media))) return [];
@@ -3097,10 +3138,12 @@ async function createServer() {
           artwork: typeof artwork === 'string' && isSafeExternalUrl(artwork) ? artwork : undefined,
           description: typeof description === 'string' ? description.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500) : undefined }];
       });
-      return res.json({ results });
+      if (results.length || !featured) return res.json({ results });
     } catch {
-      return res.status(502).json({ results: [], error: 'podcasts_unavailable' });
+      if (!featured) return res.status(502).json({ results: [], error: 'podcasts_unavailable' });
     }
+    const results = await fromFeed().catch(() => []);
+    return res.status(results.length ? 200 : 502).json({ results });
   });
 
   app.get('/api/user-radios', async (_req, res) => {
@@ -5764,7 +5807,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Invalid stream URL' });
     }
     const controller = new AbortController();
-    req.on('close', () => controller.abort());
+    res.on('close', () => controller.abort());
     try {
       let hostMeta: StreamHeadersMeta | undefined = streamHeaderMap.get(target);
       if (!hostMeta) {
@@ -5865,7 +5908,7 @@ async function createServer() {
       const contentLength = upstream.headers.get('content-length');
       if (acceptRanges) res.setHeader('Accept-Ranges', acceptRanges);
       if (contentRange) res.setHeader('Content-Range', contentRange);
-      if (contentLength) res.setHeader('Content-Length', contentLength);
+      if (contentLength && !upstream.headers.has('content-encoding')) res.setHeader('Content-Length', contentLength);
 
       const nodeStream = Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]);
       nodeStream.on('error', () => {

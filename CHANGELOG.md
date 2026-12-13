@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.6 — Podcasts e navegação
+
+- Catálogo inicial com 18 podcasts e abertura da lista de episódios ao selecionar um programa.
+- Correção da transmissão de áudio de podcasts na web e consulta ao feed RSS quando a lista do catálogo externo falha.
+- Remoção dos nomes das seções na barra superior e dos números nos ícones do início.
+- Transição vertical rápida entre telas.
+
 ## v3.0.5 — Banner e miniplayer interativos
 
 - Acione o banner do Console Blade para avançar para o próximo destaque.

@@ -81,6 +81,7 @@ static char menu_search[64];
 static bool menu_search_kb;
 static void draw_menu_search_keyboard(void);
 static void draw_header(const char *section) {
+  (void)section;
   update_status();
   if (ui_style != KP_STYLE_ORIGINAL) {
     SDL_Color hbg = (ui_style == KP_STYLE_CINEMA) ? alpha(panel, 198) : panel;
@@ -95,9 +96,7 @@ static void draw_header(const char *section) {
       ring(24, 19, 7, 5, accent_fg);
       fill_circle(24, 19, 2, accent_fg);
     }
-    char title_l[96];
-    snprintf(title_l, sizeof(title_l), "K PLAYER • %.48s", section ? section : "Início");
-    label(title_l, 42, 11, 13, textc, 320);
+    label("K PLAYER", 42, 11, 13, textc, 320);
     char upd_ver[32] = "";
     if (sleep_choice > 0 && sleep_end > 0) {
       uint32_t now_t = SDL_GetTicks();
@@ -142,8 +141,6 @@ static void draw_header(const char *section) {
   label("K PLAYER", 30, 8, 15, textc, 85);
   label(KPLAYER_VERSION, 113, 10, 11, dim, 34);
   label(top_location, 152, 10, 11, muted, 108);
-  rounded(262, 6, 134, 20, 10, elevated);
-  centered(section, 262, 9, 134, 11, muted);
   char upd_ver[32] = "";
   if (sleep_choice > 0 && sleep_end > 0) {
     uint32_t now_t = SDL_GetTicks();
@@ -341,7 +338,6 @@ static void draw_home_redesigned(void) {
   backdrop();
   draw_header(tr("Início"));
 
-  static const char *hub_nums[HOME_HUB_COUNT] = {"01", "02", "03", "04", "05", "06", "07", "08", "09", "10"};
   const char *hub_names[HOME_BLADE_COUNT] = {
       tr("Músicas"),     tr("Vídeos"),   tr("Rádio Online"), "IPTV",
       tr("Notícias"),    tr("Casa Smart"), tr("Arquivos"),   tr("Clima"),
@@ -373,7 +369,6 @@ static void draw_home_redesigned(void) {
         rounded_outline(14, ry, 206, 35, r, hairline());
       }
       label(hub_names[i], 26, ry + 10, 13, foc ? accent_fg : textc, 152);
-      label(hub_nums[i], 188, ry + 11, 11, foc ? alpha(accent_fg, 200) : muted, 24);
     }
 
     /* Right Spotlight Card */
@@ -621,9 +616,6 @@ static void draw_home_redesigned(void) {
     } else {
       icon(i == 6 ? 2 : (i == 1 || i == 3) ? 1 : 0, ix, iy, icon_size, ic);
     }
-    char number[8];
-    snprintf(number, sizeof(number), "%02d", tile + 1);
-    label(number, tx + gw - 28, ty + 13, 10, sfg, 20);
     if (blade) {
       label(i == 8 ? "Wi-Fi" : hub_names[i], tx + 12, ty + gh - 47, 15, fg, gw - 24);
       label(hub_subs[i], tx + 12, ty + gh - 25, 11, sfg, gw - 24);

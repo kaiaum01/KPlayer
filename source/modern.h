@@ -172,6 +172,8 @@ static void panel_card(int x, int y, int w, int h, int r) {
 static uint32_t ui_trans_tick = 0;
 static uint32_t ui_anim_active_until = 0;
 static int ui_last_mode = -1;
+static int ui_previous_mode = -1;
+static int ui_slide_direction = 1;
 
 static void ui_anim_kick(uint32_t duration_ms) {
   if (preview_mode) return;
@@ -192,19 +194,24 @@ static void ui_trans_check_mode(int cur_mode) {
     return;
   }
   if (cur_mode != ui_last_mode) {
+    ui_slide_direction = cur_mode == 3 || cur_mode == ui_previous_mode ? -1 : 1;
+    ui_previous_mode = ui_last_mode;
     ui_last_mode = cur_mode;
     ui_trans_start();
   }
+  uint32_t elapsed = SDL_GetTicks() - ui_trans_tick;
+  float remaining = ui_trans_tick && elapsed < 150u ? 1.0f - (float)elapsed / 150.0f : 0.0f;
+  ui_slide_y = (int)lroundf(24.0f * remaining * remaining) * ui_slide_direction;
 }
 
 static void ui_trans_overlay(void) {
   if (preview_mode || ui_trans_tick == 0) return;
   uint32_t dt = SDL_GetTicks() - ui_trans_tick;
-  if (dt >= 210u) {
+  if (dt >= 150u) {
     ui_trans_tick = 0;
     return;
   }
-  float p = (float)dt / 210.0f;
+  float p = (float)dt / 150.0f;
   float ease = 1.0f - (1.0f - p) * (1.0f - p);
   int a = (int)((1.0f - ease) * 145.0f);
   if (a > 2) {

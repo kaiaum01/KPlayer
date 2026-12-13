@@ -31,7 +31,6 @@ import { AudioVisualizer, rgbToRgba, themeHairline } from './R36SIcons';
 
 export interface HubAppItem {
   id: string;
-  num: string;
   name: string;
   sub: string;
   icon: 'music' | 'video' | 'radio' | 'podcast' | 'football' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'options';
@@ -51,70 +50,60 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
   return [
     {
       id: 'music',
-      num: '01',
       name: tr('Músicas', language),
       sub: `FLAC · MP3 · ${tr('Letras', language)}`,
       icon: 'music',
     },
     {
       id: 'video',
-      num: '02',
       name: tr('Vídeos', language),
       sub: `MP4 · MKV · ${tr('Legenda', language)}`,
       icon: 'video',
     },
     {
       id: 'radio',
-      num: '03',
       name: tr('Rádio Online', language),
       sub: tr('Estações ao vivo', language),
       icon: 'radio',
     },
     {
       id: 'iptv',
-      num: '04',
       name: 'IPTV',
       sub: 'Saimo TV · IPTV-Org',
       icon: 'iptv',
     },
     {
       id: 'news',
-      num: '05',
       name: tr('Notícias', language),
       sub: tr('Manchetes do dia', language),
       icon: 'news',
     },
     {
       id: 'smart',
-      num: '06',
       name: tr('Casa Smart', language),
       sub: tr('Tuya · Luzes & Tomadas', language),
       icon: 'smart',
     },
     {
       id: 'files',
-      num: '07',
       name: tr('Arquivos', language),
       sub: tr('Raiz · Editor · 7-Zip', language),
       icon: 'files',
     },
     {
       id: 'weather',
-      num: '08',
       name: tr('Clima', language),
       sub: weatherTemp != null ? `${Math.round(weatherTemp)}°C` : 'Open-Meteo',
       icon: 'weather',
     },
     {
       id: 'wifi',
-      num: '09',
       name: tr('Transferência Wi-Fi', language),
       sub: tr('Arquivos', language),
       icon: 'wifi',
     },
     {
       id: 'options',
-      num: '10',
       name: tr('Opções', language),
       sub: tr('Clima · Áudio · Sistema', language),
       icon: 'options',
@@ -247,11 +236,10 @@ export function RedesignedHomeView({
   const apps = getRedesignedHubApps(language, weatherData?.current.temp ?? null);
   if (blade) {
     apps.splice(BLADE_PODCAST_INDEX, 0, {
-      id: 'podcast', num: '', name: 'Podcasts', sub: tr('Episódios', language),
+      id: 'podcast', name: 'Podcasts', sub: tr('Episódios', language),
       icon: 'podcast',
     });
-    apps.push({ id: 'football', num: '', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
-    apps.forEach((app, index) => { app.num = String(index + 1).padStart(2, '0'); });
+    apps.push({ id: 'football', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
   }
   const safeFocus = ((dashFocus % apps.length) + apps.length) % apps.length;
   const pageSize = blade ? BLADE_PAGE_SIZE : apps.length;
@@ -463,12 +451,6 @@ export function RedesignedHomeView({
                       size={14}
                     />
                     <span className="text-[12px] font-semibold truncate">{app.name}</span>
-                  </span>
-                  <span
-                    style={{ color: active ? rgbToRgba(accentFg, 0.78) : theme.muted }}
-                    className="text-[10px] font-mono tabular-nums shrink-0"
-                  >
-                    {app.num}
                   </span>
                 </button>
               );
@@ -683,12 +665,6 @@ export function RedesignedHomeView({
                     color={focused ? accentFg : theme.accent}
                     size={blade ? 22 : 17}
                   />
-                  <span
-                    style={{ color: subFg }}
-                    className="text-[9.5px] font-mono tabular-nums"
-                  >
-                    {app.num}
-                  </span>
                 </div>
                 <div className="mt-1 min-w-0">
                   <div style={{ color: fg }} className="text-[12.5px] font-bold leading-tight line-clamp-2">

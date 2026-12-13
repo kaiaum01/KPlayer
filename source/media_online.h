@@ -13,7 +13,7 @@ static char metadata_track[PATH_MAX];
 static bool metadata_want_lyrics, metadata_want_cover;
 
 typedef struct {
-  char name[512], source[512], id[25], description[512];
+  char name[512], source[2048], id[25], description[512];
 } PodcastRow;
 
 static PodcastRow podcast_rows[PODCAST_LIMIT], podcast_feed;
@@ -65,7 +65,7 @@ static void podcast_load(void) {
     snprintf(file, sizeof(file), PODCAST_DATA "%s.tsv",
              podcast_view == PODCAST_SEARCH ? "search" :
              podcast_view == PODCAST_DOWNLOADS ? "downloads" :
-             podcast_view == PODCAST_DISCOVER ? "discover" : "feeds");
+             podcast_view == PODCAST_DISCOVER ? "discover-v2" : "feeds");
   podcast_count = podcast_selection = 0;
   FILE *listing = fopen(file, "r");
   if (!listing) return;
@@ -78,11 +78,11 @@ static void podcast_load(void) {
     if (!id) continue;
     *id++ = 0;
     if (strspn(id, "0123456789abcdef") != 24 ||
-        (id[24] != '\n' && id[24] != '\t') || strlen(source) >= 512)
+        (id[24] != '\n' && id[24] != '\t') || strlen(source) >= sizeof(podcast_rows[0].source))
       continue;
     PodcastRow *row = &podcast_rows[podcast_count++];
     snprintf(row->name, sizeof(row->name), "%.511s", line);
-    snprintf(row->source, sizeof(row->source), "%.511s", source);
+    snprintf(row->source, sizeof(row->source), "%.2047s", source);
     snprintf(row->id, sizeof(row->id), "%.24s", id);
     row->description[0] = 0;
     if (id[24] == '\t')
@@ -579,14 +579,13 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
       podcast_episode_return = PODCAST_FEEDS;
       podcast_view = PODCAST_EPISODES;
       podcast_load();
-    } else if (podcast_view == PODCAST_DISCOVER) {
+    } else if (podcast_view == PODCAST_DISCOVER || podcast_view == PODCAST_SEARCH) {
       if (online_job) notify("Aguarde a operação em andamento");
       else {
         podcast_feed = *row;
         podcast_add(row->source, ONLINE_DISCOVER_OPEN);
       }
-    } else if (podcast_view == PODCAST_SEARCH) podcast_add(row->source, ONLINE_FEED);
-    else {
+    } else {
       podcast_playing_idx = podcast_selection;
       podcast_player_open = true;
       podcast_play(row);
@@ -699,8 +698,9 @@ static void online_poll(void) {
     }
     if (ok && mode == PODCAST_MODE && action == ONLINE_DISCOVER && podcast_view == PODCAST_DISCOVER)
       podcast_load();
-    if (ok && mode == PODCAST_MODE && action == ONLINE_DISCOVER_OPEN && podcast_view == PODCAST_DISCOVER) {
-      podcast_episode_return = PODCAST_DISCOVER;
+    if (ok && mode == PODCAST_MODE && action == ONLINE_DISCOVER_OPEN &&
+        (podcast_view == PODCAST_DISCOVER || podcast_view == PODCAST_SEARCH)) {
+      podcast_episode_return = podcast_view;
       podcast_view = PODCAST_EPISODES;
       podcast_load();
     }

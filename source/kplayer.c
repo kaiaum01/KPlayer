@@ -56,6 +56,7 @@ static int dev_w = W, dev_h = H;
 static int display_mode = 0;
 static bool display_adaptive_active = false;
 static bool display_preview_lock = false;
+static int ui_slide_y;
 static void begin_full_screen_pass(void) {
   if (!renderer || !display_adaptive_active) return;
   if (SDL_RenderSetScale) SDL_RenderSetScale(renderer, 1.0f, 1.0f);
@@ -68,7 +69,7 @@ static void begin_ui_pass(void) {
   if (!renderer || !display_adaptive_active) return;
   if (display_mode == 1) {
     if (SDL_RenderSetViewport) {
-      SDL_Rect full = {0, 0, dev_w, dev_h};
+      SDL_Rect full = {0, (int)lroundf(ui_slide_y * (float)dev_h / H), dev_w, dev_h};
       SDL_RenderSetViewport(renderer, &full);
     }
     if (SDL_RenderSetScale)
@@ -88,7 +89,7 @@ static void begin_ui_pass(void) {
   if (SDL_RenderSetViewport) {
     /* SDL_RenderSetViewport expects logical/scaled units when scale is active. */
     SDL_Rect vp = {(int)lroundf((float)(dev_w - uw) / (2.0f * sc)),
-                   (int)lroundf((float)(dev_h - uh) / (2.0f * sc)), W, H};
+                   (int)lroundf((float)(dev_h - uh) / (2.0f * sc)) + ui_slide_y, W, H};
     SDL_RenderSetViewport(renderer, &vp);
   }
 }
