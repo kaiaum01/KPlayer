@@ -1073,6 +1073,8 @@ static void save_resume(void);
 static void sfx_release_device(void);
 static void radio_record_stop(void);
 static bool playing_podcast;
+static bool playing_youtube;
+static bool playing_youtube_video;
 static libvlc_media_player_t *crossfade_player;
 static int crossfade_volume = 100;
 static int crossfade_target, crossfade_source, crossfade_repeat;
@@ -1094,6 +1096,8 @@ static void stop_media(void) {
   crossfade_attempted = false;
   radio_record_stop();
   playing_podcast = false;
+  playing_youtube = false;
+  playing_youtube_video = false;
   if (player && active && !preview_mode && resume_pending_ms < 0) save_resume();
   active = false;
   playing_radio = false;
@@ -1213,7 +1217,7 @@ static void play_path(const char *path) { play_path_using(path, NULL); }
 static bool crossfade_poll(libvlc_state_t state) {
   if (kp_amem_active || !p_libvlc_audio_set_volume || !p_libvlc_audio_get_volume ||
       !p_libvlc_media_add_option || !playing_audio || playing_podcast ||
-      playing_radio || paused || repeat_mode == 1 || queue_count < 2 ||
+      playing_youtube || playing_radio || paused || repeat_mode == 1 || queue_count < 2 ||
       queue_index < 0 || queue_index >= queue_count ||
       strcmp(current_path, queue_paths[queue_index])) {
     crossfade_cancel();
@@ -1296,7 +1300,7 @@ static bool crossfade_poll(libvlc_state_t state) {
   return false;
 }
 static void save_resume(void) {
-  if (!active || playing_radio || !current_path[0] || strchr(current_path, '\n') || strchr(current_path, '\r')) return;
+  if (!active || playing_radio || playing_youtube || !current_path[0] || strchr(current_path, '\n') || strchr(current_path, '\r')) return;
   long long pos = now_ms();
   if (pos < 0) return;
   char full[PATH_MAX];
@@ -1430,7 +1434,7 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_PODCAST_ITEM HOME_HUB_COUNT
 #define HOME_FOOTBALL_ITEM (HOME_HUB_COUNT + 1)
 #define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 2)
-#define HOME_BLADE_COUNT (HOME_FOOTBALL_ITEM + 1)
+#define HOME_BLADE_COUNT (HOME_YOUTUBE_ITEM + 1)
 #define HOME_ORIGINAL_COLUMNS 5
 #define HOME_ORIGINAL_COUNT (2 * HOME_ORIGINAL_COLUMNS)
 static int home_top_focus = 0; /* 0 = grid tiles, 1 = banner, 2 = mini-player */
@@ -1438,6 +1442,7 @@ static int blade_hub_item(int tile) {
   if (tile == 3) return HOME_PODCAST_ITEM;
   if (tile >= 4 && tile <= 10) return tile - 1;
   if (tile == 11) return HOME_FOOTBALL_ITEM;
+  if (tile == 12) return HOME_YOUTUBE_ITEM;
   return tile;
 }
 #include "skin.h"
@@ -1534,6 +1539,8 @@ static void home_open_active_player(void) {
     if (playing_podcast) {
       podcast_player_open = true;
       mode = PODCAST_MODE;
+    } else if (playing_youtube) {
+      mode = playing_youtube_video ? 1 : 4;
     } else if (playing_radio) {
       mode = 7;
     } else {
@@ -1586,6 +1593,7 @@ static void home_poster_data(HomePoster *poster) {
       {"OPÇÕES", "Personalize o K Player", "Ajuste o som e a reprodução"},
       {"PODCASTS", "Seus podcasts", "Escolha um programa e ouça os episódios"},
       {"PLACAR DA BOLA", "Futebol ao vivo", "Veja o último resultado de cada time"},
+      {"YOUTUBE MUSIC", "Músicas e vídeos", "Toque direto no player e no miniplayer"},
   };
   _Static_assert(sizeof(promos) / sizeof(promos[0]) == HOME_BLADE_COUNT, "One banner per app");
   const int promo_count = (int)(sizeof(promos) / sizeof(promos[0]));
@@ -3117,6 +3125,10 @@ static void key(SDL_Keycode k, bool repeat) {
     podcast_key(k, repeat);
     return;
   }
+  if (mode == YOUTUBE_MODE) {
+    youtube_key(k, repeat);
+    return;
+  }
   if (k == SDLK_TAB && !repeat) {
     toggle_pause();
     show_osd = true;
@@ -3292,6 +3304,8 @@ static void key(SDL_Keycode k, bool repeat) {
           podcast_open(3);
         } else if (df == HOME_FOOTBALL_ITEM) {
           football_open();
+        } else if (df == HOME_YOUTUBE_ITEM) {
+          youtube_open(3);
         }
       } else if (k == SDLK_SPACE && !repeat) {
         weather_open(3);
@@ -3549,11 +3563,12 @@ static void key(SDL_Keycode k, bool repeat) {
     }
     bool was_iptv = playing_iptv;
     bool was_news = playing_news_video;
+    bool was_youtube = playing_youtube;
     bool was_fm = fm_return_on_exit;
     fm_return_on_exit = false;
     if (mode == 1)
       stop_media();
-    mode = was_fm ? 16 : was_news ? 15 : was_iptv ? 8 : 3;
+    mode = was_fm ? 16 : was_news ? 15 : was_iptv ? 8 : was_youtube ? YOUTUBE_MODE : 3;
     return;
   }
   bool osd_vis = show_osd && (SDL_GetTicks() < osd_until || paused || preview_mode);
@@ -3576,6 +3591,8 @@ static void key(SDL_Keycode k, bool repeat) {
   } else if ((k == SDLK_q || k == SDLK_e) && !repeat) {
     if (playing_iptv)
       iptv_step_channel(k == SDLK_q ? -1 : 1);
+    else if (playing_youtube)
+      youtube_step(k == SDLK_q ? -1 : 1);
     else
       next_media(k == SDLK_q ? -1 : 1);
   } else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
@@ -4328,11 +4345,14 @@ int main(int argc, char **argv) {
           }
         } else if (mode == PODCAST_MODE) {
           podcast_mouse_down(mx, my);
+        } else if (mode == YOUTUBE_MODE) {
+          youtube_mouse_down(mx, my);
         }
       }
     }
     radio_poll_play();
     online_poll();
+    youtube_poll();
     radio_retry_tick();
     if (active && player) {
       if (playing_radio) radio_update_nowplaying();
@@ -4363,6 +4383,7 @@ int main(int argc, char **argv) {
       }
       if (state == libvlc_Error) {
         bool was_podcast = playing_podcast;
+        bool was_youtube = playing_youtube;
         bool was_iptv = playing_iptv;
         bool was_news = playing_news_video;
         bool was_radio = playing_radio;
@@ -4374,11 +4395,22 @@ int main(int argc, char **argv) {
         else if (was_news) mode = 15;
         else if (was_iptv) mode = 8;
         else if (was_podcast) mode = PODCAST_MODE;
+        else if (was_youtube) mode = YOUTUBE_MODE;
       } else if (state == libvlc_Ended) {
         if (playing_podcast) {
           int previous_mode = mode;
           stop_media();
           mode = previous_mode;
+        } else if (playing_youtube) {
+          bool yt_audio = !playing_youtube_video;
+          int prev_mode = mode;
+          if (yt_audio && youtube_count > 1) {
+            youtube_step(1);
+            if (prev_mode == 3) mode = 3;
+          } else {
+            stop_media();
+            mode = (prev_mode == 3) ? 3 : YOUTUBE_MODE;
+          }
         } else if (playing_radio) {
           radio_record_stop();
           active = false;
@@ -4454,6 +4486,8 @@ int main(int argc, char **argv) {
       draw_tuya();
     else if (mode == PODCAST_MODE)
       draw_podcasts();
+    else if (mode == YOUTUBE_MODE)
+      draw_youtube();
     else
       draw_menu();
     kp_pin_draw_modal();
@@ -4475,6 +4509,7 @@ int main(int argc, char **argv) {
   }
   wifi_transfer_stop();
   online_shutdown();
+  youtube_shutdown();
   kp_hw_set_screen_off(false);
   save_settings();
   save_resume();

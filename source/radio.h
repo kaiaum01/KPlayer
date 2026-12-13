@@ -721,6 +721,8 @@ static void radio_start_async(RadioStation station) {
   crossfade_cancel();
   radio_record_stop();
   playing_podcast = false;
+  playing_youtube = false;
+  playing_youtube_video = false;
   sfx_release_device();
   active = false;
   playing_radio = false;

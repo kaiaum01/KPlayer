@@ -309,6 +309,8 @@ export function RedesignedHomeView({
     : 'Midnight Drive';
   const nowSub = activeTrack?.id.startsWith('podcast-')
     ? `Podcasts · ${activeTrack.album}`
+    : activeTrack?.url?.startsWith('youtube://')
+    ? `YouTube Music · ${activeTrack.artist || 'YouTube'}`
     : activeRadio
     ? `${activeRadio.country || 'Online'} · ${tr('Ao vivo', language)}`
     : activeTrack

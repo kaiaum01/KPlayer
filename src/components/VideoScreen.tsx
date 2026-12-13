@@ -99,6 +99,7 @@ export const VideoScreen = forwardRef<
 ) {
   const updateCtx = useContext(UpdateBannerContext);
   const localRef = useRef<HTMLVideoElement | null>(null);
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const [curMs, setCurMs] = useState(0);
@@ -268,8 +269,22 @@ export const VideoScreen = forwardRef<
   }, [rate]);
 
   useEffect(() => {
+    if (youtubeVideoId) {
+      const win = ytIframeRef.current?.contentWindow;
+      if (win) {
+        win.postMessage(
+          JSON.stringify({
+            event: 'command',
+            func: paused ? 'pauseVideo' : 'playVideo',
+            args: [],
+          }),
+          'https://www.youtube.com'
+        );
+      }
+      return;
+    }
     const video = localRef.current;
-    if (!video || youtubeVideoId) return;
+    if (!video) return;
     if (paused) video.pause();
     else video.play().catch(() => {});
   }, [paused, youtubeVideoId]);
@@ -618,9 +633,10 @@ export const VideoScreen = forwardRef<
             </div>
           )}
           <iframe
+            ref={ytIframeRef}
             key={youtubeVideoId}
             title={title || 'YouTube'}
-            src={`https://www.youtube.com/embed/${youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+            src={`https://www.youtube.com/embed/${youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1`}
             referrerPolicy="strict-origin-when-cross-origin"
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen

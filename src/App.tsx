@@ -3716,7 +3716,7 @@ export default function App() {
                         } else setScreen(activeRadio ? 'radio' : 'music');
                       }}
                       onToggleMiniPlayback={togglePlayPause}
-                      miniVideo={activeVideoSrc ? { title: activeVideoTitle, label: activeVideoKind === 'iptv' ? 'IPTV' : tr('Vídeo', language) } : null}
+                      miniVideo={activeVideoSrc ? { title: activeVideoTitle, label: activeVideoSrc.startsWith('youtube://') ? 'YouTube' : activeVideoKind === 'iptv' ? 'IPTV' : tr('Vídeo', language) } : null}
                       onOpenPoster={(section) => section === 'news' ? setScreen('news') : openWeatherScreen('auto')}
                       activeTrack={activeTrack}
                       activeRadio={activeRadio}

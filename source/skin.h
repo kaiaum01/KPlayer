@@ -446,6 +446,14 @@ static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
     rounded_outline(ix + 25, iy + 7, 7, 9, 3, ic);
     rect(ix + 16, iy + 20, 4, 7, ic);
     rounded(ix + 10, iy + 27, 16, 4, 2, ic);
+  } else if (i == HOME_YOUTUBE_ITEM) {
+    /* YouTube play badge */
+    rounded_outline(ix + 3, iy + 7, 30, 22, 6, ic);
+    rounded_outline(ix + 4, iy + 8, 28, 20, 5, ic);
+    for (int row = 0; row <= 10; row++) {
+      int half = row <= 5 ? row : 10 - row;
+      rect(ix + 14 + (5 - half) / 2, iy + 13 + row, 2 + half, 1, ic);
+    }
   }
 }
 
@@ -456,13 +464,15 @@ static void draw_home_redesigned(void) {
   const char *hub_names[HOME_BLADE_COUNT] = {
       tr("Músicas"),     tr("Vídeos"),   tr("Rádio Online"), "IPTV",
       tr("Notícias"),    tr("Casa Smart"), tr("Arquivos"),   tr("Clima"),
-      tr("Transferir via Wi-Fi"), tr("Opções"), tr("Podcasts"), tr("Placar da Bola")};
+      tr("Transferir via Wi-Fi"), tr("Opções"), tr("Podcasts"), tr("Placar da Bola"),
+      "YouTube Music"};
   const char *hub_subs[HOME_BLADE_COUNT] = {
       tr("FLAC • MP3 • Letras"),   tr("MP4 • MKV • Legendas"),
       tr("Estações ao vivo"),      "Saimo TV • IPTV-Org",
       tr("Manchetes do dia"),      tr("Tuya • Luzes & Tomadas"),
       tr("Raiz • Editor • 7-Zip"), "Open-Meteo", tr("Arquivos"), tr("Sistema"),
-      tr("Feeds e episódios"),     tr("Jogos ao vivo")};
+      tr("Feeds e episódios"),     tr("Jogos ao vivo"),
+      tr("Músicas • Vídeos")};
 
   bool blade = ui_style == KP_STYLE_BLADE;
   int count = blade ? HOME_BLADE_COUNT : HOME_HUB_COUNT;
@@ -547,8 +557,10 @@ static void draw_home_redesigned(void) {
       SDL_Rect frame = {vx + (vw - w) / 2, vy + (vh - h) / 2, w, h};
       rounded_image(video_texture, (SDL_Rect){0, 0, texture_w, texture_h}, frame, 8);
     }
-    label(playing_iptv ? "IPTV" : tr("Vídeo"), vx + 2, ny + nh - 35, 11, accent, 45);
-    label(media_name, vx + 48, ny + nh - 35, 12, textc, vw - 50);
+    const char *vid_lbl = playing_youtube_video ? "YouTube" : playing_iptv ? "IPTV" : tr("Vídeo");
+    int lbl_w = playing_youtube_video ? 54 : 45;
+    label(vid_lbl, vx + 2, ny + nh - 35, 11, accent, lbl_w);
+    label(media_name, vx + lbl_w + 4, ny + nh - 35, 12, textc, vw - lbl_w - 6);
     transport_icon(vx + 10, ny + nh - 12, on ? KP_PAUSE : KP_PLAY, accent);
     transport_icon(vx + vw - 10, ny + nh - 12, KP_FULLSCREEN, textc);
   } else {
@@ -559,7 +571,8 @@ static void draw_home_redesigned(void) {
     transport_icon(nx + nw - 23, ny + 22, on ? KP_PAUSE : KP_PLAY, accent);
     label(active ? (title[0] ? title : media_name) : tr("Nada tocando"), caption_x,
           ny + (blade ? 42 : 31), blade ? 17 : 13, textc, caption_width);
-    label(active ? (playing_podcast ? "Podcasts" : playing_radio ? tr("Rádio Online") :
+    label(active ? (playing_youtube ? "YouTube Music" :
+                    playing_podcast ? "Podcasts" : playing_radio ? tr("Rádio Online") :
                     artist[0] ? artist : "Local") : tr("Pronto"),
           caption_x, ny + (blade ? 66 : 49), blade ? 13 : 10, muted, caption_width);
   }

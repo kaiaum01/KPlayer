@@ -507,9 +507,9 @@ int main(void) {
   assert(mode == PODCAST_MODE && podcast_return_mode == 3);
   key(SDLK_BACKSPACE, false);
   assert(mode == 3);
-  /* v3.0.4: Verify all 12 Console Blade tiles are unique (YouTube temporarily hidden; Podcasts at 3, Placar da Bola at 11) */
+  /* v3.1.1: Verify all 13 Console Blade tiles are unique (Podcasts at 3, Placar da Bola at 11, YouTube Music at 12) */
   {
-    assert(HOME_BLADE_COUNT == 12);
+    assert(HOME_BLADE_COUNT == 13);
     int seen[HOME_BLADE_COUNT] = {0};
     for (int t = 0; t < HOME_BLADE_COUNT; t++) {
       int item = blade_hub_item(t);
@@ -519,6 +519,7 @@ int main(void) {
     }
     assert(blade_hub_item(3) == HOME_PODCAST_ITEM);
     assert(blade_hub_item(11) == HOME_FOOTBALL_ITEM);
+    assert(blade_hub_item(12) == HOME_YOUTUBE_ITEM);
   }
   /* v3.0.4: Verify clickable/focusable Banner cycling and Mini-player returning to Podcast Episode Player */
   {
