@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.5 — Banner e miniplayer interativos
+
+- Acione o banner do Console Blade para avançar para o próximo destaque.
+- Abra o player completo da mídia em reprodução pelo miniplayer, incluindo episódios de podcast.
+- Use o mouse para avançar na barra de progresso e acionar os controles do player de podcasts no R36S.
+- O atalho do YouTube foi ocultado no menu inicial.
+
 ## v3.0.4 — Console Blade Polido, Saimo TV Primeiro, Player de Podcasts Completo & Menu Sem Duplicata
 
 - **Interface mais limpa sem barra de atalhos inferior:** barra de botões/atalhos removida de todas as telas e menus do R36S e da Preview Web, mantendo apenas notificações flutuantes (toasts) e liberando mais espaço para listas e players.
@@ -7,8 +14,7 @@
 - **Saimo TV em primeiro no IPTV:** a aba **Saimo TV** passa a ser a primeira aba e padrão ao abrir o IPTV tanto no R36S quanto na Preview Web, seguida por IPTV-Org, Filmes, Séries e Usuário.
 - **Podcasts ampliados + player igual ao de música:** catálogo expandido para 14 podcasts brasileiros verificados (com `feedUrl` de fallback) e novo **Player de Episódios** dedicado em tela cheia ao escolher um episódio, com capa grande, visualizador, barra de progresso, tempo decorrido/total e controles Prev / `-10s` / Play-Pause / `+10s` / Próximo.
 - **Ícones do Console Blade alinhados à interface Web:** ícones vetoriais da tela inicial do R36S redesenhados para espelhar fielmente os ícones da interface Web.
-- **Correção da duplicata de Podcasts no menu & YouTube ocultado:** corrigido o mapeamento do menu Console Blade que exibia dois atalhos de Podcasts; agora há **Podcasts** na posição 4 e **Placar da Bola** na posição 12, com o atalho do **YouTube** ocultado temporariamente.
-- **Banner e Mini-player clicáveis / focáveis (R36S e Web):** clicar ou pressionar `B` no banner troca para o próximo anúncio/destaque (com indicadores de página), e clicar ou pressionar `B` no mini-player (ou `Q`/`E` no R36S) retorna direto ao player completo ativo — incluindo o **Player de Episódios de Podcast**.
+- **Correção da duplicata de Podcasts no menu:** o Console Blade mostra **Podcasts** na posição 4 e **Placar da Bola** na posição 12.
 
 ## v3.0.3 — Console Blade Único, Legendas com Botões, Podcasts Corrigidos, Player de Vídeos & Tipografia Mais Densa
 
