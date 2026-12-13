@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.1.1",
-  "nextVersion": "3.1.2",
+  "version": "3.1.2",
+  "nextVersion": "3.1.3",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.1.1",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.1.1",
-  "releasedAt": "2026-12-13T21:43:30Z",
+  "releaseTag": "v3.1.2",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.1.2",
+  "releasedAt": "2026-12-13T22:25:58Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -30,16 +30,16 @@
     "Se você já usa a 3.1.0, mantenha a instalação atual."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.1.1-R36S.zip",
-    "path": "updates/v3.1.1/KPlayer-v3.1.1-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.1.1/KPlayer-v3.1.1-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.1/KPlayer-v3.1.1-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.1.1/KPlayer-v3.1.1-R36S.zip.sha256",
-    "sha256": "4923048f70c472b9ec7ada5589ed10388202b19ecae8de14c374d4b4bbf2290c",
-    "sizeBytes": 22335312
+    "filename": "KPlayer-v3.1.2-R36S.zip",
+    "path": "updates/v3.1.2/KPlayer-v3.1.2-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.1.2/KPlayer-v3.1.2-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.2/KPlayer-v3.1.2-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.1.2/KPlayer-v3.1.2-R36S.zip.sha256",
+    "sha256": "6809a463fd7f281457a726f4cf1d2bc848c597c7b8550df979ec658c65654bbf",
+    "sizeBytes": 22346615
   },
   "web": {
-    "version": "3.1.1",
+    "version": "3.1.2",
     "reloadRequired": true
   }
 }
