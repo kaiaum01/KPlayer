@@ -42,7 +42,8 @@ export const BLADE_COLUMNS = 4;
 export const BLADE_PAGE_SIZE = 2 * BLADE_COLUMNS;
 export const BLADE_PODCAST_INDEX = 3;
 export const BLADE_FOOTBALL_INDEX = HOME_HUB_COUNT + 1;
-export const BLADE_HUB_COUNT = BLADE_FOOTBALL_INDEX + 1;
+export const BLADE_YOUTUBE_INDEX = BLADE_FOOTBALL_INDEX + 1;
+export const BLADE_HUB_COUNT = BLADE_YOUTUBE_INDEX + 1;
 const POSTER_ROTATION_MS = 5 * 60_000;
 const POSTER_BACKGROUND = '/assets/previews/cinema_still.jpg';
 
@@ -240,6 +241,7 @@ export function RedesignedHomeView({
       icon: 'podcast',
     });
     apps.push({ id: 'football', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
+    apps.push({ id: 'youtube', name: 'YouTube Music', sub: tr('QR Google · Playlists', language), icon: 'youtube' });
   }
   const safeFocus = ((dashFocus % apps.length) + apps.length) % apps.length;
   const pageSize = blade ? BLADE_PAGE_SIZE : apps.length;

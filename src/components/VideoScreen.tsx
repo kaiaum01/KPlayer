@@ -161,6 +161,11 @@ export const VideoScreen = forwardRef<
   }, [src, fallbackUrls]);
 
   const activeUrl = candidates[sourceIdx] ?? '';
+  const youtubeVideoId = useMemo(() => {
+    if (!activeUrl.startsWith('youtube://')) return null;
+    const id = activeUrl.slice('youtube://'.length).trim();
+    return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+  }, [activeUrl]);
 
   useEffect(() => {
     setSourceIdx(0);
@@ -204,6 +209,11 @@ export const VideoScreen = forwardRef<
 
   useEffect(() => {
     const video = localRef.current;
+    if (youtubeVideoId) {
+      videoRefExternal.current = null;
+      setErrMsg(null);
+      return;
+    }
     videoRefExternal.current = video;
     if (!video || !activeUrl) return;
 
@@ -249,7 +259,7 @@ export const VideoScreen = forwardRef<
       video.load();
       if (videoRefExternal.current === video) videoRefExternal.current = null;
     };
-  }, [activeUrl, isLive, videoRefExternal, advanceMirrorOrFail, onProgressReport]);
+  }, [activeUrl, youtubeVideoId, isLive, videoRefExternal, advanceMirrorOrFail, onProgressReport]);
 
   useEffect(() => {
     const video = localRef.current;
@@ -259,10 +269,10 @@ export const VideoScreen = forwardRef<
 
   useEffect(() => {
     const video = localRef.current;
-    if (!video) return;
+    if (!video || youtubeVideoId) return;
     if (paused) video.pause();
     else video.play().catch(() => {});
-  }, [paused]);
+  }, [paused, youtubeVideoId]);
 
   const seekAndFlash = useCallback(
     (deltaSec: number) => {
@@ -565,6 +575,59 @@ export const VideoScreen = forwardRef<
         bumpOsd();
       }}
     >
+      {youtubeVideoId ? (
+        <div className="w-full h-full relative bg-black flex flex-col">
+          {!compact && (
+            <div
+              className="flex items-center justify-between gap-3 px-4 py-2.5 shrink-0 z-20"
+              style={{
+                backgroundColor: 'rgba(10,12,16,0.92)',
+                borderBottom: '1px solid rgba(255,255,255,0.08)',
+              }}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onBack();
+                  }}
+                  className="text-[11.5px] font-bold text-white/90 hover:text-white px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  A · {tr('Voltar', lang)}
+                </button>
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold text-white truncate leading-tight">
+                    {title}
+                  </div>
+                  <div className="text-[10.5px] font-semibold" style={{ color: theme.accent }}>
+                    {sectionLabel ?? 'YouTube'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenOptions();
+                }}
+                className="text-[11px] font-semibold text-white/80 hover:text-white px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer shrink-0"
+              >
+                {tr('Opções', lang)}
+              </button>
+            </div>
+          )}
+          <iframe
+            key={youtubeVideoId}
+            title={title || 'YouTube'}
+            src={`https://www.youtube.com/embed/${youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+            allowFullScreen
+            className="w-full flex-1 border-0 bg-black"
+          />
+        </div>
+      ) : (
       <video
         ref={localRef}
         playsInline
@@ -607,6 +670,7 @@ export const VideoScreen = forwardRef<
         }}
         onError={advanceMirrorOrFail}
       />
+      )}
 
       {/* Hardware-matching Brightness Dimming Layer */}
       {dimOpacity > 0.01 && (
@@ -679,7 +743,7 @@ export const VideoScreen = forwardRef<
       )}
 
       {/* Cinematic Top & Bottom Translucent Gradient Scrims */}
-      {showControls && (
+      {showControls && !youtubeVideoId && (
         <>
           {/* Top Gradient Bar */}
           <div

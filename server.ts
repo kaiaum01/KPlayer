@@ -10,6 +10,7 @@ import { Readable } from 'node:stream';
 import { gunzipSync, inflateSync } from 'node:zlib';
 import latestRelease from './updates/latest.json' with { type: 'json' };
 import podcastCatalog from './ports/kplayer/podcast_catalog.json' with { type: 'json' };
+import { registerYouTubeRoutes } from './server/youtubeMusic.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 3000;
@@ -2626,6 +2627,9 @@ async function createServer() {
   app.use('/sprites', express.static(path.join(__dirname, 'ports', 'kplayer', 'sprites')));
   app.use('/fonts', express.static(path.join(__dirname, 'extras', 'fontes-modernas')));
 
+  // Modular YouTube Music + Google OAuth 2.0 Device Flow (QR Code) routes
+  registerYouTubeRoutes(app);
+
   const r36sZipFilename = latestRelease.r36s.filename;
   const r36sZipPath = path.join(__dirname, latestRelease.r36s.path);
   const r36sShaPath = `${r36sZipPath}.sha256`;
@@ -3119,7 +3123,7 @@ async function createServer() {
       const upstream = await fetch(url, {
         signal: AbortSignal.timeout(15000),
         headers: {
-          'User-Agent': 'KPlayer/3.0.4 (kaiaum01/KPlayer)',
+          'User-Agent': 'KPlayer/3.1.1 (kaiaum01/KPlayer)',
           Accept: 'application/json',
         },
       });
@@ -5833,7 +5837,7 @@ async function createServer() {
         };
       }
       const headers: Record<string, string> = {
-        'User-Agent': hostMeta?.userAgent || 'Mozilla/5.0 KPlayer/3.0.4',
+        'User-Agent': hostMeta?.userAgent || 'Mozilla/5.0 KPlayer/3.1.1',
         Accept: '*/*',
       };
       if (hostMeta?.referer) {

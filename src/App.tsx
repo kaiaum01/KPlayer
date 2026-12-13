@@ -63,9 +63,11 @@ import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScr
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
-import { BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import { BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_YOUTUBE_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
 import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
-import { YouTubeScreen } from './components/YouTubeScreen';
+import { YouTubeScreen, type YouTubeScreenHandle } from './components/YouTubeScreen';
+import { useYouTubePlayer } from './youtube/useYouTubePlayer';
+import type { YtTrack } from './youtube/types';
 import { BootSplashScreen, type BootPreloadStatus } from './components/BootSplashScreen';
 import { AndroidPlayerApp } from './components/AndroidPlayerApp';
 import {
@@ -471,6 +473,7 @@ export default function App() {
   const optionsRef = useRef<OptionsMenuHandle | null>(null);
   const weatherRef = useRef<WeatherScreenHandle | null>(null);
   const podcastRef = useRef<PodcastScreenHandle | null>(null);
+  const youtubeRef = useRef<YouTubeScreenHandle | null>(null);
   const openPodcastPlayerOnMountRef = useRef(false);
 
   useEffect(() => {
@@ -497,6 +500,35 @@ export default function App() {
   const [showVideoOsd, setShowVideoOsd] = useState(true);
   const [sleepIdx, setSleepIdx] = useState(0);
   const [eqIdx, setEqIdx] = useState(0);
+  const [ytMusicQueue, setYtMusicQueue] = useState<MediaTrack[]>([]);
+  const ytAudioEndedRef = useRef<() => void>(() => {});
+  const activeYtAudioId = useMemo(() => {
+    if (activeTrack?.kind !== 'audio' || !activeTrack.url?.startsWith('youtube://')) return null;
+    const id = activeTrack.url.slice('youtube://'.length).trim();
+    return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+  }, [activeTrack]);
+  const ytAudioPlayer = useYouTubePlayer({
+    videoId: activeYtAudioId,
+    volume: gameAudioDucked ? Math.max(10, Math.min(100, bgAudioVolume)) : 100,
+    onEnded: () => ytAudioEndedRef.current(),
+    onError: () => notify(tr('Não foi possível reproduzir esta faixa do YouTube.', language)),
+  });
+  useEffect(() => {
+    if (!activeYtAudioId) return;
+    setCurrentMs(Math.max(0, ytAudioPlayer.currentSec * 1000));
+    if (ytAudioPlayer.durationSec > 0) {
+      setDurationMs(ytAudioPlayer.durationSec * 1000);
+    }
+  }, [activeYtAudioId, ytAudioPlayer.currentSec, ytAudioPlayer.durationSec]);
+  useEffect(() => {
+    if (!activeYtAudioId) return;
+    if (ytAudioPlayer.isPlaying) {
+      setIsPlaying(true);
+      setIsPaused(false);
+    } else if (!ytAudioPlayer.isBuffering && ytAudioPlayer.currentSec > 0.3) {
+      setIsPaused(true);
+    }
+  }, [activeYtAudioId, ytAudioPlayer.isPlaying, ytAudioPlayer.isBuffering, ytAudioPlayer.currentSec]);
 
   // Music Screen Panel: 0=Lyrics, 1=Queue, 2=Folder
   const [audioPanel, setAudioPanel] = useState<0 | 1 | 2>(0);
@@ -1296,13 +1328,18 @@ export default function App() {
   );
 
   const seekAudioMs = useCallback((ms: number) => {
-    const audio = audioRef.current;
     const clamped = Math.max(0, ms);
+    if (activeYtAudioId) {
+      ytAudioPlayer.seekTo(clamped / 1000);
+      setCurrentMs(clamped);
+      return;
+    }
+    const audio = audioRef.current;
     if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
       audio.currentTime = Math.min(audio.duration, clamped / 1000);
     }
     setCurrentMs(clamped);
-  }, []);
+  }, [activeYtAudioId, ytAudioPlayer]);
 
   const playMediaTrack = useCallback(
     (track: MediaTrack) => {
@@ -1322,6 +1359,22 @@ export default function App() {
         recordHistory('video', track.title, track.folder || 'Vídeo');
         setPrevScreen(screen === 'video' ? 'library' : screen);
         setScreen('video');
+        return;
+      }
+
+      if (track.url?.startsWith('youtube://')) {
+        audioRef.current?.pause();
+        videoRef.current?.pause();
+        setActiveVideoSrc('');
+        setActiveRadio(null);
+        setActiveTrack(track);
+        setDurationMs(track.durationMs || 0);
+        setCurrentMs(0);
+        setIsPlaying(true);
+        setIsPaused(false);
+        recordHistory('audio', track.title, track.artist);
+        setPrevScreen(screen === 'music' ? 'youtube' : screen);
+        setScreen('music');
         return;
       }
 
@@ -1416,6 +1469,11 @@ export default function App() {
       setIsPaused((p) => !p);
       return;
     }
+    if (activeYtAudioId) {
+      ytAudioPlayer.togglePlay();
+      setIsPaused((p) => !p);
+      return;
+    }
     const audio = audioRef.current;
     if (!audio) return;
     if (audio.error && activeTrack?.id.startsWith('podcast-')) {
@@ -1448,7 +1506,7 @@ export default function App() {
       audio.pause();
       setIsPaused(true);
     }
-  }, [activeVideoSrc, activeTrack, audioTracks, playMediaTrack]);
+  }, [activeVideoSrc, activeYtAudioId, ytAudioPlayer, activeTrack, audioTracks, playMediaTrack]);
 
   const stepTrack = useCallback(
     (dir: 1 | -1) => {
@@ -1459,20 +1517,36 @@ export default function App() {
         playRadioStation(radioStations[nextIdx]);
         return;
       }
-      if (audioTracks.length === 0) return;
-      const idx = activeTrack ? audioTracks.findIndex((t) => t.id === activeTrack.id) : -1;
+      const list = activeYtAudioId && ytMusicQueue.length > 0 ? ytMusicQueue : audioTracks;
+      if (list.length === 0) return;
+      const idx = activeTrack ? list.findIndex((t) => t.id === activeTrack.id) : -1;
       let nextIdx: number;
-      if (shuffle && audioTracks.length > 1) {
+      if (shuffle && list.length > 1) {
         do {
-          nextIdx = Math.floor(Math.random() * audioTracks.length);
+          nextIdx = Math.floor(Math.random() * list.length);
         } while (nextIdx === idx);
       } else {
-        nextIdx = (idx + dir + audioTracks.length) % audioTracks.length;
+        nextIdx = (idx + dir + list.length) % list.length;
       }
-      playMediaTrack(audioTracks[nextIdx]);
+      playMediaTrack(list[nextIdx]);
     },
-    [activeRadio, radioStations, playRadioStation, audioTracks, activeTrack, shuffle, playMediaTrack]
+    [activeRadio, radioStations, playRadioStation, activeYtAudioId, ytMusicQueue, audioTracks, activeTrack, shuffle, playMediaTrack]
   );
+
+  useEffect(() => {
+    ytAudioEndedRef.current = () => {
+      if (repeatMode === 1) {
+        ytAudioPlayer.seekTo(0);
+        ytAudioPlayer.togglePlay();
+        return;
+      }
+      if (ytMusicQueue.length > 1) {
+        stepTrack(1);
+      } else {
+        setIsPaused(true);
+      }
+    };
+  }, [repeatMode, stepTrack, ytAudioPlayer, ytMusicQueue.length]);
 
   useEffect(() => {
     if (audioRef.current && !activeRadio) {
@@ -1831,6 +1905,10 @@ export default function App() {
       }
       if (blade && focus === BLADE_FOOTBALL_INDEX) {
         setScreen('football');
+        return;
+      }
+      if (blade && focus === BLADE_YOUTUBE_INDEX) {
+        setScreen('youtube');
         return;
       }
       const safe = blade && focus > BLADE_PODCAST_INDEX ? focus - 1 : focus;
@@ -2451,7 +2529,7 @@ export default function App() {
         return;
       }
       if (screen === 'youtube') {
-        if (btn === 'A') setScreen('home');
+        youtubeRef.current?.handleButton(btn);
         return;
       }
 
@@ -2620,6 +2698,12 @@ export default function App() {
           handleFilesSelected(e.target.files);
           e.target.value = '';
         }}
+      />
+      {/* Persistent hidden YouTube Music audio engine powering the native Music Player */}
+      <div
+        ref={ytAudioPlayer.containerRef}
+        aria-hidden
+        className="fixed -left-[9999px] top-0 w-[200px] h-[200px] opacity-0 pointer-events-none"
       />
       <audio
         ref={audioRef}
@@ -4647,7 +4731,7 @@ export default function App() {
                   theme={theme}
                   language={language}
                   activeTrack={activeTrack}
-                  audioTracks={audioTracks}
+                  audioTracks={activeYtAudioId && ytMusicQueue.length > 0 ? ytMusicQueue : audioTracks}
                   audioPanel={audioPanel}
                   setAudioPanel={setAudioPanel}
                   queueCursor={queueCursor}
@@ -4668,10 +4752,9 @@ export default function App() {
                   onToggleShuffle={() => setShuffle((value) => !value)}
                   onToggleFavorite={() => { if (activeTrack) toggleFavoriteTrackById(activeTrack.id); }}
                   onSeekRatio={(ratio) => {
-                    if (!audioRef.current || !durationMs) return;
+                    if (!durationMs) return;
                     const nextMs = Math.round(ratio * durationMs);
-                    audioRef.current.currentTime = nextMs / 1000;
-                    setCurrentMs(nextMs);
+                    seekAudioMs(nextMs);
                   }}
                   onPlayTrack={playMediaTrack}
                   toast={toast}
@@ -5110,6 +5193,8 @@ export default function App() {
                   setScreen(
                     prevScreen === 'iptv'
                       ? 'iptv'
+                      : prevScreen === 'youtube'
+                      ? 'youtube'
                       : prevScreen === 'filemanager'
                       ? 'filemanager'
                       : prevScreen === 'news'
@@ -5138,11 +5223,47 @@ export default function App() {
 
             {/* ==================== ONLINE RADIO (ADAPTIVE MODERN SKIN) ==================== */}
             {screen === 'youtube' && (
-              <YouTubeScreen theme={theme} language={language} locationLabel={locationLabel}
+              <YouTubeScreen
+                ref={youtubeRef}
+                theme={theme}
+                language={language}
+                locationLabel={locationLabel}
+                toast={toast}
                 onBack={() => setScreen('home')}
-                onLoad={() => {
-                  audioRef.current?.pause();
-                  videoRef.current?.pause();
+                onPlayMusic={(tracksList: YtTrack[], startIdx: number) => {
+                  const mapped: MediaTrack[] = tracksList.map((t) => ({
+                    id: `yt-${t.id}`,
+                    name: t.title,
+                    title: t.title,
+                    artist: t.artist || 'YouTube Music',
+                    album: 'YouTube Music',
+                    coverUrl: t.thumbnail,
+                    kind: 'audio',
+                    format: 'YT MUSIC',
+                    sizeBytes: 0,
+                    durationMs: 0,
+                    folder: 'YouTube Music',
+                    url: `youtube://${t.id}`,
+                  }));
+                  setYtMusicQueue(mapped);
+                  const chosen = mapped[Math.max(0, Math.min(startIdx, mapped.length - 1))];
+                  if (chosen) playMediaTrack(chosen);
+                }}
+                onPlayVideo={(track: YtTrack) => {
+                  playMediaTrack({
+                    id: `ytv-${track.id}`,
+                    name: track.title,
+                    title: track.title,
+                    artist: track.artist || 'YouTube',
+                    album: 'YouTube',
+                    coverUrl: track.thumbnail,
+                    kind: 'video',
+                    format: 'YOUTUBE',
+                    sizeBytes: 0,
+                    durationMs: 0,
+                    folder: 'YouTube',
+                    url: `youtube://${track.id}`,
+                  });
                 }}
               />
             )}
