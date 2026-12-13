@@ -334,7 +334,7 @@ static void draw_podcasts(void) {
     /* Left artwork hero card */
     rounded(20, 82, 206, 300, 16, mix(panel, bg, 0.22f));
     rounded_outline(20, 82, 206, 300, 16, alpha(accent, 52));
-    draw_podcast_art(art_row, 42, 108, 162);
+    draw_podcast_art(art_row, 30, 92, 186);
     centered(show_lbl, 30, 286, 186, 13, accent);
     centered(on_air ? "NO AR" : tr("PAUSADO"), 30, 312, 186, 11, on_air ? accent : muted);
     visualizer(46, 338, 154, 24, 18, on_air);

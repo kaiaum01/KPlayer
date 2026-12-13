@@ -84,7 +84,8 @@ static void draw_header(const char *section) {
   (void)section;
   update_status();
   if (ui_style != KP_STYLE_ORIGINAL) {
-    SDL_Color hbg = (ui_style == KP_STYLE_CINEMA) ? alpha(panel, 198) : panel;
+    SDL_Color hbg = ui_style == KP_STYLE_BLADE ? bg :
+                    ui_style == KP_STYLE_CINEMA ? alpha(panel, 198) : panel;
     rect(0, 0, 640, 38, hbg);
     rect(0, 38, 640, 1, hairline());
     int mr = (ui_style == KP_STYLE_HIFI) ? 4 : 5;
@@ -326,7 +327,7 @@ static void draw_home_poster_text(int x, int y, int w, int h, int radius) {
   int lines = wrapped(poster.heading, tx, top + 25, text_width, 23, 25, 2, (SDL_Color){244, 246, 250, 255});
   wrapped(poster.subtitle, tx, top + 30 + lines * 25, text_width, 17, 18, 2, (SDL_Color){210, 216, 228, 255});
   if (poster.slide_count > 1) {
-    int dots = poster.slide_count > 8 ? 8 : poster.slide_count;
+    int dots = poster.slide_count;
     int active_dot = poster.slide % dots;
     int dx_start = x + w - 16 - dots * 11;
     int dy = y + h - 14;
@@ -334,6 +335,117 @@ static void draw_home_poster_text(int x, int y, int w, int h, int radius) {
       if (d == active_dot) rounded(dx_start + d * 11, dy - 2, 12, 5, 2, accent);
       else fill_circle(dx_start + d * 11 + (d > active_dot ? 7 : 3), dy, 2, (SDL_Color){255, 255, 255, 130});
     }
+  }
+}
+
+static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
+  if (i == 0) {
+    /* Music2: two note heads, vertical stems, beamed crossbar */
+    fill_circle(ix + 8, iy + 27, 5, ic);
+    fill_circle(ix + 25, iy + 24, 5, ic);
+    rect(ix + 11, iy + 7, 3, 20, ic);
+    rect(ix + 28, iy + 4, 3, 20, ic);
+    for (int k = 0; k < 4; k++) {
+      SDL_RenderDrawLine(renderer, ix + 11, iy + 7 + k, ix + 30, iy + 4 + k);
+    }
+  } else if (i == 1) {
+    /* Film: rounded filmstrip with sprocket bars */
+    rounded_outline(ix + 2, iy + 4, 32, 28, 5, ic);
+    rect(ix + 9, iy + 5, 2, 26, ic);
+    rect(ix + 25, iy + 5, 2, 26, ic);
+    rect(ix + 3, iy + 17, 30, 2, ic);
+    rect(ix + 3, iy + 11, 6, 2, ic);
+    rect(ix + 3, iy + 23, 6, 2, ic);
+    rect(ix + 27, iy + 11, 6, 2, ic);
+    rect(ix + 27, iy + 23, 6, 2, ic);
+  } else if (i == 2) {
+    /* Radio: receiver box + antenna + dial + speaker bars */
+    color(ic);
+    SDL_RenderDrawLine(renderer, ix + 7, iy + 13, ix + 27, iy + 5);
+    SDL_RenderDrawLine(renderer, ix + 7, iy + 14, ix + 27, iy + 6);
+    rounded_outline(ix + 2, iy + 13, 32, 19, 5, ic);
+    ring(ix + 12, iy + 22, 5, 3, ic);
+    rect(ix + 22, iy + 19, 8, 2, ic);
+    rect(ix + 22, iy + 24, 8, 2, ic);
+  } else if (i == 3) {
+    /* Tv: IPTV monitor with bunny-ear antennas */
+    color(ic);
+    SDL_RenderDrawLine(renderer, ix + 18, iy + 11, ix + 10, iy + 3);
+    SDL_RenderDrawLine(renderer, ix + 19, iy + 11, ix + 11, iy + 3);
+    SDL_RenderDrawLine(renderer, ix + 18, iy + 11, ix + 26, iy + 3);
+    SDL_RenderDrawLine(renderer, ix + 17, iy + 11, ix + 25, iy + 3);
+    rounded_outline(ix + 2, iy + 10, 32, 22, 5, ic);
+    rect(ix + 12, iy + 33, 12, 2, ic);
+  } else if (i == 4) {
+    /* Newspaper */
+    rounded_outline(ix + 2, iy + 4, 32, 28, 4, ic);
+    rect(ix + 7, iy + 9, 10, 10, ic);
+    rect(ix + 20, iy + 10, 10, 2, ic);
+    rect(ix + 20, iy + 16, 10, 2, ic);
+    rect(ix + 7, iy + 23, 23, 2, ic);
+    rect(ix + 7, iy + 27, 17, 2, ic);
+  } else if (i == 5) {
+    /* Lightbulb */
+    ring(ix + 18, iy + 13, 10, 8, ic);
+    rect(ix + 13, iy + 23, 10, 3, ic);
+    rect(ix + 14, iy + 28, 8, 2, ic);
+    rect(ix + 15, iy + 32, 6, 2, ic);
+  } else if (i == 6) {
+    /* FolderOpen */
+    rounded(ix + 2, iy + 6, 13, 6, 2, ic);
+    rounded_outline(ix + 2, iy + 10, 32, 21, 4, ic);
+    rect(ix + 4, iy + 16, 28, 2, ic);
+  } else if (i == 7) {
+    /* CloudSun */
+    ring(ix + 24, iy + 11, 7, 5, ic);
+    color(ic);
+    SDL_RenderDrawLine(renderer, ix + 24, iy + 1, ix + 24, iy + 3);
+    SDL_RenderDrawLine(renderer, ix + 33, iy + 11, ix + 35, iy + 11);
+    SDL_RenderDrawLine(renderer, ix + 30, iy + 5, ix + 32, iy + 3);
+    rounded(ix + 3, iy + 18, 24, 12, 6, ic);
+    fill_circle(ix + 11, iy + 18, 7, ic);
+    fill_circle(ix + 19, iy + 20, 6, ic);
+  } else if (i == 8) {
+    /* Wifi: three clean upward arcs + dot */
+    for (int b = 0; b < 3; b++) {
+      int rad = 22 - b * 7;
+      int cy = iy + 27;
+      for (int deg = -132; deg <= -48; deg++) {
+        double ang = (double)deg * 3.14159265358979 / 180.0;
+        int px = ix + 18 + (int)lround(cos(ang) * rad);
+        int py = cy + (int)lround(sin(ang) * rad);
+        rect(px, py, 2, 2, ic);
+      }
+    }
+    fill_circle(ix + 18, iy + 28, 3, ic);
+  } else if (i == 9) {
+    /* Sliders */
+    for (int r_i = 0; r_i < 3; r_i++) {
+      int sy = iy + 7 + r_i * 10;
+      rect(ix + 3, sy, 30, 2, ic);
+      fill_circle(ix + (r_i == 1 ? 23 : (r_i == 0 ? 12 : 17)), sy + 1, 4, ic);
+    }
+  } else if (i == HOME_PODCAST_ITEM) {
+    /* Podcast microphone with broadcast arcs */
+    rounded(ix + 14, iy + 9, 8, 13, 4, ic);
+    rect(ix + 17, iy + 24, 2, 7, ic);
+    rect(ix + 12, iy + 30, 12, 2, ic);
+    for (int rad = 10; rad <= 16; rad += 6) {
+      for (int deg = -155; deg <= -25; deg++) {
+        double ang = (double)deg * 3.14159265358979 / 180.0;
+        int px = ix + 18 + (int)lround(cos(ang) * rad);
+        int py = iy + 16 + (int)lround(sin(ang) * rad);
+        rect(px, py, 2, 2, ic);
+      }
+    }
+  } else if (i == HOME_FOOTBALL_ITEM) {
+    /* Trophy (Placar da Bola) */
+    rounded(ix + 10, iy + 5, 16, 15, 5, ic);
+    rect(ix + 10, iy + 5, 16, 6, ic);
+    rounded_outline(ix + 4, iy + 7, 7, 9, 3, ic);
+    rounded_outline(ix + 25, iy + 7, 7, 9, 3, ic);
+    rect(ix + 16, iy + 20, 4, 7, ic);
+    rounded(ix + 10, iy + 27, 16, 4, 2, ic);
   }
 }
 
@@ -371,7 +483,8 @@ static void draw_home_redesigned(void) {
         rounded(14, ry, 206, 35, r, panel);
         rounded_outline(14, ry, 206, 35, r, hairline());
       }
-      label(hub_names[i], 26, ry + 10, 13, foc ? accent_fg : textc, 152);
+      home_app_icon(i, 18, ry - 1, foc ? accent_fg : accent);
+      label(i == 8 ? "Wi-Fi" : hub_names[i], 60, ry + 10, 13, foc ? accent_fg : textc, 152);
     }
 
     /* Right Spotlight Card */
@@ -505,120 +618,7 @@ static void draw_home_redesigned(void) {
     SDL_Color ic = foc ? accent_fg : accent;
     int ix = tx + 12;
     int iy = ty + 12;
-    int icon_size = blade ? 36 : 18;
-    /* Vector icons matching Web Preview Lucide icons 1:1 */
-    if (blade) {
-      if (i == 0) {
-        /* Music2: two note heads, vertical stems, beamed crossbar */
-        fill_circle(ix + 8, iy + 27, 5, ic);
-        fill_circle(ix + 25, iy + 24, 5, ic);
-        rect(ix + 11, iy + 7, 3, 20, ic);
-        rect(ix + 28, iy + 4, 3, 20, ic);
-        for (int k = 0; k < 4; k++) {
-          SDL_RenderDrawLine(renderer, ix + 11, iy + 7 + k, ix + 30, iy + 4 + k);
-        }
-      } else if (i == 1) {
-        /* Film: rounded filmstrip with sprocket bars */
-        rounded_outline(ix + 2, iy + 4, 32, 28, 5, ic);
-        rect(ix + 9, iy + 5, 2, 26, ic);
-        rect(ix + 25, iy + 5, 2, 26, ic);
-        rect(ix + 3, iy + 17, 30, 2, ic);
-        rect(ix + 3, iy + 11, 6, 2, ic);
-        rect(ix + 3, iy + 23, 6, 2, ic);
-        rect(ix + 27, iy + 11, 6, 2, ic);
-        rect(ix + 27, iy + 23, 6, 2, ic);
-      } else if (i == 2) {
-        /* Radio: receiver box + antenna + dial + speaker bars */
-        color(ic);
-        SDL_RenderDrawLine(renderer, ix + 7, iy + 13, ix + 27, iy + 5);
-        SDL_RenderDrawLine(renderer, ix + 7, iy + 14, ix + 27, iy + 6);
-        rounded_outline(ix + 2, iy + 13, 32, 19, 5, ic);
-        ring(ix + 12, iy + 22, 5, 3, ic);
-        rect(ix + 22, iy + 19, 8, 2, ic);
-        rect(ix + 22, iy + 24, 8, 2, ic);
-      } else if (i == 3) {
-        /* Tv: IPTV monitor with bunny-ear antennas */
-        color(ic);
-        SDL_RenderDrawLine(renderer, ix + 18, iy + 11, ix + 10, iy + 3);
-        SDL_RenderDrawLine(renderer, ix + 19, iy + 11, ix + 11, iy + 3);
-        SDL_RenderDrawLine(renderer, ix + 18, iy + 11, ix + 26, iy + 3);
-        SDL_RenderDrawLine(renderer, ix + 17, iy + 11, ix + 25, iy + 3);
-        rounded_outline(ix + 2, iy + 10, 32, 22, 5, ic);
-        rect(ix + 12, iy + 33, 12, 2, ic);
-      } else if (i == 4) {
-        /* Newspaper */
-        rounded_outline(ix + 2, iy + 4, 32, 28, 4, ic);
-        rect(ix + 7, iy + 9, 10, 10, ic);
-        rect(ix + 20, iy + 10, 10, 2, ic);
-        rect(ix + 20, iy + 16, 10, 2, ic);
-        rect(ix + 7, iy + 23, 23, 2, ic);
-        rect(ix + 7, iy + 27, 17, 2, ic);
-      } else if (i == 5) {
-        /* Lightbulb */
-        ring(ix + 18, iy + 13, 10, 8, ic);
-        rect(ix + 13, iy + 23, 10, 3, ic);
-        rect(ix + 14, iy + 28, 8, 2, ic);
-        rect(ix + 15, iy + 32, 6, 2, ic);
-      } else if (i == 6) {
-        /* FolderOpen */
-        rounded(ix + 2, iy + 6, 13, 6, 2, ic);
-        rounded_outline(ix + 2, iy + 10, 32, 21, 4, ic);
-        rect(ix + 4, iy + 16, 28, 2, ic);
-      } else if (i == 7) {
-        /* CloudSun */
-        ring(ix + 24, iy + 11, 7, 5, ic);
-        color(ic);
-        SDL_RenderDrawLine(renderer, ix + 24, iy + 1, ix + 24, iy + 3);
-        SDL_RenderDrawLine(renderer, ix + 33, iy + 11, ix + 35, iy + 11);
-        SDL_RenderDrawLine(renderer, ix + 30, iy + 5, ix + 32, iy + 3);
-        rounded(ix + 3, iy + 18, 24, 12, 6, ic);
-        fill_circle(ix + 11, iy + 18, 7, ic);
-        fill_circle(ix + 19, iy + 20, 6, ic);
-      } else if (i == 8) {
-        /* Wifi: three clean upward arcs + dot */
-        for (int b = 0; b < 3; b++) {
-          int rad = 22 - b * 7;
-          int cy = iy + 27;
-          for (int deg = -132; deg <= -48; deg++) {
-            double ang = (double)deg * 3.14159265358979 / 180.0;
-            int px = ix + 18 + (int)lround(cos(ang) * rad);
-            int py = cy + (int)lround(sin(ang) * rad);
-            rect(px, py, 2, 2, ic);
-          }
-        }
-        fill_circle(ix + 18, iy + 28, 3, ic);
-      } else if (i == 9) {
-        /* Sliders */
-        for (int r_i = 0; r_i < 3; r_i++) {
-          int sy = iy + 7 + r_i * 10;
-          rect(ix + 3, sy, 30, 2, ic);
-          fill_circle(ix + (r_i == 1 ? 23 : (r_i == 0 ? 12 : 17)), sy + 1, 4, ic);
-        }
-      } else if (i == HOME_PODCAST_ITEM) {
-        /* Podcast microphone with broadcast arcs */
-        rounded(ix + 14, iy + 9, 8, 13, 4, ic);
-        rect(ix + 17, iy + 24, 2, 7, ic);
-        rect(ix + 12, iy + 30, 12, 2, ic);
-        for (int rad = 10; rad <= 16; rad += 6) {
-          for (int deg = -155; deg <= -25; deg++) {
-            double ang = (double)deg * 3.14159265358979 / 180.0;
-            int px = ix + 18 + (int)lround(cos(ang) * rad);
-            int py = iy + 16 + (int)lround(sin(ang) * rad);
-            rect(px, py, 2, 2, ic);
-          }
-        }
-      } else if (i == HOME_FOOTBALL_ITEM) {
-        /* Trophy (Placar da Bola) */
-        rounded(ix + 10, iy + 5, 16, 15, 5, ic);
-        rect(ix + 10, iy + 5, 16, 6, ic);
-        rounded_outline(ix + 4, iy + 7, 7, 9, 3, ic);
-        rounded_outline(ix + 25, iy + 7, 7, 9, 3, ic);
-        rect(ix + 16, iy + 20, 4, 7, ic);
-        rounded(ix + 10, iy + 27, 16, 4, 2, ic);
-      }
-    } else {
-      icon(i == 6 ? 2 : (i == 1 || i == 3) ? 1 : 0, ix, iy, icon_size, ic);
-    }
+    home_app_icon(i, ix, iy, ic);
     if (blade) {
       label(i == 8 ? "Wi-Fi" : hub_names[i], tx + 12, ty + gh - 47, 15, fg, gw - 24);
       label(hub_subs[i], tx + 12, ty + gh - 25, 11, sfg, gw - 24);
@@ -967,20 +967,20 @@ static void draw_music_redesigned(void) {
   int r = (ui_style == KP_STYLE_HIFI) ? 6 : (ui_style == KP_STYLE_EDITORIAL) ? 8 : (ui_style == KP_STYLE_CINEMA) ? 12 : 10;
   bool on = active && !paused;
 
-  /* Left Square Artwork Column (216x216) + Mono Specs */
-  panel_card(20, 62, 218, 218, r);
-  art(25, 67, 208);
+  /* Artwork and track details share the width of the next-track card. */
+  panel_card(14, 52, 236, 236, r);
+  art(19, 57, 226);
   char spec_l[48], spec_r[32];
   snprintf(spec_l, sizeof(spec_l), "Faixa %d/%d", queue_count > 0 ? (queue_selected + 1) : 0, queue_count);
   if (media_bitrate_kbps)
     snprintf(spec_r, sizeof(spec_r), "%u kbps", media_bitrate_kbps);
   else
     snprintf(spec_r, sizeof(spec_r), "%.16s", media_format[0] ? media_format : "AUDIO");
-  label(spec_l, 22, 290, 11, muted, 120);
-  label(spec_r, 158, 290, 11, muted, 80);
-  const int controls_top = 354, controls_bottom = 427;
-  panel_card(20, controls_top, 218, controls_bottom - controls_top, r);
-  label(tr("Próxima música"), 30, controls_top + 7, 12, accent, 198);
+  label(spec_l, 20, 312, 13, muted, 130);
+  label(spec_r, 158, 312, 13, muted, 90);
+  const int controls_top = 361, controls_bottom = 468;
+  panel_card(14, controls_top, 236, controls_bottom - controls_top, r);
+  label(tr("Próxima música"), 30, controls_top + 11, 13, accent, 204);
   const char *next_song = tr("Fim da fila");
   if (active && repeat_mode == 1) {
     next_song = title[0] ? title : media_name;
@@ -993,8 +993,8 @@ static void draw_music_redesigned(void) {
       next_song = name ? name + 1 : path;
     }
   }
-  label(next_song, 30, controls_top + 25, 17, textc, 198);
-  visualizer(30, controls_bottom - 25, 198, 17, 16, on);
+  label(next_song, 30, controls_top + 34, 17, textc, 204);
+  visualizer(30, controls_bottom - 40, 204, 26, 16, on);
 
   /* Right Info + Lyrics/Queue + Progress + Transport */
   int rx = 258, rw = 360;
@@ -1063,21 +1063,21 @@ static void draw_music_redesigned(void) {
   /* Progress bar + times */
   long long len = duration_ms(), cur = now_ms();
   double pct = (len > 0) ? fmax(0.0, fmin(1.0, (double)cur / (double)len)) : 0.0;
-  rounded(rx, 312, rw, 5, 2, elevated);
-  if (pct > 0.01) rounded(rx, 312, (int)(rw * pct) > 5 ? (int)(rw * pct) : 5, 5, 2, accent);
+  rounded(rx, 317, rw, 5, 2, elevated);
+  if (pct > 0.01) rounded(rx, 317, (int)(rw * pct) > 5 ? (int)(rw * pct) : 5, 5, 2, accent);
   char tc[20], td[20];
   time_string(cur, tc, sizeof(tc));
   time_string(len, td, sizeof(td));
-  label(tc, rx, 324, 10, muted, 64);
-  label(td, rx + rw - 44, 324, 10, muted, 44);
+  label(tc, rx, 330, 12, muted, 64);
+  label(td, rx + rw - 44, 330, 12, muted, 44);
 
   int transport_w = (rw - 12) / 3;
   for (int i = 0; i < 3; i++) {
     int x = rx + i * (transport_w + 6);
     bool primary = i == 1;
-    rounded(x, controls_top, transport_w, 30, 6, primary ? accent : elevated);
-    if (!primary) rounded_outline(x, controls_top, transport_w, 30, 6, hairline());
-    transport_icon(x + transport_w / 2, controls_top + 15,
+    rounded(x, controls_top, transport_w, 52, 9, primary ? accent : elevated);
+    if (!primary) rounded_outline(x, controls_top, transport_w, 52, 9, hairline());
+    transport_icon(x + transport_w / 2, controls_top + 26,
                    i == 0 ? KP_PREV : i == 2 ? KP_NEXT : on ? KP_PAUSE : KP_PLAY,
                    primary ? accent_fg : textc);
   }
@@ -1090,9 +1090,9 @@ static void draw_music_redesigned(void) {
     bool focus = audio_panel == 0 && music_control_focus == i;
     bool selected = (i == 2 && shuffle_enabled) || (i == 3 && repeat_mode) ||
                     (i == 4 && active && is_favorite_path(current_path));
-    rounded(x, controls_bottom - 31, 68, 31, 6, focus ? accent : elevated);
-    if (selected && !focus) rounded_outline(x, controls_bottom - 31, 68, 31, 6, accent);
-    centered(controls[i], x, controls_bottom - 22, 68, 12, focus ? accent_fg : selected ? accent : textc);
+    rounded(x, controls_bottom - 45, 68, 45, 8, focus ? accent : elevated);
+    if (selected && !focus) rounded_outline(x, controls_bottom - 45, 68, 45, 8, accent);
+    centered(controls[i], x, controls_bottom - 30, 68, 13, focus ? accent_fg : selected ? accent : textc);
   }
   if (audio_panel == 0 && music_control_focus >= 0) {
     const FooterHint music_hints[] = {

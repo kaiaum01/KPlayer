@@ -27,7 +27,7 @@ static SDL_Color alpha(SDL_Color c, int a) {
 static SDL_Color hairline(void) {
   if (ui_style == KP_STYLE_EDITORIAL) return mix(panel, textc, 0.12f);
   if (ui_style == KP_STYLE_HIFI) return mix(panel, textc, 0.11f);
-  if (ui_style == KP_STYLE_BLADE) return mix(panel, textc, 0.09f);
+  if (ui_style == KP_STYLE_BLADE) return mix(panel, textc, 0.16f);
   if (ui_style == KP_STYLE_CINEMA) return mix(panel, textc, 0.11f);
   return mix(panel, textc, 0.10f);
 }
@@ -356,7 +356,7 @@ static SDL_Color artwork_color(const Uint8 *rgba, int w, int h) {
 static void player_backdrop(SDL_Texture *artwork, SDL_Color tint) {
   if (!artwork || !tint.a) { backdrop(); return; }
   begin_full_screen_pass();
-  color(mix(bg, tint, 0.27f));
+  color(mix(bg, tint, ui_style == KP_STYLE_BLADE ? 0.14f : 0.27f));
   SDL_RenderClear(renderer);
   begin_ui_pass();
 }

@@ -13,6 +13,7 @@ static FootballMatch football_matches[150];
 static int football_count, football_selected, football_offset, football_filter;
 static bool football_detail_open;
 static int football_detail_tab, football_detail_scroll;
+static char fb_last_home[96], fb_last_away[96];
 static char fb_venue[80], fb_attendance[24], fb_referee[64];
 static char fb_home_form[24], fb_away_form[24], fb_home_tact[24], fb_away_tact[24];
 static FootballStat fb_stats[16];
@@ -84,6 +85,7 @@ static void football_read(void) {
 static void football_read_detail(void) {
   fb_venue[0] = fb_attendance[0] = fb_referee[0] = 0;
   fb_home_form[0] = fb_away_form[0] = fb_home_tact[0] = fb_away_tact[0] = 0;
+  fb_last_home[0] = fb_last_away[0] = 0;
   fb_stat_count = fb_event_count = fb_home_xi_count = fb_away_xi_count = 0;
   football_detail_scroll = 0;
   FILE *f = fopen(".football-detail.tsv", "r");
@@ -109,6 +111,9 @@ static void football_read_detail(void) {
       snprintf(fb_away_form, sizeof(fb_away_form), "%.23s", parts[5]);
       snprintf(fb_home_tact, sizeof(fb_home_tact), "%.23s", parts[6]);
       snprintf(fb_away_tact, sizeof(fb_away_tact), "%.23s", parts[7]);
+    } else if (!strcmp(parts[0], "LAST") && cols >= 3) {
+      snprintf(fb_last_home, sizeof(fb_last_home), "%.95s", parts[1]);
+      snprintf(fb_last_away, sizeof(fb_last_away), "%.95s", parts[2]);
     } else if (!strcmp(parts[0], "STAT") && cols >= 4 && fb_stat_count < 16) {
       FootballStat *s = &fb_stats[fb_stat_count++];
       snprintf(s->label, sizeof(s->label), "%.47s", parts[1]);
@@ -204,7 +209,9 @@ static void football_open_selected_detail(void) {
   football_detail_open = true;
   football_detail_tab = 0;
   football_detail_scroll = 0;
+  fb_last_home[0] = fb_last_away[0] = 0;
   fb_stat_count = fb_event_count = fb_home_xi_count = fb_away_xi_count = 0;
+  fb_home_tact[0] = fb_away_tact[0] = 0;
   snprintf(fb_venue, sizeof(fb_venue), "%s", m->venue);
   if (m->league_code[0] && m->event_id[0]) {
     football_start_job(1, m->league_code, m->event_id);
@@ -277,12 +284,16 @@ static void draw_football_detail(FootballMatch *m, bool busy) {
   if (busy) {
     centered(tr("Carregando estatísticas..."), 24, 314, 592, 18, accent);
   } else if (football_detail_tab == 0) {
+    centered("ÚLTIMO RESULTADO", 30, 199, 580, 11, accent);
+    label(fb_last_home[0] ? fb_last_home : tr("Sem histórico"), 32, 218, 14, textc, 278);
+    label(fb_last_away[0] ? fb_last_away : tr("Sem histórico"), 332, 218, 14, textc, 278);
+    rect(32, 243, 576, 1, hairline());
     if (!fb_stat_count) {
       centered(tr("Estatísticas disponíveis quando a partida iniciar"), 30, 314, 580, 16, muted);
     } else {
-      for (int row = 0; row < 7 && football_detail_scroll + row < fb_stat_count; row++) {
+      for (int row = 0; row < 6 && football_detail_scroll + row < fb_stat_count; row++) {
         FootballStat *s = &fb_stats[football_detail_scroll + row];
-        int y = 202 + row * 37;
+        int y = 251 + row * 35;
         label(s->home, 32, y, 14, accent, 84);
         centered(s->label, 120, y, 400, 14, textc);
         label(s->away, 540, y, 14, muted, 68);
@@ -338,6 +349,22 @@ static void draw_football(void) {
   int last_job = football_job;
   football_done = false;
   pthread_mutex_unlock(&football_mutex);
+  if (done && football_detail_open) {
+    int visible[150];
+    int count = football_visible_indices(visible, 150);
+    if (football_selected >= 0 && football_selected < count) {
+      FootballMatch *selected = &football_matches[visible[football_selected]];
+      if (last_job != 1 || strcmp(selected->event_id, football_req_id) ||
+          strcmp(selected->league_code, football_req_league)) {
+        /* The user opened a different match while the previous job was running. */
+        done = false;
+        if (selected->league_code[0] && selected->event_id[0]) {
+          football_start_job(1, selected->league_code, selected->event_id);
+          busy = true;
+        }
+      }
+    }
+  }
   if (done) {
     if (ok) {
       if (last_job == 1) football_read_detail();

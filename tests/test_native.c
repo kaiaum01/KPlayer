@@ -184,7 +184,10 @@ int main(void) {
   save_settings();
   apply_theme(0);
   load_settings();
-  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE && bg.r == 12 && textc.r == 244);
+  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
+  assert(bg.r == 0 && bg.g == 0 && bg.b == 0 && bg.a == 255);
+  assert(panel.r < elevated.r && elevated.r < hairline().r);
+  assert(textc.r == 255 && textc.g == 255 && textc.b == 255);
   const int *theme_options = NULL;
   opt_section = OPT_SEC_THEME;
   assert(opt_current_list(&theme_options) == OPT_ROOT_COUNT);
@@ -486,6 +489,18 @@ int main(void) {
       int w, h, n;
       assert(strstr(file, scenes[i]) && stbi_info(file, &w, &h, &n) && w > h);
     }
+    WeatherState saved_weather = weather_data;
+    bool saved_preview = preview_mode;
+    preview_mode = true;
+    weather_data = (WeatherState){.valid=true, .temp="22", .tmin="15", .tmax="26",
+                                  .humidity=63, .day_count=1, .days={{.rain_prob=35}}};
+    HomePoster daily = {0};
+    home_poster_manual_offset = 1;
+    home_poster_data(&daily);
+    assert(strstr(daily.heading, "15") && strstr(daily.heading, "26"));
+    assert(strstr(daily.subtitle, "63%") && strstr(daily.subtitle, "35%"));
+    weather_data = saved_weather;
+    preview_mode = saved_preview;
     HomePoster p1 = {0}, p2 = {0};
     home_poster_manual_offset = 0;
     home_poster_data(&p1);

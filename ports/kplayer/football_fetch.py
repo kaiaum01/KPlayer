@@ -211,6 +211,34 @@ def fetch_scoreboard():
     atomic_write(".football-cache.tsv", "".join(r[1] for r in all_rows[:150]))
 
 
+def previous_result(data, team_id, event_id, kickoff):
+    """Newest completed match before kickoff, with the selected team's goals first."""
+    if not team_id:
+        return ""
+    candidates = []
+    for group in data.get("lastFiveGames") or []:
+        if str((group.get("team") or {}).get("id")) != team_id:
+            continue
+        for game in group.get("events") or []:
+            stamp = game.get("gameDate") or ""
+            if not stamp or (kickoff and stamp >= kickoff) or str(game.get("id")) == event_id:
+                continue
+            if game.get("gameResult") not in ("W", "L", "D", "T"):
+                continue
+            home, away = str(game.get("homeTeamScore")), str(game.get("awayTeamScore"))
+            if not home.isdigit() or not away.isdigit():
+                continue
+            if str(game.get("awayTeamId")) == team_id:
+                home, away = away, home
+            elif str(game.get("homeTeamId")) != team_id:
+                continue
+            opponent = game.get("opponent") or {}
+            name = text(opponent.get("displayName") or opponent.get("abbreviation"), 32)
+            if name:
+                candidates.append((stamp, f"{home} x {away}  {name}"))
+    return max(candidates, default=("", ""))[1]
+
+
 def fetch_detail(league_code, event_id):
     if not re.fullmatch(r"[a-z0-9._-]{2,40}", league_code) or not re.fullmatch(r"[0-9]{4,16}", event_id):
         raise ValueError("Parâmetros inválidos")
@@ -251,6 +279,10 @@ def fetch_detail(league_code, event_id):
             ]
         )
     ]
+
+    kickoff = header_comp.get("date")
+    lines.append("\t".join(["LAST", previous_result(data, h_id, event_id, kickoff),
+                            previous_result(data, a_id, event_id, kickoff)]))
 
     # Statistics
     bs_teams = (data.get("boxscore") or {}).get("teams") or []

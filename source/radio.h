@@ -900,7 +900,7 @@ static void draw_radio(void) {
   radio_update_art(featured.favicon);
   player_backdrop(radio_art_texture, radio_tint);
   draw_header(tr("RÁDIO ONLINE"));
-  panel_card(player_x, 42, 224, 404, 16);
+  panel_card(player_x, 42, 224, 426, 16);
   bool on_air = playing_radio && active && !paused;
   pulse(center_x, 128, 62, on_air);
   vinyl(center_x, 128, 62, on_air);
@@ -924,17 +924,17 @@ static void draw_radio(void) {
              featured.codec[0] ? featured.codec : "STREAM", featured.bitrate);
     rounded(player_x + 30, 304, 164, 25, 12, mix(elevated, accent, 0.15f));
     centered(technical, player_x + 34, 310, 156, 12, accent);
-    visualizer(player_x + 24, 340, 176, 14, modern ? 16 : 30, on_air);
+    visualizer(player_x + 24, 340, 176, 21, modern ? 16 : 30, on_air);
   } else
     centered(loading ? tr("Buscando estações...")
                      : tr("Nenhuma estação encontrada"),
              player_x + 10, 256, 204, 14, muted);
-  int control_y = 382;
+  int control_y = 395;
   if (modern) {
     for (int i = 0; i < 3; i++) {
       int x = player_x + 12 + i * 68;
       bool primary = i == 1;
-      rounded(x, control_y - 16, 64, 32, 6, primary ? accent : elevated);
+      rounded(x, control_y - 21, 64, 42, 6, primary ? accent : elevated);
       transport_icon(x + 32, control_y,
                      i == 0 ? KP_PREV : i == 2 ? KP_NEXT : on_air ? KP_PAUSE : KP_PLAY,
                      primary ? accent_fg : textc);
@@ -946,7 +946,7 @@ static void draw_radio(void) {
     fill_circle(center_x + 46, control_y, 14, mix(elevated, textc, 0.05f));
     media_ui_skip(center_x + 46, control_y, true);
   }
-  rounded(player_x + 28, 412, 168, 24, 12, elevated);
+  rounded(player_x + 28, 430, 168, 26, 12, elevated);
   const char *play_status = tr("B  Ouvir estação");
   if (radio_retry_waiting) play_status = tr("Reconectando...");
   if (radio_play_is_busy()) play_status = tr("Conectando...");
@@ -954,9 +954,9 @@ static void draw_radio(void) {
     libvlc_state_t state = libvlc_media_player_get_state(player);
     play_status = state == libvlc_Playing ? tr("Transmitindo agora") : tr("Conectando...");
   }
-  centered(play_status, player_x + 32, 417, 160, 11, playing_radio ? accent : muted);
+  centered(play_status, player_x + 32, 436, 160, 12, playing_radio ? accent : muted);
 
-  panel_card(list_x, 42, 372, 404, 16);
+  panel_card(list_x, 42, 372, 426, 16);
   label(tr(radio_filter == 5 ? "Rádio do Usuário" : radio_filter == 6 ? "Favoritas" : "Estações"), list_x + 12, 52, 18, textc, 180);
   rounded(list_x + 192, 49, 168, 22, 9, radio_search_query[0] ? alpha(accent, 42) : elevated);
   char sbadge[72];
@@ -981,9 +981,9 @@ static void draw_radio(void) {
       centered("ports/kplayer/radios_usuario", list_x + 12, 288, 348, 12, muted);
   } else {
     for (int row = 0; row < visible_count && row < 6; row++) {
-      int actual = offset_station + row, y = 112 + row * 54;
+      int actual = offset_station + row, y = 112 + row * 58;
       bool focus = actual == selected_station;
-      card(list_x + 12, y, 348, 48, 10, focus, elevated);
+      card(list_x + 12, y, 348, 52, 10, focus, elevated);
       rounded(list_x + 22, y + 14, 22, 22, 11,
               (playing_radio && !strcmp(current_path, visible[row].url))
                   ? accent

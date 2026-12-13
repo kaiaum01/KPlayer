@@ -459,8 +459,8 @@ static Text *text_texture(const char *s, int size) {
     stbtt_GetCodepointHMetrics(size >= 17 ? &boldfont : &font, c, &a, &b);
     pen += a * scale;
   }
-  /* Subtle horizontal ink thickening + LUT density boost (stronger at small sizes). */
-  float spread = size < 17 ? 0.48f : 0.34f;
+  /* Keep small controls and captions at the regular font weight. */
+  float spread = size < 17 ? 0.0f : 0.34f;
   for (int y = 0; y < t->h; y++) {
     for (int x = 0; x < t->w; x++) {
       size_t idx = (size_t)y * (size_t)t->w + (size_t)x;
@@ -470,7 +470,7 @@ static Text *text_texture(const char *s, int size) {
       if (x + 1 < t->w && alpha_buf[idx + 1] > neigh) neigh = alpha_buf[idx + 1];
       int combined = (int)((float)base_a + (float)neigh * spread * (1.0f - (float)base_a / 255.0f));
       if (combined > 255) combined = 255;
-      unsigned char out_a = kp_font_alpha_lut[combined];
+      unsigned char out_a = size < 17 ? (unsigned char)base_a : kp_font_alpha_lut[combined];
       size_t n = idx * 4;
       pixels[n] = pixels[n + 1] = pixels[n + 2] = 255;
       pixels[n + 3] = out_a;
@@ -1403,7 +1403,7 @@ static const KpTheme themes[] = {
   {"Meia-noite Neon",  {11,11,26,255},   {19,19,42,255},   {31,31,66,255},   {242,248,255,255}, {166,178,214,255}, {45,212,191,255},  {122,134,172,255}, KP_STYLE_ORIGINAL, {11,11,26,255}},
   {"Retrô Game Boy",   {155,188,15,255}, {139,172,15,255}, {122,156,16,255}, {15,56,15,255},    {40,86,36,255},    {15,56,15,255},    {48,98,48,255},    KP_STYLE_ORIGINAL, {155,188,15,255}},
   {"Oceano Profundo",  {7,19,32,255},    {12,31,52,255},   {20,46,74,255},   {240,249,255,255}, {158,192,220,255}, {56,189,248,255},  {114,150,180,255}, KP_STYLE_ORIGINAL, {7,19,32,255}},
-  {"Console Blade",    {12,14,19,255},   {21,25,34,255},   {28,33,45,255},   {244,246,250,255}, {143,153,173,255}, {29,185,84,255},   {100,110,130,255}, KP_STYLE_BLADE,    {5,17,9,255}},
+  {"Console Blade",    {0,0,0,255},      {8,8,8,255},      {23,23,23,255},   {255,255,255,255}, {186,186,186,255}, {29,185,84,255},   {143,143,143,255}, KP_STYLE_BLADE,    {0,0,0,255}},
   {"Hi-Fi Deck",       {19,18,16,255},   {28,26,23,255},   {37,34,30,255},   {245,239,228,255}, {163,154,140,255}, {245,158,11,255},  {122,113,100,255}, KP_STYLE_HIFI,     {20,13,2,255}},
   {"Editorial Claro",  {243,241,235,255},{255,255,255,255},{233,229,220,255},{18,21,28,255},    {91,98,112,255},   {37,99,235,255},   {120,128,142,255}, KP_STYLE_EDITORIAL,{255,255,255,255}},
   {"Cinema Glass",     {8,8,12,255},     {20,20,28,255},   {32,32,44,255},   {248,247,250,255}, {167,163,180,255}, {225,29,72,255},   {120,116,136,255}, KP_STYLE_CINEMA,   {255,255,255,255}}
@@ -1537,23 +1537,38 @@ static void home_poster_data(HomePoster *poster) {
     const char *heading;
     const char *subtitle;
   } promos[] = {
-      {"PODCASTS", "Ouça seus episódios favoritos", "Player completo com progresso e saltos de ±10s"},
-      {"IPTV • SAIMO TV", "Canais brasileiros em destaque", "Saimo TV agora em primeiro com guia EPG ao vivo"},
-      {"PLACAR DA BOLA", "Resultados e jogos ao vivo", "Acompanhe partidas em tempo real direto no R36S"},
+      {"MÚSICAS", "Sua biblioteca", "Álbuns, letras e favoritos"},
+      {"VÍDEOS", "Sessão de cinema", "Assista aos vídeos do cartão"},
+      {"RÁDIO ONLINE", "Sintonize ao vivo", "Busque estações e salve as favoritas"},
+      {"IPTV", "Canais ao vivo", "Saimo TV e IPTV-Org"},
+      {"NOTÍCIAS", "Manchetes do dia", "Confira as últimas notícias"},
+      {"CASA SMART", "Controle sua casa", "Luzes e tomadas Tuya"},
+      {"ARQUIVOS", "Explore o cartão", "Abra pastas e extraia arquivos"},
+      {"CLIMA", "Previsão do tempo", "Veja os próximos dias na sua cidade"},
+      {"WI-FI", "Transfira arquivos", "Acesse o cartão pelo navegador"},
+      {"OPÇÕES", "Personalize o K Player", "Ajuste o som e a reprodução"},
+      {"PODCASTS", "Seus podcasts", "Escolha um programa e ouça os episódios"},
+      {"PLACAR DA BOLA", "Futebol ao vivo", "Veja o último resultado de cada time"},
   };
+  _Static_assert(sizeof(promos) / sizeof(promos[0]) == HOME_BLADE_COUNT, "One banner per app");
   const int promo_count = (int)(sizeof(promos) / sizeof(promos[0]));
   int headlines = !news_stale && !preview_mode ? news_count : 0;
   if (headlines > 4) headlines = 4;
-  int total_slides = 1 + promo_count + headlines;
+  pthread_mutex_lock(&weather_mutex);
+  WeatherState today = weather_data;
+  pthread_mutex_unlock(&weather_mutex);
+  int promos_start = have_weather && today.valid ? 2 : 1;
+  int total_slides = promos_start + promo_count + headlines;
   home_poster_slide_count = total_slides;
-  int auto_step = (int)((ticks - entered_at) / rotation_ms);
+  int auto_step = preview_mode ? 0 : (int)((ticks - entered_at) / rotation_ms);
   poster->slide = (auto_step + home_poster_manual_offset) % total_slides;
+  /* Alternate headlines with app banners while headlines are available. */
+  int slot = poster->slide - promos_start;
+  int article_index = slot >= 0 && slot < 2 * headlines && slot % 2 ? slot / 2 : -1;
   const char *path = "sprites/banner.jpg";
-  if (!poster->slide) {
-    pthread_mutex_lock(&weather_mutex);
-    int code = have_weather ? weather_data.code : -1;
-    bool day = have_weather ? weather_data.is_day : local.tm_hour >= 6 && local.tm_hour < 19;
-    pthread_mutex_unlock(&weather_mutex);
+  if (poster->slide < promos_start) {
+    int code = have_weather ? today.code : -1;
+    bool day = have_weather ? today.is_day : local.tm_hour >= 6 && local.tm_hour < 19;
     path = weather_banner(code, day, local.tm_hour);
   }
   kp_load_banner(path);
@@ -1566,13 +1581,22 @@ static void home_poster_data(HomePoster *poster) {
     snprintf(poster->heading, sizeof(poster->heading), "%s", greeting);
     if (have_weather) snprintf(poster->subtitle, sizeof(poster->subtitle), "%s", weather_sub);
     else snprintf(poster->subtitle, sizeof(poster->subtitle), "%s %s", tr("Seu som."), tr("Sua tela."));
-  } else if (poster->slide <= promo_count) {
-    int p = poster->slide - 1;
+  } else if (poster->slide < promos_start) {
+    snprintf(poster->tag, sizeof(poster->tag), "CLIMA HOJE • %.63s", today.city.name);
+    snprintf(poster->heading, sizeof(poster->heading), "Mín %.15s°   Máx %.15s°", today.tmin, today.tmax);
+    if (today.day_count)
+      snprintf(poster->subtitle, sizeof(poster->subtitle), "Umidade %d%%  •  Chuva %d%%",
+               today.humidity, today.days[0].rain_prob);
+    else
+      snprintf(poster->subtitle, sizeof(poster->subtitle), "Umidade %d%%  •  Vento %.15s km/h",
+               today.humidity, today.wind);
+  } else if (article_index < 0) {
+    int p = slot < 2 * headlines ? slot / 2 : slot - headlines;
     snprintf(poster->tag, sizeof(poster->tag), "%s", promos[p].tag);
     snprintf(poster->heading, sizeof(poster->heading), "%s", tr(promos[p].heading));
     snprintf(poster->subtitle, sizeof(poster->subtitle), "%s", tr(promos[p].subtitle));
   } else {
-    const NewsArticle *article = &news_articles[poster->slide - 1 - promo_count];
+    const NewsArticle *article = &news_articles[article_index];
     news_tex_frame_budget = 1;
     NewsTexSlot *thumb = news_get_thumb(article->image_path);
     if (thumb) {

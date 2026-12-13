@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.0.8 — Console Blade em preto AMOLED
+
+- Console Blade com fundo e barra superior em preto puro, texto branco e seleção em verde. A cor das capas fica mais discreta nos players.
+- Ícones no menu inicial e fonte regular nos botões pequenos e nas legendas.
+- Mais espaço para a capa, o visualizador e os controles de música e rádio. Capa maior nos podcasts.
+- Novo banner de clima com mínima, máxima, umidade e chance de chuva quando há previsão.
+- Placar da Bola mostra o resultado anterior de cada time nos detalhes da partida quando há histórico.
+
 ## v3.0.7 — Capas e clima
 
 - Fundo liso no Console Blade e sem linhas no HiFi Deck.
