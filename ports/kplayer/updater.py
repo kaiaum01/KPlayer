@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-CURRENT_FALLBACK = "3.1.3"
+CURRENT_FALLBACK = "3.1.4"
 UA = f"KPlayer-Updater/{CURRENT_FALLBACK}"
 ALLOWED_HOSTS = {
     "raw.githubusercontent.com",
@@ -84,6 +84,7 @@ EXECUTABLE_NAMES = {
     "7zzs",
     "yt-dlp",
     "qjs",
+    "kp-ffmpeg",
     "updater.py",
 }
 

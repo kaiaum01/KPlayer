@@ -4,12 +4,14 @@ Abra **YouTube** na tela inicial do Console Blade ou em **Opções → YouTube**
 
 | Controle | Função |
 | --- | --- |
-| ← e → | Trocar entre Início, Buscar e Biblioteca |
-| ↑ e ↓ | Selecionar o item |
+| L1 e R1 no catálogo | Trocar entre Início, Buscar e Biblioteca |
+| Direcional | Selecionar cartões e subir até os controles |
 | X | Alternar Música e Vídeo ou trocar símbolos no teclado |
 | Y | Atualizar o início, editar a busca ou abrir a conta na biblioteca |
 | B e A | Confirmar e voltar, conforme a opção Trocar A e B |
-| L1 e R1 | Faixa anterior e próxima na fila atual |
+| L1 e R1 no player | Faixa anterior e próxima na fila atual |
+
+O player usa o FFmpeg incluído no pacote e a saída SDL2 a 24 quadros por segundo. Velocidade, legendas e seleção de faixa de áudio dependem do VLC e não estão disponíveis neste modo.
 
 Na busca, digite um nome ou um link do YouTube e pressione **Y**. Na Biblioteca, os recentes ficam no cartão. Para limpar o histórico, feche o app e remova apenas `ports/kplayer/.youtube-recent.tsv`.
 
@@ -22,4 +24,4 @@ Na busca, digite um nome ou um link do YouTube e pressione **Y**. Na Biblioteca,
 
 ## English
 
-Open **Options → YouTube**. Left and right switch between Home, Search and Library. X toggles music/video, Y searches or opens account pairing in Library. Public playback works without PilasTube and requires compatible public streams. For optional QR pairing put the HTTPS origin of your trusted K Player Web server in `ports/kplayer/youtube-server.txt`. Configure the Google device credentials on the server only. Use START on the liked tracks or playlists screen to sign out.
+Open **Options → YouTube**. L1 and R1 switch between Home, Search and Library. X toggles music/video, Y searches or opens account pairing in Library. Public playback works without PilasTube and requires compatible public streams. For optional QR pairing put the HTTPS origin of your trusted K Player Web server in `ports/kplayer/youtube-server.txt`. Configure the Google device credentials on the server only. Use START on the liked tracks or playlists screen to sign out.

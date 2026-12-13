@@ -1,6 +1,6 @@
-# K Player 3.1.3 para R36S — YouTube
+# K Player 3.1.4 — YouTube para R36S
 
-- YouTube nativo no R36S com Início, Buscar e Biblioteca. Acesse pelo menu principal ou por Opções → YouTube.
-- Use ← e → para trocar de aba, X para alternar música e vídeo e Y para buscar. O histórico de reprodução fica no console.
-- O pacote inclui yt-dlp, QuickJS e decodificadores H.264 e AAC. Não requer PilasTube.
-- Para usar QR, curtidas, playlists e inscrições, configure o endereço HTTPS do seu servidor K Player Web em ports/kplayer/youtube-server.txt. A busca pública funciona sem conta.
+- Novo player do YouTube com FFmpeg integrado. O K Player cuida do áudio e da imagem na mesma janela SDL2, sem abrir o PilasTube.
+- Página inspirada no K Player Web com cartões de três colunas, miniaturas, pesquisa, Tocar tudo e reprodução aleatória.
+- L1 e R1 trocam as abas. X alterna música e vídeo. Y abre a busca ou a conta. Suba com o direcional para acessar os botões da tela.
+- O player também tenta abrir vídeos locais compatíveis no FFmpeg quando o VLC retorna erro.

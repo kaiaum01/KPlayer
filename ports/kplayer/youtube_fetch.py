@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-USER_AGENT = "KPlayer/3.1.3 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.1.4 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -144,8 +144,19 @@ def ytdlp(*options):
     env = os.environ.copy()
     for key in ("LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONHOME", "PYTHONPATH"):
         env.pop(key, None)
-    proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=65, check=True, env=env)
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=90, check=True, env=env)
+    except subprocess.CalledProcessError as exc:
+        message = (exc.stderr or "").lower()
+        category = next((key for key in ("requested format", "sign in", "certificate",
+                         "permission denied", "failed to extract", "no space", "javascript",
+                         "http error", "timed out", "unavailable") if key in message), "resolver")
+        print("YouTube: yt-dlp", exc.returncode, category, file=sys.stderr)
+        raise
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print("YouTube: yt-dlp", type(exc).__name__, file=sys.stderr)
+        raise
     return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
 
 
@@ -401,7 +412,7 @@ def _safe_send_error(handler, code):
         handler.close_connection = True
 
 
-def serve_media(url, headers, out_path):
+def serve_media(url, headers, out_path, duration=0):
     # The standalone VLC build lacks TLS. Proxy one resolved stream locally,
     # including byte ranges for seeking. No URLs are accepted from clients.
     parsed = urllib.parse.urlparse(url or "")
@@ -450,6 +461,7 @@ def serve_media(url, headers, out_path):
                     if self.command == "GET":
                         shutil.copyfileobj(resp, self.wfile, 65536)
             except urllib.error.HTTPError as err:
+                print("YouTube: upstream HTTP", err.code, file=sys.stderr)
                 _safe_send_error(self, err.code)
             except OSError:
                 self.close_connection = True
@@ -469,7 +481,7 @@ def serve_media(url, headers, out_path):
     parent = os.getppid()
     with LocalRelayServer(("127.0.0.1", 0), Stream) as server:
         server.timeout = 0.5
-        write_atomic(out_path, "http://127.0.0.1:%d%s\n" % (server.server_port, endpoint))
+        write_atomic(out_path, "http://127.0.0.1:%d%s\n%d\n" % (server.server_port, endpoint, int(duration * 1000)))
         while not stop_flag and os.getppid() == parent and parent != 1:
             try:
                 server.handle_request()
@@ -497,7 +509,7 @@ def resolve_stream(video_id, kind, out_path):
     items = ytdlp("--no-playlist", "-j", "-f", fmt, "--", "https://www.youtube.com/watch?v=" + video_id)
     if not items or not isinstance(items[0], dict) or not items[0].get("url"):
         return 1
-    return serve_media(items[0]["url"], items[0].get("http_headers", {}), out_path)
+    return serve_media(items[0]["url"], items[0].get("http_headers", {}), out_path, float(items[0].get("duration") or 0))
 
 
 def fetch_thumb(video_id: str, out_path: str) -> int:
@@ -529,8 +541,14 @@ def main() -> int:
     parser.add_argument("--search")
     parser.add_argument("--account", choices=["login", "logout", "library"])
     parser.add_argument("--group")
+    parser.add_argument("--cards")
     args = parser.parse_args()
 
+    if args.cards:
+        ids = [item for item in args.cards.split(",")[:6] if VIDEO_ID_RE.fullmatch(item)]
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            list(pool.map(lambda i: fetch_thumb(i, ".youtube-card-" + i + ".jpg"), ids))
+        return 0
     if args.search:
         return search(args.search, args.kind, args.out)
     if args.account:

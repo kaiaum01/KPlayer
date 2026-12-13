@@ -47,11 +47,13 @@ static uint64_t favorites[2048];
 static int favorite_count = 0;
 static long long preview_now = 35000, preview_duration = 195000;
 static long long now_ms(void) {
+  if (yd.active) return yd_clock();
   return preview_mode        ? preview_now
          : (active && player) ? libvlc_media_player_get_time(player)
                               : 0;
 }
 static long long duration_ms(void) {
+  if (yd.active) return yd.duration;
   return preview_mode        ? preview_duration
          : (active && player) ? libvlc_media_player_get_length(player)
                               : 0;

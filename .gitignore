@@ -39,3 +39,5 @@ __pycache__/
 
 /ports/kplayer/yt-dlp
 /ports/kplayer/qjs
+/ports/kplayer/kp-ffmpeg
+/ports/kplayer/.youtube-*

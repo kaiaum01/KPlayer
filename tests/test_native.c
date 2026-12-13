@@ -1,3 +1,4 @@
+#define KP_FFMPEG "../../output/test-ffmpeg"
 #define main kplayer_application_main
 #include "../source/kplayer.c"
 #undef main
@@ -325,6 +326,34 @@ int main(void) {
   renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
   assert(renderer);
   assert(load_font());
+  if (getenv("KP_TEST_DECODE")) {
+    const char *input = getenv("KP_TEST_DECODE");
+    for (int music = 0; music <= 1; music++) {
+      assert(yd_start(input, music, music ? 500 : 0, 2000));
+      for (int i = 0; i < 1200 && yd.samples < 4096; i++) SDL_Delay(10);
+      assert(yd.samples >= 4096);
+      yd_pause(true);
+      SDL_Delay(50);
+      long long t = yd_clock();
+      SDL_Delay(80);
+      assert(t == yd_clock());
+      yd_pause(false);
+      libvlc_state_t state = libvlc_Playing;
+      for (int i = 0; i < 1500 && state == libvlc_Playing; i++) {
+        SDL_Delay(10);
+        state = yd_state();
+      }
+      assert(state == libvlc_Ended && yd.samples > 50000);
+      if (!music) {
+        assert(yd.frames >= 40 && video.ready);
+        refresh_video_texture();
+        assert(video_texture && texture_w == 512 && texture_h == 288);
+        SDL_DestroyTexture(video_texture);
+        video_texture = NULL;
+      } else assert(!yd.frames);
+      yd_close();
+    }
+  }
   snprintf(radio_current_station.url, sizeof(radio_current_station.url), "%s", "http://example.invalid/stream");
   radio_cancel_retries();
   for (int i = 1; i <= 3; i++) {
@@ -526,7 +555,7 @@ int main(void) {
     preview_mode = true;
     youtube_open(3);
     draw_youtube();
-    youtube_key(SDLK_RIGHT, false);
+    youtube_key(SDLK_e, false);
     assert(yt_tab == YT_SEARCH);
     youtube_key(SDLK_m, false);
     yt_edit();
@@ -535,8 +564,14 @@ int main(void) {
     draw_youtube();
     youtube_key(SDLK_BACKSPACE, false);
     youtube_key(SDLK_BACKSPACE, false);
-    youtube_key(SDLK_RIGHT, false);
+    youtube_key(SDLK_e, false);
     assert(yt_tab == YT_LIBRARY);
+    youtube_count = 5;
+    youtube_key(SDLK_RIGHT, false);
+    youtube_key(SDLK_DOWN, false);
+    assert(youtube_selection == 4);
+    youtube_key(SDLK_UP, false);
+    assert(youtube_selection == 1);
     draw_youtube();
     youtube_key(SDLK_BACKSPACE, false);
     assert(mode == 3);

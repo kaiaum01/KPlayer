@@ -41,3 +41,5 @@ The miniplayer uses its MP3, FLAC and WAV decoders and sample conversion.
 - [yt-dlp 2026.12.12](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12), official ARM64 Linux executable. The standalone bundle includes GPLv3+ components. [Source and build instructions](https://github.com/yt-dlp/yt-dlp/tree/2026.12.12).
 - [QuickJS-NG v0.18.0](https://github.com/quickjs-ng/quickjs/tree/v0.18.0), MIT.
 - [FFmpeg 6.1.4 source](https://ffmpeg.org/releases/ffmpeg-6.1.4.tar.xz), LGPL 2.1 or later. Rebuild and relink the VLC plugins with tools/build_libvlc_arm64.sh using the included patch. No GPL-only FFmpeg options enabled.
+
+The standalone kp-ffmpeg executable is built from the same FFmpeg 6.1.4 source under LGPL 2.1 or later using tools/build_yt_ffmpeg.sh.
