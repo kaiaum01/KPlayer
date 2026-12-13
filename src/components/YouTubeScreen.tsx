@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Clock3,
@@ -26,7 +26,6 @@ import {
   fetchYtAuthStatus,
   fetchYtHome,
   fetchYtLibrary,
-  fetchYtOEmbed,
   fetchYtPlaylistTracks,
   logoutYtAccount,
   searchYtTracks,
@@ -41,7 +40,6 @@ import type {
   YtTab,
   YtTrack,
 } from '../youtube/types';
-import { parseYouTubeInput } from '../youtube/urlParser';
 
 const RECENT_STORAGE_KEY = 'kplayer_ytmusic_recent_v1';
 const MAX_RECENT_TRACKS = 16;
@@ -112,17 +110,13 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
   const [homeError, setHomeError] = useState<string | null>(null);
   const [homeReloadTick, setHomeReloadTick] = useState(0);
 
-  // Quick URL / ID launcher
-  const [linkInput, setLinkInput] = useState('');
-  const [linkError, setLinkError] = useState<string | null>(null);
-  const [linkLoading, setLinkLoading] = useState(false);
-
-  // Search state
+  // Search state (searches real YouTube catalog by song/artist/video name)
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMode, setSearchMode] = useState<YtSearchMode>('music');
   const [searchResults, setSearchResults] = useState<YtTrack[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
 
   // Library state
   const [playlists, setPlaylists] = useState<YtPlaylist[]>([]);
@@ -275,76 +269,19 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     [notify, sessionToken]
   );
 
-  const handleLinkSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = linkInput.trim();
-    const parsed = parseYouTubeInput(raw);
-    if (!parsed.videoId && !parsed.playlistId) {
-      setLinkError(tr('Use um link ou ID válido do YouTube.', language));
-      return;
-    }
-    setLinkError(null);
-    setLinkLoading(true);
+  const runSearch = useCallback(
+    async (rawQuery: string, targetMode: YtSearchMode) => {
+      const q = rawQuery.trim();
+      if (!q) return;
 
-    const isMusicUrl = raw.toLowerCase().includes('music.youtube.com');
-    const playAsMusic = isMusicUrl || homeMode === 'music';
-
-    if (parsed.playlistId && !parsed.videoId) {
-      const res = await fetchYtPlaylistTracks(parsed.playlistId, sessionToken);
-      setLinkLoading(false);
-      if (res.error || !res.tracks.length) {
-        setLinkError(
-          res.error ||
-            tr('Conecte sua conta Google ou configure YOUTUBE_API_KEY para abrir playlists por link.', language)
-        );
-        return;
-      }
-      setLinkInput('');
-      launchMusic(res.tracks, 0);
-      return;
-    }
-
-    if (parsed.videoId) {
-      const track = await fetchYtOEmbed(parsed.videoId);
-      setLinkLoading(false);
-      setLinkInput('');
-      if (playAsMusic) launchMusic([track], 0);
-      else launchVideo(track);
-    }
-  };
-
-  const allLocalCatalog = useMemo(() => {
-    const map = new Map<string, YtTrack>();
-    for (const t of [...homeMusic, ...homeVideos, ...recentTracks, ...likedTracks]) {
-      if (!map.has(t.id)) map.set(t.id, t);
-    }
-    return Array.from(map.values());
-  }, [homeMusic, homeVideos, recentTracks, likedTracks]);
-
-  const handleSearchSubmit = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const q = searchQuery.trim();
-    if (!q) return;
-
-    const parsed = parseYouTubeInput(q);
-    if (parsed.videoId) {
-      setSearchLoading(true);
-      const track = await fetchYtOEmbed(parsed.videoId);
-      setSearchLoading(false);
-      if (searchMode === 'music') launchMusic([track], 0);
-      else launchVideo(track);
-      return;
-    }
-
-    // If user is authenticated or YOUTUBE_API_KEY is configured, search full YouTube API
-    if (authStatus.searchConfigured) {
       searchAbortRef.current?.abort();
       const controller = new AbortController();
       searchAbortRef.current = controller;
 
       setSearchLoading(true);
       setSearchError(null);
-      const res = await searchYtTracks(q, searchMode, sessionToken, controller.signal);
+      setHasSearched(true);
+      const res = await searchYtTracks(q, targetMode, sessionToken, controller.signal);
       if (controller.signal.aborted) return;
       setSearchLoading(false);
       if (res.error) {
@@ -353,20 +290,25 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
         return;
       }
       setSearchResults(res.tracks);
-      return;
-    }
+      if (res.tracks.length === 0) {
+        setSearchError(tr('Nenhum resultado encontrado para essa busca.', language));
+      }
+    },
+    [language, sessionToken]
+  );
 
-    // Without login/API key: filter real videos already loaded in the public home feeds
-    const needle = q.toLowerCase();
-    const filtered = allLocalCatalog.filter(
-      (t) => t.title.toLowerCase().includes(needle) || t.artist.toLowerCase().includes(needle)
-    );
-    setSearchResults(filtered);
-    setSearchError(
-      filtered.length === 0
-        ? tr('Nenhum vídeo correspondente na lista inicial. Cole um link do YouTube ou entre com QR Code para buscar em todo o catálogo.', language)
-        : null
-    );
+  const handleHomeSearchSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
+    setSearchMode(homeMode);
+    setTab('search');
+    await runSearch(q, homeMode);
+  };
+
+  const handleSearchSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    await runSearch(searchQuery, searchMode);
   };
 
   const goBack = useCallback(() => {
@@ -657,17 +599,17 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                   </button>
                 </div>
 
-                <form className="flex-1 flex gap-2 min-w-0" onSubmit={(e) => void handleLinkSubmit(e)}>
+                <form className="flex-1 flex gap-2 min-w-0" onSubmit={(e) => void handleHomeSearchSubmit(e)}>
                   <input
-                    value={linkInput}
-                    maxLength={2048}
-                    aria-label={tr('Link ou ID do vídeo', language)}
-                    placeholder={tr('Cole um link do YouTube ou music.youtube.com...', language)}
+                    value={searchQuery}
+                    maxLength={140}
+                    aria-label={tr('Buscar música, artista ou vídeo', language)}
+                    placeholder={tr('Buscar música, artista ou vídeo...', language)}
                     onChange={(e) => {
-                      setLinkInput(e.target.value);
-                      setLinkError(null);
+                      setSearchQuery(e.target.value);
+                      setSearchError(null);
                     }}
-                    className="min-w-0 flex-1 min-h-[42px] rounded-xl px-3 text-xs outline-none"
+                    className="min-w-0 flex-1 min-h-[42px] rounded-xl px-3.5 text-xs outline-none"
                     style={{
                       backgroundColor: theme.panel,
                       color: theme.text,
@@ -676,20 +618,15 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                   />
                   <button
                     type="submit"
-                    disabled={!linkInput.trim() || linkLoading}
+                    disabled={!searchQuery.trim() || searchLoading}
                     className="min-h-[42px] px-4 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
                     style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
                   >
-                    {linkLoading ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
-                    <span>{tr('Tocar', language)}</span>
+                    {searchLoading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
+                    <span>{tr('Buscar', language)}</span>
                   </button>
                 </form>
               </div>
-              {linkError && (
-                <p role="alert" className="text-xs text-rose-400 -mt-2">
-                  {linkError}
-                </p>
-              )}
 
               {/* Primary Live Feed Grid */}
               <section className="flex flex-col gap-2.5">
@@ -778,8 +715,12 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                 <div className="flex-1 flex gap-2">
                   <input
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder={tr('Buscar músicas, artistas ou colar link...', language)}
+                    maxLength={140}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setSearchError(null);
+                    }}
+                    placeholder={tr('Buscar música, artista ou vídeo...', language)}
                     aria-label={tr('Buscar', language)}
                     className="min-w-0 flex-1 min-h-[42px] rounded-xl px-3.5 text-sm outline-none"
                     style={{
@@ -805,7 +746,10 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                 >
                   <button
                     type="button"
-                    onClick={() => setSearchMode('music')}
+                    onClick={() => {
+                      setSearchMode('music');
+                      if (searchQuery.trim() && hasSearched) void runSearch(searchQuery, 'music');
+                    }}
                     className="min-h-[32px] px-3 rounded-lg inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"
                     style={
                       searchMode === 'music'
@@ -818,7 +762,10 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSearchMode('video')}
+                    onClick={() => {
+                      setSearchMode('video');
+                      if (searchQuery.trim() && hasSearched) void runSearch(searchQuery, 'video');
+                    }}
                     className="min-h-[32px] px-3 rounded-lg inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"
                     style={
                       searchMode === 'video'
@@ -832,25 +779,20 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                 </div>
               </form>
 
-              {searchError && (
+              {searchLoading && (
+                <div className="py-12 flex justify-center">
+                  <Loader2 size={26} className="animate-spin" style={{ color: theme.accent }} />
+                </div>
+              )}
+
+              {!searchLoading && searchError && (
                 <div
-                  className="rounded-xl p-4 flex flex-col gap-2 text-xs"
+                  className="rounded-xl p-4 text-xs"
                   style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
                 >
                   <p role="alert" style={{ color: theme.text }}>
                     {searchError}
                   </p>
-                  {!authStatus.connected && (
-                    <button
-                      type="button"
-                      onClick={() => setQrOpen(true)}
-                      className="w-fit min-h-[36px] px-3 rounded-lg inline-flex items-center gap-1.5 font-bold cursor-pointer"
-                      style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
-                    >
-                      <QrCode size={14} />
-                      {tr('Entrar com QR', language)}
-                    </button>
-                  )}
                 </div>
               )}
 
@@ -875,9 +817,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
 
               {!searchLoading && !searchError && searchResults.length === 0 && (
                 <div className="py-12 text-center text-xs" style={{ color: theme.muted }}>
-                  {authStatus.searchConfigured
-                    ? tr('Digite o nome de uma música, banda ou álbum para buscar.', language)
-                    : tr('Sem login, você pode filtrar os vídeos da tela inicial ou colar qualquer link do YouTube acima.', language)}
+                  {tr('Digite o nome de uma música, artista ou vídeo para pesquisar.', language)}
                 </div>
               )}
             </div>

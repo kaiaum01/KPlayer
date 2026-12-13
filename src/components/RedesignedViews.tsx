@@ -19,8 +19,13 @@ import {
   SkipBack,
   SkipForward,
   Heart,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  GripVertical,
   Repeat,
   Repeat1,
+  RotateCcw,
   Shuffle,
 } from 'lucide-react';
 import type { KpTheme } from '../themes';
@@ -210,6 +215,13 @@ interface RedesignedHomeProps {
   weatherData: WeatherData | null;
   weatherMoodSeed: number;
   toast: string | null;
+  tileOrder?: number[];
+  editLayoutMode?: boolean;
+  grabbedSlot?: number | null;
+  onToggleGrabSlot?: (slot: number) => void;
+  onMoveTile?: (fromSlot: number, toSlot: number) => void;
+  onResetTileOrder?: () => void;
+  onExitEditLayout?: () => void;
 }
 
 export function RedesignedHomeView({
@@ -232,23 +244,43 @@ export function RedesignedHomeView({
   weatherData,
   weatherMoodSeed,
   toast,
+  tileOrder,
+  editLayoutMode = false,
+  grabbedSlot = null,
+  onToggleGrabSlot,
+  onMoveTile,
+  onResetTileOrder,
+  onExitEditLayout,
 }: RedesignedHomeProps) {
   const blade = theme.uiStyle === 'blade';
-  const apps = getRedesignedHubApps(language, weatherData?.current.temp ?? null);
+  const baseApps = getRedesignedHubApps(language, weatherData?.current.temp ?? null);
   if (blade) {
-    apps.splice(BLADE_PODCAST_INDEX, 0, {
+    baseApps.splice(BLADE_PODCAST_INDEX, 0, {
       id: 'podcast', name: 'Podcasts', sub: tr('Episódios', language),
       icon: 'podcast',
     });
-    apps.push({ id: 'football', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
-    apps.push({ id: 'youtube', name: 'YouTube Music', sub: tr('QR Google · Playlists', language), icon: 'youtube' });
+    baseApps.push({ id: 'football', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
+    baseApps.push({ id: 'youtube', name: 'YouTube Music', sub: tr('Músicas · Vídeos', language), icon: 'youtube' });
   }
+  const orderedSlots = React.useMemo(() => {
+    const count = baseApps.length;
+    if (blade && tileOrder && tileOrder.length === count) {
+      const seen = new Set(tileOrder);
+      if (seen.size === count && tileOrder.every((n) => n >= 0 && n < count)) {
+        return tileOrder;
+      }
+    }
+    return Array.from({ length: count }, (_, idx) => idx);
+  }, [blade, baseApps.length, tileOrder]);
+  const apps = orderedSlots.map((canonicalIdx) => ({ ...baseApps[canonicalIdx], canonicalIdx }));
   const safeFocus = ((dashFocus % apps.length) + apps.length) % apps.length;
   const pageSize = blade ? BLADE_PAGE_SIZE : apps.length;
   const page = Math.floor(safeFocus / pageSize);
   const pageCount = Math.ceil(apps.length / pageSize);
   const swipeStart = React.useRef<{ x: number; y: number } | null>(null);
   const wheelChangedAt = React.useRef(0);
+  const [dragFromSlot, setDragFromSlot] = React.useState<number | null>(null);
+  const [dragOverSlot, setDragOverSlot] = React.useState<number | null>(null);
   const [online, setOnline] = React.useState(() => navigator.onLine);
   const [headlines, setHeadlines] = React.useState<NewsArticle[]>([]);
   const [posterStep, setPosterStep] = React.useState(0);
@@ -613,6 +645,68 @@ export function RedesignedHomeView({
           )}
         </div>
 
+        {blade && editLayoutMode && (
+          <div
+            style={{
+              backgroundColor: theme.panel,
+              border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
+              borderRadius: Math.max(8, r - 2),
+            }}
+            className="shrink-0 flex items-center justify-between gap-2 px-3 py-1.5"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <GripVertical size={14} style={{ color: theme.accent }} className="shrink-0" />
+              <span style={{ color: theme.text }} className="text-[11px] font-semibold truncate">
+                {tr('Organizar blocos · Banner e miniplayer fixos', language)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {pageCount > 1 && (
+                <div className="inline-flex items-center gap-0.5 mr-1">
+                  <button
+                    type="button"
+                    onClick={() => changePage(-1)}
+                    disabled={page === 0}
+                    aria-label={tr('Página anterior', language)}
+                    style={{ backgroundColor: theme.elevated, color: theme.text }}
+                    className="h-7 w-7 rounded-md grid place-items-center cursor-pointer disabled:opacity-40"
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => changePage(1)}
+                    disabled={page >= pageCount - 1}
+                    aria-label={tr('Próxima página', language)}
+                    style={{ backgroundColor: theme.elevated, color: theme.text }}
+                    className="h-7 w-7 rounded-md grid place-items-center cursor-pointer disabled:opacity-40"
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={onResetTileOrder}
+                style={{ backgroundColor: theme.elevated, color: theme.text }}
+                className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
+              >
+                <RotateCcw size={12} />
+                {tr('Restaurar', language)}
+              </button>
+              <button
+                type="button"
+                onClick={onExitEditLayout}
+                style={{ backgroundColor: theme.accent, color: accentFg }}
+                className="h-7 px-2.5 rounded-md inline-flex items-center gap-1 text-[11px] font-bold cursor-pointer"
+              >
+                <Check size={13} />
+                {tr('Concluir', language)}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div
           className={blade ? 'w-full flex-1 min-h-0 overflow-hidden touch-pan-x' : 'flex-1 min-h-0 flex'}
           onWheel={blade ? (event) => {
@@ -622,12 +716,12 @@ export function RedesignedHomeView({
             wheelChangedAt.current = now;
             changePage(event.deltaY > 0 ? 1 : -1);
           } : undefined}
-          onTouchStart={blade ? (event) => {
+          onTouchStart={blade && !editLayoutMode ? (event) => {
             const touch = event.touches[0];
             swipeStart.current = { x: touch.clientX, y: touch.clientY };
           } : undefined}
           onTouchCancel={blade ? () => { swipeStart.current = null; } : undefined}
-          onTouchEnd={blade ? (event) => {
+          onTouchEnd={blade && !editLayoutMode ? (event) => {
             const start = swipeStart.current;
             swipeStart.current = null;
             if (!start) return;
@@ -644,16 +738,78 @@ export function RedesignedHomeView({
           {apps.slice(p * pageSize, (p + 1) * pageSize).map((app, position) => {
             const i = p * pageSize + position;
             const focused = i === safeFocus;
-            const fg = focused ? accentFg : theme.text;
-            const subFg = focused ? rgbToRgba(accentFg, 0.78) : theme.muted;
+            const isEditing = blade && editLayoutMode;
+            const isGrabbed = isEditing && (grabbedSlot === i || dragFromSlot === i);
+            const isDropTarget = isEditing && dragOverSlot === i && dragFromSlot !== null && dragFromSlot !== i;
+            const fg = focused && !isEditing ? accentFg : isGrabbed ? accentFg : theme.text;
+            const subFg = focused && !isEditing ? rgbToRgba(accentFg, 0.78) : isGrabbed ? rgbToRgba(accentFg, 0.82) : theme.muted;
             return (
-              <button
+              <div
                 key={app.id}
-                type="button"
+                role="button"
+                tabIndex={0}
+                draggable={isEditing}
+                onDragStart={isEditing ? (e) => {
+                  setDragFromSlot(i);
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', String(i));
+                } : undefined}
+                onDragOver={isEditing ? (e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = 'move';
+                  if (dragOverSlot !== i) setDragOverSlot(i);
+                } : undefined}
+                onDragLeave={isEditing ? () => {
+                  if (dragOverSlot === i) setDragOverSlot(null);
+                } : undefined}
+                onDrop={isEditing ? (e) => {
+                  e.preventDefault();
+                  const fromRaw = e.dataTransfer.getData('text/plain');
+                  const from = dragFromSlot ?? (fromRaw ? Number(fromRaw) : NaN);
+                  setDragFromSlot(null);
+                  setDragOverSlot(null);
+                  if (Number.isInteger(from) && from >= 0 && from < apps.length && from !== i) {
+                    onMoveTile?.(from, i);
+                  }
+                } : undefined}
+                onDragEnd={isEditing ? () => {
+                  setDragFromSlot(null);
+                  setDragOverSlot(null);
+                } : undefined}
                 onMouseEnter={() => setDashFocus(i)}
-                onClick={() => onOpenHubItem(i)}
+                onClick={() => {
+                  if (isEditing) onToggleGrabSlot?.(i);
+                  else onOpenHubItem(app.canonicalIdx);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    if (isEditing) onToggleGrabSlot?.(i);
+                    else onOpenHubItem(app.canonicalIdx);
+                  }
+                }}
                 style={
-                  focused
+                  isGrabbed
+                    ? {
+                        backgroundColor: theme.accent,
+                        border: `2px solid ${theme.text}`,
+                        borderRadius: r,
+                      }
+                    : isDropTarget
+                    ? {
+                        backgroundColor: rgbToRgba(theme.accent, 0.2),
+                        border: `2px dashed ${theme.accent}`,
+                        borderRadius: r,
+                      }
+                    : isEditing
+                    ? {
+                        backgroundColor: theme.panel,
+                        border: focused
+                          ? `2px dashed ${theme.accent}`
+                          : `1px dashed ${rgbToRgba(theme.accent, 0.55)}`,
+                        borderRadius: r,
+                      }
+                    : focused
                     ? {
                         backgroundColor: theme.accent,
                         border: `1px solid ${theme.accent}`,
@@ -661,24 +817,56 @@ export function RedesignedHomeView({
                       }
                     : surfaceStyle(theme)
                 }
-                className={`flex min-w-0 flex-col justify-between text-left cursor-pointer transition-colors ${blade ? 'min-h-0 overflow-hidden p-1.5 @min-[520px]:p-2.5' : 'min-h-[76px] p-2.5'}`}
+                className={`flex min-w-0 flex-col justify-between text-left transition-all ${
+                  isEditing ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+                } ${blade ? 'min-h-0 overflow-hidden p-1.5 @min-[520px]:p-2.5' : 'min-h-[76px] p-2.5'}`}
               >
-                <div className="flex items-center justify-between w-full">
+                <div className="flex items-center justify-between w-full gap-1">
                   <HubIcon
                     kind={app.icon}
-                    color={focused ? accentFg : theme.accent}
+                    color={isGrabbed || (focused && !isEditing) ? accentFg : theme.accent}
                     size={blade ? 22 : 17}
                   />
+                  {isEditing && (
+                    <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        disabled={i === 0}
+                        onClick={() => onMoveTile?.(i, i - 1)}
+                        aria-label={tr('Mover para trás', language)}
+                        style={{
+                          backgroundColor: isGrabbed ? rgbToRgba(accentFg, 0.18) : theme.elevated,
+                          color: isGrabbed ? accentFg : theme.text,
+                        }}
+                        className="h-5 w-5 rounded grid place-items-center cursor-pointer disabled:opacity-35"
+                      >
+                        <ChevronLeft size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={i >= apps.length - 1}
+                        onClick={() => onMoveTile?.(i, i + 1)}
+                        aria-label={tr('Mover para frente', language)}
+                        style={{
+                          backgroundColor: isGrabbed ? rgbToRgba(accentFg, 0.18) : theme.elevated,
+                          color: isGrabbed ? accentFg : theme.text,
+                        }}
+                        className="h-5 w-5 rounded grid place-items-center cursor-pointer disabled:opacity-35"
+                      >
+                        <ChevronRight size={12} />
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="mt-1 min-w-0">
                   <div style={{ color: fg }} className="text-[12.5px] font-bold leading-tight line-clamp-2">
                     {app.name}
                   </div>
                   <div style={{ color: subFg }} className="text-[10px] truncate mt-0.5">
-                    {app.sub}
+                    {isGrabbed ? tr('Movendo bloco...', language) : app.sub}
                   </div>
                 </div>
-              </button>
+              </div>
             );
           })}
             </div>

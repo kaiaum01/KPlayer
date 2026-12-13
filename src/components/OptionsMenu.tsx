@@ -103,6 +103,8 @@ export interface OptionsMenuProps {
   onSetLanguage: (lang: LanguageCode) => void;
   onSetDisplayMode: (mode: 'auto' | 'r36s' | 'square' | 'wide') => void;
   onToggleHomeLayout: () => void;
+  onStartEditHomeBlocks?: () => void;
+  onResetHomeBlocks?: () => void;
   onToggleUiSfx: () => void;
   onToggleBgAudioPreview: () => void;
   onToggleAdultSection: () => void;
@@ -223,6 +225,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     onSetLanguage,
     onSetDisplayMode,
     onToggleHomeLayout,
+    onStartEditHomeBlocks,
+    onResetHomeBlocks,
     onToggleUiSfx,
     onToggleBgAudioPreview,
     onToggleAdultSection,
@@ -691,7 +695,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         : undefined;
       const updValue = updateStatus?.updateAvailable
         ? `Nova v${updateStatus.latestVersion}`
-        : `v${updateStatus?.currentVersion ?? '3.1.1'}`;
+        : `v${updateStatus?.currentVersion ?? '3.1.2'}`;
 
       return [
         {
@@ -742,6 +746,26 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           value: homeLayoutInverted ? 'Invertido (Clima topo)' : 'Clima grande embaixo',
           onSelect: onToggleHomeLayout,
         },
+        ...(onStartEditHomeBlocks
+          ? [
+              {
+                id: 'home-organize-blocks',
+                label: 'Organizar blocos da tela inicial',
+                value: 'Mover blocos ›',
+                onSelect: onStartEditHomeBlocks,
+              },
+            ]
+          : []),
+        ...(onResetHomeBlocks
+          ? [
+              {
+                id: 'home-reset-blocks',
+                label: 'Restaurar ordem dos blocos',
+                value: 'Padrão',
+                onSelect: onResetHomeBlocks,
+              },
+            ]
+          : []),
         {
           id: 'bg-audio-preview',
           label: 'Mini-Player no Sistema Inteiro',
@@ -918,8 +942,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
             : updateStatus?.updateAvailable
             ? `Baixar e atualizar para v${updateStatus.latestVersion}`
             : reinstallArmed
-            ? `CONFIRMAR: Reinstalar v${updateStatus?.currentVersion ?? '3.1.1'} mesmo assim`
-            : `Reinstalar mesma versão v${updateStatus?.currentVersion ?? '3.1.1'} (com aviso)`,
+            ? `CONFIRMAR: Reinstalar v${updateStatus?.currentVersion ?? '3.1.2'} mesmo assim`
+            : `Reinstalar mesma versão v${updateStatus?.currentVersion ?? '3.1.2'} (com aviso)`,
           badge: updateStatus?.updateAvailable
             ? 'PRONTO'
             : reinstallArmed
@@ -961,6 +985,26 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           value: tr('Ativo', language),
           onSelect: () => onSetThemeIndex(14),
         },
+        ...(onStartEditHomeBlocks
+          ? [
+              {
+                id: 'theme-organize-blocks',
+                label: 'Organizar blocos da tela inicial',
+                value: 'Mover blocos ›',
+                onSelect: onStartEditHomeBlocks,
+              },
+            ]
+          : []),
+        ...(onResetHomeBlocks
+          ? [
+              {
+                id: 'theme-reset-blocks',
+                label: 'Restaurar ordem dos blocos',
+                value: 'Padrão',
+                onSelect: onResetHomeBlocks,
+              },
+            ]
+          : []),
       ];
     }
 
@@ -1242,12 +1286,12 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 <div style={{ color: theme.accent }} className="text-[12.5px] font-extrabold">
                   {updateStatus?.updateAvailable
                     ? `Nova versão disponível: v${updateStatus.latestVersion}`
-                    : `Versão instalada: v${updateStatus?.currentVersion ?? '3.1.1'} (mesma versão mais recente)`}
+                    : `Versão instalada: v${updateStatus?.currentVersion ?? '3.1.2'} (mesma versão mais recente)`}
                 </div>
                 <div style={{ color: theme.muted }} className="text-[11.5px] mt-0.5">
                   {updateStatus?.updateAvailable
                     ? 'Pronta para baixar da pasta updates/ do GitHub e reiniciar automaticamente.'
-                    : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.1.1'} e próximas versões na pasta updates/.`}
+                    : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.1.2'} e próximas versões na pasta updates/.`}
                 </div>
               </div>
               <span
@@ -1278,8 +1322,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 className="px-2.5 py-2 rounded-lg text-[11px] leading-snug font-semibold"
               >
                 {reinstallArmed
-                  ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.1.1'}. Pressione B novamente em "CONFIRMAR" para baixar e reinstalar a mesma versão (favoritos, histórico e listas serão preservados).`
-                  : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.1.1'}). Atualizar novamente irá reinstalar esta mesma versão preservando seus dados.`}
+                  ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.1.2'}. Pressione B novamente em "CONFIRMAR" para baixar e reinstalar a mesma versão (favoritos, histórico e listas serão preservados).`
+                  : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.1.2'}). Atualizar novamente irá reinstalar esta mesma versão preservando seus dados.`}
               </div>
             )}
 

@@ -28,7 +28,9 @@ const PUBLIC_RSS_CHANNELS: Record<'music' | 'video', ReadonlyArray<string>> = {
 };
 
 const HOME_CACHE_TTL_MS = 10 * 60 * 1000;
+const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
 const homeFeedCache = new Map<string, { ts: number; tracks: YtTrack[]; source: 'api' | 'rss' }>();
+const searchCache = new Map<string, { ts: number; tracks: YtTrack[]; source: 'api' | 'public' }>();
 
 const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/youtube.readonly',
@@ -384,7 +386,7 @@ async function fetchPublicRssHome(mode: 'music' | 'video'): Promise<YtTrack[]> {
   const results = await Promise.allSettled(
     channelIds.map(async (cid) => {
       const resp = await fetch(`${YT_RSS_BASE}${cid}`, {
-        headers: { 'User-Agent': 'KPlayer/3.1.1' },
+        headers: { 'User-Agent': 'KPlayer/3.1.2' },
         signal: AbortSignal.timeout(7_000),
       });
       if (!resp.ok) return [] as YtTrack[];
@@ -408,6 +410,129 @@ async function fetchPublicRssHome(mode: 'music' | 'video'): Promise<YtTrack[]> {
   return combined.slice(0, 24);
 }
 
+function extractYtInitialData(html: string): Record<string, unknown> | null {
+  const marker = 'var ytInitialData = ';
+  const startIdx = html.indexOf(marker);
+  if (startIdx === -1) return null;
+  const jsonStart = startIdx + marker.length;
+  const endIdx = html.indexOf(';</script>', jsonStart);
+  if (endIdx === -1) return null;
+  const raw = html.slice(jsonStart, endIdx).trim();
+  if (!raw.startsWith('{') || raw.length > 4_000_000) return null;
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function readRunsText(node: unknown): string {
+  if (!node || typeof node !== 'object') return '';
+  const obj = node as { simpleText?: unknown; runs?: Array<{ text?: unknown }> };
+  if (typeof obj.simpleText === 'string') return obj.simpleText.trim();
+  if (Array.isArray(obj.runs)) {
+    return obj.runs
+      .map((r) => (typeof r?.text === 'string' ? r.text : ''))
+      .join('')
+      .trim();
+  }
+  return '';
+}
+
+async function fetchPublicYouTubeSearch(query: string): Promise<YtTrack[]> {
+  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+  const resp = await fetch(url, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+    },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!resp.ok) return [];
+  const html = await resp.text();
+  if (html.length > 5_000_000) return [];
+  const data = extractYtInitialData(html);
+  if (!data) return [];
+
+  const contents = (
+    data as {
+      contents?: {
+        twoColumnSearchResultsRenderer?: {
+          primaryContents?: {
+            sectionListRenderer?: {
+              contents?: Array<{
+                itemSectionRenderer?: {
+                  contents?: Array<{ videoRenderer?: Record<string, unknown> }>;
+                };
+              }>;
+            };
+          };
+        };
+      };
+    }
+  )?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents;
+
+  if (!Array.isArray(contents)) return [];
+
+  const seen = new Set<string>();
+  const tracks: YtTrack[] = [];
+  for (const section of contents) {
+    const items = section?.itemSectionRenderer?.contents;
+    if (!Array.isArray(items)) continue;
+    for (const item of items) {
+      const v = item?.videoRenderer;
+      if (!v) continue;
+      const id = typeof v.videoId === 'string' ? v.videoId.trim() : '';
+      if (!VIDEO_ID_RE.test(id) || seen.has(id)) continue;
+
+      const navUrl = String(
+        (
+          v.navigationEndpoint as {
+            commandMetadata?: { webCommandMetadata?: { url?: string } };
+          } | undefined
+        )?.commandMetadata?.webCommandMetadata?.url || ''
+      );
+      if (navUrl.includes('/shorts/')) continue;
+
+      const title = readRunsText(v.title);
+      if (!title) continue;
+      const artist =
+        readRunsText(v.ownerText) ||
+        readRunsText(v.longBylineText) ||
+        readRunsText(v.shortBylineText) ||
+        'YouTube';
+      const duration = readRunsText(v.lengthText) || undefined;
+      const badges = Array.isArray(v.badges) ? v.badges : [];
+      const isLive =
+        !duration &&
+        badges.some((b) => {
+          const style = (b as { metadataBadgeRenderer?: { style?: string } })?.metadataBadgeRenderer?.style;
+          return style === 'BADGE_STYLE_TYPE_LIVE_NOW';
+        });
+
+      const thumbs = (v.thumbnail as { thumbnails?: Array<{ url?: string }> } | undefined)?.thumbnails;
+      const lastThumb = Array.isArray(thumbs) && thumbs.length > 0 ? thumbs[thumbs.length - 1]?.url : '';
+      const thumbnail =
+        lastThumb && /^https:\/\//i.test(lastThumb)
+          ? lastThumb
+          : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+
+      seen.add(id);
+      tracks.push({
+        id,
+        title: title.slice(0, 180),
+        artist: artist.slice(0, 120),
+        thumbnail,
+        duration,
+        isLive: isLive || undefined,
+      });
+      if (tracks.length >= 20) return tracks;
+    }
+  }
+  return tracks;
+}
+
 export function registerYouTubeRoutes(app: Express): void {
   // 1. Auth & configuration status
   app.get('/api/youtube/auth/status', (req: Request, res: Response) => {
@@ -415,7 +540,7 @@ export function registerYouTubeRoutes(app: Express): void {
     return res.json({
       ok: true,
       configured: isOAuthConfigured(),
-      searchConfigured: Boolean(auth || getPublicApiKey()),
+      searchConfigured: true,
       connected: Boolean(auth),
       user: auth ? auth.session.user : null,
     });
@@ -706,58 +831,80 @@ export function registerYouTubeRoutes(app: Express): void {
     });
   });
 
-  // 6. Search (music mode uses videoCategoryId=10)
+  // 6. Search by song/artist/video name (uses Data API v3 when signed in/key set,
+  //    falls back seamlessly to public YouTube search so zero login is required)
   app.get('/api/youtube/search', async (req: Request, res: Response) => {
     const q = String(req.query.q || '').trim().slice(0, 140);
-    const mode = req.query.mode === 'video' ? 'video' : 'music';
+    const mode: 'music' | 'video' = req.query.mode === 'video' ? 'video' : 'music';
     if (!q) {
-      return res.status(400).json({ ok: false, error: 'Digite algo para buscar.' });
+      return res.status(400).json({ ok: false, error: 'Digite o nome da música ou vídeo para buscar.' });
     }
 
-    const params: Record<string, string> = {
-      part: 'snippet',
-      type: 'video',
-      maxResults: '20',
-      q,
-      safeSearch: 'none',
-    };
-    if (mode === 'music') {
-      params.videoCategoryId = '10';
+    const hasApiAuth = Boolean(getSession(req) || getPublicApiKey());
+    const cacheKey = `${mode}:${hasApiAuth ? 'api' : 'public'}:${q.toLowerCase()}`;
+    const cached = searchCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < SEARCH_CACHE_TTL_MS && cached.tracks.length > 0) {
+      return res.json({ ok: true, mode, source: cached.source, tracks: cached.tracks });
     }
 
-    const result = await ytFetchJson('search', params, req, false);
-    if (!result.data) {
-      return res.status(result.status).json({ ok: false, error: result.error });
-    }
+    if (hasApiAuth) {
+      const params: Record<string, string> = {
+        part: 'snippet',
+        type: 'video',
+        maxResults: '20',
+        q,
+        safeSearch: 'none',
+      };
+      if (mode === 'music') {
+        params.videoCategoryId = '10';
+      }
 
-    const rawItems = Array.isArray(result.data.items)
-      ? (result.data.items as Array<Record<string, unknown>>)
-      : [];
-    const tracks = rawItems.map(mapVideoItem).filter((t): t is YtTrack => t !== null);
+      const result = await ytFetchJson('search', params, req, false);
+      if (result.data) {
+        const rawItems = Array.isArray(result.data.items)
+          ? (result.data.items as Array<Record<string, unknown>>)
+          : [];
+        const tracks = rawItems.map(mapVideoItem).filter((t): t is YtTrack => t !== null);
 
-    // Enrich with durations in a single batched call when possible
-    if (tracks.length > 0) {
-      const details = await ytFetchJson(
-        'videos',
-        { part: 'contentDetails', id: tracks.map((t) => t.id).join(',') },
-        req,
-        false
-      );
-      if (details.data && Array.isArray(details.data.items)) {
-        const durMap = new Map<string, string>();
-        for (const item of details.data.items as Array<Record<string, unknown>>) {
-          const vid = typeof item.id === 'string' ? item.id : '';
-          const cd = item.contentDetails as { duration?: string } | undefined;
-          const formatted = formatIsoDuration(cd?.duration);
-          if (vid && formatted) durMap.set(vid, formatted);
-        }
-        for (const t of tracks) {
-          if (durMap.has(t.id)) t.duration = durMap.get(t.id);
+        if (tracks.length > 0) {
+          const details = await ytFetchJson(
+            'videos',
+            { part: 'contentDetails', id: tracks.map((t) => t.id).join(',') },
+            req,
+            false
+          );
+          if (details.data && Array.isArray(details.data.items)) {
+            const durMap = new Map<string, string>();
+            for (const item of details.data.items as Array<Record<string, unknown>>) {
+              const vid = typeof item.id === 'string' ? item.id : '';
+              const cd = item.contentDetails as { duration?: string } | undefined;
+              const formatted = formatIsoDuration(cd?.duration);
+              if (vid && formatted) durMap.set(vid, formatted);
+            }
+            for (const t of tracks) {
+              if (durMap.has(t.id)) t.duration = durMap.get(t.id);
+            }
+          }
+          pruneMap(searchCache, (e) => Date.now() - e.ts >= SEARCH_CACHE_TTL_MS, 200);
+          searchCache.set(cacheKey, { ts: Date.now(), tracks, source: 'api' });
+          return res.json({ ok: true, mode, source: 'api', tracks });
         }
       }
     }
 
-    return res.json({ ok: true, mode, tracks });
+    try {
+      const tracks = await fetchPublicYouTubeSearch(q);
+      if (tracks.length > 0) {
+        pruneMap(searchCache, (e) => Date.now() - e.ts >= SEARCH_CACHE_TTL_MS, 200);
+        searchCache.set(cacheKey, { ts: Date.now(), tracks, source: 'public' });
+      }
+      return res.json({ ok: true, mode, source: 'public', tracks });
+    } catch {
+      return res.status(502).json({
+        ok: false,
+        error: 'Não foi possível pesquisar no YouTube agora. Tente novamente.',
+      });
+    }
   });
 
   // 7. Authenticated Google user library: playlists, liked music/videos, subscriptions

@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-USER_AGENT = "KPlayer/3.1.1 (+https://github.com/kplayer)"
+USER_AGENT = "KPlayer/3.1.2 (+https://github.com/kplayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
 

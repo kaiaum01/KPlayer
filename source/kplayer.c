@@ -1438,12 +1438,76 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_ORIGINAL_COLUMNS 5
 #define HOME_ORIGINAL_COUNT (2 * HOME_ORIGINAL_COLUMNS)
 static int home_top_focus = 0; /* 0 = grid tiles, 1 = banner, 2 = mini-player */
-static int blade_hub_item(int tile) {
+static bool home_edit_mode = false;
+static bool home_edit_grabbed = false;
+static int home_tile_order[HOME_BLADE_COUNT];
+static bool home_tile_order_ready = false;
+
+static int default_blade_hub_item(int tile) {
   if (tile == 3) return HOME_PODCAST_ITEM;
   if (tile >= 4 && tile <= 10) return tile - 1;
   if (tile == 11) return HOME_FOOTBALL_ITEM;
   if (tile == 12) return HOME_YOUTUBE_ITEM;
   return tile;
+}
+
+static void home_tile_order_reset(void) {
+  for (int i = 0; i < HOME_BLADE_COUNT; i++) {
+    home_tile_order[i] = default_blade_hub_item(i);
+  }
+  home_tile_order_ready = true;
+}
+
+static bool home_tile_order_valid(const int *arr) {
+  bool seen[HOME_BLADE_COUNT] = {false};
+  for (int i = 0; i < HOME_BLADE_COUNT; i++) {
+    int v = arr[i];
+    if (v < 0 || v >= HOME_BLADE_COUNT || seen[v]) return false;
+    seen[v] = true;
+  }
+  return true;
+}
+
+static int blade_hub_item(int tile) {
+  if (!home_tile_order_ready) home_tile_order_reset();
+  if (tile < 0 || tile >= HOME_BLADE_COUNT) return default_blade_hub_item(tile);
+  return home_tile_order[tile];
+}
+
+static void save_settings(void);
+
+static void home_tile_swap(int a, int b) {
+  if (!home_tile_order_ready) home_tile_order_reset();
+  if (a == b || a < 0 || b < 0 || a >= HOME_BLADE_COUNT || b >= HOME_BLADE_COUNT) return;
+  int tmp = home_tile_order[a];
+  home_tile_order[a] = home_tile_order[b];
+  home_tile_order[b] = tmp;
+  save_settings();
+  if (ui_sfx_enabled) sfx_play(SFX_MOVE);
+}
+
+static void read_home_order(FILE *file) {
+  char line[256];
+  rewind(file);
+  while (fgets(line, sizeof(line), file)) {
+    if (strncmp(line, "home_order ", 11) != 0) continue;
+    int parsed[HOME_BLADE_COUNT];
+    char *p = line + 11;
+    int count = 0;
+    while (count < HOME_BLADE_COUNT && *p) {
+      char *end = NULL;
+      long v = strtol(p, &end, 10);
+      if (end == p) break;
+      parsed[count++] = (int)v;
+      p = end;
+      while (*p == ',' || *p == ' ' || *p == '\t') p++;
+    }
+    if (count == HOME_BLADE_COUNT && home_tile_order_valid(parsed)) {
+      memcpy(home_tile_order, parsed, sizeof(home_tile_order));
+      home_tile_order_ready = true;
+    }
+    return;
+  }
 }
 #include "skin.h"
 typedef struct {
@@ -1804,8 +1868,8 @@ static int opt_scroll = 0;
  * 25=Protetor de tela, 20=Rever comandos, 26=Sons das teclas, 9=Tema,
  * 6=Termos de uso, 15=Timer de sono, 84=Transferir via Wi-Fi,
  * 19=[A] Verificar atualizações (penultimate), 8=Sair (last). */
-enum { OPT_SWAP_AB = 90 };
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, 27, 25, 20, 26, 6, 15, 84, OPT_SWAP_AB, 19, 8};
+enum { OPT_SWAP_AB = 90, OPT_ORGANIZE_HOME = 91, OPT_RESET_HOME = 92 };
+static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 27, 25, 20, 26, 6, 15, 84, OPT_SWAP_AB, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
 
 static const int opt_weather_ids[] = {30, 31, 32, 11, 33, -99};
@@ -2071,6 +2135,8 @@ static const char *opt_label_for(int id) {
   case 20: return tr("Rever comandos");
   case 22: return tr("Clima e Localização");
   case 24: return tr("Layout da tela inicial");
+  case OPT_ORGANIZE_HOME: return tr("Organizar blocos da tela inicial");
+  case OPT_RESET_HOME: return tr("Restaurar ordem dos blocos");
   case 25: return tr("Protetor de tela");
   case OPT_SWAP_AB: return tr("Trocar A e B");
   case 26: return tr("Sons das teclas");
@@ -2223,6 +2289,12 @@ static void opt_value_for(int id, char *value, size_t cap) {
   }
   case 24:
     snprintf(value, cap, "%s", home_layout_inverted ? "Invertido (Clima topo)" : "Clima grande embaixo");
+    break;
+  case OPT_ORGANIZE_HOME:
+    snprintf(value, cap, "%s", tr("Mover blocos ›"));
+    break;
+  case OPT_RESET_HOME:
+    snprintf(value, cap, "%s", tr("Padrão"));
     break;
   case 25:
     snprintf(value, cap, "%s ›", ss_timeout_labels[ss_timeout_idx % SS_TIMEOUT_COUNT]);
@@ -2679,6 +2751,18 @@ static void change_option(int dir) {
     notify(home_layout_inverted
                ? "Início invertido: Clima no topo e Player embaixo"
                : "Início padrão: Mini player no topo e Clima grande embaixo");
+    break;
+  case OPT_ORGANIZE_HOME:
+    home_edit_mode = true;
+    home_edit_grabbed = false;
+    home_top_focus = 0;
+    mode = 3;
+    notify(ab_hint("Organizar blocos: B segura, DIR move, A conclui"));
+    break;
+  case OPT_RESET_HOME:
+    home_tile_order_reset();
+    save_settings();
+    notify(tr("Ordem dos blocos restaurada"));
     break;
   case 25:
     opt_enter_section(OPT_SEC_SCREENSAVER);
@@ -3211,6 +3295,49 @@ static void key(SDL_Keycode k, bool repeat) {
     if (ui_style != KP_STYLE_ORIGINAL) {
       dash_focus %= ui_style == KP_STYLE_BLADE ? HOME_BLADE_COUNT : HOME_HUB_COUNT;
       if (ui_style == KP_STYLE_BLADE) {
+        if (home_edit_mode) {
+          home_top_focus = 0;
+          if (k == SDLK_BACKSPACE && !repeat) {
+            home_edit_mode = false;
+            home_edit_grabbed = false;
+            save_settings();
+            notify(tr("Ordem dos blocos salva"));
+            return;
+          }
+          if (k == SDLK_SPACE && !repeat) {
+            home_tile_order_reset();
+            home_edit_grabbed = false;
+            save_settings();
+            notify(tr("Ordem dos blocos restaurada"));
+            return;
+          }
+          if (k == SDLK_RETURN && !repeat) {
+            home_edit_grabbed = !home_edit_grabbed;
+            if (ui_sfx_enabled) sfx_play(SFX_CONFIRM);
+            return;
+          }
+          int row = dash_focus / HOME_BLADE_COLUMNS;
+          int column = dash_focus % HOME_BLADE_COLUMNS;
+          int target = dash_focus;
+          if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+            int step = k == SDLK_LEFT ? -1 : 1;
+            int row_start = row * HOME_BLADE_COLUMNS;
+            int row_size = HOME_BLADE_COUNT - row_start;
+            if (row_size > HOME_BLADE_COLUMNS) row_size = HOME_BLADE_COLUMNS;
+            target = row_start + (column + step + row_size) % row_size;
+          } else if (k == SDLK_UP || k == SDLK_DOWN) {
+            int step = k == SDLK_UP ? -1 : 1;
+            int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
+            int next_row = (row + step + row_count) % row_count;
+            int next = next_row * HOME_BLADE_COLUMNS + column;
+            target = next < HOME_BLADE_COUNT ? next : HOME_BLADE_COUNT - 1;
+          }
+          if (target != dash_focus) {
+            if (home_edit_grabbed) home_tile_swap(dash_focus, target);
+            dash_focus = target;
+          }
+          return;
+        }
         if (home_top_focus == 1 || home_top_focus == 2) {
           if (k == SDLK_LEFT || k == SDLK_RIGHT) {
             home_top_focus = (home_top_focus == 1) ? 2 : 1;
@@ -3664,12 +3791,19 @@ static void save_settings(void) {
           bg_audio_preview ? 1 : 0, adult_section_unlocked ? 1 : 0,
           sleep_action, kp_hw_brightness_pct, adult_pin_enabled ? 1 : 0,
           (unsigned long long)adult_pin_hash, 0, swap_ab ? 1 : 0);
+  if (!home_tile_order_ready) home_tile_order_reset();
+  fprintf(f, "home_order ");
+  for (int i = 0; i < HOME_BLADE_COUNT; i++) {
+    fprintf(f, "%s%d", i == 0 ? "" : ",", home_tile_order[i]);
+  }
+  fprintf(f, "\n");
   if (fclose(f) == 0)
     rename("settings.tmp", "settings.cfg");
 }
 static void load_settings(void) {
   is_archr_system = kp_detect_archr();
   apply_theme(THEME_CONSOLE_BLADE);
+  home_tile_order_reset();
   swap_ab = false;
   FILE *f = fopen("settings.cfg", "r");
   if (!f) return;
@@ -3735,6 +3869,7 @@ static void load_settings(void) {
     adult_pin_enabled = saved_pin_on == 1;
     adult_pin_hash = (uint64_t)saved_pin_h;
     swap_ab = read_swap_ab(f);
+    read_home_order(f);
     if (saved_seen[0] && strcmp(saved_seen, "-") != 0)
       snprintf(seen_version, sizeof(seen_version), "%.31s", saved_seen);
     else
@@ -4335,7 +4470,7 @@ int main(int argc, char **argv) {
         key(e.key.keysym.sym, e.key.repeat != 0);
       } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         int mx = e.button.x, my = e.button.y;
-        if (mode == 3 && ui_style == KP_STYLE_BLADE) {
+        if (mode == 3 && ui_style == KP_STYLE_BLADE && !home_edit_mode) {
           if (mx >= 14 && mx <= 386 && my >= 50 && my <= 216) {
             home_top_focus = 1;
             home_poster_next_slide();

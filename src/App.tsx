@@ -227,6 +227,21 @@ export default function App() {
   const [homeLayoutInverted, setHomeLayoutInverted] = useState<boolean>(() =>
     loadStorage('kp_home_layout_inverted', false)
   );
+  const [homeTileOrder, setHomeTileOrder] = useState<number[]>(() => {
+    const fallback = Array.from({ length: BLADE_HUB_COUNT }, (_, i) => i);
+    const saved = loadStorage<unknown>('kplayer_home_tile_order_v1', fallback);
+    if (
+      Array.isArray(saved) &&
+      saved.length === BLADE_HUB_COUNT &&
+      saved.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < BLADE_HUB_COUNT) &&
+      new Set(saved).size === BLADE_HUB_COUNT
+    ) {
+      return saved as number[];
+    }
+    return fallback;
+  });
+  const [homeEditMode, setHomeEditMode] = useState<boolean>(false);
+  const [homeGrabbedSlot, setHomeGrabbedSlot] = useState<number | null>(null);
   const [screensaverTimeoutSec, setScreensaverTimeoutSec] = useState<number>(() => {
     const saved = loadStorage<number>('kp_ss_timeout_v207', 30);
     return (SCREENSAVER_TIMEOUT_OPTIONS as readonly number[]).includes(saved) ? saved : 30;
@@ -1893,6 +1908,43 @@ export default function App() {
     [openStreamingScreen, openWeatherScreen, openOptionsScreen]
   );
 
+  useEffect(() => {
+    try {
+      localStorage.setItem('kplayer_home_tile_order_v1', JSON.stringify(homeTileOrder));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [homeTileOrder]);
+
+  const moveHomeTile = useCallback((fromSlot: number, toSlot: number) => {
+    if (
+      fromSlot === toSlot ||
+      fromSlot < 0 ||
+      toSlot < 0 ||
+      fromSlot >= BLADE_HUB_COUNT ||
+      toSlot >= BLADE_HUB_COUNT
+    ) {
+      return;
+    }
+    setHomeTileOrder((prev) => {
+      const next = [...prev];
+      const temp = next[fromSlot];
+      next[fromSlot] = next[toSlot];
+      next[toSlot] = temp;
+      return next;
+    });
+    setDashFocus(toSlot);
+    setHomeGrabbedSlot((cur) => (cur === fromSlot ? toSlot : cur));
+    playUiSfx('move');
+  }, []);
+
+  const resetHomeTileOrder = useCallback(() => {
+    setHomeTileOrder(Array.from({ length: BLADE_HUB_COUNT }, (_, i) => i));
+    setHomeGrabbedSlot(null);
+    playUiSfx('confirm');
+    notify(tr('Ordem dos blocos restaurada', language));
+  }, [language, notify]);
+
   const openRedesignedHubItem = useCallback(
     (idx: number) => {
       const blade = theme.uiStyle === 'blade';
@@ -2358,6 +2410,43 @@ export default function App() {
       if (screen === 'home') {
         const style = theme.uiStyle ?? 'original';
         if (style === 'blade') {
+          if (homeEditMode) {
+            if (btn === 'A') {
+              setHomeEditMode(false);
+              setHomeGrabbedSlot(null);
+              notify(tr('Ordem dos blocos salva', language));
+              return;
+            }
+            if (btn === 'X') {
+              resetHomeTileOrder();
+              return;
+            }
+            if (btn === 'B') {
+              setHomeGrabbedSlot((cur) => (cur === dashFocus ? null : dashFocus));
+              playUiSfx('confirm');
+              return;
+            }
+            let target = dashFocus;
+            const row = Math.floor(dashFocus / BLADE_COLUMNS);
+            const column = dashFocus % BLADE_COLUMNS;
+            if (btn === 'LEFT' || btn === 'RIGHT') {
+              const step = btn === 'LEFT' ? -1 : 1;
+              const rowStart = row * BLADE_COLUMNS;
+              const rowSize = Math.min(BLADE_COLUMNS, BLADE_HUB_COUNT - rowStart);
+              target = rowStart + (column + step + rowSize) % rowSize;
+            } else if (btn === 'UP' || btn === 'DOWN') {
+              const step = btn === 'UP' ? -1 : 1;
+              const rowCount = Math.ceil(BLADE_HUB_COUNT / BLADE_COLUMNS);
+              const nextRow = (row + step + rowCount) % rowCount;
+              target = Math.min(nextRow * BLADE_COLUMNS + column, BLADE_HUB_COUNT - 1);
+            }
+            if (homeGrabbedSlot !== null && target !== homeGrabbedSlot) {
+              moveHomeTile(homeGrabbedSlot, target);
+            } else {
+              setDashFocus(target);
+            }
+            return;
+          }
           const row = Math.floor(dashFocus / BLADE_COLUMNS);
           const column = dashFocus % BLADE_COLUMNS;
           if (btn === 'LEFT' || btn === 'RIGHT') {
@@ -2370,7 +2459,7 @@ export default function App() {
             const rowCount = Math.ceil(BLADE_HUB_COUNT / BLADE_COLUMNS);
             const nextRow = (row + step + rowCount) % rowCount;
             setDashFocus(Math.min(nextRow * BLADE_COLUMNS + column, BLADE_HUB_COUNT - 1));
-          } else if (btn === 'B') openRedesignedHubItem(dashFocus);
+          } else if (btn === 'B') openRedesignedHubItem(homeTileOrder[dashFocus] ?? dashFocus);
           else if (btn === 'X') openWeatherScreen('auto');
           else if (btn === 'Y') openOptionsScreen('root');
           return;
@@ -2557,6 +2646,12 @@ export default function App() {
       welcomeFocus,
       termsReturn,
       dashFocus,
+      homeEditMode,
+      homeGrabbedSlot,
+      homeTileOrder,
+      moveHomeTile,
+      resetHomeTileOrder,
+      notify,
       openDashboardCard,
       openRedesignedHubItem,
       wifiReturn,
@@ -3728,6 +3823,21 @@ export default function App() {
                       weatherData={weatherData}
                       weatherMoodSeed={weatherMoodSeed}
                       toast={toast}
+                      tileOrder={homeTileOrder}
+                      editLayoutMode={homeEditMode}
+                      grabbedSlot={homeGrabbedSlot}
+                      onToggleGrabSlot={(slot) => {
+                        setDashFocus(slot);
+                        setHomeGrabbedSlot((cur) => (cur === slot ? null : slot));
+                        playUiSfx('confirm');
+                      }}
+                      onMoveTile={moveHomeTile}
+                      onResetTileOrder={resetHomeTileOrder}
+                      onExitEditLayout={() => {
+                        setHomeEditMode(false);
+                        setHomeGrabbedSlot(null);
+                        notify(tr('Ordem dos blocos salva', language));
+                      }}
                     />
                   </div>
                 );
@@ -5905,6 +6015,13 @@ export default function App() {
                     return next;
                   });
                 }}
+                onStartEditHomeBlocks={() => {
+                  setHomeGrabbedSlot(null);
+                  setHomeEditMode(true);
+                  setScreen('home');
+                  notify(tr('Arraste os blocos ou use as setas. Banner e miniplayer ficam fixos.', language));
+                }}
+                onResetHomeBlocks={resetHomeTileOrder}
                 onToggleUiSfx={() => {
                   setUiSfxEnabledState((prev) => {
                     const next = !prev;

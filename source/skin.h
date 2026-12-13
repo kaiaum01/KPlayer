@@ -621,29 +621,51 @@ static void draw_home_redesigned(void) {
     int tx = 14 + col * (gw + gap);
     int ty = tile_top + row * (gh + gap) + slide_y;
     bool foc = (tile == fi) && (!blade || home_top_focus == 0);
-    if (foc) {
+    bool editing = blade && home_edit_mode;
+    bool grabbed = editing && foc && home_edit_grabbed;
+    if (grabbed) {
+      rounded(tx, ty, gw, gh, r, accent);
+      rounded_outline(tx, ty, gw, gh, r, textc);
+      rounded_outline(tx + 1, ty + 1, gw - 2, gh - 2, r - 1, textc);
+    } else if (foc && !editing) {
       rounded(tx, ty, gw, gh, r, accent);
     } else {
       panel_card(tx, ty, gw, gh, r);
+      if (editing) {
+        rounded_outline(tx, ty, gw, gh, r, foc ? accent : alpha(accent, 110));
+        if (foc) rounded_outline(tx + 1, ty + 1, gw - 2, gh - 2, r - 1, accent);
+      }
     }
-    SDL_Color fg = foc ? accent_fg : textc;
-    SDL_Color sfg = foc ? alpha(accent_fg, 200) : muted;
-    SDL_Color ic = foc ? accent_fg : accent;
+    SDL_Color fg = (grabbed || (foc && !editing)) ? accent_fg : textc;
+    SDL_Color sfg = (grabbed || (foc && !editing)) ? alpha(accent_fg, 200) : muted;
+    SDL_Color ic = (grabbed || (foc && !editing)) ? accent_fg : accent;
     int ix = tx + 12;
     int iy = ty + 12;
     home_app_icon(i, ix, iy, ic);
+    if (editing) {
+      label(grabbed ? "MOVER" : "< >", tx + gw - 48, ty + 12, 9, grabbed ? accent_fg : accent, 38);
+    }
     if (blade) {
       label(i == 8 ? "Wi-Fi" : hub_names[i], tx + 12, ty + gh - 47, 15, fg, gw - 24);
-      label(hub_subs[i], tx + 12, ty + gh - 25, 11, sfg, gw - 24);
+      label(grabbed ? tr("Use DIR para mover") : hub_subs[i], tx + 12, ty + gh - 25, 11, sfg, gw - 24);
     } else {
       label(i == 8 ? "Wi-Fi" : hub_names[i], tx + 12, ty + 62, 13, fg, gw - 24);
       label(hub_subs[i], tx + 12, ty + 84, 10, sfg, gw - 24);
     }
   }
 
-  const FooterHint home_hints[] = {
-      {"DIR", "Navegar"}, {"B", "Abrir"}, {"X", "Clima"}, {"SELECT", "Opções"}};
-  footer_hints(home_hints, 4);
+  if (blade && home_edit_mode) {
+    const FooterHint edit_hints[] = {
+        {"DIR", home_edit_grabbed ? "Mover" : "Escolher"},
+        {"B", home_edit_grabbed ? "Soltar" : "Segurar"},
+        {"X", "Restaurar"},
+        {"A", "Concluir"}};
+    footer_hints(edit_hints, 4);
+  } else {
+    const FooterHint home_hints[] = {
+        {"DIR", "Navegar"}, {"B", "Abrir"}, {"X", "Clima"}, {"SELECT", "Opções"}};
+    footer_hints(home_hints, 4);
+  }
 }
 
 static void draw_home(void) {

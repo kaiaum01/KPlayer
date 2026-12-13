@@ -43,7 +43,7 @@ def http(url, timeout=15):
     if not is_safe_http_url(url):
         raise ValueError("URL HTTP ou HTTPS inválida")
     request = Request(url, headers={
-        "User-Agent": "KPlayer/3.1.1 (kaiaum01/KPlayer)",
+        "User-Agent": "KPlayer/3.1.2 (kaiaum01/KPlayer)",
         "Accept": "application/rss+xml, application/xml, application/json, audio/*, */*;q=0.8",
     })
     return build_opener(MediaRedirect()).open(request, timeout=timeout)

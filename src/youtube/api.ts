@@ -121,17 +121,24 @@ export async function searchYtTracks(
   mode: YtSearchMode,
   sessionToken: string | null,
   signal?: AbortSignal
-): Promise<{ tracks: YtTrack[]; error?: string }> {
+): Promise<{ tracks: YtTrack[]; source?: 'api' | 'public'; error?: string }> {
   const params = new URLSearchParams({ q: query, mode });
   const res = await fetch(`/api/youtube/search?${params.toString()}`, {
     headers: authHeaders(sessionToken),
     signal,
   });
-  const data = (await res.json().catch(() => ({}))) as { tracks?: YtTrack[]; error?: string };
+  const data = (await res.json().catch(() => ({}))) as {
+    tracks?: YtTrack[];
+    source?: 'api' | 'public';
+    error?: string;
+  };
   if (!res.ok) {
     return { tracks: [], error: data.error || 'Não foi possível buscar no YouTube.' };
   }
-  return { tracks: Array.isArray(data.tracks) ? data.tracks : [] };
+  return {
+    tracks: Array.isArray(data.tracks) ? data.tracks : [],
+    source: data.source === 'api' ? 'api' : 'public',
+  };
 }
 
 export async function fetchYtLibrary(sessionToken: string): Promise<{
