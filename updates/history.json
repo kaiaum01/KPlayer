@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "3.0.5",
+  "latest": "3.0.6",
   "releases": [
+    {
+      "version": "3.0.6",
+      "releaseTag": "v3.0.6",
+      "releasedAt": "2026-12-13T03:49:29Z",
+      "r36s": "updates/v3.0.6/KPlayer-v3.0.6-R36S.zip",
+      "sha256": "00409e7548fa21860e3b384177723371c25666a5d6c12e65ee543b000cc8403f",
+      "notes": [
+        "Catálogo inicial com 18 podcasts. Selecionar um programa abre a lista de episódios, inclusive a partir da busca no R36S.",
+        "Reprodução de podcasts na web com transmissão de áudio corrigida e consulta ao feed RSS quando a lista do catálogo externo falha.",
+        "Barra superior sem os nomes das seções e menu inicial sem números nos ícones.",
+        "Animação vertical rápida ao abrir ou voltar de uma tela."
+      ]
+    },
     {
       "version": "3.0.5",
       "releaseTag": "v3.0.5",

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.0.5",
-  "nextVersion": "3.0.6",
+  "version": "3.0.6",
+  "nextVersion": "3.0.7",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.0.5",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.5",
-  "releasedAt": "2026-12-13T02:08:49Z",
+  "releaseTag": "v3.0.6",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.0.6",
+  "releasedAt": "2026-12-13T03:49:29Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,22 +25,22 @@
     "resume.cfg"
   ],
   "notes": [
-    "O banner do Console Blade avança para o próximo destaque ao ser acionado.",
-    "O miniplayer abre diretamente a tela da mídia em reprodução, incluindo o player de episódios de podcast.",
-    "O player de podcasts no R36S ganhou suporte a cliques na barra de progresso e nos controles de reprodução.",
-    "O atalho do YouTube foi ocultado no menu inicial."
+    "Catálogo inicial com 18 podcasts. Selecionar um programa abre a lista de episódios, inclusive a partir da busca no R36S.",
+    "Reprodução de podcasts na web com transmissão de áudio corrigida e consulta ao feed RSS quando a lista do catálogo externo falha.",
+    "Barra superior sem os nomes das seções e menu inicial sem números nos ícones.",
+    "Animação vertical rápida ao abrir ou voltar de uma tela."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.0.5-R36S.zip",
-    "path": "updates/v3.0.5/KPlayer-v3.0.5-R36S.zip",
-    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.5/KPlayer-v3.0.5-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.5/KPlayer-v3.0.5-R36S.zip",
-    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.5/KPlayer-v3.0.5-R36S.zip.sha256",
-    "sha256": "e56fe13fff5d43575ff70778fb96d89c919cff22da1d701b0b083135feb0ba96",
-    "sizeBytes": 21556050
+    "filename": "KPlayer-v3.0.6-R36S.zip",
+    "path": "updates/v3.0.6/KPlayer-v3.0.6-R36S.zip",
+    "url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.6/KPlayer-v3.0.6-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.0.6/KPlayer-v3.0.6-R36S.zip",
+    "sha256Url": "https://raw.githubusercontent.com/kaiaum01/KPlayer/main/updates/v3.0.6/KPlayer-v3.0.6-R36S.zip.sha256",
+    "sha256": "00409e7548fa21860e3b384177723371c25666a5d6c12e65ee543b000cc8403f",
+    "sizeBytes": 21556018
   },
   "web": {
-    "version": "3.0.5",
+    "version": "3.0.6",
     "reloadRequired": true
   }
 }
