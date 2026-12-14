@@ -15,8 +15,8 @@ function post(path, form) {
 test('only the TV read-only scope and fixed Google endpoints are used', async t => {
   const calls = [];
   t.mock.method(globalThis, 'fetch', (url, init) => {
-    calls.push([url, Object.fromEntries(init.body)]);
-    assert.equal(init.redirect, 'error');
+    calls.push([url, Object.fromEntries(new URLSearchParams(init.body))]);
+    assert.equal(init.redirect, 'manual');
     return Response.json({ device_code: 'code', client_secret: 'private' });
   });
   const result = await post('device/code', { scope: 'other', client_id: 'foreign' });
@@ -35,4 +35,19 @@ test('only the TV read-only scope and fixed Google endpoints are used', async t 
   assert.equal((await post('token', { grant_type: 'authorization_code' })).status, 400);
   assert.equal((await post('token?foo', { grant_type: 'refresh_token' })).status, 400);
   assert.equal(calls.length, 3);
+});
+
+test('throttled consoles receive slow_down without contacting Google', async t => {
+  const upstream = t.mock.method(globalThis, 'fetch', () => { throw Error('Unexpected request'); });
+  const request = new Request('https://test.invalid/token', {
+    method: 'POST', headers: { 'CF-Connecting-IP': '192.0.2.1' }
+  });
+  const result = await worker.fetch(request, { ...env, LOGIN_LIMIT: {
+    async limit({ key }) {
+      assert.equal(key, '192.0.2.1');
+      return { success: false };
+    }
+  } });
+  assert.deepEqual(await result.json(), { error: 'slow_down' });
+  assert.equal(upstream.mock.callCount(), 0);
 });

@@ -191,10 +191,10 @@ with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as out
         info.external_attr = (0o100000 | mode) << 16
         payload = path.read_bytes()
         if path.name == "yt_account.py" and origin:
-            marker = b'SHARED_ORIGIN = ""'
-            if payload.count(marker) != 1:
+            payload, count = re.subn(rb'^SHARED_ORIGIN = "[^"]*"(?=\r?$)',
+                                     f'SHARED_ORIGIN = "{origin}"'.encode("ascii"), payload, flags=re.M)
+            if count != 1:
                 raise SystemExit("Unexpected OAuth configuration")
-            payload = payload.replace(marker, f'SHARED_ORIGIN = "{origin}"'.encode("ascii"))
         out.writestr(info, payload)
 
     out.write(BASE / "public" / "assets" / "previews" / "cinema_still.jpg", "kplayer/sprites/banner.jpg")

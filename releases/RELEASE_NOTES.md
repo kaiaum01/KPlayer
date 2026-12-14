@@ -1,5 +1,5 @@
-# K Player 3.2.1 — Login por código no R36S e página do YouTube logada
+# K Player 3.2.2 — Login do YouTube por QR no R36S
 
-- Configuração do login do YouTube (TV / código) direto pelo celular via **Opções → Transferir via Wi-Fi** no R36S (JSON OAuth ou URL HTTPS do K Player Web, sem precisar tirar o cartão SD).
-- Nova página do YouTube logada no R36S e na Web, exibindo perfil/avatar do canal, contadores, suas **playlists** e seus **vídeos/músicas curtidas** juntos, além de inscrições interativas.
-- Endpoints relay `/device/code` e `/token` no servidor Web para pareamento seguro do R36S (sem segredos embutidos no código).
+- Abra YouTube → Entrar no YouTube, leia o QR no celular e confirme o código com sua conta Google. O serviço de ativação já vem configurado.
+- A biblioteca mostra playlists, curtidas e inscrições da conta conectada. Use START → Trocar de conta para mudar de usuário.
+- O serviço do K Player processa códigos e tokens em trânsito durante a ativação e a renovação. O console consulta a biblioteca diretamente no YouTube. Configurações de servidor ou cliente próprio continuam tendo prioridade.

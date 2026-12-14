@@ -13,7 +13,7 @@ import urllib.request
 DEVICE = "https://oauth2.googleapis.com/device/code"
 TOKEN = "https://oauth2.googleapis.com/token"
 # Set only to a trusted deployment at build time. Never accept a relay from a QR or playlist.
-SHARED_ORIGIN = ""
+SHARED_ORIGIN = "https://kplayer-youtube.kaiolegal0.workers.dev"
 DATA = "https://www.googleapis.com/youtube/v3/"
 SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
 
@@ -31,6 +31,7 @@ class AccountError(Exception):
 def request(url, form=None, bearer=None):
     body = urllib.parse.urlencode(form).encode("ascii") if form else None
     req = urllib.request.Request(url, data=body)
+    req.add_header("User-Agent", "KPlayer/3.2.2 (+https://github.com/kaiaum01/KPlayer)")
     if bearer:
         req.add_unredirected_header("Authorization", "Bearer " + bearer)
     try:

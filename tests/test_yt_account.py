@@ -26,6 +26,12 @@ class DeviceTest(unittest.TestCase):
         self.flow = {"device_code": "private-device", "user_code": "CODE-1234",
                      "verification_url": "https://www.google.com/device", "interval": 5, "expires_in": 300}
 
+    def test_default_activation(self):
+        Path("youtube-client.json").unlink()
+        account = auth.GoogleAccount(self.private)
+        self.assertFalse(account.client)
+        self.assertEqual(account.device_url, "https://kplayer-youtube.kaiolegal0.workers.dev/device/code")
+
     @patch.object(auth, "SHARED_ORIGIN", "https://relay.example.org")
     def test_shared_client(self):
         self.assertEqual(auth.GoogleAccount(self.private).token_url, auth.TOKEN)

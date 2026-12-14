@@ -12,6 +12,10 @@ export default {
     const { pathname, search } = new URL(request.url);
     if (request.method !== 'POST' || search || !['/device/code', '/token'].includes(pathname))
       return reply({ error: 'invalid_request' }, 400);
+    if (env.LOGIN_LIMIT) {
+      const { success } = await env.LOGIN_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+      if (!success) return reply({ error: 'slow_down' });
+    }
     const { GOOGLE_YOUTUBE_CLIENT_ID: client_id, GOOGLE_YOUTUBE_CLIENT_SECRET: client_secret } = env;
     if (!client_id || !client_secret) return reply({ error: 'unavailable' }, 503);
     const length = Number(request.headers.get('content-length'));
@@ -30,9 +34,13 @@ export default {
     }
     try {
       const res = await fetch(google + pathname.slice(1), {
-        method: 'POST', body: new URLSearchParams(body), redirect: 'error',
-        signal: AbortSignal.timeout(12000)
+        method: 'POST', body: new URLSearchParams(body).toString(), redirect: 'manual',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json',
+          'User-Agent': 'KPlayer/3.2.2 (+https://github.com/kaiaum01/KPlayer)' },
+        signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined
       });
+      if (!res.headers.get('content-type')?.includes('application/json'))
+        return reply({ error: 'upstream_format', status: res.status }, 502);
       const data = await res.json().catch(() => null);
       if (!data || typeof data !== 'object') return reply({ error: 'unavailable' }, 502);
       if (data.error) return reply({ error: data.error });
