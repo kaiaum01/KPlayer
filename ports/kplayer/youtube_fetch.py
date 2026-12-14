@@ -25,7 +25,7 @@ if _SELF_DIR not in sys.path:
 import yt_extras  # noqa: E402
 import yt_account  # noqa: E402
 
-USER_AGENT = "KPlayer/3.1.9 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.1.10 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 

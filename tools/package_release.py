@@ -31,6 +31,9 @@ release = BASE / "releases"
 release.mkdir(exist_ok=True)
 archive = release / f"KPlayer-v{VERSION}-R36S.zip"
 runtime = BASE / "ports" / "kplayer"
+origin = os.environ.get("KPLAYER_YOUTUBE_ORIGIN", "").strip().rstrip("/")
+if origin and not re.fullmatch(r"https://[a-zA-Z0-9.-]+", origin):
+    raise SystemExit("Invalid KPLAYER_YOUTUBE_ORIGIN. Expected an HTTPS origin without a path.")
 
 launcher_src = BASE / "ports" / "KPlayer.sh"
 if not launcher_src.is_file():
@@ -42,6 +45,7 @@ files = [
     runtime / "libkp_overlay.so",
     runtime / "kplayer.gptk",
     runtime / "cover.png",
+    runtime / "youtube-banner.png",
     runtime / "scraper" / "kplayer-image.png",
     runtime / "scraper" / "kplayer-thumb.png",
     runtime / "scraper" / "kplayer-marquee.png",
@@ -184,7 +188,13 @@ with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as out
         info.compress_type = zipfile.ZIP_DEFLATED
         mode = 0o755 if path.name in EXECUTABLE_NAMES else 0o644
         info.external_attr = (0o100000 | mode) << 16
-        out.writestr(info, path.read_bytes())
+        payload = path.read_bytes()
+        if path.name == "yt_account.py" and origin:
+            marker = b'SHARED_ORIGIN = ""'
+            if payload.count(marker) != 1:
+                raise SystemExit("Unexpected OAuth configuration")
+            payload = payload.replace(marker, f'SHARED_ORIGIN = "{origin}"'.encode("ascii"))
+        out.writestr(info, payload)
 
     out.write(BASE / "public" / "assets" / "previews" / "cinema_still.jpg", "kplayer/sprites/banner.jpg")
     out.write(BASE / "docs" / "INSTALL.md", "README_INSTALL.md")

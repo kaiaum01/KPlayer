@@ -27,6 +27,12 @@ Em `ports/kplayer`, os arquivos `yt_subs.json`, `yt_favorites.json`, `yt_history
 
 O login direto dispensa servidor. O K Player usa o [fluxo de autorização do Google para TVs](https://developers.google.com/identity/protocols/oauth2/limited-input-device) com acesso somente de leitura. A conta permite consultar curtidas, playlists e inscrições. A reprodução pública continua independente do login.
 
+### Ativação compartilhada
+
+Nas versões com o serviço configurado, selecione **Entrar no YouTube**, leia o QR no celular e confirme o código com sua conta. O serviço recebe os códigos de autorização e os tokens de sessão em trânsito para fazer a troca com o Google. Ele não grava esses dados. O console consulta as playlists diretamente na API do YouTube. Use **START → Trocar de conta** antes de compartilhar o console.
+
+Para distribuir essa opção, publique `server/youtube-device.mjs` como Cloudflare Worker com os segredos `GOOGLE_YOUTUBE_CLIENT_ID` e `GOOGLE_YOUTUBE_CLIENT_SECRET` do cliente de TV. Desative os logs de requisição, configure limites de uso e defina a variável de repositório `KPLAYER_YOUTUBE_ORIGIN` no GitHub Actions antes de empacotar a versão com a origem HTTPS do serviço, sem barra final. Teste a ativação e a renovação antes de distribuir. Confira o público e a verificação do aplicativo no Google Auth Platform. A configuração local de servidor ou cliente continua tendo prioridade.
+
 ### Configuração inicial sem servidor
 
 1. No [Google Cloud](https://console.cloud.google.com/), crie ou selecione um projeto. Ative a [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).

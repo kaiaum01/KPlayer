@@ -159,6 +159,8 @@ jobs:
 
       - name: Empacotar R36S e gerar SHA-256
         if: steps.version.outputs.publish == 'true'
+        env:
+          KPLAYER_YOUTUBE_ORIGIN: ${{ vars.KPLAYER_YOUTUBE_ORIGIN }}
         run: python3 tools/package_release.py
 
       - name: Preparar manifesto e pacote estáveis

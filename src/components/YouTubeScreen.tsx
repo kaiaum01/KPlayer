@@ -468,6 +468,11 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     >
       <HeaderBar theme={theme} section="YouTube Music" location={locationLabel} />
 
+      <div className="flex shrink-0 justify-center bg-black py-1">
+        <img src="/kplayer-youtube.svg" alt="K Player YouTube" width="300" height="56"
+          className="block w-auto max-w-[90%] h-[clamp(36px,10vh,80px)] object-contain" />
+      </div>
+
       {/* Workspace Toolbar: Back + Segmented Tabs + Google QR Account */}
       <div
         className="flex items-center justify-between gap-2 px-3 py-2 shrink-0 flex-wrap"

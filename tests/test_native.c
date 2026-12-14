@@ -607,6 +607,7 @@ int main(void) {
     youtube_key(SDLK_m, false);
     assert(yt_library == YT_CHANNELS && yt_collections());
     draw_youtube();
+    assert(yt_banner != NULL);
     youtube_key(SDLK_UP, false);
     assert(yt_bar == 1);
     youtube_key(SDLK_RETURN, false);

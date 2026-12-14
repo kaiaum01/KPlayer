@@ -740,7 +740,13 @@ static void youtube_poll(void) {
   }
 }
 
+static SDL_Texture *yt_banner;
+static bool yt_banner_loaded;
+
 static void youtube_shutdown(void) {
+  if (yt_banner) SDL_DestroyTexture(yt_banner);
+  yt_banner = NULL;
+  yt_banner_loaded = false;
   yt_cancel();
   yt_stop_relay();
   yt_kill(&youtube_thumb_pid);
@@ -942,21 +948,21 @@ static void youtube_mouse_down(int x, int y) {
     }
     return;
   }
-  if (x < 10 || x >= 630 || y < 44) return;
-  if (y < 82) {
+  if (x < 10 || x >= 630 || y < 59) return;
+  if (y < 95) {
 
     yt_bar=4;
     yt_button=x<144?0:x<278?1:x<442?2:3;
   } else if (yt_collections()) {
-    if (y >= 94 && y < 126) { yt_bar=1; yt_button=(x-10)/156; }
+    if (y >= 99 && y < 131) { yt_bar=1; yt_button=(x-10)/156; }
     else if (y>=180 && y<436) {
       int idx = youtube_selection/3*3 + (x-10)/209;
       if (idx>=youtube_count) return;
       yt_bar=0;
       youtube_selection=idx;
     } else return;
-  } else if (y < 125 && x < 240) { yt_bar=3; yt_button=x<124?0:1; }
-  else if (y >= 128 && y < 166) { yt_bar=2; yt_button=0; }
+  } else if (y < 130 && x < 240) { yt_bar=3; yt_button=x<124?0:1; }
+  else if (y >= 133 && y < 170) { yt_bar=2; yt_button=0; }
   else if (y >= 171 && y < 211 && x >= 452) { yt_bar=1; yt_button=x>586; }
   else if (y >= 220 && y < 447) {
     int idx = youtube_selection/3*3 + (x-10)/209 + (y>=406 ? 3 : 0);
@@ -977,7 +983,7 @@ static void yt_chip(int x,int y,int w,const char *name,bool on,int row,int col) 
 static void yt_draw_collections(void) {
   const bool channels = yt_library == YT_CHANNELS;
   const char *tabs[] = {"Playlists", "Curtidas", "Canais", "Neste console"};
-  for (int i=0; i<4; i++) yt_chip(10+i*156,94,150,tabs[i],i==(channels?2:0),1,i);
+  for (int i=0; i<4; i++) yt_chip(10+i*156,99,150,tabs[i],i==(channels?2:0),1,i);
   label(channels ? "Suas inscrições" : "Suas playlists",14,142,21,textc,405);
   char status[64];
   if (yt_job == YT_GROUP) snprintf(status,sizeof(status),"Abrindo...");
@@ -1128,29 +1134,39 @@ static void draw_youtube(void) {
   }
   const char *sections[]={"Recentes","Favoritos","Inscrições","Músicas curtidas","Playlists","Faixas","Canais"};
 
-  rect(0,39,640,43,yt_panel);
-  yt_chip(10,44,128,"Início",yt_tab==YT_HOME,4,0);
-  yt_chip(144,44,128,"Buscar",yt_tab==YT_SEARCH,4,1);
-  yt_chip(278,44,158,"Biblioteca",yt_tab==YT_LIBRARY,4,2);
-  yt_chip(442,44,188,yt_job==YT_ACCOUNT ? "Conectando..." :
+  if (!yt_banner_loaded && renderer) {
+    SDL_Rect src;
+    yt_picture(&yt_banner, &src, "youtube-banner.png");
+    yt_banner_loaded = true;
+  }
+  if (yt_banner) {
+    rect(0,0,640,56,(SDL_Color){0,0,0,255});
+    SDL_Rect dst = {170,0,300,56};
+    SDL_RenderCopy(renderer,yt_banner,NULL,&dst);
+  }
+  rect(0,56,640,39,yt_panel);
+  yt_chip(10,59,128,"Início",yt_tab==YT_HOME,4,0);
+  yt_chip(144,59,128,"Buscar",yt_tab==YT_SEARCH,4,1);
+  yt_chip(278,59,158,"Biblioteca",yt_tab==YT_LIBRARY,4,2);
+  yt_chip(442,59,188,yt_job==YT_ACCOUNT ? "Conectando..." :
           yt_connected ? "Minha conta" : "Entrar no YouTube",true,4,3);
   if (yt_collections()) { yt_draw_collections(); return; }
-  yt_chip(10,89,112,"   Músicas",youtube_music_tab,3,0);
-  yt_chip(126,89,108,"    Vídeos",!youtube_music_tab,3,1);
+  yt_chip(10,98,112,"   Músicas",youtube_music_tab,3,0);
+  yt_chip(126,98,108,"    Vídeos",!youtube_music_tab,3,1);
   SDL_Color note=youtube_music_tab ? yt_ink : yt_grey;
-  fill_circle(28,110,3,note); rect(30,99,2,12,note); rect(30,99,6,2,note);
-  rounded_outline(140,100,14,10,2,youtube_music_tab ? yt_grey : yt_ink);
+  fill_circle(28,119,3,note); rect(30,108,2,12,note); rect(30,108,6,2,note);
+  rounded_outline(140,109,14,10,2,youtube_music_tab ? yt_grey : yt_ink);
   if (active && playing_youtube) {
-    transport_icon(266,105,paused?KP_PAUSE:KP_PLAY,yt_green);
-    label(title,283,97,13,yt_white,340);
+    transport_icon(266,114,paused?KP_PAUSE:KP_PLAY,yt_green);
+    label(title,283,106,13,yt_white,340);
   }
-  rounded(10,129,513,36,9,yt_panel);
-  if (yt_bar==2) rounded_outline(10,129,513,36,9,yt_green);
-  label(yt_query[0] ? yt_query : "Buscar música, artista ou vídeo...",24,139,14,
+  rounded(10,135,513,34,9,yt_panel);
+  if (yt_bar==2) rounded_outline(10,135,513,34,9,yt_green);
+  label(yt_query[0] ? yt_query : "Buscar música, artista ou vídeo...",24,144,14,
         yt_query[0] ? yt_white : yt_grey,482);
-  yt_chip(530,131,100,"   Buscar",true,2,0);
-  ring(548,145,6,4,yt_ink);
-  color(yt_ink); SDL_RenderDrawLine(renderer,552,149,557,154);
+  yt_chip(530,136,100,"   Buscar",true,2,0);
+  ring(548,150,6,4,yt_ink);
+  color(yt_ink); SDL_RenderDrawLine(renderer,552,154,557,159);
   const char *heading = yt_tab==YT_LIBRARY && yt_library==YT_CONTENT ? yt_collection_title :
                         yt_tab==YT_LIBRARY ? sections[yt_library] :
                         yt_tab==YT_SEARCH ? "Resultados da busca" :

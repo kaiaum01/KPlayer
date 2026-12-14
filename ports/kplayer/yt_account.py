@@ -12,6 +12,8 @@ import urllib.request
 
 DEVICE = "https://oauth2.googleapis.com/device/code"
 TOKEN = "https://oauth2.googleapis.com/token"
+# Set only to a trusted deployment at build time. Never accept a relay from a QR or playlist.
+SHARED_ORIGIN = ""
 DATA = "https://www.googleapis.com/youtube/v3/"
 SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
 
@@ -54,6 +56,8 @@ def client_config(folder):
                 return {"client_id": cid, "client_secret": secret}
             except (AttributeError, ValueError, TypeError, KeyError):
                 raise AccountError(8)
+    if re.fullmatch(r"https://[A-Za-z0-9.-]+", SHARED_ORIGIN):
+        return {}
     raise AccountError(3)
 
 
@@ -73,7 +77,9 @@ def activation(url, code, lifetime):
 class GoogleAccount:
     def __init__(self, folder):
         self.client = client_config(folder)
-        key = hashlib.sha256(self.client["client_id"].encode()).hexdigest()
+        self.device_url = DEVICE if self.client else SHARED_ORIGIN + "/device/code"
+        self.token_url = TOKEN if self.client else SHARED_ORIGIN + "/token"
+        key = hashlib.sha256(self.client.get("client_id", SHARED_ORIGIN).encode()).hexdigest()
         self.path = folder / ("google-" + key + ".json")
 
     def save(self, reply, refresh=None):
@@ -86,7 +92,10 @@ class GoogleAccount:
         return token["access_token"]
 
     def login(self):
-        flow = request(DEVICE, {"client_id": self.client["client_id"], "scope": SCOPE})
+        form = {"scope": SCOPE}
+        if self.client:
+            form["client_id"] = self.client["client_id"]
+        flow = request(self.device_url, form)
         if "error" in flow:
             raise AccountError(8)
         lifetime = int(flow["expires_in"])
@@ -95,7 +104,7 @@ class GoogleAccount:
         activation(flow.get("verification_url") or flow["verification_uri"], flow["user_code"], lifetime)
         while time.monotonic() + interval < deadline:
             time.sleep(interval)
-            reply = request(TOKEN, dict(self.client, device_code=flow["device_code"],
+            reply = request(self.token_url, dict(self.client, device_code=flow["device_code"],
                                         grant_type="urn:ietf:params:oauth:grant-type:device_code"))
             error = reply.get("error")
             if not error and reply.get("access_token"):
@@ -125,7 +134,7 @@ class GoogleAccount:
         if not refresh:
             self.logout()
             raise AccountError(4)
-        reply = request(TOKEN, dict(self.client, grant_type="refresh_token", refresh_token=refresh))
+        reply = request(self.token_url, dict(self.client, grant_type="refresh_token", refresh_token=refresh))
         if reply.get("error") == "invalid_grant":
             self.logout()
             raise AccountError(4)

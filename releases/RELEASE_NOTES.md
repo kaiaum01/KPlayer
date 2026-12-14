@@ -1,6 +1,5 @@
-# K Player 3.1.9 — Playlists da conta do YouTube
+# K Player 3.1.10 — Nova página do YouTube
 
-- Ao entrar no YouTube, o K Player abre as playlists da conta conectada. A grade mostra capas, nomes e quantidade de faixas quando disponíveis.
-- Escolha uma playlist com B, use Tocar tudo ou embaralhe a fila. A retorna à seleção anterior. Y alterna entre playlists, curtidas, canais e itens locais.
-- Em START → Trocar de conta, o console encerra a sessão anterior e pede um novo código. Favoritos e histórico locais continuam no aparelho.
-- O pacote público não inclui contas nem credenciais. Para entrar, siga o [guia de configuração do Google](https://github.com/kaiaum01/KPlayer/blob/main/docs/YOUTUBE.md#entrar-no-youtube).
+- O banner K Player YouTube aparece acima das abas no R36S e na versão web.
+- A ativação por QR aceita um serviço compartilhado quando configurado pelo distribuidor. Cada jogador autoriza sua própria conta e vê suas playlists.
+- Sem serviço de ativação configurado, o login requer um cliente OAuth de TV próprio. O pacote não inclui segredos nem contas pessoais.

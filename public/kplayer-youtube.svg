@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 224" width="1200" height="224" role="img" aria-labelledby="title">
+  <title id="title">K Player YouTube</title>
+  <rect width="1200" height="224" fill="#000"/>
+  <g transform="translate(112 112)">
+    <circle r="108" fill="#141416" stroke="#25252a" stroke-width="3"/>
+    <circle r="103" fill="#0b0b0c" stroke="#555"/>
+    <path fill="#fff" opacity=".10" d="M0 0-99-27A103 103 0 0 1-27-99Z M0 0 97 35A103 103 0 0 1 35 97Z M0 0-50 90A103 103 0 0 1-90 50Z"/>
+    <g fill="none" stroke="#fff" opacity=".12">
+      <circle r="41.0"/>
+      <circle r="43.9"/>
+      <circle r="46.7"/>
+      <circle r="49.5"/>
+      <circle r="52.4"/>
+      <circle r="55.3"/>
+      <circle r="58.1"/>
+      <circle r="61.0"/>
+      <circle r="63.8"/>
+      <circle r="66.7"/>
+      <circle r="69.5"/>
+      <circle r="72.3"/>
+      <circle r="75.2"/>
+      <circle r="78.1"/>
+      <circle r="80.9"/>
+      <circle r="83.8"/>
+      <circle r="86.6"/>
+      <circle r="89.5"/>
+      <circle r="92.3"/>
+      <circle r="95.2"/>
+      <circle r="98.0"/>
+      <circle r="101"/>
+    </g>
+    <circle r="38" fill="#13ad59"/>
+    <g fill="none" stroke="#affbd2"><circle r="36"/><circle r="31"/></g>
+    <path fill="white" d="M-17-20h9v19l17-19h11L1 1l19 23H9L-8 4v20h-9Z"/>
+  </g>
+  <g stroke="#141418" stroke-width="6" stroke-linejoin="round" fill-rule="evenodd">
+    <path fill="white" d="M262 70h20v31l24-31h23l-32 42 33 42h-24l-24-33v33h-20Z"/>
+    <path fill="#16b55d" d="M351 70h35c39 0 39 57 0 57h-15v27h-20Z M371 89v19h14c13 0 13-19 0-19Z
+      M419 70h20v64h33v20h-53Z M471 154l29-84h24l29 84h-22l-5-16h-28l-5 16Z M505 119h14l-7-23Z
+      M534 70h23l16 29 16-29h23l-29 51v33h-20v-33Z M614 70h56v19h-36v13h30v19h-30v14h36v19h-56Z
+      M675 70h36c34 0 40 40 18 52l17 32h-23l-14-27h-14v27h-20Z M695 89v19h14c14 0 14-19 0-19Z"/>
+  </g>
+  <path fill="white" fill-rule="evenodd" d="M836 65c61 0 67 0 67 47s-6 47-67 47-67 0-67-47 6-47 67-47Z M822 92v40l36-20Z"/>
+  <g fill="white" fill-rule="evenodd">
+    <path d="M916 71h14l8 41 9-41h14l-16 54v28h-14v-28Z M976 91q19 0 19 24v15q0 24-19 24t-19-24v-15q0-24 19-24Z M976 101q-5 0-5 12v19q0 12 5 12t5-12v-19q0-12-5-12Z"/>
+    <path id="u" d="M1001 92h14v46q0 10 9 3V92h14v61h-12l-1-6q-4 7-13 7-11 0-11-15Z"/>
+    <use xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#u" x="70"/>
+    <path d="M1035 71h40v11h-13v71h-14V82h-13Z M1115 68h13v30q4-7 12-7 13 0 13 22v17q0 24-14 24-8 0-12-7l-1 6h-11Z M1128 105v35q11 11 11-10v-17q0-18-11-8Z
+      M1195 126h-23v7q0 12 5 12t5-10h13q0 19-18 19-19 0-19-24v-15q0-24 19-24 18 0 18 24Z M1172 116h10v-6q0-10-5-10t-5 10Z"/>
+  </g>
+</svg>

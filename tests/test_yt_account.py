@@ -26,6 +26,25 @@ class DeviceTest(unittest.TestCase):
         self.flow = {"device_code": "private-device", "user_code": "CODE-1234",
                      "verification_url": "https://www.google.com/device", "interval": 5, "expires_in": 300}
 
+    @patch.object(auth, "SHARED_ORIGIN", "https://relay.example.org")
+    def test_shared_client(self):
+        self.assertEqual(auth.GoogleAccount(self.private).token_url, auth.TOKEN)
+        Path("youtube-client.json").unlink()
+        account = auth.GoogleAccount(self.private)
+        self.assertNotEqual(account.path, self.account.path)
+        with patch.object(auth.time, "sleep"), patch.object(auth, "request") as req:
+            req.side_effect = [self.flow, {"error": "authorization_pending"},
+                               {"access_token": "first", "refresh_token": "renew", "expires_in": 3600},
+                               {"access_token": "second", "expires_in": 3600}]
+            self.assertEqual(account.login(), 0)
+            self.assertEqual(account.access(renew=True), "second")
+            self.assertEqual([c.args[0] for c in req.call_args_list],
+                             [auth.SHARED_ORIGIN + "/device/code"] + [auth.SHARED_ORIGIN + "/token"] * 3)
+            for call in req.call_args_list:
+                self.assertNotIn("client_secret", call.args[1])
+            account.logout()
+            self.assertFalse(account.path.exists())
+
     def test_login_and_restore(self):
         with patch.object(auth.time, "sleep") as sleep, patch.object(auth, "request") as req:
             req.side_effect = [self.flow, {"error": "authorization_pending"}, {"error": "slow_down"},
@@ -107,6 +126,7 @@ class DeviceTest(unittest.TestCase):
             yt.fetch_covers([key])
             image.assert_not_called()
 
+    @patch.object(auth, "SHARED_ORIGIN", "")
     def test_missing_config_and_protected_files(self):
         Path("youtube-client.json").unlink()
         with self.assertRaises(auth.AccountError) as ex:
