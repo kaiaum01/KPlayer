@@ -1,7 +1,19 @@
 {
   "schemaVersion": 2,
-  "latest": "3.1.4",
+  "latest": "3.1.5",
   "releases": [
+    {
+      "version": "3.1.5",
+      "releaseTag": "v3.1.5",
+      "releasedAt": "2026-12-14T00:16:50Z",
+      "r36s": "updates/v3.1.5/KPlayer-v3.1.5-R36S.zip",
+      "sha256": "4d069186381743051f46669a15bb49ad429fa2aff1ea687c1ca5ffaf9325dea9",
+      "notes": [
+        "O YouTube usa as telas de música e vídeo do K Player. A abertura mostra capa, título e tempo de espera. O botão Voltar saiu da barra. A tecla física continua funcionando.",
+        "O player aceita áudio AAC ou Opus e combina faixas separadas de vídeo e som. No R36S, dá preferência a H.264 até 480p e aceita VP9 até 360p.",
+        "A transferência por Wi-Fi ganhou a seção Diagnóstico do YouTube. Após uma falha, entre com o PIN e baixe KPlayer-YouTube.txt para compartilhar manualmente."
+      ]
+    },
     {
       "version": "3.1.4",
       "releaseTag": "v3.1.4",
