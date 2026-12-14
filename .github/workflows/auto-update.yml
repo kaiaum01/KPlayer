@@ -133,6 +133,8 @@ jobs:
           for n in {1..50}; do test -s output/test-relay.txt && break; sleep 0.1; done
           test -s output/test-relay.txt
           export KP_TEST_DECODE="$(head -n 1 output/test-relay.txt)"
+          export KP_TEST_AUDIO="$(sed -n '3p' output/test-relay.txt)"
+          test -n "$KP_TEST_AUDIO"
           gcc -O1 -g -fsanitize=address,undefined -I source/include tests/test_native.c -o output/test-native -ldl -lpthread -lm
           gcc -O1 -g -fsanitize=address,undefined tests/test_tags.c -o output/test-tags
           ASAN_OPTIONS=detect_leaks=0 output/test-tags 2>&1 | tee "$TEST_LOG"

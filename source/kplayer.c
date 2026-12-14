@@ -2980,7 +2980,7 @@ static void seek_media(long long delta) {
   if (yd.active) {
     long long t = yd_clock() + delta;
     if (yd.duration > 0 && t >= yd.duration) t = yd.duration - 500;
-    if (!yd_start(yd.input, yd.music, t < 0 ? 0 : t, yd.duration)) {
+    if (!yd_start_pair(yd.input, yd.audio_input, yd.music, t < 0 ? 0 : t, yd.duration)) {
       stop_media();
       mode = YOUTUBE_MODE;
       notify("Falha ao buscar posição");
@@ -4571,7 +4571,10 @@ int main(int argc, char **argv) {
         bool was_radio = playing_radio;
         if (was_radio) { radio_record_stop(); active = false; playing_radio = false; paused = false; radio_schedule_retry(); }
         else stop_media();
-        notify(tr("Falha na reprodução. Consulte log.txt"));
+        if (was_youtube) {
+          yd_event("FAILED", -1, false);
+          notify("YouTube falhou. Veja o diagnóstico via Wi-Fi");
+        } else notify(tr("Falha na reprodução. Consulte log.txt"));
         if (was_radio)
           mode = 7;
         else if (was_news) mode = 15;

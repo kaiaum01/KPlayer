@@ -54,6 +54,7 @@ files = [
     runtime / "youtube_fetch.py",
     runtime / "yt-dlp",
     runtime / "qjs",
+    runtime / "yt-core.pyz",
     runtime / "kp-ffmpeg",
     runtime / "podcast_catalog.json",
     runtime / "news.cfg.example",

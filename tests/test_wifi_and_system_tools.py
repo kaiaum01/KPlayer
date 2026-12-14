@@ -36,6 +36,14 @@ class WifiTransferTests(unittest.TestCase):
                         conn.close()
 
                 try:
+                    self.assertEqual(call("/youtube-diagnostic", pin="000000")[0], 403)
+                    (card / ".youtube-diagnostic").write_text(
+                        "YT H264 0\nYT READY 250\nYT SECRET 12\nhttps://secret\nYT PCM 23 secret\n")
+                    status, report = call("/youtube-diagnostic")
+                    self.assertEqual(status, 200)
+                    self.assertIn(b"H264 0", report)
+                    self.assertIn(b"READY 250", report)
+                    self.assertNotIn(b"secret", report.lower())
                     self.assertEqual(call("/files", pin="000000")[0], 403)
                     self.assertEqual(call("/files", path="..")[0], 400)
                     self.assertEqual(call("/files", root="")[0], 200)

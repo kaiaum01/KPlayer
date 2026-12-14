@@ -101,7 +101,7 @@ class YouTubeTest(unittest.TestCase):
             self.assertIn("Música", write.call_args_list[1].args[1])
 
     def test_resolver(self):
-        with patch.object(yt, "ytdlp") as helper, patch.object(yt, "serve_media", return_value=0):
+        with patch.object(yt, "ytdlp") as helper, patch.object(yt, "serve_media", return_value=0) as relay, patch.object(yt, "diagnostic"):
             helper.return_value = [json.loads('{"url":"https://example.test/audio"}')]
             self.assertEqual(yt.resolve_stream("bad", "music", "out"), 1)
             helper.assert_not_called()
@@ -110,6 +110,18 @@ class YouTubeTest(unittest.TestCase):
                 fmt = helper.call_args.args[3]
                 self.assertIn("height<=480", fmt)
                 self.assertIn("best[protocol=https]", fmt)
-                self.assertEqual("bestaudio" in fmt, mode == "music")
+                self.assertEqual(fmt.startswith("bestaudio"), mode == "music")
+                self.assertIn("acodec^=opus", fmt)
+                self.assertIn("acodec^=mp4a", fmt)
+                if mode == "video":
+                    self.assertIn("bestvideo", fmt)
+                    self.assertIn("vcodec^=vp9", fmt)
+                    self.assertIn("vcodec^=avc1", fmt)
+            video = {"url": "https://example.test/video", "vcodec": "avc1"}
+            audio = {"url": "https://example.test/audio", "acodec": "opus"}
+            helper.return_value = [{"requested_formats": [video, audio], "duration": 42}]
+            self.assertEqual(yt.resolve_stream("Abcdefg-123", "video", "out"), 0)
+            relay.assert_called_with(video["url"], {}, "out", 42, audio)
+            self.assertEqual(yt.resolve_stream("Abcdefg-123", "music", "out"), 1)
         self.assertEqual(yt.serve_media("file:///bad", {}, "out"), 1)
         self.assertEqual(yt.serve_media("https://", {}, "out"), 1)

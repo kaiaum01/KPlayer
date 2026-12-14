@@ -329,7 +329,11 @@ int main(void) {
   if (getenv("KP_TEST_DECODE")) {
     const char *input = getenv("KP_TEST_DECODE");
     for (int music = 0; music <= 1; music++) {
-      assert(yd_start(input, music, music ? 500 : 0, 2000));
+      const char *audio = getenv("KP_TEST_AUDIO");
+      if (audio && *audio) {
+        if (music) assert(yd_start(audio, true, 500, 2000));
+        else assert(yd_start_pair(input, audio, false, 0, 2000));
+      } else assert(yd_start(input, music, music ? 500 : 0, 2000));
       for (int i = 0; i < 1200 && yd.samples < 4096; i++) SDL_Delay(10);
       assert(yd.samples >= 4096);
       yd_pause(true);

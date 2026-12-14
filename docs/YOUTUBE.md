@@ -1,6 +1,6 @@
 # YouTube no R36S
 
-Abra **YouTube** na tela inicial do Console Blade ou em **Opções → YouTube**. A busca pública e a reprodução usam Wi-Fi e não precisam do PilasTube. O console usa o player nativo e aceita vídeos públicos com áudio e vídeo juntos em MP4 H.264 até 480p. Conteúdos privados, transmissões ao vivo e vídeos com restrições podem não tocar.
+Abra **YouTube** na tela inicial do Console Blade ou em **Opções → YouTube**. A busca pública e a reprodução usam Wi-Fi e não precisam do PilasTube. O player aceita arquivos com som e imagem juntos ou faixas separadas. Ele prioriza H.264 até 480p e aceita VP9 até 360p, com áudio AAC ou Opus. Conteúdos privados, transmissões ao vivo e vídeos com restrições podem não tocar.
 
 | Controle | Função |
 | --- | --- |
@@ -14,6 +14,12 @@ Abra **YouTube** na tela inicial do Console Blade ou em **Opções → YouTube**
 O player usa o FFmpeg incluído no pacote e a saída SDL2 a 24 quadros por segundo. Velocidade, legendas e seleção de faixa de áudio dependem do VLC e não estão disponíveis neste modo.
 
 Na busca, digite um nome ou um link do YouTube e pressione **Y**. Na Biblioteca, os recentes ficam no cartão. Para limpar o histórico, feche o app e remova apenas `ports/kplayer/.youtube-recent.tsv`.
+
+## Se não carregar ou tocar
+
+Tente abrir a música ou o vídeo e aguarde o aviso de erro. No K Player, abra **Transferir via Wi-Fi**. No celular ou PC da mesma rede, abra o endereço exibido e digite o PIN. Em **Diagnóstico do YouTube**, escolha **Ver relatório** ou **Baixar relatório**. Anexe o arquivo **KPlayer-YouTube.txt** à conversa de suporte. O envio é manual.
+
+O relatório descreve a última tentativa, sem título, endereço de reprodução ou credenciais. SINGLE e SEPARATE mostram quantos segundos levou para localizar as faixas. READY indica em milissegundos quando o decodificador produziu áudio e, no modo vídeo, imagem. PCM e FRAMES mostram os totais ao fechar.
 
 ## Conta opcional
 

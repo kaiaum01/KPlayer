@@ -58,6 +58,29 @@ def detect_lan_ip() -> str:
     return "127.0.0.1"
 
 
+def youtube_report(gamedir: Path) -> str:
+    allowed = set(("MUSIC VIDEO PYZ ARM MISSING FORMAT LOGIN TLS PERMISSION SPACE JS HTTP TIMEOUT "
+                   "UNAVAILABLE RESOLVER RUNTIME EMPTY SINGLE SEPARATE H264 VP9 AAC OPUS STREAM "
+                   "NETWORK OPEN AUDIO_ERROR SPAWN READY EXIT PCM FRAMES FEED SEARCH FAILED").split())
+    lines = ["K Player 3.1.5 • YouTube", "Python " + sys.version.split()[0]]
+    for name in ("kp-ffmpeg", "qjs", "yt-dlp", "yt-core.pyz"):
+        path = gamedir / name
+        ok = path.is_file() and os.access(path, os.R_OK if name.endswith(".pyz") else os.X_OK)
+        lines.append(name + (" OK" if ok else " indisponível"))
+    events = []
+    path = gamedir / ".youtube-diagnostic"
+    try:
+        if path.is_file() and not path.is_symlink():
+            with path.open("rb") as log:
+                for line in log.read(16448).decode("ascii", "replace").splitlines():
+                    match = re.fullmatch(r"YT ([A-Z0-9_]+) (-?[0-9]{1,12})", line)
+                    if match and match[1] in allowed:
+                        events.append(match[1] + " " + match[2])
+    except OSError:
+        pass
+    return "\n".join(lines + (events or ["Sem registro. Tente reproduzir e abra o relatório de novo."]))
+
+
 def resolve_category_dirs(gamedir: Path) -> dict[str, Path]:
     """Map safe upload categories to writable R36S or gamedir directories."""
     roms_base: Path | None = None
@@ -414,6 +437,11 @@ def _make_handler(state: TransferState):
 
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
+            if parsed.path == "/youtube-diagnostic":
+                if not self._verified(self.headers.get("X-KPlayer-Pin", "")):
+                    return
+                self._send_json(HTTPStatus.OK, {"report": youtube_report(state.gamedir)})
+                return
             if parsed.path == "/files":
                 if not self._verified(self.headers.get("X-KPlayer-Pin", "")):
                     return

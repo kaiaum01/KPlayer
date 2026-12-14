@@ -32,6 +32,13 @@
 </form>
 <p id="message" role="status"></p>
 <main id="manager" hidden>
+  <details>
+    <summary>Diagnóstico do YouTube</summary>
+    <p>Depois de tentar tocar uma música ou vídeo, baixe o relatório para anexar ao chat. Nada é enviado automaticamente.</p>
+    <button type="button" id="ytView">Ver relatório</button>
+    <button type="button" id="ytSave">Baixar relatório</button>
+    <pre id="ytReport" style="white-space:pre-wrap"></pre>
+  </details>
   <fieldset id="actions">
     <legend>Armazenamento</legend>
     <div class="toolbar">
@@ -76,6 +83,23 @@
       byId('actions').disabled = false;
     }
   }
+
+  function showReport(save) {
+    return perform(async () => {
+      const {report} = await request('/youtube-diagnostic');
+      byId('ytReport').textContent = report;
+      if (!save) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([report], {type: 'text/plain;charset=utf-8'}));
+      link.download = 'KPlayer-YouTube.txt';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    });
+  }
+  byId('ytView').onclick = () => showReport(false);
+  byId('ytSave').onclick = () => showReport(true);
 
   function button(parent, label, action) {
     const control = document.createElement('button');

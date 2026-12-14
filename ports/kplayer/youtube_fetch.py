@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-USER_AGENT = "KPlayer/3.1.4 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.1.5 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -104,7 +104,7 @@ def fetch_feed(mode: str, out_path: str) -> int:
     seen = set()
     rows = []
     # Interleave across channels so the first page feels varied
-    if web_origin():
+    if public_server_available():
         try:
             tracks = api("home", mode=mode)["tracks"]
             if tracks:
@@ -132,32 +132,60 @@ def fetch_feed(mode: str, out_path: str) -> int:
     return 0
 
 
+def diagnostic(event, number=0):
+    # Only fixed event names and integer counts. Do not persist titles, IDs, URLs or stderr.
+    try:
+        with open(".youtube-diagnostic", "a", encoding="ascii") as log:
+            if log.tell() < 16384:
+                log.write("YT %s %d\n" % (event, number))
+    except OSError:
+        pass
+
+
 def ytdlp(*options):
-    # Never use unrelated port files, user plugins or config files.
     root = Path(__file__).resolve().parent
+    compact = root / "yt-core.pyz"
     exe = root / "yt-dlp"
-    if not exe.is_file() or not (root / "qjs").is_file():
+    js = root / ("qjs.exe" if os.name == "nt" else "qjs")
+    launchers = []
+    if sys.version_info >= (3, 11) and compact.is_file():
+        launchers.append(("PYZ", [sys.executable, "-I", "-X", "utf8", str(compact)]))
+    if exe.is_file() and os.access(exe, os.X_OK):
+        launchers.append(("ARM", [str(exe)]))
+    if not launchers or not os.access(js, os.X_OK):
+        diagnostic("MISSING")
         raise FileNotFoundError("YouTube runtime")
-    command = [str(exe), "--ignore-config", "--no-plugin-dirs", "--no-warnings",
-               "--js-runtimes", "quickjs:" + str(root / "qjs"), "--socket-timeout", "12",
-               "--retries", "1", *options]
     env = os.environ.copy()
     for key in ("LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONHOME", "PYTHONPATH"):
         env.pop(key, None)
-    try:
-        proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=90, check=True, env=env)
-    except subprocess.CalledProcessError as exc:
-        message = (exc.stderr or "").lower()
-        category = next((key for key in ("requested format", "sign in", "certificate",
-                         "permission denied", "failed to extract", "no space", "javascript",
-                         "http error", "timed out", "unavailable") if key in message), "resolver")
-        print("YouTube: yt-dlp", exc.returncode, category, file=sys.stderr)
-        raise
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        print("YouTube: yt-dlp", type(exc).__name__, file=sys.stderr)
-        raise
-    return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    for index, (name, launcher) in enumerate(launchers):
+        diagnostic(name)
+        command = launcher + ["--ignore-config", "--no-plugin-dirs", "--no-warnings",
+                               "--js-runtimes", "quickjs:" + str(js), "--socket-timeout", "12",
+                               "--retries", "1", *options]
+        try:
+            proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=120, check=True, env=env)
+            return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        except subprocess.CalledProcessError as exc:
+            message = (exc.stderr or "").lower()
+            reasons = (("requested format", "FORMAT"), ("sign in", "LOGIN"), ("certificate", "TLS"),
+                       ("permission denied", "PERMISSION"), ("no space", "SPACE"),
+                       ("javascript", "JS"), ("http error", "HTTP"), ("timed out", "TIMEOUT"),
+                       ("unavailable", "UNAVAILABLE"))
+            category = next((event for key, event in reasons if key in message), "RESOLVER")
+            diagnostic(category, exc.returncode)
+            if index + 1 == len(launchers) or category not in ("RESOLVER", "JS", "TLS", "PERMISSION"):
+                raise
+        except subprocess.TimeoutExpired:
+            diagnostic("TIMEOUT")
+            raise
+        except (OSError, ValueError):
+            diagnostic("RUNTIME")
+            if index + 1 == len(launchers):
+                raise
+    return []
+
 
 
 def web_origin():
@@ -168,6 +196,13 @@ def web_origin():
     if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", url):
         raise ValueError("HTTPS server required")
     return url
+
+
+def public_server_available():
+    try:
+        return bool(web_origin())
+    except (OSError, ValueError):
+        return False
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -375,7 +410,7 @@ def search(query, mode, out_path):
             return 1
         return save_tracks(ytdlp("--flat-playlist", "--playlist-end", "48", "-j", "--", target), out_path)
 
-    if web_origin():
+    if public_server_available():
         try:
             tracks = api("search", q=query, mode=mode)["tracks"]
             if tracks:
@@ -412,18 +447,21 @@ def _safe_send_error(handler, code):
         handler.close_connection = True
 
 
-def serve_media(url, headers, out_path, duration=0):
-    # The standalone VLC build lacks TLS. Proxy one resolved stream locally,
-    # including byte ranges for seeking. No URLs are accepted from clients.
-    parsed = urllib.parse.urlparse(url or "")
-    if parsed.scheme != "https" or not parsed.netloc:
-        return 1
-    endpoint = "/" + secrets.token_hex(20)
-    upstream = {
-        k: v for k, v in (headers or {}).items()
-        if isinstance(k, str) and isinstance(v, str)
-        and k.lower() in ("user-agent", "referer", "origin", "accept")
-    }
+def serve_media(url, headers, out_path, duration=0, audio=None):
+    # Only preselected HTTPS tracks can be read through the loopback relay.
+    sources = {}
+    parts = [{"url": url, "http_headers": headers}]
+    if audio:
+        parts.append(audio)
+    for part in parts:
+        address = part.get("url") or ""
+        parsed = urllib.parse.urlparse(address)
+        if parsed.scheme != "https" or not parsed.netloc:
+            return 1
+        upstream = {k: v for k, v in (part.get("http_headers") or {}).items()
+                    if isinstance(k, str) and isinstance(v, str)
+                    and k.lower() in ("user-agent", "referer", "origin", "accept")}
+        sources["/" + secrets.token_hex(20)] = (address, upstream)
 
     class LocalRelayServer(ThreadingHTTPServer):
         daemon_threads = True
@@ -439,14 +477,16 @@ def serve_media(url, headers, out_path, duration=0):
             self.do_GET()
 
         def do_GET(self):
-            if self.path != endpoint:
+            if self.path not in sources:
                 _safe_send_error(self, 404)
                 return
-            req = urllib.request.Request(url, headers=upstream, method=self.command)
+            address, request_headers = sources[self.path]
+            req = urllib.request.Request(address, headers=request_headers, method=self.command)
             if "Range" in self.headers:
                 req.add_header("Range", self.headers["Range"])
             try:
                 with urllib.request.urlopen(req, timeout=20) as resp:
+                    diagnostic("STREAM", resp.status)
                     self.send_response(resp.status)
                     has_len = False
                     for key in ("Content-Length", "Content-Type", "Content-Range", "Accept-Ranges"):
@@ -461,9 +501,12 @@ def serve_media(url, headers, out_path, duration=0):
                     if self.command == "GET":
                         shutil.copyfileobj(resp, self.wfile, 65536)
             except urllib.error.HTTPError as err:
-                print("YouTube: upstream HTTP", err.code, file=sys.stderr)
+                diagnostic("HTTP", err.code)
                 _safe_send_error(self, err.code)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
             except OSError:
+                diagnostic("NETWORK")
                 self.close_connection = True
 
     stop_flag = False
@@ -481,7 +524,8 @@ def serve_media(url, headers, out_path, duration=0):
     parent = os.getppid()
     with LocalRelayServer(("127.0.0.1", 0), Stream) as server:
         server.timeout = 0.5
-        write_atomic(out_path, "http://127.0.0.1:%d%s\n%d\n" % (server.server_port, endpoint, int(duration * 1000)))
+        urls = ["http://127.0.0.1:%d%s" % (server.server_port, key) for key in sources]
+        write_atomic(out_path, "%s\n%d\n%s\n" % (urls[0], int(duration * 1000), urls[1] if audio else ""))
         while not stop_flag and os.getppid() == parent and parent != 1:
             try:
                 server.handle_request()
@@ -493,23 +537,36 @@ def serve_media(url, headers, out_path, duration=0):
 def resolve_stream(video_id, kind, out_path):
     if not VIDEO_ID_RE.fullmatch(video_id):
         return 1
-    video_fmt = (
-        "best[protocol=https][ext=mp4][vcodec^=avc1][height<=480]/"
-        "best[protocol=https][ext=mp4][height<=480]/"
-        "best[protocol=https][height<=480]/"
-        "best[protocol=https]"
-    )
-    fmt = (
-        "bestaudio[protocol=https][ext=m4a]/"
-        "bestaudio[protocol=https][acodec^=mp4a]/"
-        "bestaudio[protocol=https]/" + video_fmt
-        if kind == "music"
-        else video_fmt
-    )
+    # Only select codecs built into kp-ffmpeg. Avoid AV1 and 60 fps on RK3326.
+    aac = "bestaudio[protocol=https][acodec^=mp4a]"
+    opus = "bestaudio[protocol=https][acodec^=opus]"
+    single = "best[protocol=https][vcodec^=avc1][acodec^=mp4a][height<=480][fps<=30]"
+    avc = "bestvideo[protocol=https][vcodec^=avc1][height<=480][fps<=30]"
+    vp9 = "bestvideo[protocol=https][vcodec^=vp9][height<=360][fps<=30]"
+    video = "/".join((single, avc+"+"+aac, avc+"+"+opus, vp9+"+"+opus, vp9+"+"+aac))
+    fmt = "/".join((aac, opus, single)) if kind == "music" else video
+    start = time.monotonic()
     items = ytdlp("--no-playlist", "-j", "-f", fmt, "--", "https://www.youtube.com/watch?v=" + video_id)
-    if not items or not isinstance(items[0], dict) or not items[0].get("url"):
+    if not items or not isinstance(items[0], dict):
+        diagnostic("EMPTY")
         return 1
-    return serve_media(items[0]["url"], items[0].get("http_headers", {}), out_path, float(items[0].get("duration") or 0))
+    item = items[0]
+    parts = item.get("requested_formats") or [item]
+    if len(parts) not in (1, 2) or any(not isinstance(p, dict) or not p.get("url") for p in parts):
+        diagnostic("FORMAT")
+        return 1
+    if len(parts) == 2 and (kind != "video" or parts[0].get("vcodec") == "none" or
+                            parts[1].get("acodec") == "none"):
+        diagnostic("FORMAT")
+        return 1
+    diagnostic("SEPARATE" if len(parts) == 2 else "SINGLE", int(time.monotonic() - start))
+    for part in parts:
+        for key, code in (("avc1", "H264"), ("vp9", "VP9"), ("mp4a", "AAC"), ("opus", "OPUS")):
+            if any(str(part.get(k, "")).startswith(key) for k in ("acodec", "vcodec")):
+                diagnostic(code)
+    return serve_media(parts[0]["url"], parts[0].get("http_headers", {}), out_path,
+                       float(item.get("duration") or 0), parts[1] if len(parts) == 2 else None)
+
 
 
 def fetch_thumb(video_id: str, out_path: str) -> int:
