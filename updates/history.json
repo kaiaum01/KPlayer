@@ -1,7 +1,19 @@
 {
   "schemaVersion": 2,
-  "latest": "3.2.0",
+  "latest": "3.2.1",
   "releases": [
+    {
+      "version": "3.2.1",
+      "releaseTag": "v3.2.1",
+      "releasedAt": "2026-12-14T13:50:17Z",
+      "r36s": "updates/v3.2.1/KPlayer-v3.2.1-R36S.zip",
+      "sha256": "9cb6c9a0edcd6f1ef3b104569d15ce02f7e858f770aebdc3f80e75598c9226d3",
+      "notes": [
+        "Configuração do login do YouTube (TV / código) direto pelo celular via Opções → Transferir via Wi-Fi no R36S (JSON OAuth ou URL HTTPS do K Player Web, sem precisar tirar o cartão S",
+        "Nova página do YouTube logada no R36S e na Web, exibindo perfil/avatar do canal, contadores, suas playlists e seus vídeos/músicas curtidas juntos, além de inscrições interativas.",
+        "Endpoints relay /device/code e /token no servidor Web para pareamento seguro do R36S (sem segredos embutidos no código)."
+      ]
+    },
     {
       "version": "3.2.0",
       "releaseTag": "v3.2.0",
@@ -375,21 +387,6 @@
         "Notícias & Placar da Bola Unificados (L1 / R1):",
         "Manchetes e jogos ao vivo reunidos em um único atalho no menu principal, alternando rapidamente entre as abas com L1/R1.",
         "IPTV +18 Opcional com PornHub e XVideos:"
-      ]
-    },
-    {
-      "version": "2.1.7",
-      "releaseTag": "v2.1.7",
-      "releasedAt": "2026-11-30T00:57:57Z",
-      "r36s": "updates/v2.1.7/KPlayer-v2.1.7-R36S.zip",
-      "sha256": "572c27d9881dcea705dddd88234746d4b8d5614d20ca102cd4013df600e4a496",
-      "notes": [
-        "Mini-Player KPlayer (L3 + R3) Nativo Sempre Disponível nos Ports:",
-        "Ao abrir qualquer jogo .sh ou executável pelo Gerenciador de Arquivos (Arquivos), você escolhe direto na hora:",
-        "Executar com Mini-Player KPlayer (L3 + R3) *(padrão)* — inicia o port com sua música ou rádio em segundo plano e o Mini-Player pronto ao apertar L3 + R3.",
-        "Executar sem Mini-Player (padrão) — inicia o jogo de forma convencional, desativando o overlay (KPLAYER_DISABLE_OVERLAY=1).",
-        "Abrir no Editor de Texto *(para arquivos .sh)*.",
-        "Mini-Player no Sistema Inteiro (Injeção Persistente no Console):"
       ]
     }
   ]
