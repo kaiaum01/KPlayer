@@ -1,4 +1,13 @@
-import type { YtAuthStatus, YtAuthUser, YtChannel, YtPlaylist, YtQrFlow, YtSearchMode, YtTrack } from './types';
+import type {
+  YtAuthStatus,
+  YtAuthUser,
+  YtChannel,
+  YtPlaylist,
+  YtQrFlow,
+  YtSearchMode,
+  YtSkipSegment,
+  YtTrack,
+} from './types';
 
 function authHeaders(sessionToken: string | null): HeadersInit {
   return sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {};
@@ -186,4 +195,67 @@ export async function fetchYtPlaylistTracks(
     return { tracks: [], error: data.error || 'Não foi possível abrir a playlist.' };
   }
   return { tracks: Array.isArray(data.tracks) ? data.tracks : [] };
+}
+
+export async function fetchYtSuggestions(
+  query: string,
+  region = 'BR',
+  signal?: AbortSignal
+): Promise<string[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const params = new URLSearchParams({ q, region });
+  try {
+    const res = await fetch(`/api/youtube/suggest?${params.toString()}`, { signal });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { suggestions?: unknown };
+    return Array.isArray(data.suggestions)
+      ? data.suggestions.map((s) => String(s)).filter(Boolean).slice(0, 8)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchYtSponsorBlock(
+  videoId: string,
+  categories = 'sponsor,intro,outro,selfpromo,interaction',
+  signal?: AbortSignal
+): Promise<YtSkipSegment[]> {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return [];
+  try {
+    const params = new URLSearchParams({ categories });
+    const res = await fetch(`/api/youtube/sponsorblock/${encodeURIComponent(videoId)}?${params.toString()}`, {
+      signal,
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { segments?: unknown };
+    return Array.isArray(data.segments)
+      ? data.segments.filter(
+          (s): s is YtSkipSegment =>
+            Boolean(s) &&
+            typeof s === 'object' &&
+            typeof (s as YtSkipSegment).startMs === 'number' &&
+            typeof (s as YtSkipSegment).endMs === 'number' &&
+            typeof (s as YtSkipSegment).category === 'string'
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchYtChannelFeed(
+  channelId: string,
+  signal?: AbortSignal
+): Promise<YtTrack[]> {
+  if (!/^UC[A-Za-z0-9_-]{20,28}$/.test(channelId)) return [];
+  try {
+    const res = await fetch(`/api/youtube/channel/${encodeURIComponent(channelId)}`, { signal });
+    if (!res.ok) return [];
+    const data = (await res.json()) as { tracks?: unknown };
+    return Array.isArray(data.tracks) ? (data.tracks as YtTrack[]) : [];
+  } catch {
+    return [];
+  }
 }

@@ -49,9 +49,10 @@ def client_config(folder):
                 config = json.loads(path.read_text(encoding="utf-8-sig"))
                 settings = config.get("installed", config)
                 cid, secret = settings["client_id"], settings["client_secret"]
-                if not isinstance(cid, str) or not cid.endswith(".apps.googleusercontent.com"):
+                if not isinstance(cid, str) or not isinstance(secret, str):
                     raise ValueError()
-                if not isinstance(secret, str) or not secret:
+                cid, secret = cid.strip(), secret.strip()
+                if not cid.endswith(".apps.googleusercontent.com") or not secret:
                     raise ValueError()
                 return {"client_id": cid, "client_secret": secret}
             except (AttributeError, ValueError, TypeError, KeyError):

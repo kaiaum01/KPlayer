@@ -67,7 +67,9 @@ import { BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_IND
 import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
 import { YouTubeScreen, type YouTubeScreenHandle } from './components/YouTubeScreen';
 import { useYouTubePlayer } from './youtube/useYouTubePlayer';
-import type { YtTrack } from './youtube/types';
+import { fetchYtSponsorBlock } from './youtube/api';
+import { getYtResumeMs, loadYtPrefs, saveYtResumePosition } from './youtube/store';
+import type { YtSkipSegment, YtTrack } from './youtube/types';
 import { BootSplashScreen, type BootPreloadStatus } from './components/BootSplashScreen';
 import { AndroidPlayerApp } from './components/AndroidPlayerApp';
 import {
@@ -522,6 +524,10 @@ export default function App() {
     const id = activeTrack.url.slice('youtube://'.length).trim();
     return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
   }, [activeTrack]);
+  const ytSbSegsRef = useRef<YtSkipSegment[]>([]);
+  const ytSbLastSkipRef = useRef<number>(-1);
+  const ytResumedForRef = useRef<string | null>(null);
+  const ytNextPosSaveRef = useRef<number>(0);
   const ytAudioPlayer = useYouTubePlayer({
     videoId: activeYtAudioId,
     volume: gameAudioDucked ? Math.max(10, Math.min(100, bgAudioVolume)) : 100,
@@ -529,12 +535,53 @@ export default function App() {
     onError: () => notify(tr('Não foi possível reproduzir esta faixa do YouTube.', language)),
   });
   useEffect(() => {
+    ytSbSegsRef.current = [];
+    ytSbLastSkipRef.current = -1;
+    ytResumedForRef.current = null;
+    ytNextPosSaveRef.current = Date.now() + 8000;
     if (!activeYtAudioId) return;
-    setCurrentMs(Math.max(0, ytAudioPlayer.currentSec * 1000));
-    if (ytAudioPlayer.durationSec > 0) {
-      setDurationMs(ytAudioPlayer.durationSec * 1000);
+    const prefs = loadYtPrefs();
+    if (!prefs.sponsorblock) return;
+    const controller = new AbortController();
+    fetchYtSponsorBlock(activeYtAudioId, prefs.sbCategories, controller.signal)
+      .then((segs) => {
+        if (!controller.signal.aborted) ytSbSegsRef.current = segs;
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [activeYtAudioId]);
+  useEffect(() => {
+    if (!activeYtAudioId) return;
+    const posMs = Math.max(0, ytAudioPlayer.currentSec * 1000);
+    const durMs = Math.max(0, ytAudioPlayer.durationSec * 1000);
+    setCurrentMs(posMs);
+    if (durMs > 0) {
+      setDurationMs(durMs);
     }
-  }, [activeYtAudioId, ytAudioPlayer.currentSec, ytAudioPlayer.durationSec]);
+    const prefs = loadYtPrefs();
+    if (prefs.resumeEnabled && ytAudioPlayer.isPlaying && ytResumedForRef.current !== activeYtAudioId) {
+      ytResumedForRef.current = activeYtAudioId;
+      const savedMs = getYtResumeMs(activeYtAudioId);
+      if (savedMs >= 5000 && (durMs <= 0 || savedMs < durMs * 0.95) && posMs < 3000) {
+        ytAudioPlayer.seekTo(savedMs / 1000);
+        return;
+      }
+    }
+    if (prefs.sponsorblock && ytAudioPlayer.isPlaying && ytSbSegsRef.current.length > 0) {
+      if (ytSbLastSkipRef.current < 0 || Math.abs(posMs - ytSbLastSkipRef.current) > 1500) {
+        const hit = ytSbSegsRef.current.find((s) => posMs >= s.startMs && posMs < s.endMs - 500);
+        if (hit) {
+          ytSbLastSkipRef.current = hit.endMs;
+          ytAudioPlayer.seekTo(hit.endMs / 1000);
+          notify(tr('SponsorBlock: trecho pulado', language));
+        }
+      }
+    }
+    if (ytAudioPlayer.isPlaying && Date.now() >= ytNextPosSaveRef.current) {
+      saveYtResumePosition(activeYtAudioId, posMs, durMs);
+      ytNextPosSaveRef.current = Date.now() + 10000;
+    }
+  }, [activeYtAudioId, ytAudioPlayer.currentSec, ytAudioPlayer.durationSec, ytAudioPlayer.isPlaying, ytAudioPlayer.seekTo, notify, language]);
   useEffect(() => {
     if (!activeYtAudioId) return;
     if (ytAudioPlayer.isPlaying) {
@@ -1550,18 +1597,21 @@ export default function App() {
 
   useEffect(() => {
     ytAudioEndedRef.current = () => {
+      if (activeYtAudioId) {
+        saveYtResumePosition(activeYtAudioId, Math.max(10000, durationMs), Math.max(10000, durationMs));
+      }
       if (repeatMode === 1) {
         ytAudioPlayer.seekTo(0);
         ytAudioPlayer.togglePlay();
         return;
       }
-      if (ytMusicQueue.length > 1) {
+      if (ytMusicQueue.length > 1 && loadYtPrefs().autoplay) {
         stepTrack(1);
       } else {
         setIsPaused(true);
       }
     };
-  }, [repeatMode, stepTrack, ytAudioPlayer, ytMusicQueue.length]);
+  }, [activeYtAudioId, durationMs, repeatMode, stepTrack, ytAudioPlayer, ytMusicQueue.length]);
 
   useEffect(() => {
     if (audioRef.current && !activeRadio) {

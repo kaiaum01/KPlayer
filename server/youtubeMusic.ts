@@ -32,14 +32,24 @@ const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
 const homeFeedCache = new Map<string, { ts: number; tracks: YtTrack[]; source: 'api' | 'rss' }>();
 const searchCache = new Map<string, { ts: number; tracks: YtTrack[]; source: 'api' | 'public' }>();
 
-const GOOGLE_SCOPES = [
-  'https://www.googleapis.com/auth/youtube.readonly',
-  'https://www.googleapis.com/auth/userinfo.profile',
-].join(' ');
+const GOOGLE_SCOPES = 'https://www.googleapis.com/auth/youtube.readonly';
 
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+const CHANNEL_ID_RE = /^UC[A-Za-z0-9_-]{20,28}$/;
 const PLAYLIST_ID_RE = /^[A-Za-z0-9_-]{2,128}$/;
 const FLOW_ID_RE = /^[a-f0-9]{48}$/;
+const VALID_SB_CATEGORIES = new Set([
+  'sponsor',
+  'selfpromo',
+  'interaction',
+  'intro',
+  'outro',
+  'preview',
+  'music_offtopic',
+  'filler',
+]);
+const SB_CACHE_TTL_MS = 10 * 60 * 1000;
+const sbCache = new Map<string, { ts: number; segments: Array<{ startMs: number; endMs: number; category: string }> }>();
 
 const MAX_PENDING_FLOWS = 200;
 const MAX_SESSIONS = 500;
@@ -73,6 +83,7 @@ interface YtTrack {
   id: string;
   title: string;
   artist: string;
+  channelId?: string;
   thumbnail: string;
   duration?: string;
   isLive?: boolean;
@@ -103,12 +114,73 @@ const globalYtStore = globalThis as typeof globalThis & {
 const pendingFlows = (globalYtStore.__kpYtPendingFlows ??= new Map());
 const sessions = (globalYtStore.__kpYtSessions ??= new Map());
 
+function cleanEnvValue(raw?: string): string {
+  let value = (raw || '').trim();
+  if (
+    value.length >= 2 &&
+    ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'")))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value;
+}
+
+function parseOAuthClientJson(raw: string): { clientId: string; clientSecret: string } | null {
+  const cleaned = cleanEnvValue(raw);
+  if (!cleaned.startsWith('{')) return null;
+  try {
+    const parsed = JSON.parse(cleaned) as {
+      installed?: { client_id?: unknown; client_secret?: unknown };
+      web?: { client_id?: unknown; client_secret?: unknown };
+      client_id?: unknown;
+      client_secret?: unknown;
+    };
+    const cfg =
+      parsed.installed && typeof parsed.installed === 'object'
+        ? parsed.installed
+        : parsed.web && typeof parsed.web === 'object'
+          ? parsed.web
+          : parsed;
+    const cid = typeof cfg.client_id === 'string' ? cleanEnvValue(cfg.client_id) : '';
+    const secret = typeof cfg.client_secret === 'string' ? cleanEnvValue(cfg.client_secret) : '';
+    if (cid && secret) {
+      return { clientId: cid, clientSecret: secret };
+    }
+  } catch {
+    // Ignore malformed env JSON
+  }
+  return null;
+}
+
+function readOAuthClient(): { clientId: string; clientSecret: string } {
+  const rawId = process.env.GOOGLE_YOUTUBE_CLIENT_ID || '';
+  const rawSecret = process.env.GOOGLE_YOUTUBE_CLIENT_SECRET || '';
+  const rawJson = process.env.GOOGLE_YOUTUBE_CLIENT_JSON || '';
+
+  const fromIdJson = parseOAuthClientJson(rawId);
+  if (fromIdJson) return fromIdJson;
+
+  const directId = cleanEnvValue(rawId);
+  const directSecret = cleanEnvValue(rawSecret);
+  if (directId && directSecret) {
+    if (directId.startsWith('GOCSPX-') && directSecret.endsWith('.apps.googleusercontent.com')) {
+      return { clientId: directSecret, clientSecret: directId };
+    }
+    return { clientId: directId, clientSecret: directSecret };
+  }
+
+  const fromJson = parseOAuthClientJson(rawJson);
+  if (fromJson) return fromJson;
+
+  return { clientId: directId, clientSecret: directSecret };
+}
+
 function getClientId(): string {
-  return (process.env.GOOGLE_YOUTUBE_CLIENT_ID || '').trim();
+  return readOAuthClient().clientId;
 }
 
 function getClientSecret(): string {
-  return (process.env.GOOGLE_YOUTUBE_CLIENT_SECRET || '').trim();
+  return readOAuthClient().clientSecret;
 }
 
 function getPublicApiKey(): string {
@@ -116,7 +188,8 @@ function getPublicApiKey(): string {
 }
 
 function isOAuthConfigured(): boolean {
-  return Boolean(getClientId() && getClientSecret());
+  const { clientId, clientSecret } = readOAuthClient();
+  return Boolean(clientId && clientSecret);
 }
 
 function pruneMap<T>(map: Map<string, T>, isExpired: (v: T) => boolean, maxSize: number): void {
@@ -296,7 +369,10 @@ async function fetchGoogleUserProfile(accessToken: string): Promise<YtUserProfil
         items?: Array<{ snippet?: { title?: string; thumbnails?: Record<string, { url?: string }> } }>;
       };
       const ch = chData.items?.[0]?.snippet;
-      if (ch?.title) channelTitle = String(ch.title).slice(0, 80);
+      if (ch?.title) {
+        channelTitle = String(ch.title).slice(0, 80);
+        if (name === 'Conta Google') name = channelTitle;
+      }
       if (!avatarUrl && ch?.thumbnails) avatarUrl = pickThumbnail(ch.thumbnails);
     }
   } catch {
@@ -317,7 +393,9 @@ function mapVideoItem(raw: Record<string, unknown>): YtTrack | null {
   const snippet = (raw.snippet ?? {}) as {
     title?: string;
     channelTitle?: string;
+    channelId?: string;
     videoOwnerChannelTitle?: string;
+    videoOwnerChannelId?: string;
     thumbnails?: Record<string, { url?: string }>;
     liveBroadcastContent?: string;
     publishedAt?: string;
@@ -326,10 +404,12 @@ function mapVideoItem(raw: Record<string, unknown>): YtTrack | null {
   if (!title || title === 'Deleted video' || title === 'Private video') return null;
 
   const contentDetails = (raw.contentDetails ?? {}) as { duration?: string };
+  const rawChannelId = String(snippet.videoOwnerChannelId || snippet.channelId || '').trim();
   return {
     id: rawId,
     title,
     artist: String(snippet.videoOwnerChannelTitle || snippet.channelTitle || 'YouTube'),
+    channelId: CHANNEL_ID_RE.test(rawChannelId) ? rawChannelId : undefined,
     thumbnail: pickThumbnail(snippet.thumbnails, rawId),
     duration: formatIsoDuration(contentDetails.duration),
     isLive: snippet.liveBroadcastContent === 'live',
@@ -350,7 +430,7 @@ function decodeXmlEntities(raw: string): string {
     });
 }
 
-function parseYouTubeRssEntries(xml: string): YtTrack[] {
+function parseYouTubeRssEntries(xml: string, fallbackChannelId?: string): YtTrack[] {
   const out: YtTrack[] = [];
   const entries = xml.match(/<entry>[\s\S]*?<\/entry>/g) || [];
   for (const entry of entries) {
@@ -362,6 +442,7 @@ function parseYouTubeRssEntries(xml: string): YtTrack[] {
 
     const titleMatch = entry.match(/<title>([\s\S]*?)<\/title>/);
     const authorMatch = entry.match(/<author>\s*<name>([\s\S]*?)<\/name>/);
+    const chIdMatch = entry.match(/<yt:channelId>(UC[A-Za-z0-9_-]{20,28})<\/yt:channelId>/);
     const pubMatch = entry.match(/<published>([\s\S]*?)<\/published>/);
     const thumbMatch = entry.match(/<media:thumbnail[^>]+url="(https:\/\/[^"]+)"/);
 
@@ -369,11 +450,13 @@ function parseYouTubeRssEntries(xml: string): YtTrack[] {
     if (!title) continue;
     const artist = authorMatch ? decodeXmlEntities(authorMatch[1].trim()) : 'YouTube';
     const thumbnail = thumbMatch ? thumbMatch[1] : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+    const channelId = chIdMatch?.[1] || fallbackChannelId;
 
     out.push({
       id,
       title: title.slice(0, 180),
       artist: artist.slice(0, 120),
+      channelId: channelId && CHANNEL_ID_RE.test(channelId) ? channelId : undefined,
       thumbnail,
       publishedAt: pubMatch ? pubMatch[1].trim() : undefined,
     });
@@ -386,12 +469,12 @@ async function fetchPublicRssHome(mode: 'music' | 'video'): Promise<YtTrack[]> {
   const results = await Promise.allSettled(
     channelIds.map(async (cid) => {
       const resp = await fetch(`${YT_RSS_BASE}${cid}`, {
-        headers: { 'User-Agent': 'KPlayer/3.1.2' },
+        headers: { 'User-Agent': 'KPlayer/3.2.0' },
         signal: AbortSignal.timeout(7_000),
       });
       if (!resp.ok) return [] as YtTrack[];
       const xml = await resp.text();
-      return parseYouTubeRssEntries(xml).slice(0, 6);
+      return parseYouTubeRssEntries(xml, cid).slice(0, 6);
     })
   );
 
@@ -518,11 +601,15 @@ async function fetchPublicYouTubeSearch(query: string): Promise<YtTrack[]> {
           ? lastThumb
           : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 
+      const ownerRuns = (v.ownerText as { runs?: Array<{ navigationEndpoint?: { browseEndpoint?: { browseId?: string } } }> } | undefined)?.runs;
+      const rawChannelId = String(ownerRuns?.[0]?.navigationEndpoint?.browseEndpoint?.browseId || '').trim();
+
       seen.add(id);
       tracks.push({
         id,
         title: title.slice(0, 180),
         artist: artist.slice(0, 120),
+        channelId: CHANNEL_ID_RE.test(rawChannelId) ? rawChannelId : undefined,
         thumbnail,
         duration,
         isLive: isLive || undefined,
@@ -572,34 +659,68 @@ export function registerYouTubeRoutes(app: Express): void {
         user_code?: string;
         verification_url?: string;
         verification_url_complete?: string;
+        verification_uri?: string;
+        verification_uri_complete?: string;
         expires_in?: number;
         interval?: number;
         error?: string;
         error_description?: string;
       };
 
-      if (!resp.ok || !data.device_code || !data.user_code || !data.verification_url) {
+      const rawVerifyUrl =
+        data.verification_url_complete ||
+        data.verification_uri_complete ||
+        data.verification_url ||
+        data.verification_uri ||
+        '';
+
+      if (!resp.ok || !data.device_code || !data.user_code || !rawVerifyUrl) {
+        let friendlyError =
+          data.error_description ||
+          data.error ||
+          'O Google não retornou um código de dispositivo válido. Verifique se o cliente OAuth é do tipo TVs e dispositivos de entrada limitada.';
+        if (data.error === 'invalid_client') {
+          const cid = getClientId();
+          if (cid.startsWith('GOCSPX-')) {
+            friendlyError =
+              'Parece que GOOGLE_YOUTUBE_CLIENT_ID e GOOGLE_YOUTUBE_CLIENT_SECRET estão invertidos nos segredos do servidor.';
+          } else if (!cid.endsWith('.apps.googleusercontent.com')) {
+            friendlyError =
+              'GOOGLE_YOUTUBE_CLIENT_ID não está no formato válido (...apps.googleusercontent.com). Confira os segredos do servidor.';
+          } else {
+            friendlyError =
+              'O Google informou que este cliente OAuth não foi encontrado (pode ter sido excluído, recriado ou conter um erro de digitação). Atualize GOOGLE_YOUTUBE_CLIENT_ID e GOOGLE_YOUTUBE_CLIENT_SECRET.';
+          }
+        } else if (data.error === 'unauthorized_client') {
+          friendlyError =
+            'Este cliente OAuth não permite login de TV/dispositivo. Crie um cliente do tipo "TVs e dispositivos de entrada limitada".';
+        } else if (data.error === 'invalid_scope') {
+          friendlyError =
+            'Escopo youtube.readonly não autorizado para este cliente OAuth. Ative a YouTube Data API v3 no Google Cloud.';
+        }
         return res.status(502).json({
           ok: false,
-          error:
-            data.error_description ||
-            data.error ||
-            'O Google não retornou um código de dispositivo válido. Verifique se o cliente OAuth é do tipo TVs e dispositivos de entrada limitada.',
+          error: friendlyError,
         });
       }
 
-      const rawVerifyUrl = data.verification_url_complete || data.verification_url;
-      let safeVerifyUrl = 'https://www.google.com/device';
+      const ALLOWED_VERIFY_HOSTS = new Set([
+        'google.com',
+        'www.google.com',
+        'accounts.google.com',
+        'youtube.com',
+        'www.youtube.com',
+        'm.youtube.com',
+        'yt.be',
+      ]);
+      let safeVerifyUrl = 'https://www.youtube.com/activate';
       try {
         const parsed = new URL(rawVerifyUrl);
-        if (
-          parsed.protocol === 'https:' &&
-          (parsed.hostname === 'google.com' || parsed.hostname.endsWith('.google.com'))
-        ) {
+        if (parsed.protocol === 'https:' && ALLOWED_VERIFY_HOSTS.has(parsed.hostname.toLowerCase())) {
           safeVerifyUrl = parsed.toString();
         }
       } catch {
-        // Fallback to canonical Google device verification URL
+        // Fallback to canonical YouTube activation URL
       }
 
       const expiresIn = Math.max(60, Math.min(3600, Number(data.expires_in || DEFAULT_FLOW_TTL_SEC)));
@@ -1025,5 +1146,110 @@ export function registerYouTubeRoutes(app: Express): void {
     const tracks = items.map(mapVideoItem).filter((t): t is YtTrack => t !== null);
 
     return res.json({ ok: true, id, tracks });
+  });
+
+  // 9. Public search suggestions (matches R36S yt_extras.fetch_suggestions)
+  app.get('/api/youtube/suggest', async (req: Request, res: Response) => {
+    const q = String(req.query.q || '').trim().slice(0, 100);
+    if (!q) return res.json({ ok: true, suggestions: [] });
+    const rawRegion = String(req.query.region || 'BR').replace(/[^A-Za-z]/g, '').toUpperCase();
+    const gl = rawRegion.length === 2 ? rawRegion : 'BR';
+    try {
+      const url = new URL('https://suggestqueries.google.com/complete/search');
+      url.searchParams.set('client', 'firefox');
+      url.searchParams.set('ds', 'yt');
+      url.searchParams.set('hl', 'pt-BR');
+      url.searchParams.set('gl', gl);
+      url.searchParams.set('q', q);
+      const resp = await fetch(url.toString(), {
+        headers: { 'User-Agent': 'KPlayer/3.2.0' },
+        signal: AbortSignal.timeout(4_500),
+      });
+      if (!resp.ok) return res.json({ ok: true, suggestions: [] });
+      const data = (await resp.json().catch(() => null)) as unknown;
+      const list = Array.isArray(data) && Array.isArray(data[1]) ? data[1] : [];
+      const suggestions: string[] = [];
+      for (const item of list) {
+        const text = String(item || '').trim().slice(0, 96);
+        if (text && !suggestions.includes(text)) suggestions.push(text);
+        if (suggestions.length >= 8) break;
+      }
+      return res.json({ ok: true, suggestions });
+    } catch {
+      return res.json({ ok: true, suggestions: [] });
+    }
+  });
+
+  // 10. SponsorBlock skip segments proxy (matches R36S yt_extras.fetch_sponsorblock)
+  app.get('/api/youtube/sponsorblock/:videoId', async (req: Request, res: Response) => {
+    const videoId = String(req.params.videoId || '').trim();
+    if (!VIDEO_ID_RE.test(videoId)) {
+      return res.status(400).json({ ok: false, error: 'ID de vídeo inválido.' });
+    }
+    const rawCats = String(req.query.categories || 'sponsor,intro,outro,selfpromo,interaction');
+    const cats = rawCats
+      .split(',')
+      .map((c) => c.trim().toLowerCase())
+      .filter((c, i, arr) => VALID_SB_CATEGORIES.has(c) && arr.indexOf(c) === i);
+    const activeCats = cats.length > 0 ? cats : ['sponsor', 'intro', 'outro'];
+    const cacheKey = `${videoId}:${activeCats.join(',')}`;
+    const cached = sbCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < SB_CACHE_TTL_MS) {
+      return res.json({ ok: true, videoId, segments: cached.segments });
+    }
+    try {
+      const url = new URL('https://sponsor.ajay.app/api/skipSegments');
+      url.searchParams.set('videoID', videoId);
+      url.searchParams.set('categories', JSON.stringify(activeCats));
+      const resp = await fetch(url.toString(), {
+        headers: { 'User-Agent': 'KPlayer/3.2.0', Accept: 'application/json' },
+        signal: AbortSignal.timeout(4_500),
+      });
+      if (resp.status === 404 || !resp.ok) {
+        sbCache.set(cacheKey, { ts: Date.now(), segments: [] });
+        return res.json({ ok: true, videoId, segments: [] });
+      }
+      const data = (await resp.json().catch(() => null)) as unknown;
+      const segments: Array<{ startMs: number; endMs: number; category: string }> = [];
+      if (Array.isArray(data)) {
+        for (const entry of data) {
+          if (!entry || typeof entry !== 'object') continue;
+          const obj = entry as { category?: unknown; segment?: unknown };
+          const cat = String(obj.category || '').trim().toLowerCase();
+          if (!activeCats.includes(cat) || !Array.isArray(obj.segment) || obj.segment.length < 2) continue;
+          const startMs = Math.round(Number(obj.segment[0]) * 1000);
+          const endMs = Math.round(Number(obj.segment[1]) * 1000);
+          if (Number.isFinite(startMs) && Number.isFinite(endMs) && startMs >= 0 && endMs - startMs >= 800) {
+            segments.push({ startMs, endMs, category: cat });
+          }
+        }
+        segments.sort((a, b) => a.startMs - b.startMs);
+      }
+      const trimmed = segments.slice(0, 64);
+      pruneMap(sbCache, (e) => Date.now() - e.ts >= SB_CACHE_TTL_MS, 200);
+      sbCache.set(cacheKey, { ts: Date.now(), segments: trimmed });
+      return res.json({ ok: true, videoId, segments: trimmed });
+    } catch {
+      return res.json({ ok: true, videoId, segments: [] });
+    }
+  });
+
+  // 11. Public channel Atom RSS feed (matches R36S local subscriptions)
+  app.get('/api/youtube/channel/:channelId', async (req: Request, res: Response) => {
+    const channelId = String(req.params.channelId || '').trim();
+    if (!CHANNEL_ID_RE.test(channelId)) {
+      return res.status(400).json({ ok: false, error: 'ID de canal inválido.' });
+    }
+    try {
+      const resp = await fetch(`${YT_RSS_BASE}${channelId}`, {
+        headers: { 'User-Agent': 'KPlayer/3.2.0' },
+        signal: AbortSignal.timeout(7_000),
+      });
+      if (!resp.ok) return res.json({ ok: true, channelId, tracks: [] });
+      const xml = await resp.text();
+      return res.json({ ok: true, channelId, tracks: parseYouTubeRssEntries(xml, channelId).slice(0, 12) });
+    } catch {
+      return res.json({ ok: true, channelId, tracks: [] });
+    }
   });
 }

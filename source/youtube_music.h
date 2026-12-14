@@ -1149,7 +1149,7 @@ static void draw_youtube(void) {
   yt_chip(144,59,128,"Buscar",yt_tab==YT_SEARCH,4,1);
   yt_chip(278,59,158,"Biblioteca",yt_tab==YT_LIBRARY,4,2);
   yt_chip(442,59,188,yt_job==YT_ACCOUNT ? "Conectando..." :
-          yt_connected ? "Minha conta" : "Entrar no YouTube",true,4,3);
+          yt_connected ? "Minha conta" : "Entrar no YouTube",yt_connected,4,3);
   if (yt_collections()) { yt_draw_collections(); return; }
   yt_chip(10,98,112,"   Músicas",youtube_music_tab,3,0);
   yt_chip(126,98,108,"    Vídeos",!youtube_music_tab,3,1);
@@ -1213,8 +1213,8 @@ static void draw_youtube(void) {
     }
     if (r->fav || r->seen || r->sub || r->resume_ms) {
       const char *badge = r->resume_ms ? "Retomar" : r->fav ? "Favorito" : r->seen ? "Visto" : "Inscrito";
-      rounded(x+12,y+12,76,21,6,accent);
-      centered(badge,x+12,y+15,76,12,accent_fg);
+      rounded(x+12,y+12,72,20,5,(SDL_Color){8,10,14,218});
+      centered(badge,x+12,y+14,72,12,r->seen && !r->resume_ms && !r->fav ? yt_white : accent);
     }
     if (r->duration[0]) {
       rounded(x+128,y+86,60,20,5,(SDL_Color){5,7,9,220});

@@ -15,7 +15,8 @@ export default {
     const { GOOGLE_YOUTUBE_CLIENT_ID: client_id, GOOGLE_YOUTUBE_CLIENT_SECRET: client_secret } = env;
     if (!client_id || !client_secret) return reply({ error: 'unavailable' }, 503);
     const length = Number(request.headers.get('content-length'));
-    if (!length || length > 16384 || request.headers.get('content-type') !== 'application/x-www-form-urlencoded')
+    const mediaType = (request.headers.get('content-type') || '').toLowerCase().split(';')[0].trim();
+    if (!Number.isFinite(length) || length <= 0 || length > 16384 || mediaType !== 'application/x-www-form-urlencoded')
       return reply({ error: 'invalid_request' }, 400);
     const form = new URLSearchParams(await request.text());
     const body = { client_id };
@@ -32,7 +33,8 @@ export default {
         method: 'POST', body: new URLSearchParams(body), redirect: 'error',
         signal: AbortSignal.timeout(12000)
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (!data || typeof data !== 'object') return reply({ error: 'unavailable' }, 502);
       if (data.error) return reply({ error: data.error });
       if (!res.ok) return reply({ error: 'unavailable' }, 502);
       const fields = pathname === '/device/code'

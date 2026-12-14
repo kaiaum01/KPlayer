@@ -4,9 +4,9 @@
 
 [Português (Brasil)](README.pt-BR.md) · [Download the latest release](https://github.com/kaiaum01/KPlayer/releases/latest) · [Installation](docs/INSTALL.md#english) · [Controls](docs/CONTROLS.md#english)
 
-**[Download K Player 3.1.10 for R36S](https://github.com/kaiaum01/KPlayer/releases/tag/v3.1.10)** · [YouTube and QR sign-in](docs/YOUTUBE.md#english)
+**[Download K Player 3.2.0 for R36S](https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.0)** · [YouTube and QR sign-in](docs/YOUTUBE.md#english)
 
-K Player is a native media center for the R36S running dArkOS or Arch R. It runs on ARM64 with C, SDL2 and libVLC. The current stable R36S release is **3.1.10**.
+K Player is a native media center for the R36S running dArkOS or Arch R. It runs on ARM64 with C, SDL2 and libVLC. The current stable R36S release is **3.2.0**.
 
 | Section | What you can do |
 | --- | --- |

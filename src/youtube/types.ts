@@ -2,6 +2,7 @@ export interface YtTrack {
   id: string;
   title: string;
   artist: string;
+  channelId?: string;
   thumbnail: string;
   duration?: string;
   isLive?: boolean;
@@ -46,7 +47,37 @@ export interface YtQrFlow {
   interval: number;
 }
 
-export type YtTab = 'home' | 'search' | 'library';
+export interface YtSkipSegment {
+  startMs: number;
+  endMs: number;
+  category: string;
+}
+
+export interface YtSubChannel {
+  id: string;
+  name: string;
+  addedAt: number;
+}
+
+export interface YtResumeEntry {
+  posMs: number;
+  durMs: number;
+  updatedAt: number;
+}
+
+export interface YtPreferences {
+  quality: 'auto' | '360' | '480';
+  sponsorblock: boolean;
+  sbCategories: string;
+  autoplay: boolean;
+  hideShorts: boolean;
+  hideSeen: boolean;
+  resumeEnabled: boolean;
+  region: string;
+}
+
+export type YtTab = 'home' | 'search' | 'library' | 'prefs';
+export type YtLibrarySection = 'recent' | 'favorites' | 'subs' | 'account' | 'blocked';
 export type YtSearchMode = 'music' | 'video';
 export type YtMediaView = 'audio' | 'video';
 export type YtRepeatMode = 'off' | 'all' | 'one';

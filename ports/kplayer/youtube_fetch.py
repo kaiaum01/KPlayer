@@ -25,7 +25,7 @@ if _SELF_DIR not in sys.path:
 import yt_extras  # noqa: E402
 import yt_account  # noqa: E402
 
-USER_AGENT = "KPlayer/3.1.10 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.2.0 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -732,7 +732,7 @@ def local_menu(action, video_id, source, dest):
         lines = [("unblock", name) for name in yt_extras.load_blocked()]
     elif action == "settings" or action in options:
         if action == "quality":
-            prefs[action] = {"auto": "360", "360": "480", "480": "auto"}[prefs[action]]
+            prefs[action] = {"auto": "360", "360": "480", "480": "auto"}.get(prefs[action], "auto")
         elif action in options:
             prefs[action] = "false" if yt_extras._as_bool(prefs[action]) else "true"
         if action in options:
@@ -891,7 +891,7 @@ def main() -> int:
             return library(args.out)
         except urllib.error.HTTPError as err:
             if err.code == 401:
-                session_file().unlink()
+                session_file().unlink(missing_ok=True)
                 return 4
             raise
     if args.group and re.fullmatch("[PC]:[A-Za-z0-9_-]{2,128}", args.group):

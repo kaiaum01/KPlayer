@@ -1,7 +1,10 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Ban,
+  Check,
   Clock3,
+  Download,
   Heart,
   Home,
   Library,
@@ -14,7 +17,12 @@ import {
   RefreshCw,
   Search,
   Shuffle,
+  SlidersHorizontal,
+  Trash2,
+  UserCheck,
+  UserPlus,
   Video,
+  X,
 } from 'lucide-react';
 import { HeaderBar } from './HeaderBar';
 import { FooterBar, rgbToRgba, themeHairline } from './R36SIcons';
@@ -24,25 +32,52 @@ import type { KpTheme } from '../themes';
 import type { LanguageCode } from '../types';
 import {
   fetchYtAuthStatus,
+  fetchYtChannelFeed,
   fetchYtHome,
   fetchYtLibrary,
   fetchYtPlaylistTracks,
+  fetchYtSuggestions,
   logoutYtAccount,
   searchYtTracks,
 } from '../youtube/api';
 import { QrLoginModal } from '../youtube/QrLoginModal';
+import {
+  DEFAULT_YT_PREFS,
+  formatMs,
+  formatPrefsAsTxt,
+  getYtResumeMs,
+  isYtBlocked,
+  isYtSubscribed,
+  loadYtBlocked,
+  loadYtFavorites,
+  loadYtHistory,
+  loadYtPositions,
+  loadYtPrefs,
+  loadYtSearches,
+  loadYtSeen,
+  loadYtSubs,
+  saveYtBlocked,
+  saveYtFavorites,
+  saveYtHistory,
+  saveYtPrefs,
+  saveYtSearches,
+  saveYtSeen,
+  saveYtSubs,
+  recordYtSearchTerm,
+} from '../youtube/store';
 import type {
   YtAuthStatus,
   YtAuthUser,
   YtChannel,
+  YtLibrarySection,
   YtPlaylist,
+  YtPreferences,
+  YtResumeEntry,
   YtSearchMode,
+  YtSubChannel,
   YtTab,
   YtTrack,
 } from '../youtube/types';
-
-const RECENT_STORAGE_KEY = 'kplayer_ytmusic_recent_v1';
-const MAX_RECENT_TRACKS = 16;
 
 export interface YouTubeScreenHandle {
   handleButton: (btn: R36SButton) => void;
@@ -58,32 +93,77 @@ interface Props {
   onPlayVideo: (track: YtTrack) => void;
 }
 
-function loadRecentTracks(): YtTrack[] {
-  try {
-    const raw = window.localStorage.getItem(RECENT_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (item): item is YtTrack =>
-          Boolean(item) &&
-          typeof item === 'object' &&
-          typeof (item as YtTrack).id === 'string' &&
-          typeof (item as YtTrack).title === 'string'
-      )
-      .slice(0, MAX_RECENT_TRACKS);
-  } catch {
-    return [];
-  }
-}
+const SB_CATEGORY_OPTIONS: Array<{ id: string; label: string }> = [
+  { id: 'sponsor', label: 'Patrocínio' },
+  { id: 'intro', label: 'Introdução' },
+  { id: 'outro', label: 'Encerramento' },
+  { id: 'selfpromo', label: 'Autopromoção' },
+  { id: 'interaction', label: 'Inscrição / Like' },
+  { id: 'music_offtopic', label: 'Trecho não musical' },
+];
 
-function saveRecentTracks(tracks: YtTrack[]): void {
-  try {
-    window.localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(tracks.slice(0, MAX_RECENT_TRACKS)));
-  } catch {
-    // Ignore storage quota errors
-  }
+function YtThumb({
+  src,
+  alt,
+  duration,
+  progressPct,
+  isVideo,
+  accent,
+  elevated,
+  muted,
+}: {
+  src: string;
+  alt: string;
+  duration?: string;
+  progressPct?: number;
+  isVideo?: boolean;
+  accent: string;
+  elevated: string;
+  muted: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <div
+      className="relative aspect-video w-full h-full overflow-hidden flex items-center justify-center"
+      style={{ backgroundColor: elevated }}
+    >
+      {!failed && src ? (
+        <img
+          src={src}
+          alt={alt}
+          referrerPolicy="no-referrer"
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="w-full h-full flex items-center justify-center"
+          style={{
+            background: `linear-gradient(135deg, ${elevated} 0%, rgba(0,0,0,0.45) 100%)`,
+            color: muted,
+          }}
+        >
+          {isVideo ? <Video size={20} /> : <Music2 size={20} />}
+        </div>
+      )}
+      {duration && (
+        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/82 text-[10px] font-semibold text-white tabular-nums leading-none">
+          {duration}
+        </span>
+      )}
+      {typeof progressPct === 'number' && progressPct > 0 && (
+        <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-black/55">
+          <div
+            className="h-full"
+            style={{ width: `${Math.max(4, Math.min(100, progressPct))}%`, backgroundColor: accent }}
+          />
+        </div>
+      )}
+    </div>
+  );
 }
 
 export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function YouTubeScreen(
@@ -92,6 +172,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
 ) {
   const [tab, setTab] = useState<YtTab>('home');
   const [homeMode, setHomeMode] = useState<YtSearchMode>('music');
+  const [libSection, setLibSection] = useState<YtLibrarySection>('recent');
 
   // Session token stays strictly in React memory (never persisted to localStorage)
   const [sessionToken, setSessionToken] = useState<string | null>(null);
@@ -103,70 +184,169 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
   });
   const [qrOpen, setQrOpen] = useState(false);
 
-  // Public Home Feeds (loaded automatically WITHOUT login!)
+  // Public Home Feeds (loaded automatically without login)
   const [homeMusic, setHomeMusic] = useState<YtTrack[]>([]);
   const [homeVideos, setHomeVideos] = useState<YtTrack[]>([]);
   const [homeLoading, setHomeLoading] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
   const [homeReloadTick, setHomeReloadTick] = useState(0);
 
-  // Search state (searches real YouTube catalog by song/artist/video name)
+  // Search state + live suggestions
   const [searchQuery, setSearchQuery] = useState('');
   const [searchMode, setSearchMode] = useState<YtSearchMode>('music');
   const [searchResults, setSearchResults] = useState<YtTrack[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
 
-  // Library state
+  // Connected Google account library
   const [playlists, setPlaylists] = useState<YtPlaylist[]>([]);
   const [likedTracks, setLikedTracks] = useState<YtTrack[]>([]);
-  const [subscriptions, setSubscriptions] = useState<YtChannel[]>([]);
+  const [accountSubs, setAccountSubs] = useState<YtChannel[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [selectedPlaylist, setSelectedPlaylist] = useState<YtPlaylist | null>(null);
   const [playlistTracks, setPlaylistTracks] = useState<YtTrack[]>([]);
   const [playlistLoading, setPlaylistLoading] = useState(false);
 
-  // Local history (track metadata only, no tokens)
-  const [recentTracks, setRecentTracks] = useState<YtTrack[]>(() => loadRecentTracks());
+  // Local YouTube data stores (mirroring R36S yt_extras.py & u_preferences.txt)
+  const [prefs, setPrefs] = useState<YtPreferences>(() => loadYtPrefs());
+  const [favorites, setFavorites] = useState<YtTrack[]>(() => loadYtFavorites());
+  const [subs, setSubs] = useState<YtSubChannel[]>(() => loadYtSubs());
+  const [history, setHistory] = useState<YtTrack[]>(() => loadYtHistory());
+  const [positions, setPositions] = useState<Record<string, YtResumeEntry>>(() => loadYtPositions());
+  const [seenMap, setSeenMap] = useState<Record<string, number>>(() => loadYtSeen());
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => loadYtSearches());
+  const [blocked, setBlocked] = useState<string[]>(() => loadYtBlocked());
+  const [subsFeed, setSubsFeed] = useState<YtTrack[]>([]);
+  const [subsFeedLoading, setSubsFeedLoading] = useState(false);
+  const [clearArmed, setClearArmed] = useState(false);
+
   const [inlineMsg, setInlineMsg] = useState<string | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const notify = useCallback((msg: string) => {
     setInlineMsg(msg);
-    window.setTimeout(() => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
       setInlineMsg((prev) => (prev === msg ? null : prev));
-    }, 2800);
+    }, 2600);
   }, []);
 
-  const pushRecent = useCallback((track: YtTrack) => {
-    setRecentTracks((prev) => {
-      const next = [track, ...prev.filter((t) => t.id !== track.id)].slice(0, MAX_RECENT_TRACKS);
-      saveRecentTracks(next);
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const refreshLocalMeta = useCallback(() => {
+    setPositions(loadYtPositions());
+    setSeenMap(loadYtSeen());
+  }, []);
+
+  const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.id)), [favorites]);
+
+  const updatePrefs = useCallback(
+    (patch: Partial<YtPreferences>) => {
+      setPrefs((prev) => {
+        const saved = saveYtPrefs({ ...prev, ...patch });
+        return saved;
+      });
+    },
+    []
+  );
+
+  const pushHistory = useCallback((track: YtTrack) => {
+    setHistory((prev) => {
+      const next = [track, ...prev.filter((t) => t.id !== track.id)].slice(0, 80);
+      saveYtHistory(next);
       return next;
     });
   }, []);
+
+  const toggleFavorite = useCallback(
+    (track: YtTrack) => {
+      setFavorites((prev) => {
+        const exists = prev.some((f) => f.id === track.id);
+        const next = exists ? prev.filter((f) => f.id !== track.id) : [track, ...prev].slice(0, 200);
+        saveYtFavorites(next);
+        notify(tr(exists ? 'Removido dos favoritos' : 'Adicionado aos favoritos', language));
+        return next;
+      });
+    },
+    [language, notify]
+  );
+
+  const toggleSub = useCallback(
+    (artist: string, channelId?: string) => {
+      const cleanName = artist.trim();
+      const cid = String(channelId || '').trim();
+      if (!cleanName && !cid) return;
+      setSubs((prev) => {
+        const exists = isYtSubscribed(prev, cleanName, cid);
+        const next = exists
+          ? prev.filter(
+              (s) =>
+                !((cid && s.id === cid) || (cleanName && s.name.trim().toLowerCase() === cleanName.toLowerCase()))
+            )
+          : [{ id: cid, name: cleanName || cid, addedAt: Date.now() }, ...prev].slice(0, 120);
+        saveYtSubs(next);
+        notify(tr(exists ? 'Inscrição removida' : 'Canal adicionado às inscrições', language));
+        return next;
+      });
+    },
+    [language, notify]
+  );
+
+  const toggleBlock = useCallback(
+    (channelName: string) => {
+      const clean = channelName.trim().toLowerCase();
+      if (!clean) return;
+      setBlocked((prev) => {
+        const exists = prev.includes(clean);
+        const next = exists ? prev.filter((b) => b !== clean) : [clean, ...prev].slice(0, 150);
+        saveYtBlocked(next);
+        notify(exists ? `${tr('Canal desbloqueado', language)}: ${channelName}` : `${tr('Canal bloqueado', language)}: ${channelName}`);
+        return next;
+      });
+    },
+    [language, notify]
+  );
 
   const launchMusic = useCallback(
     (list: YtTrack[], idx: number) => {
       const target = list[idx];
       if (!target) return;
-      pushRecent(target);
+      pushHistory(target);
       onPlayMusic(list, idx);
     },
-    [onPlayMusic, pushRecent]
+    [onPlayMusic, pushHistory]
   );
 
   const launchVideo = useCallback(
     (track: YtTrack) => {
-      pushRecent(track);
+      pushHistory(track);
       onPlayVideo(track);
     },
-    [onPlayVideo, pushRecent]
+    [onPlayVideo, pushHistory]
   );
 
-  // Load initial backend configuration status
+  const filterTracks = useCallback(
+    (items: YtTrack[], ignoreFilters = false) => {
+      if (ignoreFilters) return items;
+      return items.filter((item) => {
+        if (isYtBlocked(blocked, item.artist, item.channelId)) return false;
+        if (prefs.hideSeen && item.id in seenMap) return false;
+        return true;
+      });
+    },
+    [blocked, prefs.hideSeen, seenMap]
+  );
+
+  // Sync auth status
   useEffect(() => {
     let active = true;
     fetchYtAuthStatus(sessionToken)
@@ -179,12 +359,18 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     };
   }, [sessionToken]);
 
-  // Load real YouTube Home feeds immediately (even WITHOUT login!)
+  // Periodically refresh resume positions / seen markers while viewing YouTube
+  useEffect(() => {
+    refreshLocalMeta();
+    const id = window.setInterval(refreshLocalMeta, 12_000);
+    return () => window.clearInterval(id);
+  }, [refreshLocalMeta]);
+
+  // Load public Home feeds immediately (no login required)
   useEffect(() => {
     const controller = new AbortController();
     setHomeLoading(true);
     setHomeError(null);
-
     Promise.all([
       fetchYtHome('music', sessionToken, controller.signal),
       fetchYtHome('video', sessionToken, controller.signal),
@@ -205,9 +391,62 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
       .finally(() => {
         if (!controller.signal.aborted) setHomeLoading(false);
       });
-
     return () => controller.abort();
   }, [sessionToken, homeReloadTick, language]);
+
+  // Fetch debounced live search suggestions
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2 || !suggestOpen) {
+      setSuggestions([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      fetchYtSuggestions(q, prefs.region, controller.signal)
+        .then((list) => {
+          if (!controller.signal.aborted) setSuggestions(list);
+        })
+        .catch(() => {});
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchQuery, prefs.region, suggestOpen]);
+
+  // Fetch RSS feeds for locally subscribed channels when Subscriptions section opens
+  useEffect(() => {
+    if (tab !== 'library' || libSection !== 'subs') return;
+    const rssSubs = subs.filter((s) => /^UC[A-Za-z0-9_-]{20,28}$/.test(s.id));
+    if (rssSubs.length === 0) {
+      setSubsFeed([]);
+      return;
+    }
+    const controller = new AbortController();
+    setSubsFeedLoading(true);
+    Promise.allSettled(rssSubs.slice(0, 12).map((s) => fetchYtChannelFeed(s.id, controller.signal)))
+      .then((results) => {
+        if (controller.signal.aborted) return;
+        const seen = new Set<string>();
+        const merged: YtTrack[] = [];
+        for (const r of results) {
+          if (r.status !== 'fulfilled') continue;
+          for (const t of r.value) {
+            if (!seen.has(t.id)) {
+              seen.add(t.id);
+              merged.push(t);
+            }
+          }
+        }
+        merged.sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''));
+        setSubsFeed(merged.slice(0, 36));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSubsFeedLoading(false);
+      });
+    return () => controller.abort();
+  }, [tab, libSection, subs]);
 
   const loadLibrary = useCallback(async (token: string) => {
     setLibraryLoading(true);
@@ -226,7 +465,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     }
     setPlaylists(data.playlists);
     setLikedTracks(data.likedTracks);
-    setSubscriptions(data.subscriptions);
+    setAccountSubs(data.subscriptions);
   }, []);
 
   const handleAuthorized = useCallback(
@@ -237,6 +476,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
       notify(`${tr('Conectado como', language)} ${user.name}`);
       void loadLibrary(token);
       setTab('library');
+      setLibSection('account');
     },
     [language, loadLibrary, notify]
   );
@@ -246,7 +486,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     setSessionToken(null);
     setPlaylists([]);
     setLikedTracks([]);
-    setSubscriptions([]);
+    setAccountSubs([]);
     setSelectedPlaylist(null);
     setPlaylistTracks([]);
     setAuthStatus((prev) => ({ ...prev, connected: false, user: null }));
@@ -273,6 +513,10 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     async (rawQuery: string, targetMode: YtSearchMode) => {
       const q = rawQuery.trim();
       if (!q) return;
+      setSuggestOpen(false);
+      setSuggestions([]);
+      setSearchQuery(q);
+      setRecentSearches((prev) => recordYtSearchTerm(q, prev));
 
       searchAbortRef.current?.abort();
       const controller = new AbortController();
@@ -297,23 +541,62 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     [language, sessionToken]
   );
 
-  const handleHomeSearchSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = searchQuery.trim();
-    if (!q) return;
-    setSearchMode(homeMode);
+  const handleSearchSubmit = async (e?: React.FormEvent, overrideMode?: YtSearchMode) => {
+    e?.preventDefault();
+    const targetMode = overrideMode ?? searchMode;
+    if (!searchQuery.trim()) return;
+    setSearchMode(targetMode);
     setTab('search');
-    await runSearch(q, homeMode);
+    await runSearch(searchQuery, targetMode);
   };
 
-  const handleSearchSubmit = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    await runSearch(searchQuery, searchMode);
+  const handleExportPrefs = () => {
+    const content = formatPrefsAsTxt(prefs);
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'u_preferences.txt';
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify(tr('u_preferences.txt exportado', language));
+  };
+
+  const handleClearLocalData = () => {
+    if (!clearArmed) {
+      setClearArmed(true);
+      window.setTimeout(() => setClearArmed(false), 4500);
+      return;
+    }
+    setClearArmed(false);
+    setFavorites([]);
+    saveYtFavorites([]);
+    setSubs([]);
+    saveYtSubs([]);
+    setHistory([]);
+    saveYtHistory([]);
+    setSeenMap({});
+    saveYtSeen({});
+    setPositions({});
+    saveYtSearches([]);
+    setRecentSearches([]);
+    setBlocked([]);
+    saveYtBlocked([]);
+    try {
+      window.localStorage.removeItem('kplayer_yt_positions_v1');
+    } catch {
+      // Ignore
+    }
+    notify(tr('Dados locais do YouTube limpos', language));
   };
 
   const goBack = useCallback(() => {
     if (qrOpen) {
       setQrOpen(false);
+      return;
+    }
+    if (suggestOpen) {
+      setSuggestOpen(false);
       return;
     }
     if (tab === 'library' && selectedPlaylist) {
@@ -322,21 +605,16 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
       return;
     }
     onBack();
-  }, [onBack, qrOpen, selectedPlaylist, tab]);
+  }, [onBack, qrOpen, selectedPlaylist, suggestOpen, tab]);
 
   useImperativeHandle(
     ref,
     () => ({
       handleButton: (btn: R36SButton) => {
-        if (btn === 'A') {
-          goBack();
-        } else if (btn === 'L1') {
-          const order: YtTab[] = ['home', 'search', 'library'];
-          setTab((cur) => order[(order.indexOf(cur) - 1 + order.length) % order.length]);
-        } else if (btn === 'R1') {
-          const order: YtTab[] = ['home', 'search', 'library'];
-          setTab((cur) => order[(order.indexOf(cur) + 1) % order.length]);
-        }
+        const order: YtTab[] = ['home', 'search', 'library', 'prefs'];
+        if (btn === 'A') goBack();
+        else if (btn === 'L1') setTab((cur) => order[(order.indexOf(cur) - 1 + order.length) % order.length]);
+        else if (btn === 'R1') setTab((cur) => order[(order.indexOf(cur) + 1) % order.length]);
       },
     }),
     [goBack]
@@ -346,153 +624,436 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     { id: 'home', label: tr('Início', language), icon: Home },
     { id: 'search', label: tr('Buscar', language), icon: Search },
     { id: 'library', label: tr('Biblioteca', language), icon: Library },
+    { id: 'prefs', label: tr('Preferências', language), icon: SlidersHorizontal },
   ];
 
-  const activeFeed = homeMode === 'music' ? homeMusic : homeVideos;
+  const activeFeed = useMemo(
+    () => filterTracks(homeMode === 'music' ? homeMusic : homeVideos),
+    [filterTracks, homeMode, homeMusic, homeVideos]
+  );
 
-  const renderFeedCard = (track: YtTrack, idx: number, list: YtTrack[], defaultMode: YtSearchMode) => (
-    <div
-      key={`${defaultMode}-${track.id}`}
-      className="group rounded-xl p-2 flex flex-col gap-2 cursor-pointer transition-colors hover:brightness-110"
-      style={{
-        backgroundColor: theme.panel,
-        border: `1px solid ${themeHairline(theme)}`,
-      }}
-      onClick={() => (defaultMode === 'music' ? launchMusic(list, idx) : launchVideo(track))}
-    >
-      <div className="relative aspect-video w-full rounded-lg overflow-hidden bg-black/40">
-        <img
-          src={track.thumbnail}
-          alt={track.title}
-          referrerPolicy="no-referrer"
-          loading="lazy"
-          className="w-full h-full object-cover"
-        />
-        <div
-          aria-hidden
-          className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
-        >
-          <span
-            className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg"
-            style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+  const filteredSearchResults = useMemo(
+    () => filterTracks(searchResults),
+    [filterTracks, searchResults]
+  );
+
+  const filteredSubsFeed = useMemo(
+    () => filterTracks(subsFeed),
+    [filterTracks, subsFeed]
+  );
+
+  const trackProgress = (track: YtTrack): { resumeMs: number; pct: number } => {
+    if (!prefs.resumeEnabled) return { resumeMs: 0, pct: 0 };
+    const entry = positions[track.id];
+    const resumeMs = getYtResumeMs(track.id, positions);
+    if (!resumeMs) return { resumeMs: 0, pct: 0 };
+    const pct = entry?.durMs ? Math.min(94, (resumeMs / entry.durMs) * 100) : 35;
+    return { resumeMs, pct };
+  };
+
+  const renderFeedCard = (track: YtTrack, idx: number, list: YtTrack[], defaultMode: YtSearchMode) => {
+    const isFav = favoriteIds.has(track.id);
+    const isSeen = track.id in seenMap;
+    const isSub = isYtSubscribed(subs, track.artist, track.channelId);
+    const { resumeMs, pct } = trackProgress(track);
+    const metaParts = [track.artist];
+    if (resumeMs > 0) metaParts.push(`${tr('Continuar', language)} ${formatMs(resumeMs)}`);
+    else if (isSeen) metaParts.push(tr('Visto', language));
+    if (isSub) metaParts.push(tr('Inscrito', language));
+
+    return (
+      <article
+        key={`${defaultMode}-${track.id}`}
+        className="group rounded-xl p-2 flex flex-col gap-2 cursor-pointer transition-colors hover:brightness-105"
+        style={{
+          backgroundColor: theme.panel,
+          border: `1px solid ${themeHairline(theme)}`,
+        }}
+        onClick={() => (defaultMode === 'music' ? launchMusic(list, idx) : launchVideo(track))}
+      >
+        <div className="relative aspect-video w-full rounded-lg overflow-hidden">
+          <YtThumb
+            src={track.thumbnail}
+            alt={track.title}
+            duration={track.duration}
+            progressPct={pct}
+            isVideo={defaultMode === 'video'}
+            accent={theme.accent}
+            elevated={theme.elevated}
+            muted={theme.muted}
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
           >
-            <Play size={18} className="ml-0.5" />
-          </span>
-        </div>
-        {track.duration && (
-          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-semibold text-white tabular-nums">
-            {track.duration}
-          </span>
-        )}
-      </div>
-
-      <div className="min-w-0 flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="text-xs font-bold leading-snug line-clamp-2">{track.title}</div>
-          <div className="text-[11px] truncate mt-0.5" style={{ color: theme.muted }}>
-            {track.artist}
+            <span
+              className="w-10 h-10 rounded-full flex items-center justify-center shadow-lg"
+              style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+            >
+              <Play size={18} className="ml-0.5" />
+            </span>
           </div>
         </div>
-        <button
-          type="button"
-          title={defaultMode === 'music' ? tr('Abrir no player de vídeo', language) : tr('Ouvir no player de música', language)}
-          aria-label={defaultMode === 'music' ? tr('Abrir no player de vídeo', language) : tr('Ouvir no player de música', language)}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (defaultMode === 'music') launchVideo(track);
-            else launchMusic(list, idx);
-          }}
-          className="shrink-0 min-h-[30px] min-w-[30px] rounded-lg flex items-center justify-center cursor-pointer hover:brightness-125"
-          style={{ backgroundColor: theme.elevated, color: theme.accent }}
-        >
-          {defaultMode === 'music' ? <Video size={13} /> : <Music2 size={13} />}
-        </button>
+
+        <div className="min-w-0 flex flex-col gap-1 px-0.5">
+          <h3 className="text-[12.5px] font-semibold leading-snug line-clamp-2">{track.title}</h3>
+          <div className="flex items-center justify-between gap-1.5">
+            <p className="text-[11px] truncate tabular-nums min-w-0" style={{ color: theme.muted }}>
+              {metaParts.join(' · ')}
+            </p>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                aria-label={tr(isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos', language)}
+                title={tr(isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos', language)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFavorite(track);
+                }}
+                className="min-h-[28px] min-w-[28px] rounded-md flex items-center justify-center cursor-pointer hover:bg-white/10 transition-colors"
+                style={{ color: isFav ? theme.accent : theme.muted }}
+              >
+                <Heart size={13} fill={isFav ? 'currentColor' : 'none'} />
+              </button>
+              <button
+                type="button"
+                aria-label={defaultMode === 'music' ? tr('Abrir no player de vídeo', language) : tr('Ouvir no player de música', language)}
+                title={defaultMode === 'music' ? tr('Abrir no player de vídeo', language) : tr('Ouvir no player de música', language)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (defaultMode === 'music') launchVideo(track);
+                  else launchMusic(list, idx);
+                }}
+                className="min-h-[28px] min-w-[28px] rounded-md flex items-center justify-center cursor-pointer hover:bg-white/10 transition-colors"
+                style={{ color: theme.muted }}
+              >
+                {defaultMode === 'music' ? <Video size={13} /> : <Music2 size={13} />}
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
+    );
+  };
+
+  const renderTrackRow = (track: YtTrack, idx: number, list: YtTrack[], defaultMode: YtSearchMode) => {
+    const isFav = favoriteIds.has(track.id);
+    const isSeen = track.id in seenMap;
+    const isSub = isYtSubscribed(subs, track.artist, track.channelId);
+    const { resumeMs, pct } = trackProgress(track);
+    const metaParts = [track.artist];
+    if (track.duration) metaParts.push(track.duration);
+    if (resumeMs > 0) metaParts.push(`${tr('Retomar de', language)} ${formatMs(resumeMs)}`);
+    else if (isSeen) metaParts.push(tr('Visto', language));
+
+    return (
+      <div
+        key={`${defaultMode}-${track.id}-${idx}`}
+        className="flex items-center gap-3 px-2.5 py-2 rounded-xl cursor-pointer transition-colors hover:bg-white/[0.05]"
+        style={{ borderBottom: `1px solid ${rgbToRgba(theme.text, 0.05)}` }}
+        onClick={() => (defaultMode === 'music' ? launchMusic(list, idx) : launchVideo(track))}
+      >
+        <div className="w-16 aspect-video rounded-md overflow-hidden shrink-0">
+          <YtThumb
+            src={track.thumbnail}
+            alt=""
+            progressPct={pct}
+            isVideo={defaultMode === 'video'}
+            accent={theme.accent}
+            elevated={theme.elevated}
+            muted={theme.muted}
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-[12.5px] font-semibold truncate">{track.title}</div>
+          <div className="text-[11px] truncate tabular-nums mt-0.5" style={{ color: theme.muted }}>
+            {metaParts.join(' · ')}
+          </div>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleFavorite(track);
+            }}
+            title={tr(isFav ? 'Remover dos favoritos' : 'Favoritar', language)}
+            aria-label={tr(isFav ? 'Remover dos favoritos' : 'Favoritar', language)}
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer transition-colors"
+            style={{ color: isFav ? theme.accent : theme.muted }}
+          >
+            <Heart size={14} fill={isFav ? 'currentColor' : 'none'} />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleSub(track.artist, track.channelId);
+            }}
+            title={tr(isSub ? 'Cancelar inscrição' : 'Inscrever-se no canal', language)}
+            aria-label={tr(isSub ? 'Cancelar inscrição' : 'Inscrever-se no canal', language)}
+            className="min-h-[34px] min-w-[34px] hidden @min-[480px]:flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer transition-colors"
+            style={{ color: isSub ? theme.accent : theme.muted }}
+          >
+            {isSub ? <UserCheck size={14} /> : <UserPlus size={14} />}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleBlock(track.artist);
+            }}
+            title={tr('Bloquear canal', language)}
+            aria-label={tr('Bloquear canal', language)}
+            className="min-h-[34px] min-w-[34px] hidden @min-[620px]:flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer transition-colors"
+            style={{ color: theme.muted }}
+          >
+            <Ban size={13} />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              launchMusic(list, idx);
+            }}
+            title={tr('Ouvir no player de música', language)}
+            aria-label={tr('Ouvir no player de música', language)}
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer transition-colors"
+            style={{ color: defaultMode === 'music' ? theme.accent : theme.muted }}
+          >
+            <Music2 size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              launchVideo(track);
+            }}
+            title={tr('Abrir no player de vídeo', language)}
+            aria-label={tr('Abrir no player de vídeo', language)}
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer transition-colors"
+            style={{ color: defaultMode === 'video' ? theme.accent : theme.muted }}
+          >
+            <Video size={14} />
+          </button>
+        </div>
       </div>
+    );
+  };
+
+  const renderSearchBar = (modeOverride: YtSearchMode, showModeSwitch: boolean) => (
+    <div className="relative flex flex-col @min-[620px]:flex-row items-stretch @min-[620px]:items-center gap-2">
+      {showModeSwitch && (
+        <div
+          className="inline-flex items-center gap-1 p-1 rounded-xl shrink-0 self-start"
+          style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              if (tab === 'home') setHomeMode('music');
+              else {
+                setSearchMode('music');
+                if (searchQuery.trim() && hasSearched) void runSearch(searchQuery, 'music');
+              }
+            }}
+            className="min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            style={
+              modeOverride === 'music'
+                ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
+                : { color: theme.muted }
+            }
+          >
+            <Music2 size={13} />
+            <span>{tr('Músicas', language)}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (tab === 'home') setHomeMode('video');
+              else {
+                setSearchMode('video');
+                if (searchQuery.trim() && hasSearched) void runSearch(searchQuery, 'video');
+              }
+            }}
+            className="min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            style={
+              modeOverride === 'video'
+                ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
+                : { color: theme.muted }
+            }
+          >
+            <Video size={13} />
+            <span>{tr('Vídeos', language)}</span>
+          </button>
+        </div>
+      )}
+
+      <form
+        className="relative flex-1 flex gap-2 min-w-0"
+        onSubmit={(e) => void handleSearchSubmit(e, modeOverride)}
+      >
+        <div className="relative flex-1 min-w-0">
+          <input
+            value={searchQuery}
+            maxLength={140}
+            aria-label={tr('Buscar música, artista ou vídeo', language)}
+            placeholder={tr('Buscar música, artista ou vídeo...', language)}
+            onFocus={() => setSuggestOpen(true)}
+            onBlur={() => window.setTimeout(() => setSuggestOpen(false), 160)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setSearchError(null);
+              setSuggestOpen(true);
+            }}
+            className="w-full min-h-[42px] rounded-xl pl-3.5 pr-8 text-[12.5px] outline-none focus-visible:ring-2 transition-shadow"
+            style={{
+              backgroundColor: theme.panel,
+              color: theme.text,
+              border: `1px solid ${themeHairline(theme)}`,
+            }}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              aria-label={tr('Limpar busca', language)}
+              onClick={() => {
+                setSearchQuery('');
+                setSuggestions([]);
+              }}
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md hover:bg-white/10 cursor-pointer"
+              style={{ color: theme.muted }}
+            >
+              <X size={13} />
+            </button>
+          )}
+          {suggestOpen && suggestions.length > 0 && (
+            <div
+              role="listbox"
+              className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 rounded-xl py-1.5 shadow-2xl overflow-hidden"
+              style={{
+                backgroundColor: theme.panel,
+                border: `1px solid ${themeHairline(theme)}`,
+              }}
+            >
+              {suggestions.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setSearchMode(modeOverride);
+                    setTab('search');
+                    void runSearch(item, modeOverride);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-white/8 cursor-pointer transition-colors"
+                  style={{ color: theme.text }}
+                >
+                  <Search size={12} style={{ color: theme.muted }} className="shrink-0" />
+                  <span className="truncate">{item}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <button
+          type="submit"
+          disabled={!searchQuery.trim() || searchLoading}
+          className="min-h-[42px] px-4 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+          style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+        >
+          {searchLoading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
+          <span>{tr('Buscar', language)}</span>
+        </button>
+      </form>
     </div>
   );
 
-  const renderTrackRow = (track: YtTrack, idx: number, list: YtTrack[], defaultMode: YtSearchMode) => (
-    <div
-      key={`${defaultMode}-${track.id}-${idx}`}
-      className="flex items-center gap-3 px-3 py-2 rounded-xl cursor-pointer transition-colors hover:bg-white/5"
-      onClick={() => (defaultMode === 'music' ? launchMusic(list, idx) : launchVideo(track))}
+  const renderToggleRow = (
+    title: string,
+    description: string,
+    checked: boolean,
+    onToggle: () => void
+  ) => (
+    <button
+      type="button"
+      onClick={onToggle}
+      className="w-full flex items-center justify-between gap-4 py-3 text-left cursor-pointer"
+      style={{ borderBottom: `1px solid ${rgbToRgba(theme.text, 0.06)}` }}
     >
-      <div className="relative w-12 aspect-video rounded-md overflow-hidden shrink-0 bg-black/30">
-        <img
-          src={track.thumbnail}
-          alt=""
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover"
-        />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-xs font-semibold truncate">{track.title}</div>
-        <div className="text-[11px] truncate" style={{ color: theme.muted }}>
-          {track.artist}
-          {track.duration ? ` · ${track.duration}` : ''}
+      <div className="min-w-0">
+        <div className="text-[13px] font-semibold">{title}</div>
+        <div className="text-[11.5px] mt-0.5 leading-snug" style={{ color: theme.muted }}>
+          {description}
         </div>
       </div>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          launchMusic(list, idx);
+      <span
+        aria-checked={checked}
+        role="switch"
+        className="w-10 h-6 rounded-full p-0.5 shrink-0 transition-colors flex items-center"
+        style={{
+          backgroundColor: checked ? theme.accent : theme.elevated,
+          justifyContent: checked ? 'flex-end' : 'flex-start',
         }}
-        title={tr('Ouvir no player de música', language)}
-        aria-label={tr('Ouvir no player de música', language)}
-        className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer shrink-0"
-        style={{ color: defaultMode === 'music' ? theme.accent : theme.muted }}
       >
-        <Music2 size={14} />
-      </button>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          launchVideo(track);
-        }}
-        title={tr('Abrir no player de vídeo', language)}
-        aria-label={tr('Abrir no player de vídeo', language)}
-        className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer shrink-0"
-        style={{ color: defaultMode === 'video' ? theme.accent : theme.muted }}
-      >
-        <Video size={14} />
-      </button>
-    </div>
+        <span
+          className="w-5 h-5 rounded-full block shadow-sm"
+          style={{ backgroundColor: checked ? (theme.accentFg ?? '#09090b') : theme.text }}
+        />
+      </span>
+    </button>
   );
+
+  const libSections: Array<{ id: YtLibrarySection; label: string; count?: number }> = [
+    { id: 'recent', label: tr('Recentes', language), count: history.length },
+    { id: 'favorites', label: tr('Favoritos', language), count: favorites.length },
+    { id: 'subs', label: tr('Inscrições', language), count: subs.length },
+    { id: 'account', label: tr('Conta Google', language) },
+    { id: 'blocked', label: tr('Bloqueados', language), count: blocked.length },
+  ];
+
+  const activeSbCats = prefs.sbCategories
+    .split(',')
+    .map((c) => c.trim().toLowerCase())
+    .filter(Boolean);
 
   return (
     <div
       className="flex h-full w-full flex-col relative overflow-hidden"
       style={{ backgroundColor: theme.bg, color: theme.text }}
     >
-      <HeaderBar theme={theme} section="YouTube Music" location={locationLabel} />
+      <HeaderBar theme={theme} section="YouTube" location={locationLabel} />
 
       <div className="flex shrink-0 justify-center bg-black py-1">
-        <img src="/kplayer-youtube.svg" alt="K Player YouTube" width="300" height="56"
-          className="block w-auto max-w-[90%] h-[clamp(36px,10vh,80px)] object-contain" />
+        <img
+          src="/kplayer-youtube.svg"
+          alt="K Player YouTube"
+          width="300"
+          height="56"
+          className="block w-auto max-w-[88%] h-[clamp(32px,7.5vh,56px)] object-contain"
+        />
       </div>
 
-      {/* Workspace Toolbar: Back + Segmented Tabs + Google QR Account */}
+      {/* Single-row workspace bar */}
       <div
-        className="flex items-center justify-between gap-2 px-3 py-2 shrink-0 flex-wrap"
+        className="flex items-center justify-between gap-2 px-3 py-2 shrink-0 overflow-x-auto"
         style={{ borderBottom: `1px solid ${themeHairline(theme)}`, backgroundColor: theme.panel }}
       >
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           <button
             type="button"
             onClick={goBack}
             aria-label={tr('Voltar', language)}
-            className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer shrink-0"
+            className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap"
             style={{ backgroundColor: theme.elevated, color: theme.text }}
           >
             <ArrowLeft size={14} />
-            <span className="hidden @min-[480px]:inline">{tr('Voltar', language)}</span>
+            <span className="hidden @min-[520px]:inline">{tr('Voltar', language)}</span>
           </button>
 
           <nav
-            aria-label="YouTube Music"
-            className="inline-flex items-center gap-1 p-1 rounded-lg"
+            aria-label="YouTube"
+            className="inline-flex items-center gap-1 p-1 rounded-lg shrink-0"
             style={{ backgroundColor: theme.bg }}
           >
             {navItems.map((item) => {
@@ -511,7 +1072,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                   }
                 >
                   <Icon size={13} />
-                  <span className="hidden @min-[460px]:inline">{item.label}</span>
+                  <span className="hidden @min-[480px]:inline">{item.label}</span>
                 </button>
               );
             })}
@@ -520,23 +1081,23 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
 
         <div className="flex items-center gap-2 shrink-0">
           {authStatus.connected && authStatus.user ? (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               {authStatus.user.avatarUrl ? (
                 <img
                   src={authStatus.user.avatarUrl}
                   alt={authStatus.user.name}
                   referrerPolicy="no-referrer"
-                  className="w-7 h-7 rounded-full object-cover"
+                  className="w-7 h-7 rounded-full object-cover shrink-0"
                 />
               ) : (
                 <div
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
                   style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
                 >
                   {authStatus.user.name.slice(0, 1).toUpperCase()}
                 </div>
               )}
-              <span className="text-xs font-semibold truncate max-w-[110px] hidden @min-[560px]:inline">
+              <span className="text-xs font-semibold truncate max-w-[110px] hidden @min-[620px]:inline">
                 {authStatus.user.name}
               </span>
               <button
@@ -554,96 +1115,40 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
             <button
               type="button"
               onClick={() => setQrOpen(true)}
-              className="min-h-[36px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap"
-              style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+              className="min-h-[36px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors hover:brightness-110"
+              style={{
+                backgroundColor: theme.elevated,
+                color: theme.text,
+                border: `1px solid ${themeHairline(theme)}`,
+              }}
             >
-              <QrCode size={14} />
+              <QrCode size={14} style={{ color: theme.accent }} />
               <span>{tr('Entrar com QR', language)}</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {/* HOME TAB: Real public Music & Video cards without login */}
+        {/* HOME */}
         {tab === 'home' && (
-          <div className="flex-1 overflow-y-auto p-3.5">
-            <div className="mx-auto w-full max-w-[1040px] flex flex-col gap-4">
-              {/* Top Quick Link Launcher + Mode Switcher */}
-              <div className="flex flex-col @min-[680px]:flex-row items-stretch @min-[680px]:items-center gap-2">
-                <div
-                  className="inline-flex items-center gap-1 p-1 rounded-xl shrink-0 self-start"
-                  style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setHomeMode('music')}
-                    className="min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
-                    style={
-                      homeMode === 'music'
-                        ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
-                        : { color: theme.muted }
-                    }
-                  >
-                    <Music2 size={14} />
-                    {tr('Músicas', language)}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHomeMode('video')}
-                    className="min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
-                    style={
-                      homeMode === 'video'
-                        ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
-                        : { color: theme.muted }
-                    }
-                  >
-                    <Video size={14} />
-                    {tr('Vídeos', language)}
-                  </button>
-                </div>
+          <div className="flex-1 overflow-y-auto p-4">
+            <div className="mx-auto w-full max-w-[1080px] flex flex-col gap-5">
+              {renderSearchBar(homeMode, true)}
 
-                <form className="flex-1 flex gap-2 min-w-0" onSubmit={(e) => void handleHomeSearchSubmit(e)}>
-                  <input
-                    value={searchQuery}
-                    maxLength={140}
-                    aria-label={tr('Buscar música, artista ou vídeo', language)}
-                    placeholder={tr('Buscar música, artista ou vídeo...', language)}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setSearchError(null);
-                    }}
-                    className="min-w-0 flex-1 min-h-[42px] rounded-xl px-3.5 text-xs outline-none"
-                    style={{
-                      backgroundColor: theme.panel,
-                      color: theme.text,
-                      border: `1px solid ${themeHairline(theme)}`,
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    disabled={!searchQuery.trim() || searchLoading}
-                    className="min-h-[42px] px-4 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
-                    style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
-                  >
-                    {searchLoading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
-                    <span>{tr('Buscar', language)}</span>
-                  </button>
-                </form>
-              </div>
-
-              {/* Primary Live Feed Grid */}
-              <section className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h1 className="text-base font-bold tracking-tight">
+              <section className="flex flex-col gap-3">
+                <div className="flex items-end justify-between gap-3">
+                  <div className="min-w-0">
+                    <h1 className="text-base font-bold tracking-tight" style={{ textWrap: 'balance' }}>
                       {homeMode === 'music' ? tr('Músicas em destaque', language) : tr('Vídeos em destaque', language)}
                     </h1>
-                    <p className="text-[11px]" style={{ color: theme.muted }}>
+                    <p className="text-[11.5px] mt-0.5 tabular-nums" style={{ color: theme.muted }}>
                       {homeMode === 'music'
-                        ? tr('Abre no player de música nativo do KPlayer', language)
-                        : tr('Abre no player de vídeo nativo do KPlayer', language)}
+                        ? tr('Player de música nativo', language)
+                        : tr('Player de vídeo nativo', language)}
+                      {prefs.sponsorblock ? ` · SponsorBlock ${tr('ativo', language)}` : ''}
+                      {prefs.hideSeen ? ` · ${tr('Ocultando vistos', language)}` : ''}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -651,17 +1156,18 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                       <button
                         type="button"
                         onClick={() => launchMusic(activeFeed, 0)}
-                        className="min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+                        className="min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
                         style={{ backgroundColor: rgbToRgba(theme.accent, 0.16), color: theme.accent }}
                       >
                         <Play size={13} />
-                        {tr('Tocar tudo', language)}
+                        <span>{tr('Tocar tudo', language)}</span>
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => setHomeReloadTick((t) => t + 1)}
                       aria-label={tr('Atualizar', language)}
+                      title={tr('Atualizar', language)}
                       className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center cursor-pointer hover:brightness-125"
                       style={{ backgroundColor: theme.panel, color: theme.muted }}
                     >
@@ -671,40 +1177,52 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                 </div>
 
                 {homeLoading && activeFeed.length === 0 ? (
-                  <div className="py-12 flex justify-center">
-                    <Loader2 size={26} className="animate-spin" style={{ color: theme.accent }} />
+                  <div className="py-14 flex justify-center">
+                    <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
                   </div>
                 ) : homeError && activeFeed.length === 0 ? (
                   <div
-                    className="rounded-xl p-5 text-center flex flex-col items-center gap-2 text-xs"
+                    className="rounded-xl p-6 text-center flex flex-col items-center gap-3 text-xs"
                     style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
                   >
                     <p>{homeError}</p>
                     <button
                       type="button"
                       onClick={() => setHomeReloadTick((t) => t + 1)}
-                      className="min-h-[36px] px-4 rounded-lg font-bold cursor-pointer"
+                      className="min-h-[36px] px-4 rounded-lg font-semibold cursor-pointer"
                       style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
                     >
                       {tr('Tentar novamente', language)}
                     </button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 @min-[560px]:grid-cols-3 @min-[820px]:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-2 @min-[560px]:grid-cols-3 @min-[840px]:grid-cols-4 gap-3">
                     {activeFeed.map((t, idx) => renderFeedCard(t, idx, activeFeed, homeMode))}
                   </div>
                 )}
               </section>
 
-              {/* Recently Played */}
-              {recentTracks.length > 0 && (
+              {history.length > 0 && (
                 <section className="flex flex-col gap-2 pt-1">
-                  <h2 className="text-sm font-bold flex items-center gap-1.5">
-                    <Clock3 size={14} style={{ color: theme.muted }} />
-                    {tr('Ouvidas recentemente', language)}
-                  </h2>
-                  <div className="grid grid-cols-1 @min-[620px]:grid-cols-2 gap-1">
-                    {recentTracks.slice(0, 6).map((t, idx) => renderTrackRow(t, idx, recentTracks, homeMode))}
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold flex items-center gap-1.5">
+                      <Clock3 size={14} style={{ color: theme.muted }} />
+                      {tr('Reproduzidos recentemente', language)}
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLibSection('recent');
+                        setTab('library');
+                      }}
+                      className="text-xs font-semibold cursor-pointer whitespace-nowrap"
+                      style={{ color: theme.accent }}
+                    >
+                      {tr('Ver tudo', language)}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 @min-[700px]:grid-cols-2 gap-x-3">
+                    {history.slice(0, 6).map((t, idx) => renderTrackRow(t, idx, history, homeMode))}
                   </div>
                 </section>
               )}
@@ -712,81 +1230,45 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
           </div>
         )}
 
-        {/* SEARCH TAB */}
+        {/* SEARCH */}
         {tab === 'search' && (
-          <div className="flex-1 overflow-y-auto p-3.5">
-            <div className="mx-auto w-full max-w-[920px] flex flex-col gap-4">
-              <form className="flex flex-col @min-[520px]:flex-row gap-2" onSubmit={(e) => void handleSearchSubmit(e)}>
-                <div className="flex-1 flex gap-2">
-                  <input
-                    value={searchQuery}
-                    maxLength={140}
-                    onChange={(e) => {
-                      setSearchQuery(e.target.value);
-                      setSearchError(null);
-                    }}
-                    placeholder={tr('Buscar música, artista ou vídeo...', language)}
-                    aria-label={tr('Buscar', language)}
-                    className="min-w-0 flex-1 min-h-[42px] rounded-xl px-3.5 text-sm outline-none"
-                    style={{
-                      backgroundColor: theme.panel,
-                      color: theme.text,
-                      border: `1px solid ${themeHairline(theme)}`,
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    disabled={!searchQuery.trim() || searchLoading}
-                    className="min-h-[42px] px-4 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer disabled:opacity-50"
-                    style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
-                  >
-                    {searchLoading ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
-                    <span>{tr('Buscar', language)}</span>
-                  </button>
-                </div>
+          <div className="flex-1 overflow-y-auto p-4">
+            <div className="mx-auto w-full max-w-[960px] flex flex-col gap-4">
+              {renderSearchBar(searchMode, true)}
 
-                <div
-                  className="inline-flex items-center gap-1 p-1 rounded-xl shrink-0 self-start"
-                  style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
-                >
+              {!searchLoading && recentSearches.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  <span className="text-[11px] shrink-0 whitespace-nowrap" style={{ color: theme.muted }}>
+                    {tr('Recentes:', language)}
+                  </span>
+                  {recentSearches.slice(0, 8).map((term) => (
+                    <button
+                      key={term}
+                      type="button"
+                      onClick={() => void runSearch(term, searchMode)}
+                      className="min-h-[30px] px-2.5 rounded-lg text-[11.5px] font-medium whitespace-nowrap shrink-0 cursor-pointer hover:brightness-115 transition-colors"
+                      style={{ backgroundColor: theme.panel, color: theme.text }}
+                    >
+                      {term}
+                    </button>
+                  ))}
                   <button
                     type="button"
                     onClick={() => {
-                      setSearchMode('music');
-                      if (searchQuery.trim() && hasSearched) void runSearch(searchQuery, 'music');
+                      setRecentSearches([]);
+                      saveYtSearches([]);
                     }}
-                    className="min-h-[32px] px-3 rounded-lg inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"
-                    style={
-                      searchMode === 'music'
-                        ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
-                        : { color: theme.muted }
-                    }
+                    className="text-[11px] whitespace-nowrap shrink-0 px-2 cursor-pointer"
+                    style={{ color: theme.muted }}
                   >
-                    <Music2 size={13} />
-                    {tr('Músicas', language)}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchMode('video');
-                      if (searchQuery.trim() && hasSearched) void runSearch(searchQuery, 'video');
-                    }}
-                    className="min-h-[32px] px-3 rounded-lg inline-flex items-center gap-1 text-xs font-semibold cursor-pointer"
-                    style={
-                      searchMode === 'video'
-                        ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
-                        : { color: theme.muted }
-                    }
-                  >
-                    <Video size={13} />
-                    {tr('Vídeos', language)}
+                    {tr('Limpar', language)}
                   </button>
                 </div>
-              </form>
+              )}
 
               {searchLoading && (
-                <div className="py-12 flex justify-center">
-                  <Loader2 size={26} className="animate-spin" style={{ color: theme.accent }} />
+                <div className="py-14 flex justify-center">
+                  <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
                 </div>
               )}
 
@@ -795,20 +1277,20 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                   className="rounded-xl p-4 text-xs"
                   style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
                 >
-                  <p role="alert" style={{ color: theme.text }}>
-                    {searchError}
-                  </p>
+                  <p role="alert">{searchError}</p>
                 </div>
               )}
 
-              {!searchLoading && searchResults.length > 0 && (
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center justify-between px-1 pb-1 text-xs" style={{ color: theme.muted }}>
-                    <span className="tabular-nums">{searchResults.length} {tr('resultados', language)}</span>
+              {!searchLoading && filteredSearchResults.length > 0 && (
+                <div className="flex flex-col">
+                  <div className="flex items-center justify-between px-1 pb-2 text-xs" style={{ color: theme.muted }}>
+                    <span className="tabular-nums">
+                      {filteredSearchResults.length} {tr('resultados', language)}
+                    </span>
                     {searchMode === 'music' && (
                       <button
                         type="button"
-                        onClick={() => launchMusic(searchResults, 0)}
+                        onClick={() => launchMusic(filteredSearchResults, 0)}
                         className="font-semibold cursor-pointer"
                         style={{ color: theme.accent }}
                       >
@@ -816,12 +1298,14 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                       </button>
                     )}
                   </div>
-                  {searchResults.map((track, idx) => renderTrackRow(track, idx, searchResults, searchMode))}
+                  {filteredSearchResults.map((track, idx) =>
+                    renderTrackRow(track, idx, filteredSearchResults, searchMode)
+                  )}
                 </div>
               )}
 
-              {!searchLoading && !searchError && searchResults.length === 0 && (
-                <div className="py-12 text-center text-xs" style={{ color: theme.muted }}>
+              {!searchLoading && !searchError && filteredSearchResults.length === 0 && (
+                <div className="py-14 text-center text-xs" style={{ color: theme.muted }}>
                   {tr('Digite o nome de uma música, artista ou vídeo para pesquisar.', language)}
                 </div>
               )}
@@ -829,196 +1313,534 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
           </div>
         )}
 
-        {/* LIBRARY TAB */}
+        {/* LIBRARY (Local zero-login + optional Google Account) */}
         {tab === 'library' && (
-          <div className="flex-1 overflow-y-auto p-3.5">
-            <div className="mx-auto w-full max-w-[920px] flex flex-col gap-5">
-              {!authStatus.connected ? (
-                <div
-                  className="rounded-2xl p-6 text-center flex flex-col items-center gap-3"
-                  style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
-                >
-                  <QrCode size={40} style={{ color: theme.accent }} />
-                  <h2 className="text-base font-bold">{tr('Conecte sua conta Google', language)}</h2>
-                  <p className="text-xs max-w-sm" style={{ color: theme.muted }}>
-                    {tr('Faça login por QR Code para sincronizar suas playlists, músicas curtidas e canais do YouTube Music.', language)}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setQrOpen(true)}
-                    className="min-h-[42px] px-5 rounded-xl inline-flex items-center gap-2 text-xs font-bold cursor-pointer"
-                    style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
-                  >
-                    <QrCode size={15} />
-                    {tr('Entrar com QR', language)}
-                  </button>
-                </div>
-              ) : selectedPlaylist ? (
-                <div className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-3 flex-wrap">
-                    <div className="flex items-center gap-3 min-w-0">
+          <div className="flex-1 overflow-y-auto p-4">
+            <div className="mx-auto w-full max-w-[980px] flex flex-col gap-4">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {libSections.map((sec) => {
+                  const active = libSection === sec.id;
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      onClick={() => {
+                        setLibSection(sec.id);
+                        setSelectedPlaylist(null);
+                      }}
+                      className="min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                      style={
+                        active
+                          ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
+                          : { backgroundColor: theme.panel, color: theme.muted }
+                      }
+                    >
+                      <span>{sec.label}</span>
+                      {typeof sec.count === 'number' && (
+                        <span className="tabular-nums opacity-80">{sec.count}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {libSection === 'recent' && (
+                <section className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold">{tr('Histórico local', language)}</h2>
+                    {history.length > 0 && (
                       <button
                         type="button"
                         onClick={() => {
-                          setSelectedPlaylist(null);
-                          setPlaylistTracks([]);
+                          setHistory([]);
+                          saveYtHistory([]);
+                          notify(tr('Histórico limpo', language));
                         }}
-                        className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center cursor-pointer"
-                        style={{ backgroundColor: theme.panel }}
-                        aria-label={tr('Voltar', language)}
+                        className="text-xs font-semibold cursor-pointer"
+                        style={{ color: theme.muted }}
                       >
-                        <ArrowLeft size={16} />
+                        {tr('Limpar histórico', language)}
                       </button>
-                      <div className="min-w-0">
-                        <h2 className="text-base font-bold truncate">{selectedPlaylist.title}</h2>
-                        <p className="text-xs" style={{ color: theme.muted }}>
-                          {selectedPlaylist.owner || 'YouTube Music'} · {playlistTracks.length} {tr('faixas', language)}
-                        </p>
-                      </div>
-                    </div>
-                    {playlistTracks.length > 0 && (
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => launchMusic(playlistTracks, 0)}
-                          className="min-h-[38px] px-4 rounded-xl inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer"
-                          style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
-                        >
-                          <Play size={14} />
-                          {tr('Tocar tudo', language)}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const shuffled = [...playlistTracks].sort(() => Math.random() - 0.5);
-                            launchMusic(shuffled, 0);
-                          }}
-                          className="min-h-[38px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
-                          style={{ backgroundColor: theme.panel, color: theme.text }}
-                        >
-                          <Shuffle size={14} />
-                          {tr('Aleatório', language)}
-                        </button>
+                    )}
+                  </div>
+                  {history.length === 0 ? (
+                    <p className="text-xs py-10 text-center" style={{ color: theme.muted }}>
+                      {tr('Nenhum item reproduzido ainda.', language)}
+                    </p>
+                  ) : (
+                    <div>{history.map((t, i) => renderTrackRow(t, i, history, 'music'))}</div>
+                  )}
+                </section>
+              )}
+
+              {libSection === 'favorites' && (
+                <section className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-bold">{tr('Favoritos locais', language)}</h2>
+                    {favorites.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => launchMusic(favorites, 0)}
+                        className="text-xs font-semibold cursor-pointer"
+                        style={{ color: theme.accent }}
+                      >
+                        {tr('Tocar tudo', language)}
+                      </button>
+                    )}
+                  </div>
+                  {favorites.length === 0 ? (
+                    <p className="text-xs py-10 text-center" style={{ color: theme.muted }}>
+                      {tr('Toque no ícone de coração em qualquer música ou vídeo para salvar aqui.', language)}
+                    </p>
+                  ) : (
+                    <div>{favorites.map((t, i) => renderTrackRow(t, i, favorites, 'music'))}</div>
+                  )}
+                </section>
+              )}
+
+              {libSection === 'subs' && (
+                <section className="flex flex-col gap-4">
+                  <div>
+                    <h2 className="text-sm font-bold mb-2">{tr('Canais inscritos (local)', language)}</h2>
+                    {subs.length === 0 ? (
+                      <p className="text-xs py-8 text-center" style={{ color: theme.muted }}>
+                        {tr('Inscreva-se em canais pela busca para acompanhar novidades via RSS sem login.', language)}
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 @min-[520px]:grid-cols-2 @min-[820px]:grid-cols-3 gap-2">
+                        {subs.map((ch) => (
+                          <div
+                            key={`${ch.id}-${ch.name}`}
+                            className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl"
+                            style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold truncate">{ch.name}</div>
+                              <div className="text-[10.5px] truncate" style={{ color: theme.muted }}>
+                                {ch.id ? tr('Feed RSS ativo', language) : tr('Canal salvo por nome', language)}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => toggleSub(ch.name, ch.id)}
+                              aria-label={tr('Remover inscrição', language)}
+                              className="min-h-[32px] min-w-[32px] rounded-lg flex items-center justify-center hover:bg-white/10 cursor-pointer shrink-0"
+                              style={{ color: theme.muted }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
 
-                  {playlistLoading ? (
-                    <div className="py-10 flex justify-center">
+                  {subsFeedLoading && (
+                    <div className="py-6 flex justify-center">
+                      <Loader2 size={20} className="animate-spin" style={{ color: theme.accent }} />
+                    </div>
+                  )}
+
+                  {!subsFeedLoading && filteredSubsFeed.length > 0 && (
+                    <div className="flex flex-col gap-2">
+                      <h3 className="text-xs font-bold" style={{ color: theme.muted }}>
+                        {tr('Últimos envios dos seus canais', language)}
+                      </h3>
+                      <div className="grid grid-cols-2 @min-[560px]:grid-cols-3 @min-[840px]:grid-cols-4 gap-3">
+                        {filteredSubsFeed.map((t, i) => renderFeedCard(t, i, filteredSubsFeed, 'video'))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {libSection === 'blocked' && (
+                <section className="flex flex-col gap-2">
+                  <h2 className="text-sm font-bold">{tr('Canais bloqueados', language)}</h2>
+                  {blocked.length === 0 ? (
+                    <p className="text-xs py-10 text-center" style={{ color: theme.muted }}>
+                      {tr('Nenhum canal bloqueado.', language)}
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {blocked.map((name) => (
+                        <div
+                          key={name}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl"
+                          style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
+                        >
+                          <span className="text-xs font-semibold truncate">{name}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleBlock(name)}
+                            className="min-h-[32px] px-3 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
+                            style={{ backgroundColor: theme.elevated, color: theme.accent }}
+                          >
+                            {tr('Desbloquear', language)}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {libSection === 'account' && (
+                <>
+                  {!authStatus.connected ? (
+                    <div
+                      className="rounded-2xl p-6 text-center flex flex-col items-center gap-3"
+                      style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
+                    >
+                      <QrCode size={36} style={{ color: theme.accent }} />
+                      <h2 className="text-base font-bold">{tr('Conecte sua conta Google', language)}</h2>
+                      <p className="text-xs max-w-md leading-relaxed" style={{ color: theme.muted }}>
+                        {tr('Sincronize suas playlists, músicas curtidas e inscrições da conta via QR Code. Os recursos locais (favoritos, histórico, RSS e SponsorBlock) já funcionam sem login.', language)}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setQrOpen(true)}
+                        className="min-h-[40px] px-5 rounded-xl inline-flex items-center gap-2 text-xs font-semibold cursor-pointer"
+                        style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+                      >
+                        <QrCode size={15} />
+                        <span>{tr('Entrar com QR', language)}</span>
+                      </button>
+                    </div>
+                  ) : selectedPlaylist ? (
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-3 flex-wrap">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedPlaylist(null);
+                              setPlaylistTracks([]);
+                            }}
+                            className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center cursor-pointer"
+                            style={{ backgroundColor: theme.panel }}
+                            aria-label={tr('Voltar', language)}
+                          >
+                            <ArrowLeft size={16} />
+                          </button>
+                          <div className="min-w-0">
+                            <h2 className="text-base font-bold truncate">{selectedPlaylist.title}</h2>
+                            <p className="text-xs tabular-nums" style={{ color: theme.muted }}>
+                              {selectedPlaylist.owner || 'YouTube'} · {playlistTracks.length} {tr('faixas', language)}
+                            </p>
+                          </div>
+                        </div>
+                        {playlistTracks.length > 0 && (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => launchMusic(playlistTracks, 0)}
+                              className="min-h-[36px] px-4 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                              style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+                            >
+                              <Play size={13} />
+                              <span>{tr('Tocar tudo', language)}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const shuffled = [...playlistTracks].sort(() => Math.random() - 0.5);
+                                launchMusic(shuffled, 0);
+                              }}
+                              className="min-h-[36px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                              style={{ backgroundColor: theme.panel, color: theme.text }}
+                            >
+                              <Shuffle size={13} />
+                              <span>{tr('Aleatório', language)}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      {playlistLoading ? (
+                        <div className="py-10 flex justify-center">
+                          <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
+                        </div>
+                      ) : (
+                        <div>{playlistTracks.map((t, i) => renderTrackRow(t, i, playlistTracks, 'music'))}</div>
+                      )}
+                    </div>
+                  ) : libraryLoading ? (
+                    <div className="py-12 flex justify-center">
                       <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
                     </div>
-                  ) : (
-                    <div className="flex flex-col gap-1">
-                      {playlistTracks.map((t, i) => renderTrackRow(t, i, playlistTracks, 'music'))}
+                  ) : libraryError ? (
+                    <div className="rounded-xl p-4 text-xs text-rose-300" style={{ backgroundColor: theme.panel }}>
+                      {libraryError}
                     </div>
-                  )}
-                </div>
-              ) : libraryLoading ? (
-                <div className="py-12 flex justify-center">
-                  <Loader2 size={26} className="animate-spin" style={{ color: theme.accent }} />
-                </div>
-              ) : libraryError ? (
-                <div className="rounded-xl p-4 text-xs text-rose-400" style={{ backgroundColor: theme.panel }}>
-                  {libraryError}
-                </div>
-              ) : (
-                <>
-                  <section className="flex flex-col gap-2.5">
-                    <h2 className="text-sm font-bold flex items-center gap-1.5">
-                      <ListMusic size={15} style={{ color: theme.accent }} />
-                      {tr('Suas playlists', language)}
-                    </h2>
-                    {playlists.length === 0 ? (
-                      <p className="text-xs" style={{ color: theme.muted }}>
-                        {tr('Nenhuma playlist encontrada nesta conta.', language)}
-                      </p>
-                    ) : (
-                      <div className="grid grid-cols-2 @min-[620px]:grid-cols-3 @min-[820px]:grid-cols-4 gap-3">
-                        {playlists.map((pl) => (
-                          <button
-                            key={pl.id}
-                            type="button"
-                            onClick={() => void openPlaylist(pl)}
-                            className="text-left rounded-xl p-2.5 flex flex-col gap-2 cursor-pointer transition-colors hover:brightness-110"
-                            style={{
-                              backgroundColor: theme.panel,
-                              border: `1px solid ${themeHairline(theme)}`,
-                            }}
-                          >
-                            <div className="aspect-square w-full rounded-lg overflow-hidden bg-black/30 flex items-center justify-center">
-                              {pl.thumbnail ? (
-                                <img
-                                  src={pl.thumbnail}
-                                  alt={pl.title}
-                                  referrerPolicy="no-referrer"
-                                  className="w-full h-full object-cover"
-                                />
-                              ) : (
-                                <ListMusic size={28} style={{ color: theme.muted }} />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold truncate">{pl.title}</div>
-                              <div className="text-[11px] tabular-nums truncate" style={{ color: theme.muted }}>
-                                {pl.itemCount} {tr('itens', language)}
-                              </div>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </section>
-
-                  {likedTracks.length > 0 && (
-                    <section className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between">
+                  ) : (
+                    <div className="flex flex-col gap-5">
+                      <section className="flex flex-col gap-2.5">
                         <h2 className="text-sm font-bold flex items-center gap-1.5">
-                          <Heart size={15} style={{ color: theme.accent }} />
-                          {tr('Músicas curtidas', language)}
+                          <ListMusic size={15} style={{ color: theme.accent }} />
+                          {tr('Suas playlists', language)}
                         </h2>
-                        <button
-                          type="button"
-                          onClick={() => launchMusic(likedTracks, 0)}
-                          className="text-xs font-semibold cursor-pointer"
-                          style={{ color: theme.accent }}
-                        >
-                          {tr('Tocar tudo', language)}
-                        </button>
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        {likedTracks.map((t, i) => renderTrackRow(t, i, likedTracks, 'music'))}
-                      </div>
-                    </section>
-                  )}
-
-                  {subscriptions.length > 0 && (
-                    <section className="flex flex-col gap-2">
-                      <h2 className="text-sm font-bold">{tr('Canais inscritos', language)}</h2>
-                      <div className="grid grid-cols-2 @min-[580px]:grid-cols-4 gap-2">
-                        {subscriptions.map((ch) => (
-                          <div
-                            key={ch.id}
-                            className="flex items-center gap-2 p-2 rounded-xl"
-                            style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
-                          >
-                            {ch.thumbnail ? (
-                              <img
-                                src={ch.thumbnail}
-                                alt={ch.title}
-                                referrerPolicy="no-referrer"
-                                className="w-8 h-8 rounded-full object-cover shrink-0"
-                              />
-                            ) : (
-                              <div className="w-8 h-8 rounded-full bg-white/10 shrink-0" />
-                            )}
-                            <span className="text-xs font-medium truncate">{ch.title}</span>
+                        {playlists.length === 0 ? (
+                          <p className="text-xs" style={{ color: theme.muted }}>
+                            {tr('Nenhuma playlist encontrada nesta conta.', language)}
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-2 @min-[620px]:grid-cols-3 @min-[820px]:grid-cols-4 gap-3">
+                            {playlists.map((pl) => (
+                              <button
+                                key={pl.id}
+                                type="button"
+                                onClick={() => void openPlaylist(pl)}
+                                className="text-left rounded-xl p-2.5 flex flex-col gap-2 cursor-pointer transition-colors hover:brightness-105"
+                                style={{
+                                  backgroundColor: theme.panel,
+                                  border: `1px solid ${themeHairline(theme)}`,
+                                }}
+                              >
+                                <div className="aspect-square w-full rounded-lg overflow-hidden bg-black/30 flex items-center justify-center">
+                                  {pl.thumbnail ? (
+                                    <img
+                                      src={pl.thumbnail}
+                                      alt={pl.title}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <ListMusic size={26} style={{ color: theme.muted }} />
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold truncate">{pl.title}</div>
+                                  <div className="text-[11px] tabular-nums truncate" style={{ color: theme.muted }}>
+                                    {pl.itemCount} {tr('itens', language)}
+                                  </div>
+                                </div>
+                              </button>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    </section>
+                        )}
+                      </section>
+
+                      {likedTracks.length > 0 && (
+                        <section className="flex flex-col gap-2">
+                          <div className="flex items-center justify-between">
+                            <h2 className="text-sm font-bold flex items-center gap-1.5">
+                              <Heart size={15} style={{ color: theme.accent }} />
+                              {tr('Músicas curtidas', language)}
+                            </h2>
+                            <button
+                              type="button"
+                              onClick={() => launchMusic(likedTracks, 0)}
+                              className="text-xs font-semibold cursor-pointer"
+                              style={{ color: theme.accent }}
+                            >
+                              {tr('Tocar tudo', language)}
+                            </button>
+                          </div>
+                          <div>{likedTracks.map((t, i) => renderTrackRow(t, i, likedTracks, 'music'))}</div>
+                        </section>
+                      )}
+
+                      {accountSubs.length > 0 && (
+                        <section className="flex flex-col gap-2">
+                          <h2 className="text-sm font-bold">{tr('Canais inscritos da conta', language)}</h2>
+                          <div className="grid grid-cols-2 @min-[580px]:grid-cols-4 gap-2">
+                            {accountSubs.map((ch) => (
+                              <div
+                                key={ch.id}
+                                className="flex items-center gap-2 p-2 rounded-xl"
+                                style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
+                              >
+                                {ch.thumbnail ? (
+                                  <img
+                                    src={ch.thumbnail}
+                                    alt={ch.title}
+                                    referrerPolicy="no-referrer"
+                                    className="w-8 h-8 rounded-full object-cover shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-8 h-8 rounded-full bg-white/10 shrink-0" />
+                                )}
+                                <span className="text-xs font-medium truncate">{ch.title}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </section>
+                      )}
+                    </div>
                   )}
                 </>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* PREFERENCES (matches R36S u_preferences.txt) */}
+        {tab === 'prefs' && (
+          <div className="flex-1 overflow-y-auto p-4">
+            <div className="mx-auto w-full max-w-[760px] flex flex-col gap-5">
+              <div>
+                <h1 className="text-base font-bold tracking-tight">{tr('Preferências do YouTube', language)}</h1>
+                <p className="text-[11.5px] mt-0.5 tabular-nums" style={{ color: theme.muted }}>
+                  {favorites.length} {tr('favoritos', language)} · {subs.length} {tr('inscrições', language)} · {history.length} {tr('histórico', language)} · {Object.keys(seenMap).length} {tr('vistos', language)} · {blocked.length} {tr('bloqueados', language)}
+                </p>
+              </div>
+
+              <div
+                className="rounded-2xl px-4 py-1"
+                style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
+              >
+                <div
+                  className="flex items-center justify-between gap-4 py-3"
+                  style={{ borderBottom: `1px solid ${rgbToRgba(theme.text, 0.06)}` }}
+                >
+                  <div>
+                    <div className="text-[13px] font-semibold">{tr('Qualidade preferida (R36S)', language)}</div>
+                    <div className="text-[11.5px] mt-0.5" style={{ color: theme.muted }}>
+                      {tr('Limite de resolução aplicado ao exportar u_preferences.txt.', language)}
+                    </div>
+                  </div>
+                  <div
+                    className="inline-flex items-center gap-1 p-1 rounded-lg shrink-0"
+                    style={{ backgroundColor: theme.bg }}
+                  >
+                    {(['auto', '360', '480'] as const).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => updatePrefs({ quality: q })}
+                        className="min-h-[30px] px-2.5 rounded-md text-xs font-semibold cursor-pointer whitespace-nowrap"
+                        style={
+                          prefs.quality === q
+                            ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
+                            : { color: theme.muted }
+                        }
+                      >
+                        {q === 'auto' ? 'Auto' : `${q}p`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {renderToggleRow(
+                  tr('Avanço automático', language),
+                  tr('Toca a próxima música da fila automaticamente ao terminar.', language),
+                  prefs.autoplay,
+                  () => updatePrefs({ autoplay: !prefs.autoplay })
+                )}
+                {renderToggleRow(
+                  tr('Retomar reprodução', language),
+                  tr('Salva a posição e marca o item como visto ao atingir 95%.', language),
+                  prefs.resumeEnabled,
+                  () => updatePrefs({ resumeEnabled: !prefs.resumeEnabled })
+                )}
+                {renderToggleRow(
+                  tr('Ocultar Shorts', language),
+                  tr('Ignora vídeos verticais curtos nos feeds e buscas.', language),
+                  prefs.hideShorts,
+                  () => updatePrefs({ hideShorts: !prefs.hideShorts })
+                )}
+                {renderToggleRow(
+                  tr('Ocultar assistidos', language),
+                  tr('Esconde vídeos já concluídos nas listas públicas.', language),
+                  prefs.hideSeen,
+                  () => updatePrefs({ hideSeen: !prefs.hideSeen })
+                )}
+                {renderToggleRow(
+                  'SponsorBlock',
+                  tr('Pula automaticamente patrocínios, intros e trechos configurados.', language),
+                  prefs.sponsorblock,
+                  () => updatePrefs({ sponsorblock: !prefs.sponsorblock })
+                )}
+
+                {prefs.sponsorblock && (
+                  <div className="py-3 flex flex-wrap items-center gap-2">
+                    {SB_CATEGORY_OPTIONS.map((cat) => {
+                      const on = activeSbCats.includes(cat.id);
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => {
+                            const next = on
+                              ? activeSbCats.filter((c) => c !== cat.id)
+                              : [...activeSbCats, cat.id];
+                            updatePrefs({
+                              sbCategories: (next.length > 0 ? next : ['sponsor']).join(','),
+                            });
+                          }}
+                          className="min-h-[30px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-[11.5px] font-medium cursor-pointer whitespace-nowrap"
+                          style={{
+                            backgroundColor: on ? rgbToRgba(theme.accent, 0.16) : theme.bg,
+                            color: on ? theme.accent : theme.muted,
+                          }}
+                        >
+                          {on && <Check size={12} />}
+                          <span>{cat.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium" style={{ color: theme.muted }}>
+                    {tr('Região:', language)}
+                  </span>
+                  {(['BR', 'PT', 'US'] as const).map((reg) => (
+                    <button
+                      key={reg}
+                      type="button"
+                      onClick={() => updatePrefs({ region: reg })}
+                      className="min-h-[32px] px-3 rounded-lg text-xs font-semibold cursor-pointer"
+                      style={
+                        prefs.region === reg
+                          ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
+                          : { backgroundColor: theme.panel, color: theme.muted }
+                      }
+                    >
+                      {reg}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveYtPrefs(DEFAULT_YT_PREFS);
+                      setPrefs(DEFAULT_YT_PREFS);
+                      notify(tr('Preferências restauradas', language));
+                    }}
+                    className="min-h-[32px] px-3 rounded-lg text-xs font-medium cursor-pointer"
+                    style={{ backgroundColor: theme.panel, color: theme.muted }}
+                  >
+                    {tr('Restaurar', language)}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportPrefs}
+                    className="min-h-[36px] px-3.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+                  >
+                    <Download size={13} />
+                    <span>{tr('Exportar u_preferences.txt', language)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearLocalData}
+                    className="min-h-[36px] px-3.5 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    style={{
+                      backgroundColor: clearArmed ? 'rgba(239,68,68,0.2)' : theme.panel,
+                      color: clearArmed ? '#fca5a5' : theme.muted,
+                    }}
+                  >
+                    <Trash2 size={13} />
+                    <span>{clearArmed ? tr('Confirmar limpeza', language) : tr('Limpar dados locais', language)}</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         )}

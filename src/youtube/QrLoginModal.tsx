@@ -169,6 +169,7 @@ export function QrLoginModal({ theme, language, configured, onClose, onAuthorize
             >
               <div>GOOGLE_YOUTUBE_CLIENT_ID=...</div>
               <div>GOOGLE_YOUTUBE_CLIENT_SECRET=...</div>
+              <div style={{ color: theme.muted }}>ou GOOGLE_YOUTUBE_CLIENT_JSON=...</div>
             </div>
             <p className="text-[11px]" style={{ color: theme.muted }}>
               {tr(
@@ -229,7 +230,7 @@ export function QrLoginModal({ theme, language, configured, onClose, onAuthorize
                       {tr('1. Escaneie o QR ou abra o link:', language)}
                     </div>
                     <a
-                      href={safeExternalUrl(flow.verificationUrl, 'https://www.google.com/device')}
+                      href={safeExternalUrl(flow.verificationUrl, 'https://www.youtube.com/activate')}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-xs font-semibold underline mt-0.5 break-all"
@@ -258,9 +259,9 @@ export function QrLoginModal({ theme, language, configured, onClose, onAuthorize
                 </>
               )}
 
-              <div className="flex items-center justify-between text-[11px] tabular-nums" style={{ color: theme.muted }}>
-                <span className="truncate">{error || statusText}</span>
-                {flow && !expired && <span className="shrink-0 ml-2">{mm}:{ss}</span>}
+              <div className="flex items-start justify-between gap-2 text-[11px] tabular-nums" style={{ color: theme.muted }}>
+                <span className="leading-snug">{error || statusText}</span>
+                {flow && !expired && <span className="shrink-0">{mm}:{ss}</span>}
               </div>
 
               {(expired || error) && (

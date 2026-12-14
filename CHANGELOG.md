@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.2.0 — Recursos completos do YouTube na Web, OAuth e refinos de design
+
+- A versão Web do YouTube agora traz favoritos, inscrições locais por RSS, histórico, retomada de reprodução, itens vistos, canais bloqueados, buscas recentes, sugestões em tempo real, SponsorBlock e painel de preferências.
+- Revisão de código no decodificador nativo (`yt_decoder.h`), no Worker de autenticação (`youtube-device.mjs`), no helper `youtube_fetch.py`, no atualizador (`updater.h`) e no suporte ao formato `"installed"` do OAuth Google (sem segredos embutidos no código).
+- Refinos visuais na interface Web e no catálogo R36S: hierarquia tipográfica mais limpa, metadados sem excesso de pílulas, foco equilibrado na barra superior e badges mais discretos sobre as miniaturas.
+
 ## v3.1.10 — Nova página do YouTube
 
 - O banner K Player YouTube aparece acima das abas no R36S e na versão web.

@@ -128,6 +128,7 @@ static bool yd_start_pair(const char *input, const char *audio_input, bool music
   yd.network = !strncmp(saved, "http://127.0.0.1:", 17);
   if (yd.network) yd_event("OPEN", offset, false);
   snprintf(yd.audio_input, sizeof(yd.audio_input), "%s", second);
+  if (offset < 0) offset = 0;
   yd.base = offset;
   yd.duration = length;
   snprintf(yd.input, sizeof(yd.input), "%s", saved);
@@ -226,7 +227,7 @@ static libvlc_state_t yd_state(void) {
   }
   if (yd.error) return libvlc_Error;
   if (yd.hold) return libvlc_Paused;
-  if (!yd.reaped) {
+  if (!yd.reaped && yd.pid > 0) {
     int status = 0;
     pid_t r = waitpid(yd.pid,&status,WNOHANG);
     if (r > 0 || (r < 0 && errno != EINTR)) {
