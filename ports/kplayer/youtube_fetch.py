@@ -3,7 +3,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import base64
 import hashlib
 import json
 import secrets
@@ -24,8 +23,9 @@ _SELF_DIR = str(Path(__file__).resolve().parent)
 if _SELF_DIR not in sys.path:
     sys.path.insert(0, _SELF_DIR)
 import yt_extras  # noqa: E402
+import yt_account  # noqa: E402
 
-USER_AGENT = "KPlayer/3.1.7 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.1.8 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -263,11 +263,7 @@ def api(path, post=False, **params):
 
 def login():
     flow = api("auth/device/start", post=True)
-    image = flow["qrDataUrl"]
-    if not image.startswith("data:image/png;base64,"):
-        return 1
-    Path(".youtube-qr.png").write_bytes(base64.b64decode(image.split(",", 1)[1], validate=True))
-    write_atomic(".youtube-code", clean_tsv(flow["userCode"], 20))
+    yt_account.activation(flow["verificationUrl"], flow["userCode"], int(flow["expiresIn"]))
     interval = max(5, int(flow["interval"]))
     deadline = time.monotonic() + min(1800, int(flow["expiresIn"]))
     while time.monotonic() < deadline:
@@ -279,8 +275,8 @@ def login():
             write_atomic(str(session_file()), reply["sessionToken"])
             return 0
         else:
-            break
-    return 1
+            return 6 if reply["status"] == "denied" else 5
+    return 5
 
 
 def save_tracks(items, out_path, apply_filters=True):
@@ -496,8 +492,9 @@ def fetch_subs_feed(out_path: str) -> int:
     return save_tracks(items, out_path)
 
 
-def library(out_path):
-    data = api("library")
+def library(out_path, data=None):
+    if data is None:
+        data = api("library")
     groups = []
     for key, prefix, label in (("playlists", "P", "Playlist"), ("subscriptions", "C", "Canal")):
         for item in data.get(key, [])[:48]:
@@ -690,7 +687,14 @@ def local_menu(action, video_id, source, dest):
                       ("block", "Bloquear " + item["artist"])]
         lines += [("recent", "Buscas recentes"), ("blocked", "Desbloquear canal"),
                   ("settings", "Preferências"), ("refresh", "Atualizar lista")]
-        if source in (".youtube-liked.tsv", ".youtube-groups.tsv", ".youtube-playlist.tsv"):
+        linked = False
+        try:
+            path = session_file()
+            linked = path.is_file() if web_origin() else yt_account.GoogleAccount(path.parent).path.is_file()
+        except (yt_account.AccountError, OSError, ValueError, AttributeError):
+            pass
+        lines.insert(0, ("account", "Minha conta do YouTube" if linked else "Entrar no YouTube"))
+        if linked:
             lines.append(("logout", "Sair da conta"))
     elif action == "recent":
         lines = [("find", q) for q in yt_extras.load_searches()]
@@ -832,7 +836,13 @@ def main() -> int:
         return search(args.search, args.kind, args.out)
     if args.account:
         if not web_origin():
-            return 3
+            google = yt_account.GoogleAccount(session_file().parent)
+            if args.account == "login":
+                return google.login()
+            if args.account == "logout":
+                google.logout()
+                return 0
+            return library(args.out, google.library())
         if args.account == "login":
             return login()
         if args.account == "logout":
@@ -847,14 +857,16 @@ def main() -> int:
         try:
             return library(args.out)
         except urllib.error.HTTPError as err:
-            if err.code in (401, 403):
+            if err.code == 401:
                 session_file().unlink()
                 return 4
             raise
     if args.group and re.fullmatch("[PC]:[A-Za-z0-9_-]{2,128}", args.group):
         ident = args.group[2:]
         if args.group.startswith("P:"):
-            return save_tracks(api("playlist", id=ident)["tracks"], args.out)
+            if web_origin():
+                return save_tracks(api("playlist", id=ident)["tracks"], args.out)
+            return save_tracks(yt_account.GoogleAccount(session_file().parent).playlist(ident), args.out)
         videos = fetch_channel_rss("YouTube", ident, 24)
         return save_tracks([dict(id=v, title=t, artist=a) for v, t, a, _ in videos], args.out)
 
@@ -889,6 +901,15 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
+    except yt_account.AccountError as exc:
+        raise SystemExit(exc.code)
+    except urllib.error.HTTPError as exc:
+        if "--account" in sys.argv:
+            if exc.code == 403:
+                raise SystemExit(7)
+            if exc.code == 404 and "login" in sys.argv:
+                raise SystemExit(5)
+        raise SystemExit(1)
     except FileNotFoundError:
         raise SystemExit(2)
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):

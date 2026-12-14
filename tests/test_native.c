@@ -559,6 +559,18 @@ int main(void) {
     preview_mode = true;
     youtube_open(3);
     draw_youtube();
+    yt_setup = true;
+    draw_youtube();
+    youtube_key(SDLK_BACKSPACE, false);
+    assert(!yt_setup);
+    yt_job = YT_LOGIN;
+    snprintf(yt_verify, sizeof(yt_verify), "https://www.google.com/device");
+    snprintf(yt_code, sizeof(yt_code), "WWWWWWWWWWWWWWW");
+    yt_expires = SDL_GetTicks() + 120000;
+    yt_qr_size = 25;
+    draw_youtube();
+    youtube_key(SDLK_BACKSPACE, false);
+    assert(yt_job == YT_IDLE && !yt_code[0] && !yt_qr_size);
     youtube_key(SDLK_e, false);
     assert(yt_tab == YT_SEARCH);
     youtube_key(SDLK_m, false);

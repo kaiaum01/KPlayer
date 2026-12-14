@@ -35,8 +35,10 @@ typedef struct { char id[12]; SDL_Texture *texture; SDL_Rect src; } YtCard;
 static YtCard yt_cards[6];
 static int yt_bar,yt_button;
 static bool yt_mix, yt_play_all;
-static SDL_Texture *yt_qr;
-static SDL_Rect yt_qr_src;
+static char yt_qr[37][40], yt_verify[256];
+static int yt_qr_size;
+static uint32_t yt_expires;
+static bool yt_setup, yt_connected;
 static char yt_code[32];
 static uint32_t yt_thumb_due, yt_load_started;
 
@@ -229,10 +231,9 @@ static void yt_kill(pid_t *pid) {
 static void yt_stop_relay(void) { yt_kill(&yt_relay); }
 
 static void yt_close_qr(void) {
-  if (yt_qr) SDL_DestroyTexture(yt_qr);
-  yt_qr = NULL;
-  yt_qr_src = (SDL_Rect){0, 0, 0, 0};
-  yt_code[0] = 0;
+  yt_qr_size = 0;
+  yt_verify[0] = yt_code[0] = 0;
+  unlink(".youtube-code.tmp");
   unlink(".youtube-code");
   unlink(".youtube-qr.png");
 }
@@ -315,6 +316,7 @@ static void yt_run(int job, const char *option, const char *value, const char *d
   args[n++] = (char *)dest;
   args[n++] = "--kind";
   args[n++] = (char *)(kind ? kind : "music");
+  if (job == YT_LOGIN) yt_close_qr();
   if (job == YT_FEED || job == YT_FIND) yd_event(job == YT_FEED ? "FEED" : "SEARCH", 0, false);
   if (yt_spawn(&youtube_job_pid, args)) yt_job = job;
   else yd_event("FAILED", job, false);
@@ -346,6 +348,7 @@ static void yt_view(int tab, int section) {
 
 static void youtube_open(int return_mode) {
   yt_menu = 0;
+  yt_setup = false;
   youtube_return_mode = return_mode;
   mode = YOUTUBE_MODE;
   if (!preview_mode && !yt_prefs_checked) {
@@ -513,6 +516,7 @@ static void yt_picture(SDL_Texture **dst, SDL_Rect *src, const char *file) {
 }
 
 static void yt_clear_library(void) {
+  yt_connected = false;
   unlink(".youtube-liked.tsv");
   unlink(".youtube-groups.tsv");
   unlink(".youtube-playlist.tsv");
@@ -622,7 +626,19 @@ static void youtube_poll(void) {
     if (f) {
       if (fgets(yt_code, sizeof(yt_code), f)) {
         yt_code[strcspn(yt_code, "\r\n")] = 0;
-        yt_picture(&yt_qr, &yt_qr_src, ".youtube-qr.png");
+        char ttl[32];
+        if (fgets(yt_verify,sizeof(yt_verify),f) && fgets(ttl,sizeof(ttl),f)) {
+          yt_verify[strcspn(yt_verify,"\r\n")] = 0;
+          yt_expires = SDL_GetTicks() + (uint32_t)atoi(ttl)*1000u;
+          int rows = 0, cols = 0;
+          while (rows < 37 && fgets(yt_qr[rows],sizeof(yt_qr[rows]),f)) {
+            int width = (int)strspn(yt_qr[rows],"#.");
+            if (!rows) cols = width;
+            if (cols != width) break;
+            rows++;
+          }
+          yt_qr_size = rows == cols && rows >= 21 ? rows : 0;
+        }
       }
       fclose(f);
     }
@@ -645,7 +661,11 @@ static void youtube_poll(void) {
         yt_run(YT_LOGIN, "--account", "login", yt_file(), youtube_music_tab ? "music" : "video");
       } else if (code) {
         yd_event("FAILED", code, false);
-        if (code == 3) notify("Configure youtube-server.txt para conectar a conta");
+        if (code == 3) yt_setup = true;
+        else if (code == 5) notify("Código expirado. Entre novamente.");
+        else if (code == 6) notify("Acesso negado na conta Google");
+        else if (code == 7) notify("Confira a API YouTube Data v3 e a permissão");
+        else if (code == 8) notify("Confira o cliente OAuth de TV do Google");
         else if (code == 2) notify("Reinstale o pacote completo do K Player");
         else if (job == YT_PLAY) notify("YouTube falhou. Veja o diagnóstico via Wi-Fi");
         else notify("Falha no YouTube. Verifique o Wi-Fi");
@@ -654,7 +674,7 @@ static void youtube_poll(void) {
       } else if (job == YT_LOGIN) {
         yt_run(YT_ACCOUNT, "--account", "library", ".youtube-liked.tsv", youtube_music_tab ? "music" : "video");
       } else {
-        if (job == YT_ACCOUNT) { yt_tab = YT_LIBRARY; yt_library = YT_LIKED; }
+        if (job == YT_ACCOUNT) { yt_connected = true; yt_tab = YT_LIBRARY; yt_library = YT_LIKED; }
         if (job == YT_GROUP) yt_library = YT_CONTENT;
         youtube_load_tsv();
       }
@@ -731,7 +751,6 @@ static void yt_activate_bar(void) {
   if (row == 4) {
     if (col < 3) yt_view(col, YT_RECENT);
     else {
-      yt_view(YT_LIBRARY, YT_RECENT);
       yt_run(YT_ACCOUNT,"--account","library",".youtube-liked.tsv",kind);
     }
   } else if (row == 3) {
@@ -753,6 +772,14 @@ static void yt_activate_bar(void) {
 static void youtube_key(SDL_Keycode k, bool repeat) {
   bool dir = k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN;
   if (repeat && !dir) return;
+  if (yt_setup) {
+    if (k == SDLK_BACKSPACE) yt_setup = false;
+    if (k == SDLK_RETURN) {
+      yt_setup = false;
+      yt_run(YT_ACCOUNT,"--account","library",".youtube-liked.tsv",youtube_music_tab ? "music" : "video");
+    }
+    return;
+  }
   if (yt_menu || yt_job == YT_ACTION) {
     if (k == SDLK_BACKSPACE || k == SDLK_TAB) { yt_cancel(); yt_menu = 0; return; }
     if (yt_job == YT_ACTION) return;
@@ -762,7 +789,10 @@ static void youtube_key(SDL_Keycode k, bool repeat) {
     const YtAction *a = &yt_actions[yt_choice];
     const char *id = youtube_count ? youtube_rows[youtube_selection].id : "";
     const char *kind = youtube_music_tab ? "music" : "video";
-    if (!strcmp(a->key,"find")) {
+    if (!strcmp(a->key,"account")) {
+      yt_menu = 0;
+      yt_run(YT_ACCOUNT,"--account","library",".youtube-liked.tsv",kind);
+    } else if (!strcmp(a->key,"find")) {
       yt_menu = 0;
       snprintf(yt_query,sizeof(yt_query),"%s",a->label);
       yt_start_search();
@@ -828,7 +858,7 @@ static void youtube_key(SDL_Keycode k, bool repeat) {
   } else if (k == SDLK_m) {
     yt_bar = 0;
     if (yt_tab != YT_LIBRARY) { yt_cancel(); yt_tab = YT_SEARCH; yt_edit(); }
-    else if (yt_library == YT_SUBS && access("youtube-server.txt", R_OK) == 0)
+    else if (yt_library == YT_SUBS && (yt_connected || access("youtube-server.txt", R_OK) == 0 || access("youtube-client.json", R_OK) == 0))
       yt_run(YT_ACCOUNT,"--account","library",".youtube-liked.tsv",kind);
     else yt_view(YT_LIBRARY, yt_library == YT_RECENT ? YT_FAVORITES :
                  yt_library == YT_FAVORITES ? YT_SUBS : yt_library == YT_LIKED ? YT_GROUPS : YT_RECENT);
@@ -847,7 +877,7 @@ static void youtube_key(SDL_Keycode k, bool repeat) {
 }
 
 static void youtube_mouse_down(int x, int y) {
-  if (yt_job == YT_LOGIN || yt_job == YT_PLAY || yt_menu || yt_job == YT_ACTION) return;
+  if (yt_setup || yt_job == YT_LOGIN || yt_job == YT_PLAY || yt_menu || yt_job == YT_ACTION) return;
   if (yt_typing) {
     if (y >= 155 && y < 430 && x >= 20 && x < 620) {
       yt_row = (y-155)/55;
@@ -860,7 +890,7 @@ static void youtube_mouse_down(int x, int y) {
   if (y < 82) {
 
     yt_bar=4;
-    yt_button=x<160?0:x<310?1:x<482?2:3;
+    yt_button=x<144?0:x<278?1:x<442?2:3;
   } else if (y < 125 && x < 240) { yt_bar=3; yt_button=x<124?0:1; }
   else if (y >= 128 && y < 166) { yt_bar=2; yt_button=0; }
   else if (y >= 171 && y < 211 && x >= 452) { yt_bar=1; yt_button=x>586; }
@@ -942,26 +972,51 @@ static void draw_youtube(void) {
     label(ab_hint("B Digitar     A Apagar     X Símbolos     Y Buscar"), 28, 440, 14, muted, 580);
     return;
   }
+  if (yt_setup) {
+    centered("Entrar no YouTube",20,90,600,24,textc);
+    panel_card(26,150,588,200,16);
+    centered("Configure o acesso do Google uma vez.",34,177,572,18,textc);
+    centered("Crie um cliente OAuth do tipo TV e copie o JSON",34,219,572,15,muted);
+    centered("para o cartão com este nome",34,245,572,15,muted);
+    centered("ports/kplayer/youtube-client.json",34,286,572,18,accent);
+    centered(ab_hint("B Tentar novamente     A Fechar"),20,405,600,15,muted);
+    return;
+  }
   if (yt_job == YT_LOGIN) {
-    centered("Conectar ao YouTube", 20, 94, 600, 20, textc);
-    if (yt_qr) rounded_image(yt_qr, yt_qr_src, (SDL_Rect){208, 128, 224, 224}, 0);
-    centered(yt_code[0] ? yt_code : "Gerando código...", 20, 358, 600, 24, accent);
-    centered("Leia o QR e confirme o código na página do Google.", 20, 398, 600, 13, muted);
-    centered(ab_hint("A Cancelar"), 20, 430, 600, 13, muted);
+    centered("Entrar no YouTube",20,52,600,21,textc);
+    if (!yt_code[0]) {
+      centered("Solicitando código ao Google...",20,220,600,18,accent);
+    } else {
+      centered(yt_qr_size ? "Leia o QR ou abra no celular" : "Abra no celular",10,90,620,15,muted);
+      centered(yt_verify,6,114,628,16,textc);
+      if (yt_qr_size) {
+        int cell = 188/(yt_qr_size+8);
+        int size = cell*(yt_qr_size+8);
+        int x = 320-size/2, y = 236-size/2;
+        rect(x,y,size,size,(SDL_Color){255,255,255,255});
+        for (int r=0;r<yt_qr_size;r++)
+          for (int c=0;c<yt_qr_size;c++)
+            if (yt_qr[r][c]=='#') rect(x+(c+4)*cell,y+(r+4)*cell,cell,cell,(SDL_Color){0,0,0,255});
+      } else centered("Digite o endereço acima no navegador",10,222,620,17,textc);
+      centered("Digite o código e confirme o acesso",10,335,620,15,muted);
+      centered(yt_code,10,358,620,28,accent);
+      int left = (int32_t)(yt_expires-SDL_GetTicks())/1000;
+      char status[80];
+      if (left > 0) snprintf(status,sizeof(status),"Aguardando confirmação   %d:%02d",left/60,left%60);
+      else snprintf(status,sizeof(status),"Verificando autorização...");
+      centered(status,10,405,620,15,textc);
+    }
+    centered(ab_hint("A Cancelar"),10,442,620,14,muted);
     return;
   }
   const char *sections[]={"Recentes","Favoritos","Inscrições","Músicas curtidas","Playlists e canais","Faixas"};
   bool groups=yt_tab==YT_LIBRARY && yt_library==YT_GROUPS;
   rect(0,39,640,43,yt_panel);
-  yt_chip(10,44,144,"Início",yt_tab==YT_HOME,4,0);
-  yt_chip(160,44,144,"Buscar",yt_tab==YT_SEARCH,4,1);
-  yt_chip(310,44,164,"Biblioteca",yt_tab==YT_LIBRARY,4,2);
-  yt_chip(482,44,148,"    Entrar com QR",true,4,3);
-  for (int i=0;i<4;i++) {
-    int x=493+i%2*8, y=53+i/2*8;
-    if (i==3) { rect(x,y,3,3,yt_ink); rect(x+3,y+3,3,3,yt_ink); }
-    else rounded_outline(x,y,6,6,1,yt_ink);
-  }
+  yt_chip(10,44,128,"Início",yt_tab==YT_HOME,4,0);
+  yt_chip(144,44,128,"Buscar",yt_tab==YT_SEARCH,4,1);
+  yt_chip(278,44,158,"Biblioteca",yt_tab==YT_LIBRARY,4,2);
+  yt_chip(442,44,188,yt_job==YT_ACCOUNT ? "Conectando..." :
+          yt_connected ? "Minha conta" : "Entrar no YouTube",true,4,3);
   yt_chip(10,89,112,"   Músicas",youtube_music_tab,3,0);
   yt_chip(126,89,108,"    Vídeos",!youtube_music_tab,3,1);
   SDL_Color note=youtube_music_tab ? yt_ink : yt_grey;

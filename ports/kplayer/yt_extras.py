@@ -70,7 +70,7 @@ CATEGORY_QUERIES = {
     "podcasts": "podcast completo brasil",
 }
 
-USER_AGENT = "KPlayer/3.1.7 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.1.8 (+https://github.com/kaiaum01/KPlayer)"
 
 
 def _clean_text(value, limit=180):

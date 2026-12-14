@@ -23,11 +23,29 @@ O pacote inclui o mesmo executável oficial de yt-dlp ARM64 de 2026.08.19 que ac
 
 Em `ports/kplayer`, os arquivos `yt_subs.json`, `yt_favorites.json`, `yt_history.json`, `yt_positions.json`, `yt_seen.json`, `yt_searches.json` e `yt_blocked.json` guardam os dados locais. As posições são salvas durante a reprodução e ao sair. Aos 95% de vídeos com mais de dez segundos, a posição é removida e o vídeo é marcado como visto.
 
-## Conta opcional
+## Entrar no YouTube
 
-Configure `GOOGLE_YOUTUBE_CLIENT_ID` e `GOOGLE_YOUTUBE_CLIENT_SECRET` apenas no seu servidor K Player Web. Em `ports/kplayer/youtube-server.txt`, informe somente a origem HTTPS do seu servidor. Use **Entrar com QR**. Com uma sessão válida, o aplicativo recupera as curtidas, playlists e inscrições da conta. Para sair, pressione **START → Sair da conta** em Curtidas ou Playlists.
+O login direto dispensa servidor. O K Player usa o [fluxo de autorização do Google para TVs](https://developers.google.com/identity/protocols/oauth2/limited-input-device) com acesso somente de leitura. A conta permite consultar curtidas, playlists e inscrições. A reprodução pública continua independente do login.
 
-A sessão do K Player Web é guardada em uma pasta privada do usuário ou temporariamente em `/tmp` quando a pasta privada não está disponível. Uma reinicialização do servidor ou a expiração da sessão pode exigir novo login. Não copie `oauth_token.json` do PilasTube para o cartão.
+### Configuração inicial sem servidor
+
+1. No [Google Cloud](https://console.cloud.google.com/), crie ou selecione um projeto. Ative a [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
+2. Configure a tela de consentimento em Google Auth Platform e permita o escopo `https://www.googleapis.com/auth/youtube.readonly`. Se o aplicativo estiver em teste, inclua sua conta entre os usuários de teste.
+3. Abra [Clientes](https://console.cloud.google.com/auth/clients) e crie um cliente OAuth do tipo **TVs e dispositivos de entrada limitada**. Baixe o JSON desse cliente.
+4. Com o cartão no PC, copie o arquivo como `ports/kplayer/youtube-client.json`. Mantenha esse arquivo privado. Não o envie pelo chat nem o publique. O gerenciador Wi-Fi do K Player bloqueia o acesso a esse nome. Em sistemas com uma pasta pessoal privada, também é possível usar `~/.kplayer-youtube/client.json`.
+5. Se já configurou `youtube-server.txt`, renomeie esse arquivo para usar o login direto. Um servidor configurado tem prioridade.
+
+### Ativar a conta
+
+Abra **YouTube → Entrar no YouTube** ou **START → Entrar no YouTube**. Leia o QR com o celular ou abra o endereço exibido no console. Digite o código, confira a conta e o aplicativo e autorize a leitura. Deixe a tela do console aberta até que a biblioteca apareça. O endereço vem do Google e pode variar.
+
+Pressione **Y** na Biblioteca para alternar as seções. Para remover a sessão do console, abra **START → Sair da conta**. Para revogar a autorização no Google, use [Conexões da Conta Google](https://myaccount.google.com/connections).
+
+O K Player guarda a sessão em uma pasta privada do usuário ou em uma pasta temporária privada quando o sistema não permite persistência. Na segunda situação, pode ser preciso entrar novamente após reiniciar o R36S. O código de ativação expira e pode ser gerado novamente.
+
+### Opção com K Player Web
+
+Se já utiliza um servidor K Player Web próprio, mantenha as credenciais OAuth no servidor e informe a origem HTTPS em `ports/kplayer/youtube-server.txt`. O mesmo botão usa o pareamento desse servidor. Uma sessão expirada pode exigir novo login.
 
 ## Diagnóstico
 
@@ -37,4 +55,4 @@ Após uma falha, abra **Transferir via Wi-Fi** e acesse o endereço pelo celular
 
 ## English
 
-Open **Options → YouTube**. Press X to switch music/video, Y to search or cycle library sections and START for item actions and preferences. For optional QR login, put your trusted K Player Web HTTPS origin in `ports/kplayer/youtube-server.txt`. Keep Google credentials on the server. The Wi-Fi file manager provides a downloadable YouTube diagnostic report.
+Open **Options → YouTube**. Press X to switch music/video, Y to search or cycle library sections and START for item actions and preferences. For direct sign-in enable YouTube Data API v3 and save your own Google TV OAuth client JSON as `ports/kplayer/youtube-client.json`. Choose **Entrar no YouTube**, scan the QR and enter the code on your phone. A configured K Player Web HTTPS origin in `youtube-server.txt` takes precedence.

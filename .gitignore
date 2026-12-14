@@ -47,3 +47,6 @@ __pycache__/
 /ports/kplayer/yt_*.json
 /ports/kplayer/oauth_token.json
 /.youtube-diagnostic
+/ports/kplayer/youtube-client.json
+/ports/kplayer/youtube-server.txt
+/client_secret*.json

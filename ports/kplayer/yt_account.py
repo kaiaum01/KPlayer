@@ -1,0 +1,164 @@
+"""Google TV device authorization and read-only YouTube library for K Player."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+DEVICE = "https://oauth2.googleapis.com/device/code"
+TOKEN = "https://oauth2.googleapis.com/token"
+DATA = "https://www.googleapis.com/youtube/v3/"
+SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+class AccountError(Exception):
+    def __init__(self, code):
+        self.code = code
+
+
+def request(url, form=None, bearer=None):
+    body = urllib.parse.urlencode(form).encode("ascii") if form else None
+    req = urllib.request.Request(url, data=body)
+    if bearer:
+        req.add_unredirected_header("Authorization", "Bearer " + bearer)
+    try:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=15) as response:
+            return json.loads(response.read(2 * 1024 * 1024))
+    except urllib.error.HTTPError as exc:
+        if url in (DEVICE, TOKEN) and exc.code in (400, 401, 403, 428, 429):
+            return json.loads(exc.read(32768))
+        raise
+
+
+def client_config(folder):
+    for path in (folder / "client.json", Path("youtube-client.json")):
+        if path.is_file() and not path.is_symlink():
+            try:
+                config = json.loads(path.read_text(encoding="utf-8-sig"))
+                settings = config.get("installed", config)
+                cid, secret = settings["client_id"], settings["client_secret"]
+                if not isinstance(cid, str) or not cid.endswith(".apps.googleusercontent.com"):
+                    raise ValueError()
+                if not isinstance(secret, str) or not secret:
+                    raise ValueError()
+                return {"client_id": cid, "client_secret": secret}
+            except (AttributeError, ValueError, TypeError, KeyError):
+                raise AccountError(8)
+    raise AccountError(3)
+
+
+def activation(url, code, lifetime):
+    from wifi_transfer import encode_qr_matrix
+    parsed = urllib.parse.urlsplit(url)
+    if (parsed.scheme != "https" or parsed.netloc.lower() not in
+            {"google.com", "www.google.com", "accounts.google.com", "youtube.com", "www.youtube.com", "yt.be"}
+            or not re.fullmatch(r"[!-~]{1,240}", url) or not re.fullmatch(r"[ -~]{1,30}", code)):
+        raise AccountError(8)
+    rows = encode_qr_matrix(url)
+    tmp = Path(".youtube-code.tmp")
+    tmp.write_text("\n".join([code, url, str(lifetime), *rows]) + "\n", encoding="ascii")
+    tmp.replace(".youtube-code")
+
+
+class GoogleAccount:
+    def __init__(self, folder):
+        self.client = client_config(folder)
+        key = hashlib.sha256(self.client["client_id"].encode()).hexdigest()
+        self.path = folder / ("google-" + key + ".json")
+
+    def save(self, reply, refresh=None):
+        token = {"access_token": reply["access_token"],
+                 "refresh_token": reply.get("refresh_token") or refresh,
+                 "expires": int(time.time()) + int(reply["expires_in"])}
+        with tempfile.NamedTemporaryFile(mode="w", dir=self.path.parent, delete=False) as tmp:
+            json.dump(token, tmp)
+        os.replace(tmp.name, self.path)
+        return token["access_token"]
+
+    def login(self):
+        flow = request(DEVICE, {"client_id": self.client["client_id"], "scope": SCOPE})
+        if "error" in flow:
+            raise AccountError(8)
+        lifetime = int(flow["expires_in"])
+        interval = max(5, int(flow.get("interval", 5)))
+        deadline = time.monotonic() + lifetime
+        activation(flow.get("verification_url") or flow["verification_uri"], flow["user_code"], lifetime)
+        while time.monotonic() + interval < deadline:
+            time.sleep(interval)
+            reply = request(TOKEN, dict(self.client, device_code=flow["device_code"],
+                                        grant_type="urn:ietf:params:oauth:grant-type:device_code"))
+            error = reply.get("error")
+            if not error and reply.get("access_token"):
+                self.save(reply)
+                return 0
+            if error == "slow_down":
+                interval += 5
+            elif error == "authorization_pending":
+                continue
+            elif error == "expired_token":
+                break
+            else:
+                raise AccountError(6 if error == "access_denied" else 8)
+        raise AccountError(5)
+
+    def logout(self):
+        if self.path.is_file():
+            self.path.unlink()
+
+    def access(self, renew=False):
+        if not self.path.is_file():
+            raise AccountError(4)
+        token = json.loads(self.path.read_text(encoding="utf-8"))
+        if not renew and token["expires"] > time.time() + 60:
+            return token["access_token"]
+        refresh = token.get("refresh_token")
+        if not refresh:
+            self.logout()
+            raise AccountError(4)
+        reply = request(TOKEN, dict(self.client, grant_type="refresh_token", refresh_token=refresh))
+        if reply.get("error") == "invalid_grant":
+            self.logout()
+            raise AccountError(4)
+        if not reply.get("access_token"):
+            raise AccountError(8)
+        return self.save(reply, refresh)
+
+    def items(self, resource, **params):
+        url = DATA + resource + "?" + urllib.parse.urlencode(dict(part="snippet", maxResults=48, **params))
+        try:
+            data = request(url, bearer=self.access())
+        except urllib.error.HTTPError as exc:
+            if exc.code != 401:
+                raise
+            data = request(url, bearer=self.access(renew=True))
+        return data.get("items", [])
+
+    @staticmethod
+    def track(item):
+        snippet = item["snippet"]
+        return {"id": snippet.get("resourceId", {}).get("videoId") or item["id"],
+                "title": snippet["title"], "artist": snippet.get("videoOwnerChannelTitle") or snippet.get("channelTitle"),
+                "channel_id": snippet.get("videoOwnerChannelId") or snippet.get("channelId")}
+
+    def library(self):
+        return {
+            "likedTracks": [self.track(v) for v in self.items("videos", myRating="like")],
+            "playlists": [{"id": v["id"], "title": v["snippet"]["title"]}
+                          for v in self.items("playlists", mine="true")],
+            "subscriptions": [{"id": v["snippet"]["resourceId"]["channelId"], "title": v["snippet"]["title"]}
+                              for v in self.items("subscriptions", mine="true", order="alphabetical")],
+        }
+
+    def playlist(self, ident):
+        return [self.track(v) for v in self.items("playlistItems", playlistId=ident)
+                if v.get("snippet", {}).get("resourceId", {}).get("videoId")]

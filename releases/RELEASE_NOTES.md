@@ -1,6 +1,5 @@
-# K Player 3.1.7 — YouTube no R36S
+# K Player 3.1.8 — Entrar no YouTube pelo R36S
 
-- O R36S usa primeiro o mesmo yt-dlp ARM64 do PilasTube (2026.08.19). O K Player consulta os formatos disponíveis, prioriza H.264 e combina som e vídeo quando chegam separados. A versão Python de 2026.12.12 fica de reserva nos sistemas compatíveis.
-- Pressione START no catálogo para favoritar, inscrever-se em canais, bloquear canais, rever buscas ou ajustar qualidade, retomada, avanço automático e SponsorBlock.
-- Na Biblioteca, pressione Y para alternar entre recentes, favoritos e inscrições locais. A conta do K Player Web continua opcional, com restauração da sessão enquanto ela for válida.
-- O diagnóstico via Wi-Fi mostra qual extrator iniciou, as faixas escolhidas e se o decodificador começou a reprodução.
+- Selecione **Entrar no YouTube** na barra do catálogo ou pelo botão START. A tela mostra o endereço do Google, QR, código e tempo restante.
+- O login direto dispensa servidor. Configure uma vez o cliente OAuth de TV do Google em `ports/kplayer/youtube-client.json`. Veja o [guia do R36S](https://github.com/kaiaum01/KPlayer/blob/main/docs/YOUTUBE.md#entrar-no-youtube).
+- A conta permite consultar curtidas, playlists e inscrições. O K Player renova a sessão quando possível. A reprodução pública continua disponível sem login.

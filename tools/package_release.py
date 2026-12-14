@@ -53,6 +53,7 @@ files = [
     runtime / "media_online.py",
     runtime / "youtube_fetch.py",
     runtime / "yt_extras.py",
+    runtime / "yt_account.py",
     runtime / "yt-dlp",
     runtime / "qjs",
     runtime / "yt-core.pyz",
