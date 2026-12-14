@@ -25,7 +25,7 @@ if _SELF_DIR not in sys.path:
 import yt_extras  # noqa: E402
 import yt_account  # noqa: E402
 
-USER_AGENT = "KPlayer/3.1.8 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.1.9 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -310,7 +310,7 @@ def save_tracks(items, out_path, apply_filters=True):
             resume_ms = 0
         cid = clean_tsv(item.get("channel_id") or "", 32)
         rows[vid] = f"{vid}\t{title}\t{artist}\t{duration}\thttps://i.ytimg.com/vi/{vid}/hqdefault.jpg\t{flags}\t{resume_ms}\t{cid}\n"
-        if len(rows) >= 48:
+        if len(rows) >= 96:
             break
     write_atomic(out_path, "".join(rows.values()))
     return 0
@@ -497,12 +497,39 @@ def library(out_path, data=None):
         data = api("library")
     groups = []
     for key, prefix, label in (("playlists", "P", "Playlist"), ("subscriptions", "C", "Canal")):
-        for item in data.get(key, [])[:48]:
+        for item in data.get(key, [])[:96]:
             ident = item.get("id", "")
-            if re.fullmatch("[a-zA-Z0-9_-]{2,128}", ident):
-                groups.append(f"{prefix}:{ident}\t{clean_tsv(item['title'], 120)}\t{label}\t\t-\n")
+            if not re.fullmatch("[a-zA-Z0-9_-]{2,128}", ident):
+                continue
+            title = clean_tsv(item["title"], 120)
+            owner = clean_tsv(item.get("owner") or label, 80)
+            count = item.get("itemCount")
+            size = str(count) if isinstance(count, int) and count >= 0 else ""
+            url = clean_tsv(item.get("thumbnail") or "", 1024)
+            cover = hashlib.sha256(url.encode()).hexdigest()[:11] if url else "-"
+            groups.append(f"{prefix}:{ident}\t{title}\t{owner}\t{size}\t{cover}\t{url}\n")
     write_atomic(".youtube-groups.tsv", "".join(groups))
-    return save_tracks(data["likedTracks"], out_path)
+    return save_tracks(data["likedTracks"], out_path, apply_filters=False)
+
+
+def fetch_covers(keys):
+    """Only retrieve thumbnails from the current library on YouTube's image hosts."""
+    allowed = {"i.ytimg.com", "i1.ytimg.com", "yt3.ggpht.com", "yt3.googleusercontent.com",
+               "lh3.googleusercontent.com", "yt3.google.com"}
+    covers = {}
+    for row in Path(".youtube-groups.tsv").read_text(encoding="utf-8").splitlines():
+        fields = row.split("\t")
+        if len(fields) != 6:
+            continue
+        key, url = fields[4:]
+        if key not in keys or hashlib.sha256(url.encode()).hexdigest()[:11] != key:
+            continue
+        parsed = urllib.parse.urlsplit(url)
+        if parsed.scheme == "https" and parsed.netloc in allowed:
+            covers[key] = url
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(lambda k: fetch_image(covers[k], ".youtube-card-" + k + ".jpg"), covers))
+    return 0
 
 
 def _safe_send_error(handler, code):
@@ -643,10 +670,13 @@ def resolve_stream(video_id, kind, out_path):
 def fetch_thumb(video_id: str, out_path: str) -> int:
     if not VIDEO_ID_RE.match(video_id):
         return 1
-    url = f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"
+    return fetch_image(f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg", out_path)
+
+
+def fetch_image(url, out_path):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=TIMEOUT_SEC) as resp:
             data = resp.read(512 * 1024)
     except (urllib.error.URLError, TimeoutError, OSError):
         return 1
@@ -695,7 +725,7 @@ def local_menu(action, video_id, source, dest):
             pass
         lines.insert(0, ("account", "Minha conta do YouTube" if linked else "Entrar no YouTube"))
         if linked:
-            lines.append(("logout", "Sair da conta"))
+            lines.extend([("switch", "Trocar de conta"), ("logout", "Sair da conta")])
     elif action == "recent":
         lines = [("find", q) for q in yt_extras.load_searches()]
     elif action == "blocked":
@@ -744,6 +774,7 @@ def main() -> int:
     parser.add_argument("--local")
     parser.add_argument("--catalog")
     parser.add_argument("--cards")
+    parser.add_argument("--covers")
     parser.add_argument("--mode", choices=["music", "video"], help="Fetch public RSS feed")
     parser.add_argument("--resolve", metavar="VIDEO_ID", help="Resolve direct stream URL via yt-dlp")
     parser.add_argument("--kind", choices=["music", "video"], default="music")
@@ -773,6 +804,8 @@ def main() -> int:
 
     if args.local:
         return local_menu(args.local, args.title, args.catalog, args.out)
+    if args.covers:
+        return fetch_covers(args.covers.split(",")[:3])
     if args.cards:
         ids = [item for item in args.cards.split(",")[:6] if VIDEO_ID_RE.fullmatch(item)]
         with ThreadPoolExecutor(max_workers=3) as pool:
@@ -865,8 +898,8 @@ def main() -> int:
         ident = args.group[2:]
         if args.group.startswith("P:"):
             if web_origin():
-                return save_tracks(api("playlist", id=ident)["tracks"], args.out)
-            return save_tracks(yt_account.GoogleAccount(session_file().parent).playlist(ident), args.out)
+                return save_tracks(api("playlist", id=ident)["tracks"], args.out, apply_filters=False)
+            return save_tracks(yt_account.GoogleAccount(session_file().parent).playlist(ident), args.out, apply_filters=False)
         videos = fetch_channel_rss("YouTube", ident, 24)
         return save_tracks([dict(id=v, title=t, artist=a) for v, t, a, _ in videos], args.out)
 

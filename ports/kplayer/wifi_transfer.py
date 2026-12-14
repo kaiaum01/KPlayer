@@ -62,7 +62,7 @@ def youtube_report(gamedir: Path) -> str:
     allowed = set(("MUSIC VIDEO PYZ ARM MISSING FORMAT LOGIN TLS PERMISSION SPACE JS HTTP TIMEOUT "
                    "UNAVAILABLE RESOLVER RUNTIME EMPTY SINGLE SEPARATE H264 VP9 AAC OPUS STREAM "
                    "INTERRUPTED NETWORK OPEN AUDIO_ERROR SPAWN READY EXIT PCM FRAMES FEED SEARCH FAILED").split())
-    lines = ["K Player 3.1.8 • YouTube", "Python " + sys.version.split()[0]]
+    lines = ["K Player 3.1.9 • YouTube", "Python " + sys.version.split()[0]]
     for name in ("kp-ffmpeg", "qjs", "yt-dlp", "yt-core.pyz"):
         path = gamedir / name
         ok = path.is_file() and os.access(path, os.R_OK if name.endswith(".pyz") else os.X_OK)
@@ -141,7 +141,8 @@ def storage_roots(gamedir: Path) -> dict[str, Path]:
 
 
 def checked_name(name: str) -> str:
-    if (name.casefold().rstrip(" .") in {"youtube-client.json", ".youtube-code", ".youtube-code.tmp"}
+    if (name.casefold().rstrip(" .") in {"youtube-client.json", ".youtube-code", ".youtube-code.tmp",
+                                               ".youtube-groups.tsv", ".youtube-playlist.tsv", ".youtube-liked.tsv"}
             or name in {"", ".", ".."} or len(name.encode("utf-8")) > 255
             or Path(name).name != name
             or any(ch in '/\\' or ord(ch) < 32 or ord(ch) == 127 for ch in name)):

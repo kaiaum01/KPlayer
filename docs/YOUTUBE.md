@@ -39,7 +39,15 @@ O login direto dispensa servidor. O K Player usa o [fluxo de autorização do Go
 
 Abra **YouTube → Entrar no YouTube** ou **START → Entrar no YouTube**. Leia o QR com o celular ou abra o endereço exibido no console. Digite o código, confira a conta e o aplicativo e autorize a leitura. Deixe a tela do console aberta até que a biblioteca apareça. O endereço vem do Google e pode variar.
 
-Pressione **Y** na Biblioteca para alternar as seções. Para remover a sessão do console, abra **START → Sair da conta**. Para revogar a autorização no Google, use [Conexões da Conta Google](https://myaccount.google.com/connections).
+### Playlists da conta
+
+Após o login, **Suas playlists** mostra as listas criadas pela pessoa que autorizou o console. A [API oficial](https://developers.google.com/youtube/v3/docs/playlists/list) limita a consulta com `mine=true` às playlists da própria conta. Mixes automáticos e playlists de terceiros salvas na biblioteca do YouTube Music podem não aparecer. O login direto carrega até 96 itens por seção e até 96 faixas por playlist. Mídias privadas ou restritas podem constar na lista, mas o reprodutor usa somente streams públicos.
+
+Pressione **B** para abrir uma lista e **A** para retornar à capa selecionada. **Y** alterna entre playlists, curtidas, canais e listas locais. Use **START → Atualizar lista** para sincronizar. Para mudar de usuário, escolha **START → Trocar de conta** e autorize a outra conta pelo celular. O histórico e os favoritos locais pertencem ao aparelho, independentemente do login.
+
+A versão pública não inclui um cliente OAuth ou sessão pessoal. Em projetos do Google no modo de teste, cada pessoa precisa estar na lista de usuários de teste do projeto, ou configurar seu próprio cliente de TV. Nunca distribua o JSON do cliente com o ZIP do app.
+
+Para remover a sessão do console, abra **START → Sair da conta**. Para revogar a autorização no Google, use [Conexões da Conta Google](https://myaccount.google.com/connections).
 
 O K Player guarda a sessão em uma pasta privada do usuário ou em uma pasta temporária privada quando o sistema não permite persistência. Na segunda situação, pode ser preciso entrar novamente após reiniciar o R36S. O código de ativação expira e pode ser gerado novamente.
 

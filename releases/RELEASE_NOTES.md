@@ -1,5 +1,6 @@
-# K Player 3.1.8 — Entrar no YouTube pelo R36S
+# K Player 3.1.9 — Playlists da conta do YouTube
 
-- Selecione **Entrar no YouTube** na barra do catálogo ou pelo botão START. A tela mostra o endereço do Google, QR, código e tempo restante.
-- O login direto dispensa servidor. Configure uma vez o cliente OAuth de TV do Google em `ports/kplayer/youtube-client.json`. Veja o [guia do R36S](https://github.com/kaiaum01/KPlayer/blob/main/docs/YOUTUBE.md#entrar-no-youtube).
-- A conta permite consultar curtidas, playlists e inscrições. O K Player renova a sessão quando possível. A reprodução pública continua disponível sem login.
+- Ao entrar no YouTube, o K Player abre as playlists da conta conectada. A grade mostra capas, nomes e quantidade de faixas quando disponíveis.
+- Escolha uma playlist com B, use Tocar tudo ou embaralhe a fila. A retorna à seleção anterior. Y alterna entre playlists, curtidas, canais e itens locais.
+- Em START → Trocar de conta, o console encerra a sessão anterior e pede um novo código. Favoritos e histórico locais continuam no aparelho.
+- O pacote público não inclui contas nem credenciais. Para entrar, siga o [guia de configuração do Google](https://github.com/kaiaum01/KPlayer/blob/main/docs/YOUTUBE.md#entrar-no-youtube).

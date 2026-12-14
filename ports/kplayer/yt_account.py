@@ -133,15 +133,35 @@ class GoogleAccount:
             raise AccountError(8)
         return self.save(reply, refresh)
 
-    def items(self, resource, **params):
-        url = DATA + resource + "?" + urllib.parse.urlencode(dict(part="snippet", maxResults=48, **params))
-        try:
-            data = request(url, bearer=self.access())
-        except urllib.error.HTTPError as exc:
-            if exc.code != 401:
-                raise
-            data = request(url, bearer=self.access(renew=True))
-        return data.get("items", [])
+    def items(self, resource, part="snippet", **params):
+        # Native queues and catalog pages hold up to 96 items.
+        rows = []
+        while len(rows) < 96:
+            query = dict(part=part, maxResults=min(50, 96-len(rows)), **params)
+            url = DATA + resource + "?" + urllib.parse.urlencode(query)
+            try:
+                data = request(url, bearer=self.access())
+            except urllib.error.HTTPError as exc:
+                if exc.code != 401:
+                    raise
+                data = request(url, bearer=self.access(renew=True))
+            items = data.get("items", [])
+            rows.extend(items)
+            token = data.get("nextPageToken")
+            if not items or not token or token == params.get("pageToken"):
+                break
+            params["pageToken"] = token
+        return rows[:96]
+
+    @staticmethod
+    def collection(item):
+        info = item["snippet"]
+        thumbs = info.get("thumbnails") or {}
+        url = next((thumbs[k]["url"] for k in ("medium", "high", "default")
+                    if thumbs.get(k, {}).get("url")), "")
+        return {"id": info.get("resourceId", {}).get("channelId") or item.get("id"),
+                "title": info["title"], "owner": info.get("channelTitle"),
+                "itemCount": item.get("contentDetails", {}).get("itemCount"), "thumbnail": url}
 
     @staticmethod
     def track(item):
@@ -153,10 +173,8 @@ class GoogleAccount:
     def library(self):
         return {
             "likedTracks": [self.track(v) for v in self.items("videos", myRating="like")],
-            "playlists": [{"id": v["id"], "title": v["snippet"]["title"]}
-                          for v in self.items("playlists", mine="true")],
-            "subscriptions": [{"id": v["snippet"]["resourceId"]["channelId"], "title": v["snippet"]["title"]}
-                              for v in self.items("subscriptions", mine="true", order="alphabetical")],
+            "playlists": [self.collection(v) for v in self.items("playlists", part="snippet,contentDetails", mine="true")],
+            "subscriptions": [self.collection(v) for v in self.items("subscriptions", mine="true", order="alphabetical")],
         }
 
     def playlist(self, ident):

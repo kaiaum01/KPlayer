@@ -71,6 +71,42 @@ class DeviceTest(unittest.TestCase):
             req.side_effect = [{"items": [track]}]
             self.assertEqual(self.account.playlist("PL123")[0]["id"], "12345678901")
 
+    def test_playlist_pages_and_account_switch(self):
+        old = {"id": "PLold", "snippet": {"title": "Old", "channelTitle": "Artist"}}
+        new = {"id": "PLnew", "snippet": {"title": "New", "channelTitle": "Band",
+               "thumbnails": {"medium": {"url": "https://i.ytimg.com/vi/12345678901/mqdefault.jpg"}}},
+               "contentDetails": {"itemCount": 42}}
+        self.account.save({"access_token": "first", "expires_in": 3600})
+        with patch.object(auth, "request") as req:
+            req.side_effect = [{"items": [old], "nextPageToken": "pageB"}, {"items": [new]}]
+            self.assertEqual(len(self.account.items("playlists", mine="true")), 2)
+            self.assertIn("pageToken=pageB", req.call_args.args[0])
+            self.assertIn("mine=true", req.call_args.args[0])
+            req.side_effect = [{"items": []}, {"items": [old]}, {"items": []}]
+            yt.library(".youtube-liked.tsv", self.account.library())
+            self.assertIn("PLold", Path(".youtube-groups.tsv").read_text())
+            self.account.logout()
+            self.account.save({"access_token": "second", "expires_in": 3600})
+            req.side_effect = [{"items": []}, {"items": [new]}, {"items": []}]
+            yt.library(".youtube-liked.tsv", self.account.library())
+            self.assertEqual(req.call_args.kwargs["bearer"], "second")
+            groups = Path(".youtube-groups.tsv").read_text()
+            self.assertNotIn("PLold", groups)
+            self.assertIn("P:PLnew\tNew\tBand\t42\t", groups)
+            key = groups.split("\t")[4]
+            with patch.object(yt, "fetch_image") as image:
+                yt.fetch_covers([key])
+                image.assert_called_once_with(new["snippet"]["thumbnails"]["medium"]["url"],
+                                              ".youtube-card-" + key + ".jpg")
+
+    def test_foreign_cover_is_not_requested(self):
+        yt.library("liked", {"likedTracks": [], "playlists": [
+            {"id": "PL12", "title": "Fake", "thumbnail": "https://example.com/fake.jpg"}]})
+        key = Path(".youtube-groups.tsv").read_text().split("\t")[4]
+        with patch.object(yt, "fetch_image") as image:
+            yt.fetch_covers([key])
+            image.assert_not_called()
+
     def test_missing_config_and_protected_files(self):
         Path("youtube-client.json").unlink()
         with self.assertRaises(auth.AccountError) as ex:
