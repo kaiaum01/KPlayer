@@ -1,6 +1,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import signal
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -99,6 +100,38 @@ class YouTubeTest(unittest.TestCase):
             self.assertIn("P:PL123", write.call_args_list[0].args[1])
             self.assertIn("C:UC123", write.call_args_list[0].args[1])
             self.assertIn("Música", write.call_args_list[1].args[1])
+
+    def test_slow_resolver_tries_arm_with_remaining_budget(self):
+        with patch.object(yt.sys, "version_info", (3, 11)), patch.object(yt.Path, "is_file", return_value=True), \
+                patch.object(yt.os, "access", return_value=True), patch.object(yt, "diagnostic") as log, \
+                patch.object(yt.subprocess, "run") as run:
+            run.side_effect = [yt.subprocess.TimeoutExpired("pyz", 45),
+                               yt.subprocess.CompletedProcess([], 0, stdout='{"id":"test"}')]
+            self.assertEqual(yt.ytdlp("--no-playlist"), [{"id": "test"}])
+            self.assertEqual([c.kwargs["timeout"] for c in run.call_args_list], [45, 75])
+            self.assertTrue(run.call_args.args[0][0].endswith("yt-dlp"))
+            log.assert_any_call("TIMEOUT", 45)
+            log.assert_any_call("ARM")
+            run.side_effect = [yt.subprocess.TimeoutExpired("pyz", 45),
+                               yt.subprocess.TimeoutExpired("arm", 75)]
+            with self.assertRaises(yt.subprocess.TimeoutExpired):
+                yt.ytdlp("--no-playlist")
+            log.assert_called_with("TIMEOUT", 75)
+
+    def test_interrupted_resolution_logs_elapsed_seconds(self):
+        def stop(*args):
+            signal.raise_signal(signal.SIGTERM)
+
+        previous = signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, previous)
+        with patch.object(yt.sys, "argv", ["youtube_fetch.py", "--resolve=Abcdefg-123"]), \
+                patch.object(yt, "resolve_stream", side_effect=stop), \
+                patch.object(yt.time, "monotonic", side_effect=[100, 117]), \
+                patch.object(yt, "diagnostic") as log:
+            with self.assertRaises(SystemExit) as result:
+                yt.main()
+            self.assertEqual(result.exception.code, 143)
+            log.assert_called_once_with("INTERRUPTED", 17)
 
     def test_resolver(self):
         with patch.object(yt, "ytdlp") as helper, patch.object(yt, "serve_media", return_value=0) as relay, patch.object(yt, "diagnostic"):

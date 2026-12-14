@@ -20,7 +20,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-USER_AGENT = "KPlayer/3.1.5 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.1.6 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -160,12 +160,14 @@ def ytdlp(*options):
         env.pop(key, None)
     for index, (name, launcher) in enumerate(launchers):
         diagnostic(name)
+        # Keep a second attempt within the original two-minute budget.
+        limit = 120 if len(launchers) == 1 else (45 if index == 0 else 75)
         command = launcher + ["--ignore-config", "--no-plugin-dirs", "--no-warnings",
                                "--js-runtimes", "quickjs:" + str(js), "--socket-timeout", "12",
                                "--retries", "1", *options]
         try:
             proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=120, check=True, env=env)
+                                  errors="replace", timeout=limit, check=True, env=env)
             return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
         except subprocess.CalledProcessError as exc:
             message = (exc.stderr or "").lower()
@@ -178,8 +180,9 @@ def ytdlp(*options):
             if index + 1 == len(launchers) or category not in ("RESOLVER", "JS", "TLS", "PERMISSION"):
                 raise
         except subprocess.TimeoutExpired:
-            diagnostic("TIMEOUT")
-            raise
+            diagnostic("TIMEOUT", limit)
+            if index + 1 == len(launchers):
+                raise
         except (OSError, ValueError):
             diagnostic("RUNTIME")
             if index + 1 == len(launchers):
@@ -641,7 +644,21 @@ def main() -> int:
         return fetch_feed(args.mode, out)
     if args.resolve:
         out = args.out or ".youtube-stream.txt"
-        return resolve_stream(args.resolve, args.kind, out)
+        # K Player terminates the job group on Back, Options or shutdown.
+        # The relay installs its own handler once the stream is ready.
+        import signal
+        started = time.monotonic()
+
+        def interrupted(_signum, _frame):
+            raise SystemExit(143)
+
+        signal.signal(signal.SIGTERM, interrupted)
+        try:
+            return resolve_stream(args.resolve, args.kind, out)
+        except SystemExit as exc:
+            if exc.code == 143:
+                diagnostic("INTERRUPTED", int(time.monotonic() - started))
+            raise
     if args.thumb:
         out = args.out or ".youtube-art.jpg"
         return fetch_thumb(args.thumb, out)

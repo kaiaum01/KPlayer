@@ -21,6 +21,8 @@ Tente abrir a música ou o vídeo e aguarde o aviso de erro. No K Player, abra *
 
 O relatório descreve a última tentativa, sem título, endereço de reprodução ou credenciais. SINGLE e SEPARATE mostram quantos segundos levou para localizar as faixas. READY indica em milissegundos quando o decodificador produziu áudio e, no modo vídeo, imagem. PCM e FRAMES mostram os totais ao fechar.
 
+Na 3.1.6, `TIMEOUT 45` seguido de `ARM 0` indica que a primeira tentativa demorou demais e o K Player iniciou a segunda. Aguarde até mais 75 segundos antes de abrir as opções. Se houver apenas um método disponível, o limite é de 120 segundos. `INTERRUPTED` mostra quantos segundos se passaram até a abertura ser interrompida, por exemplo, ao sair da tela.
+
 ## Conta opcional
 
 1. Use um servidor K Player Web seu, com HTTPS válido e as variáveis `GOOGLE_YOUTUBE_CLIENT_ID` e `GOOGLE_YOUTUBE_CLIENT_SECRET` configuradas no servidor. Ele precisa oferecer as rotas `/api/youtube`. A interface de transferência Wi-Fi do console não oferece essas rotas.

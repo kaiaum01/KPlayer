@@ -61,8 +61,8 @@ def detect_lan_ip() -> str:
 def youtube_report(gamedir: Path) -> str:
     allowed = set(("MUSIC VIDEO PYZ ARM MISSING FORMAT LOGIN TLS PERMISSION SPACE JS HTTP TIMEOUT "
                    "UNAVAILABLE RESOLVER RUNTIME EMPTY SINGLE SEPARATE H264 VP9 AAC OPUS STREAM "
-                   "NETWORK OPEN AUDIO_ERROR SPAWN READY EXIT PCM FRAMES FEED SEARCH FAILED").split())
-    lines = ["K Player 3.1.5 • YouTube", "Python " + sys.version.split()[0]]
+                   "INTERRUPTED NETWORK OPEN AUDIO_ERROR SPAWN READY EXIT PCM FRAMES FEED SEARCH FAILED").split())
+    lines = ["K Player 3.1.6 • YouTube", "Python " + sys.version.split()[0]]
     for name in ("kp-ffmpeg", "qjs", "yt-dlp", "yt-core.pyz"):
         path = gamedir / name
         ok = path.is_file() and os.access(path, os.R_OK if name.endswith(".pyz") else os.X_OK)

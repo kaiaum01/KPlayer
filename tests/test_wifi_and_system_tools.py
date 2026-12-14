@@ -38,9 +38,10 @@ class WifiTransferTests(unittest.TestCase):
                 try:
                     self.assertEqual(call("/youtube-diagnostic", pin="000000")[0], 403)
                     (card / ".youtube-diagnostic").write_text(
-                        "YT H264 0\nYT READY 250\nYT SECRET 12\nhttps://secret\nYT PCM 23 secret\n")
+                        "YT INTERRUPTED 17\nYT H264 0\nYT READY 250\nYT SECRET 12\nhttps://secret\nYT PCM 23 secret\n")
                     status, report = call("/youtube-diagnostic")
                     self.assertEqual(status, 200)
+                    self.assertIn(b"INTERRUPTED 17", report)
                     self.assertIn(b"H264 0", report)
                     self.assertIn(b"READY 250", report)
                     self.assertNotIn(b"secret", report.lower())
