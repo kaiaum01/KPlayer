@@ -1,35 +1,26 @@
 # YouTube no R36S
 
-Abra **YouTube** na tela inicial do Console Blade ou em **Opções → YouTube**. A busca pública e a reprodução usam Wi-Fi e não precisam do PilasTube. O player aceita arquivos com som e imagem juntos ou faixas separadas. Ele prioriza H.264 até 480p e aceita VP9 até 360p, com áudio AAC ou Opus. Conteúdos privados, transmissões ao vivo e vídeos com restrições podem não tocar.
+Abra **YouTube** na tela inicial do Console Blade ou em **Opções → YouTube**. A busca pública e a reprodução usam Wi-Fi e não dependem do PilasTube. O console usa o player nativo do K Player (`yt_extras.py` + `youtube_fetch.py` + player C/SDL2).
 
 | Controle | Função |
 | --- | --- |
-| L1 e R1 no catálogo | Trocar entre Início, Buscar e Biblioteca |
-| Direcional | Selecionar cartões e subir até os controles |
-| X | Alternar Música e Vídeo ou trocar símbolos no teclado |
-| Y | Atualizar o início, editar a busca ou abrir a conta na biblioteca |
+| ← e → | Trocar entre Início, Buscar e Biblioteca |
+| ↑ e ↓ | Selecionar o item |
+| X | Alternar Música e Vídeo ou símbolos no teclado |
+| Y | Buscar por nome (Início/Buscar) ou alternar seções da Biblioteca |
 | B e A | Confirmar e voltar, conforme a opção Trocar A e B |
-| L1 e R1 no player | Faixa anterior e próxima na fila atual |
+| L1 e R1 | Faixa anterior e próxima na fila atual (R1 favorita quando parado) |
+| START | Atualizar lista, Tocar tudo (Buscar) ou sair da conta (Curtidas/Playlists) |
 
-O player usa o FFmpeg incluído no pacote e a saída SDL2 a 24 quadros por segundo. Velocidade, legendas e seleção de faixa de áudio dependem do VLC e não estão disponíveis neste modo.
+## Recursos locais (sem login)
 
-Na busca, digite um nome ou um link do YouTube e pressione **Y**. Na Biblioteca, os recentes ficam no cartão. Para limpar o histórico, feche o app e remova apenas `ports/kplayer/.youtube-recent.tsv`.
+- **Preferências editáveis (`u_preferences.txt`)**: criado automaticamente em `ports/kplayer/u_preferences.txt` (`quality=auto|360|480`, `sponsorblock=true|false`, `sb_categories`, `autoplay`, `hide_shorts`, `hide_seen`, `resume_enabled`, `region`).
+- **Dados persistentes em JSON**: `yt_subs.json` (inscrições via RSS), `yt_favorites.json` (favoritos), `yt_history.json` (histórico), `yt_positions.json` (retomar de onde parou), `yt_seen.json` (marcador de assistidos), `yt_searches.json` (buscas recentes) e `yt_blocked.json` (canais bloqueados).
+- **SponsorBlock**: pula automaticamente trechos configurados (`sponsor`, `intro`, `outro`, `selfpromo`, `interaction`) quando `sponsorblock=true`.
+- **Sugestões de busca**: suporte via `--suggest` na camada de dados (`yt_extras.py`).
 
-## Se não carregar ou tocar
+## Conta opcional (sessão privada)
 
-Tente abrir a música ou o vídeo e aguarde o aviso de erro. No K Player, abra **Transferir via Wi-Fi**. No celular ou PC da mesma rede, abra o endereço exibido e digite o PIN. Em **Diagnóstico do YouTube**, escolha **Ver relatório** ou **Baixar relatório**. Anexe o arquivo **KPlayer-YouTube.txt** à conversa de suporte. O envio é manual.
-
-O relatório descreve a última tentativa, sem título, endereço de reprodução ou credenciais. SINGLE e SEPARATE mostram quantos segundos levou para localizar as faixas. READY indica em milissegundos quando o decodificador produziu áudio e, no modo vídeo, imagem. PCM e FRAMES mostram os totais ao fechar.
-
-Na 3.1.6, `TIMEOUT 45` seguido de `ARM 0` indica que a primeira tentativa demorou demais e o K Player iniciou a segunda. Aguarde até mais 75 segundos antes de abrir as opções. Se houver apenas um método disponível, o limite é de 120 segundos. `INTERRUPTED` mostra quantos segundos se passaram até a abertura ser interrompida, por exemplo, ao sair da tela.
-
-## Conta opcional
-
-1. Use um servidor K Player Web seu, com HTTPS válido e as variáveis `GOOGLE_YOUTUBE_CLIENT_ID` e `GOOGLE_YOUTUBE_CLIENT_SECRET` configuradas no servidor. Ele precisa oferecer as rotas `/api/youtube`. A interface de transferência Wi-Fi do console não oferece essas rotas.
-2. Crie `ports/kplayer/youtube-server.txt` contendo somente a origem, por exemplo `https://player.example.org`. Não grave senhas ou chaves do Google no cartão.
-3. Abra Biblioteca e pressione **Y**. Leia o QR, confira o endereço do Google e confirme o código no telefone. A biblioteca sincroniza metadados da conta. A reprodução continua usando os vídeos públicos.
-4. Use **Y** para alternar entre curtidas, playlists e canais e recentes. Em curtidas ou playlists, **START** encerra a sessão. A sessão local fica em uma pasta privada temporária do sistema.
-
-## English
-
-Open **Options → YouTube**. L1 and R1 switch between Home, Search and Library. X toggles music/video, Y searches or opens account pairing in Library. Public playback works without PilasTube and requires compatible public streams. For optional QR pairing put the HTTPS origin of your trusted K Player Web server in `ports/kplayer/youtube-server.txt`. Configure the Google device credentials on the server only. Use START on the liked tracks or playlists screen to sign out.
+1. Use um servidor K Player Web seu com HTTPS válido e as variáveis `GOOGLE_YOUTUBE_CLIENT_ID` e `GOOGLE_YOUTUBE_CLIENT_SECRET` configuradas apenas no servidor.
+2. Crie `ports/kplayer/youtube-server.txt` contendo somente a origem (ex.: `https://player.example.org`). Nunca grave senhas, chaves ou tokens OAuth no cartão SD.
+3. Na Biblioteca, pressione **Y** até a seção **Curtidas** para emparelhar via QR Code. A sessão local fica somente em pasta privada temporária do sistema (`/tmp/kplayer-youtube-<uid>`).

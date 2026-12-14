@@ -20,7 +20,12 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-USER_AGENT = "KPlayer/3.1.6 (+https://github.com/kaiaum01/KPlayer)"
+_SELF_DIR = str(Path(__file__).resolve().parent)
+if _SELF_DIR not in sys.path:
+    sys.path.insert(0, _SELF_DIR)
+import yt_extras  # noqa: E402
+
+USER_AGENT = "KPlayer/3.1.3 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -104,7 +109,7 @@ def fetch_feed(mode: str, out_path: str) -> int:
     seen = set()
     rows = []
     # Interleave across channels so the first page feels varied
-    if public_server_available():
+    if web_origin():
         try:
             tracks = api("home", mode=mode)["tracks"]
             if tracks:
@@ -128,67 +133,29 @@ def fetch_feed(mode: str, out_path: str) -> int:
 
     if not rows:
         return search("Brasil em alta", mode, out_path)
-    write_atomic(out_path, "".join(rows))
-    return 0
-
-
-def diagnostic(event, number=0):
-    # Only fixed event names and integer counts. Do not persist titles, IDs, URLs or stderr.
-    try:
-        with open(".youtube-diagnostic", "a", encoding="ascii") as log:
-            if log.tell() < 16384:
-                log.write("YT %s %d\n" % (event, number))
-    except OSError:
-        pass
+    items = []
+    for line in rows:
+        parts = line.rstrip("\n").split("\t")
+        if len(parts) >= 3:
+            items.append({"id": parts[0], "title": parts[1], "artist": parts[2]})
+    return save_tracks(items, out_path)
 
 
 def ytdlp(*options):
+    # Never use unrelated port files, user plugins or config files.
     root = Path(__file__).resolve().parent
-    compact = root / "yt-core.pyz"
     exe = root / "yt-dlp"
-    js = root / ("qjs.exe" if os.name == "nt" else "qjs")
-    launchers = []
-    if sys.version_info >= (3, 11) and compact.is_file():
-        launchers.append(("PYZ", [sys.executable, "-I", "-X", "utf8", str(compact)]))
-    if exe.is_file() and os.access(exe, os.X_OK):
-        launchers.append(("ARM", [str(exe)]))
-    if not launchers or not os.access(js, os.X_OK):
-        diagnostic("MISSING")
+    if not exe.is_file() or not (root / "qjs").is_file():
         raise FileNotFoundError("YouTube runtime")
+    command = [str(exe), "--ignore-config", "--no-plugin-dirs", "--no-warnings",
+               "--js-runtimes", "quickjs:" + str(root / "qjs"), "--socket-timeout", "12",
+               "--retries", "1", *options]
     env = os.environ.copy()
     for key in ("LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONHOME", "PYTHONPATH"):
         env.pop(key, None)
-    for index, (name, launcher) in enumerate(launchers):
-        diagnostic(name)
-        # Keep a second attempt within the original two-minute budget.
-        limit = 120 if len(launchers) == 1 else (45 if index == 0 else 75)
-        command = launcher + ["--ignore-config", "--no-plugin-dirs", "--no-warnings",
-                               "--js-runtimes", "quickjs:" + str(js), "--socket-timeout", "12",
-                               "--retries", "1", *options]
-        try:
-            proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=limit, check=True, env=env)
-            return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
-        except subprocess.CalledProcessError as exc:
-            message = (exc.stderr or "").lower()
-            reasons = (("requested format", "FORMAT"), ("sign in", "LOGIN"), ("certificate", "TLS"),
-                       ("permission denied", "PERMISSION"), ("no space", "SPACE"),
-                       ("javascript", "JS"), ("http error", "HTTP"), ("timed out", "TIMEOUT"),
-                       ("unavailable", "UNAVAILABLE"))
-            category = next((event for key, event in reasons if key in message), "RESOLVER")
-            diagnostic(category, exc.returncode)
-            if index + 1 == len(launchers) or category not in ("RESOLVER", "JS", "TLS", "PERMISSION"):
-                raise
-        except subprocess.TimeoutExpired:
-            diagnostic("TIMEOUT", limit)
-            if index + 1 == len(launchers):
-                raise
-        except (OSError, ValueError):
-            diagnostic("RUNTIME")
-            if index + 1 == len(launchers):
-                raise
-    return []
-
+    proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=65, check=True, env=env)
+    return [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
 
 
 def web_origin():
@@ -199,13 +166,6 @@ def web_origin():
     if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", url):
         raise ValueError("HTTPS server required")
     return url
-
-
-def public_server_available():
-    try:
-        return bool(web_origin())
-    except (OSError, ValueError):
-        return False
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -260,7 +220,10 @@ def login():
     return 1
 
 
-def save_tracks(items, out_path):
+def save_tracks(items, out_path, apply_filters=True):
+    prefs = yt_extras.load_prefs()
+    if apply_filters:
+        items = yt_extras.filter_and_annotate(items, prefs=prefs)
     rows = {}
     for item in items:
         if not isinstance(item, dict):
@@ -280,7 +243,12 @@ def save_tracks(items, out_path):
             duration = clean_tsv(str(dur_raw), 16)
             if duration.startswith("http"):
                 duration = ""
-        rows[vid] = f"{vid}\t{title}\t{artist}\t{duration}\thttps://i.ytimg.com/vi/{vid}/hqdefault.jpg\n"
+        flags = re.sub(r"[^FVS]", "", str(item.get("flags") or ""))
+        try:
+            resume_ms = max(0, int(item.get("resume_ms") or 0))
+        except (ValueError, TypeError):
+            resume_ms = 0
+        rows[vid] = f"{vid}\t{title}\t{artist}\t{duration}\thttps://i.ytimg.com/vi/{vid}/hqdefault.jpg\t{flags}\t{resume_ms}\n"
         if len(rows) >= 48:
             break
     write_atomic(out_path, "".join(rows.values()))
@@ -413,13 +381,16 @@ def search(query, mode, out_path):
             return 1
         return save_tracks(ytdlp("--flat-playlist", "--playlist-end", "48", "-j", "--", target), out_path)
 
-    if public_server_available():
+    if web_origin():
         try:
             tracks = api("search", q=query, mode=mode)["tracks"]
             if tracks:
+                yt_extras.record_search(query)
                 return save_tracks(tracks, out_path)
         except (OSError, ValueError, KeyError):
             pass
+
+    yt_extras.record_search(query)
 
     # Primary zero-login search (fast, works without yt-dlp/qjs, matches Web player)
     public_tracks = fetch_public_youtube_search(query, mode, max_items=32)
@@ -429,6 +400,32 @@ def search(query, mode, out_path):
     # Fallback to yt-dlp only if public HTML search yielded nothing
     target = "ytsearch24:" + query + (" music" if mode == "music" else "")
     return save_tracks(ytdlp("--flat-playlist", "--playlist-end", "48", "-j", "--", target), out_path)
+
+
+def fetch_subs_feed(out_path: str) -> int:
+    subs = yt_extras.load_subs()
+    channel_subs = [(s.get("name", "Canal"), s.get("id", "")) for s in subs if yt_extras.CHANNEL_ID_RE.match(str(s.get("id", "")))]
+    if not channel_subs:
+        # If user subscribed by name only, fall back to Music/Video feeds filtered by name or empty
+        write_atomic(out_path, "")
+        return 0
+    seen = set()
+    items = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        buckets = list(pool.map(lambda item: fetch_channel_rss(*item, 6), channel_subs[:20]))
+    max_len = max((len(b) for b in buckets), default=0)
+    for idx in range(max_len):
+        for bucket in buckets:
+            if idx < len(bucket):
+                vid, title, author, _thumb = bucket[idx]
+                if vid not in seen:
+                    seen.add(vid)
+                    items.append({"id": vid, "title": title, "artist": author})
+                if len(items) >= 48:
+                    break
+        if len(items) >= 48:
+            break
+    return save_tracks(items, out_path)
 
 
 def library(out_path):
@@ -450,21 +447,18 @@ def _safe_send_error(handler, code):
         handler.close_connection = True
 
 
-def serve_media(url, headers, out_path, duration=0, audio=None):
-    # Only preselected HTTPS tracks can be read through the loopback relay.
-    sources = {}
-    parts = [{"url": url, "http_headers": headers}]
-    if audio:
-        parts.append(audio)
-    for part in parts:
-        address = part.get("url") or ""
-        parsed = urllib.parse.urlparse(address)
-        if parsed.scheme != "https" or not parsed.netloc:
-            return 1
-        upstream = {k: v for k, v in (part.get("http_headers") or {}).items()
-                    if isinstance(k, str) and isinstance(v, str)
-                    and k.lower() in ("user-agent", "referer", "origin", "accept")}
-        sources["/" + secrets.token_hex(20)] = (address, upstream)
+def serve_media(url, headers, out_path):
+    # The standalone VLC build lacks TLS. Proxy one resolved stream locally,
+    # including byte ranges for seeking. No URLs are accepted from clients.
+    parsed = urllib.parse.urlparse(url or "")
+    if parsed.scheme != "https" or not parsed.netloc:
+        return 1
+    endpoint = "/" + secrets.token_hex(20)
+    upstream = {
+        k: v for k, v in (headers or {}).items()
+        if isinstance(k, str) and isinstance(v, str)
+        and k.lower() in ("user-agent", "referer", "origin", "accept")
+    }
 
     class LocalRelayServer(ThreadingHTTPServer):
         daemon_threads = True
@@ -480,16 +474,14 @@ def serve_media(url, headers, out_path, duration=0, audio=None):
             self.do_GET()
 
         def do_GET(self):
-            if self.path not in sources:
+            if self.path != endpoint:
                 _safe_send_error(self, 404)
                 return
-            address, request_headers = sources[self.path]
-            req = urllib.request.Request(address, headers=request_headers, method=self.command)
+            req = urllib.request.Request(url, headers=upstream, method=self.command)
             if "Range" in self.headers:
                 req.add_header("Range", self.headers["Range"])
             try:
                 with urllib.request.urlopen(req, timeout=20) as resp:
-                    diagnostic("STREAM", resp.status)
                     self.send_response(resp.status)
                     has_len = False
                     for key in ("Content-Length", "Content-Type", "Content-Range", "Accept-Ranges"):
@@ -504,12 +496,8 @@ def serve_media(url, headers, out_path, duration=0, audio=None):
                     if self.command == "GET":
                         shutil.copyfileobj(resp, self.wfile, 65536)
             except urllib.error.HTTPError as err:
-                diagnostic("HTTP", err.code)
                 _safe_send_error(self, err.code)
-            except (BrokenPipeError, ConnectionResetError):
-                self.close_connection = True
             except OSError:
-                diagnostic("NETWORK")
                 self.close_connection = True
 
     stop_flag = False
@@ -527,8 +515,7 @@ def serve_media(url, headers, out_path, duration=0, audio=None):
     parent = os.getppid()
     with LocalRelayServer(("127.0.0.1", 0), Stream) as server:
         server.timeout = 0.5
-        urls = ["http://127.0.0.1:%d%s" % (server.server_port, key) for key in sources]
-        write_atomic(out_path, "%s\n%d\n%s\n" % (urls[0], int(duration * 1000), urls[1] if audio else ""))
+        write_atomic(out_path, "http://127.0.0.1:%d%s\n" % (server.server_port, endpoint))
         while not stop_flag and os.getppid() == parent and parent != 1:
             try:
                 server.handle_request()
@@ -540,36 +527,12 @@ def serve_media(url, headers, out_path, duration=0, audio=None):
 def resolve_stream(video_id, kind, out_path):
     if not VIDEO_ID_RE.fullmatch(video_id):
         return 1
-    # Only select codecs built into kp-ffmpeg. Avoid AV1 and 60 fps on RK3326.
-    aac = "bestaudio[protocol=https][acodec^=mp4a]"
-    opus = "bestaudio[protocol=https][acodec^=opus]"
-    single = "best[protocol=https][vcodec^=avc1][acodec^=mp4a][height<=480][fps<=30]"
-    avc = "bestvideo[protocol=https][vcodec^=avc1][height<=480][fps<=30]"
-    vp9 = "bestvideo[protocol=https][vcodec^=vp9][height<=360][fps<=30]"
-    video = "/".join((single, avc+"+"+aac, avc+"+"+opus, vp9+"+"+opus, vp9+"+"+aac))
-    fmt = "/".join((aac, opus, single)) if kind == "music" else video
-    start = time.monotonic()
+    prefs = yt_extras.load_prefs()
+    fmt = yt_extras.build_stream_format(kind, prefs.get("quality", "auto"))
     items = ytdlp("--no-playlist", "-j", "-f", fmt, "--", "https://www.youtube.com/watch?v=" + video_id)
-    if not items or not isinstance(items[0], dict):
-        diagnostic("EMPTY")
+    if not items or not isinstance(items[0], dict) or not items[0].get("url"):
         return 1
-    item = items[0]
-    parts = item.get("requested_formats") or [item]
-    if len(parts) not in (1, 2) or any(not isinstance(p, dict) or not p.get("url") for p in parts):
-        diagnostic("FORMAT")
-        return 1
-    if len(parts) == 2 and (kind != "video" or parts[0].get("vcodec") == "none" or
-                            parts[1].get("acodec") == "none"):
-        diagnostic("FORMAT")
-        return 1
-    diagnostic("SEPARATE" if len(parts) == 2 else "SINGLE", int(time.monotonic() - start))
-    for part in parts:
-        for key, code in (("avc1", "H264"), ("vp9", "VP9"), ("mp4a", "AAC"), ("opus", "OPUS")):
-            if any(str(part.get(k, "")).startswith(key) for k in ("acodec", "vcodec")):
-                diagnostic(code)
-    return serve_media(parts[0]["url"], parts[0].get("http_headers", {}), out_path,
-                       float(item.get("duration") or 0), parts[1] if len(parts) == 2 else None)
-
+    return serve_media(items[0]["url"], items[0].get("http_headers", {}), out_path)
 
 
 def fetch_thumb(video_id: str, out_path: str) -> int:
@@ -601,14 +564,71 @@ def main() -> int:
     parser.add_argument("--search")
     parser.add_argument("--account", choices=["login", "logout", "library"])
     parser.add_argument("--group")
-    parser.add_argument("--cards")
+    parser.add_argument("--favorites", action="store_true", help="Export local favorites JSON to TSV")
+    parser.add_argument("--history", action="store_true", help="Export local history JSON to TSV")
+    parser.add_argument("--subs-feed", action="store_true", help="Fetch RSS feed from yt_subs.json")
+    parser.add_argument("--searches", action="store_true", help="Export recent searches")
+    parser.add_argument("--suggest", metavar="QUERY", help="Fetch YouTube search suggestions")
+    parser.add_argument("--toggle-fav", metavar="VIDEO_ID", help="Toggle favorite track/video")
+    parser.add_argument("--toggle-sub", metavar="CHANNEL", help="Toggle channel subscription")
+    parser.add_argument("--block-channel", metavar="CHANNEL", help="Toggle blocked channel")
+    parser.add_argument("--record-history", metavar="VIDEO_ID", help="Record track/video in yt_history.json")
+    parser.add_argument("--save-pos", metavar="VIDEO_ID", help="Save resume position in yt_positions.json")
+    parser.add_argument("--sponsorblock", metavar="VIDEO_ID", help="Fetch SponsorBlock skip segments")
+    parser.add_argument("--prefs-init", action="store_true", help="Ensure default u_preferences.txt exists")
+    parser.add_argument("--title", default="")
+    parser.add_argument("--channel", default="")
+    parser.add_argument("--duration", default="")
+    parser.add_argument("--pos-ms", type=int, default=0)
+    parser.add_argument("--dur-ms", type=int, default=0)
     args = parser.parse_args()
 
-    if args.cards:
-        ids = [item for item in args.cards.split(",")[:6] if VIDEO_ID_RE.fullmatch(item)]
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            list(pool.map(lambda i: fetch_thumb(i, ".youtube-card-" + i + ".jpg"), ids))
+    if args.prefs_init:
+        yt_extras.ensure_prefs()
         return 0
+    if args.favorites:
+        out = args.out or ".youtube-favorites.tsv"
+        return save_tracks(yt_extras.load_favorites(), out, apply_filters=False)
+    if args.history:
+        out = args.out or ".youtube-recent.tsv"
+        return save_tracks(yt_extras.load_history(), out, apply_filters=True)
+    if args.subs_feed:
+        out = args.out or ".youtube-subs.tsv"
+        return fetch_subs_feed(out)
+    if args.searches:
+        out = args.out or ".youtube-searches.txt"
+        write_atomic(out, "\n".join(yt_extras.load_searches()) + "\n")
+        return 0
+    if args.suggest:
+        prefs = yt_extras.load_prefs()
+        out = args.out or ".youtube-suggest.txt"
+        items = yt_extras.fetch_suggestions(args.suggest, prefs.get("region", "BR"))
+        write_atomic(out, "\n".join(items) + ("\n" if items else ""))
+        return 0
+    if args.toggle_fav:
+        yt_extras.toggle_favorite(args.toggle_fav, args.title, args.channel, args.duration)
+        if args.out:
+            return save_tracks(yt_extras.load_favorites(), args.out, apply_filters=False)
+        return 0
+    if args.toggle_sub:
+        yt_extras.toggle_sub(args.toggle_sub, args.group or "")
+        return 0
+    if args.block_channel:
+        yt_extras.toggle_blocked(args.block_channel)
+        return 0
+    if args.record_history:
+        yt_extras.record_history(args.record_history, args.title, args.channel, args.duration)
+        return 0
+    if args.save_pos:
+        yt_extras.save_position(args.save_pos, args.pos_ms, args.dur_ms)
+        return 0
+    if args.sponsorblock:
+        out = args.out or ".youtube-sb.tsv"
+        segs = yt_extras.fetch_sponsorblock(args.sponsorblock)
+        lines = [f"{s['start_ms']}\t{s['end_ms']}\t{s['category']}\n" for s in segs]
+        write_atomic(out, "".join(lines))
+        return 0
+
     if args.search:
         return search(args.search, args.kind, args.out)
     if args.account:
@@ -637,28 +657,14 @@ def main() -> int:
         if args.group.startswith("P:"):
             return save_tracks(api("playlist", id=ident)["tracks"], args.out)
         videos = fetch_channel_rss("YouTube", ident, 24)
-        return save_tracks([dict(id=v, title=t, artist=a) for v,t,a,_ in videos], args.out)
+        return save_tracks([dict(id=v, title=t, artist=a) for v, t, a, _ in videos], args.out)
 
     if args.mode:
         out = args.out or (".youtube-music.tsv" if args.mode == "music" else ".youtube-video.tsv")
         return fetch_feed(args.mode, out)
     if args.resolve:
         out = args.out or ".youtube-stream.txt"
-        # K Player terminates the job group on Back, Options or shutdown.
-        # The relay installs its own handler once the stream is ready.
-        import signal
-        started = time.monotonic()
-
-        def interrupted(_signum, _frame):
-            raise SystemExit(143)
-
-        signal.signal(signal.SIGTERM, interrupted)
-        try:
-            return resolve_stream(args.resolve, args.kind, out)
-        except SystemExit as exc:
-            if exc.code == 143:
-                diagnostic("INTERRUPTED", int(time.monotonic() - started))
-            raise
+        return resolve_stream(args.resolve, args.kind, out)
     if args.thumb:
         out = args.out or ".youtube-art.jpg"
         return fetch_thumb(args.thumb, out)

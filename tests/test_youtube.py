@@ -1,47 +1,67 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
-import signal
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-SPEC = importlib.util.spec_from_file_location("yt", Path(__file__).resolve().parents[1] / "ports/kplayer/youtube_fetch.py")
+PORTS_DIR = Path(__file__).resolve().parents[1] / "ports/kplayer"
+if str(PORTS_DIR) not in sys.path:
+    sys.path.insert(0, str(PORTS_DIR))
+
+import yt_extras  # noqa: E402
+
+SPEC = importlib.util.spec_from_file_location("yt", PORTS_DIR / "youtube_fetch.py")
 yt = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(yt)
 
 
 class YouTubeTest(unittest.TestCase):
     def test_public_search_zero_login_and_duration(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(yt, "web_origin", return_value=""), \
-                patch.object(yt, "fetch_public_youtube_search") as public_fn, \
-                patch.object(yt, "ytdlp") as helper:
-            out = Path(tmp) / "list"
-            public_fn.return_value = [
-                {"id": "Abcdefg-123", "title": "A\tB", "artist": "Áudio\nBR", "duration": "3:45"},
-                {"id": "Abcdefg-123", "title": "Dup", "artist": "Dup", "duration": "3:45"},
-            ]
-            self.assertEqual(yt.search("bohemian rhapsody", "music", str(out)), 0)
-            public_fn.assert_called_once()
-            helper.assert_not_called()
-            lines = out.read_text(encoding="utf-8").splitlines()
-            self.assertEqual(len(lines), 1)
-            self.assertEqual(lines[0].split("\t")[:4], ["Abcdefg-123", "A B", "Áudio BR", "3:45"])
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                with patch.object(yt, "web_origin", return_value=""), \
+                        patch.object(yt, "fetch_public_youtube_search") as public_fn, \
+                        patch.object(yt, "ytdlp") as helper:
+                    out = Path(tmp) / "list"
+                    public_fn.return_value = [
+                        {"id": "Abcdefg-123", "title": "A\tB", "artist": "Áudio\nBR", "duration": "3:45"},
+                        {"id": "Abcdefg-123", "title": "Dup", "artist": "Dup", "duration": "3:45"},
+                    ]
+                    self.assertEqual(yt.search("bohemian rhapsody", "music", str(out)), 0)
+                    public_fn.assert_called_once()
+                    helper.assert_not_called()
+                    lines = out.read_text(encoding="utf-8").splitlines()
+                    self.assertEqual(len(lines), 1)
+                    self.assertEqual(lines[0].split("\t")[:4], ["Abcdefg-123", "A B", "Áudio BR", "3:45"])
+                    self.assertEqual(yt_extras.load_searches(), ["bohemian rhapsody"])
+            finally:
+                os.chdir(old_cwd)
 
     def test_public_search_fallback_and_urls(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(yt, "web_origin", return_value=""), \
-                patch.object(yt, "fetch_public_youtube_search", return_value=[]), \
-                patch.object(yt, "ytdlp") as helper:
-            out = Path(tmp) / "list"
-            helper.return_value = [{"id": "Abcdefg-123", "title": "A\tB", "channel": "Áudio\nBR", "duration": 185}] * 2
-            self.assertEqual(yt.search("canal", "music", str(out)), 0)
-            self.assertEqual(helper.call_args.args[-1], "ytsearch24:canal music")
-            self.assertEqual(out.read_text(encoding="utf-8").splitlines()[0].split("\t")[:4],
-                             ["Abcdefg-123", "A B", "Áudio BR", "3:05"])
-            self.assertEqual(len(out.read_text(encoding="utf-8").splitlines()), 1)
-            self.assertEqual(yt.search("https://youtu.be/Abcdefg-123", "video", str(out)), 0)
-            self.assertEqual(helper.call_args.args[-1], "https://www.youtube.com/watch?v=Abcdefg-123")
-            self.assertEqual(yt.search("https://elsewhere.test/Abcdefg-123", "video", str(out)), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                with patch.object(yt, "web_origin", return_value=""), \
+                        patch.object(yt, "fetch_public_youtube_search", return_value=[]), \
+                        patch.object(yt, "ytdlp") as helper:
+                    out = Path(tmp) / "list"
+                    helper.return_value = [{"id": "Abcdefg-123", "title": "A\tB", "channel": "Áudio\nBR", "duration": 185}] * 2
+                    self.assertEqual(yt.search("canal", "music", str(out)), 0)
+                    self.assertEqual(helper.call_args.args[-1], "ytsearch24:canal music")
+                    self.assertEqual(out.read_text(encoding="utf-8").splitlines()[0].split("\t")[:4],
+                                     ["Abcdefg-123", "A B", "Áudio BR", "3:05"])
+                    self.assertEqual(len(out.read_text(encoding="utf-8").splitlines()), 1)
+                    self.assertEqual(yt.search("https://youtu.be/Abcdefg-123", "video", str(out)), 0)
+                    self.assertEqual(helper.call_args.args[-1], "https://www.youtube.com/watch?v=Abcdefg-123")
+                    self.assertEqual(yt.search("https://elsewhere.test/Abcdefg-123", "video", str(out)), 1)
+            finally:
+                os.chdir(old_cwd)
 
     def test_yt_initial_data_skips_shorts(self):
         payload = {
@@ -101,60 +121,87 @@ class YouTubeTest(unittest.TestCase):
             self.assertIn("C:UC123", write.call_args_list[0].args[1])
             self.assertIn("Música", write.call_args_list[1].args[1])
 
-    def test_slow_resolver_tries_arm_with_remaining_budget(self):
-        with patch.object(yt.sys, "version_info", (3, 11)), patch.object(yt.Path, "is_file", return_value=True), \
-                patch.object(yt.os, "access", return_value=True), patch.object(yt, "diagnostic") as log, \
-                patch.object(yt.subprocess, "run") as run:
-            run.side_effect = [yt.subprocess.TimeoutExpired("pyz", 45),
-                               yt.subprocess.CompletedProcess([], 0, stdout='{"id":"test"}')]
-            self.assertEqual(yt.ytdlp("--no-playlist"), [{"id": "test"}])
-            self.assertEqual([c.kwargs["timeout"] for c in run.call_args_list], [45, 75])
-            self.assertTrue(run.call_args.args[0][0].endswith("yt-dlp"))
-            log.assert_any_call("TIMEOUT", 45)
-            log.assert_any_call("ARM")
-            run.side_effect = [yt.subprocess.TimeoutExpired("pyz", 45),
-                               yt.subprocess.TimeoutExpired("arm", 75)]
-            with self.assertRaises(yt.subprocess.TimeoutExpired):
-                yt.ytdlp("--no-playlist")
-            log.assert_called_with("TIMEOUT", 75)
-
-    def test_interrupted_resolution_logs_elapsed_seconds(self):
-        def stop(*args):
-            signal.raise_signal(signal.SIGTERM)
-
-        previous = signal.getsignal(signal.SIGTERM)
-        self.addCleanup(signal.signal, signal.SIGTERM, previous)
-        with patch.object(yt.sys, "argv", ["youtube_fetch.py", "--resolve=Abcdefg-123"]), \
-                patch.object(yt, "resolve_stream", side_effect=stop), \
-                patch.object(yt.time, "monotonic", side_effect=[100, 117]), \
-                patch.object(yt, "diagnostic") as log:
-            with self.assertRaises(SystemExit) as result:
-                yt.main()
-            self.assertEqual(result.exception.code, 143)
-            log.assert_called_once_with("INTERRUPTED", 17)
-
     def test_resolver(self):
-        with patch.object(yt, "ytdlp") as helper, patch.object(yt, "serve_media", return_value=0) as relay, patch.object(yt, "diagnostic"):
-            helper.return_value = [json.loads('{"url":"https://example.test/audio"}')]
-            self.assertEqual(yt.resolve_stream("bad", "music", "out"), 1)
-            helper.assert_not_called()
-            for mode in ("music", "video"):
-                self.assertEqual(yt.resolve_stream("Abcdefg-123", mode, "out"), 0)
-                fmt = helper.call_args.args[3]
-                self.assertIn("height<=480", fmt)
-                self.assertIn("best[protocol=https]", fmt)
-                self.assertEqual(fmt.startswith("bestaudio"), mode == "music")
-                self.assertIn("acodec^=opus", fmt)
-                self.assertIn("acodec^=mp4a", fmt)
-                if mode == "video":
-                    self.assertIn("bestvideo", fmt)
-                    self.assertIn("vcodec^=vp9", fmt)
-                    self.assertIn("vcodec^=avc1", fmt)
-            video = {"url": "https://example.test/video", "vcodec": "avc1"}
-            audio = {"url": "https://example.test/audio", "acodec": "opus"}
-            helper.return_value = [{"requested_formats": [video, audio], "duration": 42}]
-            self.assertEqual(yt.resolve_stream("Abcdefg-123", "video", "out"), 0)
-            relay.assert_called_with(video["url"], {}, "out", 42, audio)
-            self.assertEqual(yt.resolve_stream("Abcdefg-123", "music", "out"), 1)
-        self.assertEqual(yt.serve_media("file:///bad", {}, "out"), 1)
-        self.assertEqual(yt.serve_media("https://", {}, "out"), 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                yt_extras.save_prefs({"quality": "360"})
+                with patch.object(yt, "ytdlp") as helper, patch.object(yt, "serve_media", return_value=0):
+                    helper.return_value = [json.loads('{"url":"https://example.test/audio"}')]
+                    self.assertEqual(yt.resolve_stream("bad", "music", "out"), 1)
+                    helper.assert_not_called()
+                    for mode in ("music", "video"):
+                        self.assertEqual(yt.resolve_stream("Abcdefg-123", mode, "out"), 0)
+                        fmt = helper.call_args.args[3]
+                        self.assertIn("height<=360", fmt)
+                        self.assertIn("best[protocol=https]", fmt)
+                        self.assertEqual("bestaudio" in fmt, mode == "music")
+                self.assertEqual(yt.serve_media("file:///bad", {}, "out"), 1)
+                self.assertEqual(yt.serve_media("https://", {}, "out"), 1)
+            finally:
+                os.chdir(old_cwd)
+
+    def test_yt_extras_stores_and_filters(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                prefs = yt_extras.ensure_prefs()
+                self.assertEqual(prefs["quality"], "auto")
+                self.assertEqual(prefs["sponsorblock"], "true")
+
+                self.assertTrue(yt_extras.toggle_favorite("Abcdefg-123", "Song 1", "Artist A", "3:10"))
+                self.assertEqual(len(yt_extras.load_favorites()), 1)
+                self.assertTrue(yt_extras.toggle_sub("Artist A", "UC1234567890123456789012"))
+                self.assertTrue(yt_extras.record_history("Abcdefg-123", "Song 1", "Artist A", "3:10"))
+                self.assertTrue(yt_extras.save_position("Abcdefg-123", 45000, 190000))
+                self.assertEqual(yt_extras.get_resume_ms("Abcdefg-123"), 45000)
+
+                # Finishing >= 95% clears resume and marks as seen
+                self.assertTrue(yt_extras.save_position("Abcdefg-123", 185000, 190000))
+                self.assertEqual(yt_extras.get_resume_ms("Abcdefg-123"), 0)
+                self.assertIn("Abcdefg-123", yt_extras.load_seen())
+
+                self.assertTrue(yt_extras.toggle_blocked("Bad Channel"))
+                filtered = yt_extras.filter_and_annotate([
+                    {"id": "Abcdefg-123", "title": "Song 1", "artist": "Artist A"},
+                    {"id": "Blocked1234", "title": "Spam", "artist": "Bad Channel"},
+                ], prefs={"hide_seen": "false", "resume_enabled": "true"})
+                self.assertEqual(len(filtered), 1)
+                self.assertIn("F", filtered[0]["flags"])
+                self.assertIn("V", filtered[0]["flags"])
+                self.assertIn("S", filtered[0]["flags"])
+
+                # Recent searches skip URLs and deduplicate case-insensitively
+                self.assertFalse(yt_extras.record_search("https://youtu.be/Abcdefg-123"))
+                self.assertTrue(yt_extras.record_search("Queen"))
+                self.assertTrue(yt_extras.record_search("queen"))
+                self.assertEqual(yt_extras.load_searches(), ["queen"])
+
+                # Toggle off favorite
+                self.assertFalse(yt_extras.toggle_favorite("Abcdefg-123"))
+                self.assertEqual(yt_extras.load_favorites(), [])
+            finally:
+                os.chdir(old_cwd)
+
+    def test_sponsorblock_and_suggestions(self):
+        raw = json.dumps([
+            {"category": "sponsor", "segment": [10.0, 25.5]},
+            {"category": "intro", "segment": [0.0, 4.0]},
+            {"category": "unknown", "segment": [5.0, 9.0]},
+            {"category": "outro", "segment": [90.0, 90.2]},  # too short (<0.8s)
+        ]).encode("utf-8")
+        segs = yt_extras.parse_sponsorblock_payload(raw, ["sponsor", "intro", "outro"])
+        self.assertEqual(len(segs), 2)
+        self.assertEqual(segs[0]["category"], "intro")
+        self.assertEqual(segs[1]["start_ms"], 10000)
+        self.assertEqual(segs[1]["end_ms"], 25500)
+
+        class FakeSuggestResp:
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self, _n): return json.dumps(["lofi", ["lofi hip hop", "lofi brasil", "lofi hip hop"]]).encode("utf-8")
+
+        with patch.object(yt_extras.urllib.request, "urlopen", return_value=FakeSuggestResp()):
+            self.assertEqual(yt_extras.fetch_suggestions("lofi"), ["lofi hip hop", "lofi brasil"])

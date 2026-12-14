@@ -3,30 +3,44 @@
 #define KPLAYER_YOUTUBE_MUSIC_H
 #define YOUTUBE_MODE 22
 #define YOUTUBE_LIMIT 96
+#define YOUTUBE_SB_LIMIT 64
 #define YOUTUBE_STREAM_TXT ".youtube-stream.txt"
 #define YOUTUBE_ART_JPG ".youtube-art.jpg"
 #define YOUTUBE_PLAY_ART_JPG ".youtube-play-art.jpg"
+#define YOUTUBE_SB_TSV ".youtube-sb.tsv"
 #define YT_RECENT_FILE ".youtube-recent.tsv"
+#define YT_FAVORITES_FILE ".youtube-favorites.tsv"
+#define YT_SUBS_FILE ".youtube-subs.tsv"
 enum { YT_HOME, YT_SEARCH, YT_LIBRARY };
-enum { YT_RECENT, YT_LIKED, YT_GROUPS, YT_CONTENT };
-enum { YT_IDLE, YT_FEED, YT_FIND, YT_ACCOUNT, YT_LOGIN, YT_LOGOUT, YT_GROUP, YT_PLAY };
-typedef struct { char id[132], title[256], channel[128], duration[24]; } YoutubeRow;
+enum { YT_RECENT, YT_FAVORITES, YT_SUBS, YT_LIKED, YT_GROUPS, YT_CONTENT };
+enum { YT_IDLE, YT_FEED, YT_FIND, YT_ACCOUNT, YT_LOGIN, YT_LOGOUT, YT_GROUP, YT_PLAY, YT_FAV_LIST, YT_SUBS_LIST, YT_HIST_LIST };
+typedef struct {
+  char id[132], title[256], channel[128], duration[24];
+  bool fav, seen, sub;
+  long long resume_ms;
+} YoutubeRow;
+typedef struct {
+  long long start_ms, end_ms;
+  char category[24];
+} YtSkipSeg;
 static YoutubeRow youtube_rows[YOUTUBE_LIMIT], yt_queue[YOUTUBE_LIMIT], yt_pending[YOUTUBE_LIMIT];
 static int youtube_count, youtube_selection, youtube_return_mode = 3, yt_tab, yt_library;
 static int yt_queue_count, yt_queue_idx, yt_pending_idx, yt_pending_count, yt_job;
 static bool youtube_music_tab = true, youtube_pending_is_music, yt_typing, yt_symbols;
 static int yt_row, yt_col;
-static char yt_query[256], youtube_playing_id[24];
+static char yt_query[256], youtube_playing_id[24], yt_art_id[24], yt_thumb_target[24];
 static char yt_play_art_id[24], yt_play_thumb_target[24];
 static pid_t youtube_job_pid, youtube_thumb_pid, youtube_play_thumb_pid, yt_relay;
-typedef struct { char id[12]; SDL_Texture *texture; SDL_Rect src; } YtCard;
-static YtCard yt_cards[6];
-static int yt_bar,yt_button;
-static bool yt_mix, yt_play_all;
-static SDL_Texture *yt_qr;
-static SDL_Rect yt_qr_src;
+static pid_t yt_sb_pid, yt_aux_pid;
+static SDL_Texture *yt_art, *yt_qr;
+static SDL_Rect yt_art_src, yt_qr_src;
 static char yt_code[32];
-static uint32_t yt_thumb_due, yt_load_started;
+static uint32_t yt_thumb_due, yt_pos_next_save;
+static YtSkipSeg yt_sb_segs[YOUTUBE_SB_LIMIT];
+static int yt_sb_count;
+static char yt_sb_for_id[24];
+static long long yt_sb_last_skip_ms = -1;
+static bool yt_prefs_checked;
 
 static int yt_queue_size(void) { return yt_queue_count; }
 static int yt_queue_index(void) { return yt_queue_idx; }
@@ -64,15 +78,21 @@ static char *yt_split_tab(char **cursor) {
 static const char *yt_file(void) {
   if (yt_tab == YT_SEARCH) return youtube_music_tab ? ".youtube-search-m.tsv" : ".youtube-search-v.tsv";
   if (yt_tab == YT_LIBRARY) {
-    const char *files[] = {YT_RECENT_FILE, ".youtube-liked.tsv", ".youtube-groups.tsv", ".youtube-playlist.tsv"};
-    int sec = (yt_library >= 0 && yt_library < 4) ? yt_library : 0;
+    const char *files[] = {
+      YT_RECENT_FILE,
+      YT_FAVORITES_FILE,
+      YT_SUBS_FILE,
+      ".youtube-liked.tsv",
+      ".youtube-groups.tsv",
+      ".youtube-playlist.tsv"
+    };
+    int sec = (yt_library >= 0 && yt_library < 6) ? yt_library : 0;
     return files[sec];
   }
   return youtube_music_tab ? ".youtube-music.tsv" : ".youtube-video.tsv";
 }
 
 static void youtube_load_tsv(void) {
-  yt_bar = 0;
   youtube_count = youtube_selection = 0;
   FILE *f = fopen(yt_file(), "r");
   if (!f) return;
@@ -84,6 +104,10 @@ static void youtube_load_tsv(void) {
     char *name = yt_split_tab(&cur);
     char *by = yt_split_tab(&cur);
     char *col4 = yt_split_tab(&cur);
+    char *col5 = yt_split_tab(&cur);
+    char *col6 = yt_split_tab(&cur);
+    char *col7 = yt_split_tab(&cur);
+    (void)col5;
     if (!id || !name || !by || !id[0] || !name[0]) continue;
     if (yt_tab == YT_LIBRARY && yt_library == YT_GROUPS) {
       if (strncmp(id, "P:", 2) && strncmp(id, "C:", 2)) continue;
@@ -91,23 +115,63 @@ static void youtube_load_tsv(void) {
       continue;
     }
     YoutubeRow *r = &youtube_rows[youtube_count++];
+    memset(r, 0, sizeof(*r));
     snprintf(r->id, sizeof(r->id), "%.130s", id);
     snprintf(r->title, sizeof(r->title), "%.255s", name);
     snprintf(r->channel, sizeof(r->channel), "%.127s", by[0] ? by : "YouTube");
-    r->duration[0] = 0;
     if (col4 && col4[0] && strncmp(col4, "http", 4) != 0 && strcmp(col4, "-") != 0) {
       snprintf(r->duration, sizeof(r->duration), "%.23s", col4);
+    }
+    if (col6) {
+      r->fav = strchr(col6, 'F') != NULL;
+      r->seen = strchr(col6, 'V') != NULL;
+      r->sub = strchr(col6, 'S') != NULL;
+    }
+    if (col7 && col7[0]) {
+      long long ms = strtoll(col7, NULL, 10);
+      if (ms >= 5000 && ms < 86400000LL) r->resume_ms = ms;
     }
   }
   fclose(f);
   yt_thumb_due = SDL_GetTicks() + 180;
 }
 
+static void yt_load_sponsorblock(void) {
+  yt_sb_count = 0;
+  yt_sb_last_skip_ms = -1;
+  FILE *f = fopen(YOUTUBE_SB_TSV, "r");
+  if (!f) return;
+  char line[128];
+  while (yt_sb_count < YOUTUBE_SB_LIMIT && fgets(line, sizeof(line), f)) {
+    line[strcspn(line, "\r\n")] = 0;
+    char *cur = line;
+    char *s_str = yt_split_tab(&cur);
+    char *e_str = yt_split_tab(&cur);
+    char *cat = yt_split_tab(&cur);
+    if (!s_str || !e_str) continue;
+    long long s_ms = strtoll(s_str, NULL, 10);
+    long long e_ms = strtoll(e_str, NULL, 10);
+    if (s_ms < 0 || e_ms - s_ms < 800) continue;
+    YtSkipSeg *seg = &yt_sb_segs[yt_sb_count++];
+    seg->start_ms = s_ms;
+    seg->end_ms = e_ms;
+    snprintf(seg->category, sizeof(seg->category), "%.23s", cat && cat[0] ? cat : "sponsor");
+  }
+  fclose(f);
+}
+
 static void yt_remember(const YoutubeRow *r) {
   if (!r || !youtube_valid_id(r->id)) return;
   FILE *out = fopen(YT_RECENT_FILE ".tmp", "w");
   if (!out) return;
-  bool ok = fprintf(out, "%s\t%s\t%s\t%s\n", r->id, r->title, r->channel, r->duration) > 0;
+  char flags[4] = "";
+  int fi = 0;
+  if (r->fav) flags[fi++] = 'F';
+  if (r->seen) flags[fi++] = 'V';
+  if (r->sub) flags[fi++] = 'S';
+  flags[fi] = 0;
+  bool ok = fprintf(out, "%s\t%s\t%s\t%s\t-\t%s\t%lld\n",
+                    r->id, r->title, r->channel, r->duration, flags, r->resume_ms) > 0;
   FILE *in = fopen(YT_RECENT_FILE, "r");
   if (in) {
     char line[1024];
@@ -186,19 +250,72 @@ static bool yt_spawn(pid_t *pid, char **args) {
   return !err;
 }
 
+static void yt_reap_aux(void) {
+  bool ok = false;
+  online_finished(&yt_aux_pid, &ok);
+}
+
+static void yt_bg_save_pos(const char *id, long long pos_ms, long long dur_ms) {
+  if (preview_mode || !youtube_valid_id(id) || pos_ms < 0) return;
+  yt_reap_aux();
+  if (yt_aux_pid) return;
+  char pbuf[32], dbuf[32];
+  snprintf(pbuf, sizeof(pbuf), "%lld", pos_ms);
+  snprintf(dbuf, sizeof(dbuf), "%lld", dur_ms > 0 ? dur_ms : 0);
+  char *args[] = {"python3", "youtube_fetch.py", "--save-pos", (char *)id,
+                  "--pos-ms", pbuf, "--dur-ms", dbuf, NULL};
+  yt_spawn(&yt_aux_pid, args);
+}
+
+static void yt_bg_record_history(const YoutubeRow *r) {
+  if (preview_mode || !r || !youtube_valid_id(r->id)) return;
+  yt_reap_aux();
+  if (yt_aux_pid) return;
+  char *args[] = {"python3", "youtube_fetch.py", "--record-history", (char *)r->id,
+                  "--title", (char *)r->title, "--channel", (char *)r->channel,
+                  "--duration", (char *)r->duration, NULL};
+  yt_spawn(&yt_aux_pid, args);
+}
+
+static void yt_bg_fetch_sponsorblock(const char *id) {
+  if (preview_mode || !youtube_valid_id(id)) return;
+  yt_kill(&yt_sb_pid);
+  yt_sb_count = 0;
+  yt_sb_last_skip_ms = -1;
+  snprintf(yt_sb_for_id, sizeof(yt_sb_for_id), "%.11s", id);
+  unlink(YOUTUBE_SB_TSV);
+  char *args[] = {"python3", "youtube_fetch.py", "--sponsorblock", yt_sb_for_id,
+                  "--out", YOUTUBE_SB_TSV, NULL};
+  yt_spawn(&yt_sb_pid, args);
+}
+
+static void yt_toggle_fav_selected(void) {
+  if (youtube_count <= 0 || youtube_selection < 0 || youtube_selection >= youtube_count) return;
+  if (yt_tab == YT_LIBRARY && yt_library == YT_GROUPS) return;
+  YoutubeRow *r = &youtube_rows[youtube_selection];
+  if (!youtube_valid_id(r->id)) return;
+  r->fav = !r->fav;
+  notify(r->fav ? "Adicionado aos favoritos" : "Removido dos favoritos");
+  if (preview_mode) return;
+  yt_kill(&yt_aux_pid);
+  char *args[] = {"python3", "youtube_fetch.py", "--toggle-fav", r->id,
+                  "--title", r->title, "--channel", r->channel,
+                  "--duration", r->duration, "--out", YT_FAVORITES_FILE, NULL};
+  yt_spawn(&yt_aux_pid, args);
+}
+
 static void yt_run(int job, const char *option, const char *value, const char *dest, const char *kind) {
   if (preview_mode) return;
   yt_cancel();
-  char *args[9] = {"python3", "youtube_fetch.py", (char *)option};
-  int n = 3;
-  if (value) args[n++] = (char *)value;
-  args[n++] = "--out";
-  args[n++] = (char *)dest;
-  args[n++] = "--kind";
-  args[n++] = (char *)(kind ? kind : "music");
-  if (job == YT_FEED || job == YT_FIND) yd_event(job == YT_FEED ? "FEED" : "SEARCH", 0, false);
-  if (yt_spawn(&youtube_job_pid, args)) yt_job = job;
-  else yd_event("FAILED", job, false);
+  if (value && value[0]) {
+    char *args[] = {"python3", "youtube_fetch.py", (char *)option, (char *)value,
+                    "--out", (char *)dest, "--kind", (char *)(kind ? kind : "music"), NULL};
+    if (yt_spawn(&youtube_job_pid, args)) yt_job = job;
+  } else {
+    char *args[] = {"python3", "youtube_fetch.py", (char *)option,
+                    "--out", (char *)dest, "--kind", (char *)(kind ? kind : "music"), NULL};
+    if (yt_spawn(&youtube_job_pid, args)) yt_job = job;
+  }
 }
 
 static void yt_edit(void) {
@@ -211,19 +328,59 @@ static void yt_edit(void) {
 static void yt_view(int tab, int section) {
   yt_cancel();
   yt_tab = (tab >= 0 && tab < 3) ? tab : YT_HOME;
-  yt_library = (section >= 0 && section < 4) ? section : YT_RECENT;
+  yt_library = (section >= 0 && section < 6) ? section : YT_RECENT;
   yt_typing = false;
   youtube_load_tsv();
   const char *kind = youtube_music_tab ? "music" : "video";
   if (yt_tab == YT_HOME && !youtube_count)
     yt_run(YT_FEED, "--mode", kind, yt_file(), kind);
   if (yt_tab == YT_SEARCH && !youtube_count && !yt_query[0]) yt_edit();
+  if (yt_tab == YT_LIBRARY && !youtube_count) {
+    if (yt_library == YT_FAVORITES) yt_run(YT_FAV_LIST, "--favorites", NULL, YT_FAVORITES_FILE, kind);
+    else if (yt_library == YT_SUBS) yt_run(YT_SUBS_LIST, "--subs-feed", NULL, YT_SUBS_FILE, kind);
+    else if (yt_library == YT_RECENT) yt_run(YT_HIST_LIST, "--history", NULL, YT_RECENT_FILE, kind);
+  }
 }
 
 static void youtube_open(int return_mode) {
   youtube_return_mode = return_mode;
   mode = YOUTUBE_MODE;
+  if (!preview_mode && !yt_prefs_checked) {
+    yt_prefs_checked = true;
+    if (access("u_preferences.txt", F_OK) != 0 && !yt_aux_pid) {
+      char *args[] = {"python3", "youtube_fetch.py", "--prefs-init", NULL};
+      yt_spawn(&yt_aux_pid, args);
+    }
+  }
   yt_view(YT_HOME, YT_RECENT);
+}
+
+static void youtube_save_position_now(void) {
+  if (!playing_youtube || !player || !youtube_valid_id(youtube_playing_id)) return;
+  long long pos = now_ms();
+  long long dur = duration_ms();
+  if (pos >= 0) yt_bg_save_pos(youtube_playing_id, pos, dur);
+}
+
+static void youtube_playback_tick(uint32_t frame) {
+  if (!active || !playing_youtube || !player) return;
+  if (!paused && yt_sb_count > 0 && !strcmp(yt_sb_for_id, youtube_playing_id)) {
+    long long pos = now_ms();
+    if (pos >= 0 && llabs(pos - yt_sb_last_skip_ms) > 1500) {
+      for (int i = 0; i < yt_sb_count; i++) {
+        if (pos >= yt_sb_segs[i].start_ms && pos < yt_sb_segs[i].end_ms - 500) {
+          libvlc_media_player_set_time(player, yt_sb_segs[i].end_ms);
+          yt_sb_last_skip_ms = yt_sb_segs[i].end_ms;
+          notify("SponsorBlock: trecho pulado");
+          break;
+        }
+      }
+    }
+  }
+  if (resume_pending_ms < 0 && (int32_t)(frame - yt_pos_next_save) >= 0) {
+    youtube_save_position_now();
+    yt_pos_next_save = frame + 10000;
+  }
 }
 
 static void yt_play(const YoutubeRow *rows, int count, int idx, bool music) {
@@ -238,16 +395,16 @@ static void yt_play(const YoutubeRow *rows, int count, int idx, bool music) {
     mode = music ? 4 : 1;
     return;
   }
-
+  if (!engine || !player) {
+    notify("Motor de mídia indisponível");
+    return;
+  }
   memcpy(yt_pending, rows, (size_t)count * sizeof(*rows));
   yt_pending_count = count;
   yt_pending_idx = idx;
   youtube_pending_is_music = music;
-  yt_load_started = SDL_GetTicks();
-  yd_event(music ? "MUSIC" : "VIDEO", 0, true);
-  char request[32];
-  snprintf(request, sizeof(request), "--resolve=%.11s", r->id);
-  yt_run(YT_PLAY, request, NULL, YOUTUBE_STREAM_TXT, music ? "music" : "video");
+  yt_run(YT_PLAY, "--resolve", r->id, YOUTUBE_STREAM_TXT, music ? "music" : "video");
+  notify(music ? "Preparando música..." : "Preparando vídeo...");
 }
 
 static void youtube_step(int delta) {
@@ -263,15 +420,10 @@ static bool youtube_start_resolved_stream(void) {
   if (!f) return false;
   char url[160] = "";
   if (!fgets(url, sizeof(url), f)) url[0] = 0;
-  char duration[32] = "";
-  if (!fgets(duration, sizeof(duration), f)) duration[0] = 0;
-  char second[160] = "";
-  if (fgets(second, sizeof(second), f)) second[strcspn(second, "\r\n")] = 0;
   fclose(f);
   unlink(YOUTUBE_STREAM_TXT);
-  if (second[0] && (youtube_pending_is_music || !youtube_valid_relay_url(second))) return false;
   url[strcspn(url, "\r\n")] = 0;
-  if (!youtube_valid_relay_url(url)) return false;
+  if (!youtube_valid_relay_url(url) || !engine || !player) return false;
   if (yt_pending_count <= 0 || yt_pending_count > YOUTUBE_LIMIT ||
       yt_pending_idx < 0 || yt_pending_idx >= yt_pending_count)
     return false;
@@ -279,11 +431,24 @@ static bool youtube_start_resolved_stream(void) {
   if (!youtube_valid_id(r->id)) return false;
   int previous = mode;
 
+  libvlc_media_t *media = libvlc_media_new_location(engine, url);
+  if (!media) return false;
+
+  if (playing_youtube) youtube_save_position_now();
   radio_cancel_retries();
   stop_media();
+  yt_stop_relay();
   clear_queue();
   sfx_release_device();
-  if (!yd_start_pair(url, second, youtube_pending_is_music, 0, atoll(duration))) {
+  if (p_libvlc_media_add_option) {
+    if (youtube_pending_is_music) p_libvlc_media_add_option(media, ":no-video");
+    p_libvlc_media_add_option(media, ":network-caching=1500");
+    p_libvlc_media_add_option(media, ":http-reconnect");
+  }
+  libvlc_media_player_set_media(player, media);
+  libvlc_media_release(media);
+  if (libvlc_media_player_play(player) < 0) {
+    notify(tr("Falha ao reproduzir do YouTube"));
     mode = YOUTUBE_MODE;
     return false;
   }
@@ -302,6 +467,15 @@ static bool youtube_start_resolved_stream(void) {
   load_cover("");
   meta_pending = false;
   resume_pending_ms = -1;
+  if (r->resume_ms >= 5000) {
+    resume_pending_ms = r->resume_ms;
+    resume_deadline = SDL_GetTicks() + 15000;
+    char wt[24], rmsg[64];
+    time_string(r->resume_ms, wt, sizeof(wt));
+    snprintf(rmsg, sizeof(rmsg), "Continuando de %s", wt);
+    notify(rmsg);
+  }
+  yt_pos_next_save = SDL_GetTicks() + 10000;
   paused = false;
   active = true;
   playing_audio = youtube_pending_is_music;
@@ -322,10 +496,15 @@ static bool youtube_start_resolved_stream(void) {
   queue_selected = yt_queue_idx;
   memcpy(yt_queue, yt_pending, (size_t)yt_queue_count * sizeof(YoutubeRow));
   yt_remember(r);
+  yt_bg_record_history(r);
+  yt_bg_fetch_sponsorblock(r->id);
   audio_panel = 0;
   music_control_focus = -1;
   if (previous != YOUTUBE_MODE) mode = previous;
   yt_play_art_id[0] = 0;
+  if (yt_art && !strcmp(yt_art_id, r->id) && image_at(YOUTUBE_ART_JPG)) {
+    snprintf(yt_play_art_id, sizeof(yt_play_art_id), "%.11s", r->id);
+  }
   return true;
 }
 
@@ -351,42 +530,15 @@ static void yt_clear_library(void) {
   yt_view(YT_LIBRARY, YT_RECENT);
 }
 
-static void yt_update_cards(void) {
-  bool ok=false;
-  if (online_finished(&youtube_thumb_pid,&ok)) {
-    for (int i=0;i<6;i++) {
-      YtCard *a=&yt_cards[i];
-      if (!a->id[0] || a->texture) continue;
-      char file[64];
-      snprintf(file,sizeof(file),".youtube-card-%.11s.jpg",a->id);
-      yt_picture(&a->texture,&a->src,file);
-      unlink(file);
-    }
-  }
-  if (youtube_thumb_pid || preview_mode || mode!=YOUTUBE_MODE || yt_typing ||
-      yt_job==YT_LOGIN || yt_job==YT_PLAY || (int32_t)(SDL_GetTicks()-yt_thumb_due)<0) return;
-  char ids[96]="";
-  int first=youtube_selection/3*3;
-  for (int i=0;i<6 && first+i<youtube_count;i++) {
-    const char *id=youtube_rows[first+i].id;
-    YtCard *a=&yt_cards[i];
-    if (!youtube_valid_id(id) || !strcmp(a->id,id)) continue;
-    if (a->texture) SDL_DestroyTexture(a->texture);
-    a->texture=NULL;
-    snprintf(a->id,sizeof(a->id),"%.11s",id);
-    if (ids[0]) strcat(ids,",");
-    strcat(ids,a->id);
-  }
-  if (ids[0]) {
-    char *args[]={"python3","youtube_fetch.py","--cards",ids,NULL};
-    yt_spawn(&youtube_thumb_pid,args);
-  }
-}
-
-
 static void youtube_poll(void) {
   bool ok = false;
   online_finished(&yt_relay, &ok);
+  yt_reap_aux();
+  if (online_finished(&yt_sb_pid, &ok)) {
+    if (ok && active && playing_youtube && !strcmp(youtube_playing_id, yt_sb_for_id)) {
+      yt_load_sponsorblock();
+    }
+  }
   if (yt_job == YT_PLAY && access(YOUTUBE_STREAM_TXT, R_OK) == 0) {
     if (youtube_start_resolved_stream()) {
       yt_stop_relay();
@@ -425,10 +577,9 @@ static void youtube_poll(void) {
         yt_close_qr();
         yt_run(YT_LOGIN, "--account", "login", yt_file(), youtube_music_tab ? "music" : "video");
       } else if (code) {
-        yd_event("FAILED", code, false);
         if (code == 3) notify("Configure youtube-server.txt para conectar a conta");
-        else if (code == 2) notify("Reinstale o pacote completo do K Player");
-        else if (job == YT_PLAY) notify("YouTube falhou. Veja o diagnóstico via Wi-Fi");
+        else if (code == 2) notify("Instale yt-dlp/qjs no pacote para tocar este stream");
+        else if (job == YT_PLAY) notify("Vídeo indisponível ou conexão interrompida");
         else notify("Falha no YouTube. Verifique o Wi-Fi");
       } else if (job == YT_LOGIN) {
         yt_run(YT_ACCOUNT, "--account", "library", ".youtube-liked.tsv", youtube_music_tab ? "music" : "video");
@@ -439,15 +590,33 @@ static void youtube_poll(void) {
       }
     }
   }
-  yt_update_cards();
+  if (online_finished(&youtube_thumb_pid, &ok)) {
+    snprintf(yt_art_id, sizeof(yt_art_id), "%.11s", yt_thumb_target);
+    if (yt_art) SDL_DestroyTexture(yt_art);
+    yt_art = NULL;
+    if (ok) {
+      yt_picture(&yt_art, &yt_art_src, YOUTUBE_ART_JPG);
+      if (active && playing_youtube && !strcmp(youtube_playing_id, yt_art_id) &&
+          image_at(YOUTUBE_ART_JPG)) {
+        snprintf(yt_play_art_id, sizeof(yt_play_art_id), "%.11s", yt_art_id);
+      }
+    }
+  }
   if (online_finished(&youtube_play_thumb_pid, &ok)) {
-    if (!ok) snprintf(yt_play_art_id, sizeof(yt_play_art_id), "%.11s", yt_play_thumb_target);
     if (ok && active && playing_youtube && !strcmp(youtube_playing_id, yt_play_thumb_target)) {
       if (image_at(YOUTUBE_PLAY_ART_JPG))
         snprintf(yt_play_art_id, sizeof(yt_play_art_id), "%.11s", yt_play_thumb_target);
     }
   }
   if (preview_mode || yt_typing || yt_job == YT_LOGIN) return;
+  if (!youtube_thumb_pid && mode == YOUTUBE_MODE && youtube_count > 0 && youtube_selection < youtube_count) {
+    const char *id = youtube_rows[youtube_selection].id;
+    if (youtube_valid_id(id) && strcmp(id, yt_art_id) && (int32_t)(SDL_GetTicks() - yt_thumb_due) >= 0) {
+      snprintf(yt_thumb_target, sizeof(yt_thumb_target), "%.11s", id);
+      char *args[] = {"python3", "youtube_fetch.py", "--thumb", yt_thumb_target, "--out", YOUTUBE_ART_JPG, NULL};
+      yt_spawn(&youtube_thumb_pid, args);
+    }
+  }
   if (!youtube_play_thumb_pid && active && playing_youtube &&
       youtube_valid_id(youtube_playing_id) && strcmp(youtube_playing_id, yt_play_art_id)) {
     snprintf(yt_play_thumb_target, sizeof(yt_play_thumb_target), "%.11s", youtube_playing_id);
@@ -461,10 +630,14 @@ static void youtube_shutdown(void) {
   yt_stop_relay();
   yt_kill(&youtube_thumb_pid);
   yt_kill(&youtube_play_thumb_pid);
+  yt_kill(&yt_sb_pid);
+  yt_kill(&yt_aux_pid);
   yt_close_qr();
-  for (int i=0;i<6;i++) if (yt_cards[i].texture) SDL_DestroyTexture(yt_cards[i].texture);
+  if (yt_art) SDL_DestroyTexture(yt_art);
+  yt_art = NULL;
   unlink(YOUTUBE_ART_JPG);
   unlink(YOUTUBE_PLAY_ART_JPG);
+  unlink(YOUTUBE_SB_TSV);
 }
 
 static void yt_start_search(void) {
@@ -499,173 +672,123 @@ static void yt_keyboard(SDL_Keycode k) {
   }
 }
 
-static void youtube_key(SDL_Keycode k, bool repeat);
-/* Focus travels from the cards up through actions, search, mode and navigation. */
-static void yt_activate_bar(void) {
-  int row = yt_bar, col = yt_button;
-  yt_bar = 0;
-  const char *kind = youtube_music_tab ? "music" : "video";
-  if (row == 4) {
-    if (col < 3) yt_view(col, YT_RECENT);
-    else {
-      yt_view(YT_LIBRARY, YT_RECENT);
-      yt_run(YT_ACCOUNT,"--account","library",".youtube-liked.tsv",kind);
-    }
-  } else if (row == 3) {
-    if (youtube_music_tab != (col == 0)) youtube_key(SDLK_SPACE,false);
-  } else if (row == 2) {
-    yt_cancel();
-    yt_tab = YT_SEARCH;
-    yt_edit();
-  } else if (yt_tab == YT_LIBRARY && yt_library == YT_GROUPS) {
-    youtube_key(SDLK_m,false);
-  } else if (youtube_count) {
-    yt_play_all = true;
-    yt_mix = col != 0;
-    youtube_selection = yt_mix ? rand() % youtube_count : 0;
-    yt_play(youtube_rows,youtube_count,youtube_selection,youtube_music_tab);
-  }
-}
-
 static void youtube_key(SDL_Keycode k, bool repeat) {
   bool dir = k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN;
   if (repeat && !dir) return;
   if (yt_typing) { yt_keyboard(k); return; }
   if (k == SDLK_BACKSPACE) {
     if (yt_job != YT_IDLE) yt_cancel();
-    else if (yt_bar) yt_bar = 0;
-    else if (yt_tab == YT_LIBRARY && yt_library == YT_CONTENT) yt_view(YT_LIBRARY,YT_GROUPS);
+    else if (yt_tab == YT_LIBRARY && yt_library == YT_CONTENT) yt_view(YT_LIBRARY, YT_GROUPS);
     else mode = youtube_return_mode;
     return;
   }
   if (yt_job == YT_LOGIN || yt_job == YT_PLAY) return;
   const char *kind = youtube_music_tab ? "music" : "video";
-  if (k == SDLK_q || k == SDLK_e) {
-    yt_view((yt_tab + (k == SDLK_q ? 2 : 1)) % 3,YT_RECENT);
-  } else if (k == SDLK_UP || k == SDLK_DOWN) {
-    if (yt_bar || (k == SDLK_UP && youtube_selection < 3)) {
-      yt_bar += k == SDLK_UP ? 1 : -1;
-      if (yt_bar > 4) yt_bar = 4;
-      yt_button = yt_bar == 4 ? yt_tab : yt_bar == 3 && !youtube_music_tab ? 1 : 0;
-    } else if (youtube_count) {
-      int next = youtube_selection + (k == SDLK_UP ? -3 : 3);
-      if (next >= youtube_count) next = youtube_count-1;
-      youtube_selection = next;
-    }
-  } else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
-    int step = k == SDLK_LEFT ? -1 : 1;
-    if (yt_bar) {
-      int count = yt_bar == 4 ? 4 : yt_bar == 2 ? 1 : 2;
-      yt_button = (yt_button+step+count)%count;
-    } else if (youtube_count) {
-      youtube_selection = (youtube_selection+step+youtube_count)%youtube_count;
-    } else if (!repeat) yt_view((yt_tab+3+step)%3,YT_RECENT);
-  } else if (k == SDLK_RETURN && yt_bar) {
-    yt_activate_bar();
+  if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+    if (!repeat) yt_view((yt_tab + (k == SDLK_LEFT ? 2 : 1)) % 3, YT_RECENT);
+  } else if ((k == SDLK_UP || k == SDLK_DOWN) && youtube_count) {
+    youtube_selection = (youtube_selection + youtube_count + (k == SDLK_UP ? -1 : 1)) % youtube_count;
+    yt_thumb_due = SDL_GetTicks() + 180;
   } else if (k == SDLK_SPACE) {
     youtube_music_tab = !youtube_music_tab;
     kind = youtube_music_tab ? "music" : "video";
     if (yt_tab != YT_LIBRARY) {
       yt_cancel();
       youtube_load_tsv();
-      if (yt_tab == YT_SEARCH && yt_query[0]) yt_run(YT_FIND,"--search",yt_query,yt_file(),kind);
-      else if (!youtube_count) yt_view(yt_tab,YT_RECENT);
+      if (yt_tab == YT_SEARCH && yt_query[0]) yt_run(YT_FIND, "--search", yt_query, yt_file(), kind);
+      else if (!youtube_count) yt_view(yt_tab, YT_RECENT);
     }
   } else if (k == SDLK_m) {
-    yt_bar = 0;
-    if (yt_tab != YT_LIBRARY) { yt_cancel(); yt_tab = YT_SEARCH; yt_edit(); }
-    else if (yt_library == YT_RECENT) yt_run(YT_ACCOUNT,"--account","library",".youtube-liked.tsv",kind);
-    else yt_view(YT_LIBRARY,yt_library == YT_LIKED ? YT_GROUPS : YT_RECENT);
+    if (yt_tab == YT_HOME || yt_tab == YT_SEARCH) {
+      yt_cancel();
+      yt_tab = YT_SEARCH;
+      yt_edit();
+    } else if (yt_library == YT_RECENT) {
+      yt_view(YT_LIBRARY, YT_FAVORITES);
+    } else if (yt_library == YT_FAVORITES) {
+      yt_view(YT_LIBRARY, YT_SUBS);
+    } else if (yt_library == YT_SUBS) {
+      yt_run(YT_ACCOUNT, "--account", "library", ".youtube-liked.tsv", kind);
+    } else if (yt_library == YT_LIKED) {
+      yt_view(YT_LIBRARY, YT_GROUPS);
+    } else {
+      yt_view(YT_LIBRARY, YT_RECENT);
+    }
+  } else if (k == SDLK_f) {
+    yt_toggle_fav_selected();
   } else if (k == SDLK_TAB) {
-    if (yt_tab == YT_LIBRARY && yt_library != YT_RECENT)
-      yt_run(YT_LOGOUT,"--account","logout",yt_file(),kind);
-    else if (yt_tab == YT_HOME)
-      yt_run(YT_FEED,"--mode",kind,yt_file(),kind);
-    else if (youtube_count) { yt_bar=1; yt_button=0; yt_activate_bar(); }
+    if (yt_tab == YT_LIBRARY && (yt_library == YT_LIKED || yt_library == YT_GROUPS || yt_library == YT_CONTENT)) {
+      yt_run(YT_LOGOUT, "--account", "logout", yt_file(), kind);
+    } else if (yt_tab == YT_HOME) {
+      yt_run(YT_FEED, "--mode", kind, yt_file(), kind);
+    } else if (yt_tab == YT_LIBRARY && yt_library == YT_SUBS) {
+      yt_run(YT_SUBS_LIST, "--subs-feed", NULL, YT_SUBS_FILE, kind);
+    } else if (yt_tab == YT_LIBRARY && yt_library == YT_FAVORITES) {
+      yt_run(YT_FAV_LIST, "--favorites", NULL, YT_FAVORITES_FILE, kind);
+    } else if (yt_tab == YT_LIBRARY && yt_library == YT_RECENT) {
+      yt_run(YT_HIST_LIST, "--history", NULL, YT_RECENT_FILE, kind);
+    } else if (youtube_count > 0) {
+      yt_play(youtube_rows, youtube_count, 0, youtube_music_tab);
+    }
   } else if (k == SDLK_RETURN && youtube_count) {
     if (yt_tab == YT_LIBRARY && yt_library == YT_GROUPS)
-      yt_run(YT_GROUP,"--group",youtube_rows[youtube_selection].id,".youtube-playlist.tsv",kind);
-    else {
-      yt_play_all = yt_mix = false;
-      yt_play(youtube_rows,youtube_count,youtube_selection,youtube_music_tab);
-    }
-  } else if (k == SDLK_RETURN && yt_tab == YT_SEARCH) yt_edit();
-  if (dir) yt_thumb_due = SDL_GetTicks()+160;
-}
-
-static void youtube_mouse_down(int x, int y) {
-  if (yt_job == YT_LOGIN || yt_job == YT_PLAY) return;
-  if (yt_typing) {
-    if (y >= 155 && y < 430 && x >= 20 && x < 620) {
-      yt_row = (y-155)/55;
-      yt_col = (x-20)/(yt_row ? 60 : 200);
-      yt_keyboard(SDLK_RETURN);
-    }
-    return;
+      yt_run(YT_GROUP, "--group", youtube_rows[youtube_selection].id, ".youtube-playlist.tsv", kind);
+    else
+      yt_play(youtube_rows, youtube_count, youtube_selection, youtube_music_tab);
+  } else if (k == SDLK_RETURN && yt_tab == YT_SEARCH) {
+    yt_edit();
+  } else if ((k == SDLK_q || k == SDLK_e) && playing_youtube && active) {
+    youtube_step(k == SDLK_q ? -1 : 1);
+  } else if (k == SDLK_e && !playing_youtube) {
+    yt_toggle_fav_selected();
   }
-  if (x < 10 || x >= 630 || y < 44) return;
-  if (y < 82) {
-    if (x > 400 && x < 481) return;
-    yt_bar=4;
-    yt_button=x<160?0:x<310?1:x<482?2:3;
-  } else if (y < 125 && x < 240) { yt_bar=3; yt_button=x<124?0:1; }
-  else if (y >= 128 && y < 166) { yt_bar=2; yt_button=0; }
-  else if (y >= 171 && y < 211 && x >= 452) { yt_bar=1; yt_button=x>586; }
-  else if (y >= 220 && y < 447) {
-    int idx = youtube_selection/3*3 + (x-10)/209 + (y>=406 ? 3 : 0);
-    if (idx >= youtube_count) return;
-    yt_bar = 0;
-    youtube_selection=idx;
-  } else return;
-  youtube_key(SDLK_RETURN,false);
 }
 
-static SDL_Color yt_green, yt_ink, yt_panel, yt_white, yt_grey;
-static void yt_chip(int x,int y,int w,const char *name,bool on,int row,int col) {
-  rounded(x,y,w,32,8,on ? yt_green : yt_panel);
-  if (yt_bar==row && yt_button==col) rounded_outline(x-2,y-2,w+4,36,10,yt_white);
-  centered(name,x,y+8,w,14,on ? yt_ink : yt_white);
+static void youtube_mouse_down(int mx, int my) {
+  if (yt_typing || yt_job == YT_LOGIN || yt_job == YT_PLAY) return;
+  if (my >= 50 && my <= 82 && mx >= 16 && mx < 624) {
+    if (mx >= 400) youtube_key(SDLK_SPACE, false);
+    else yt_view((mx - 16) / 128, YT_RECENT);
+  } else if (mx >= 16 && mx <= 388 && my >= 90 && my <= 122) {
+    youtube_key(SDLK_m, false);
+  } else if (mx >= 16 && mx <= 388 && my >= 126 && my < 438) {
+    int visible = 6;
+    int first = youtube_selection >= visible ? youtube_selection - (visible - 1) : 0;
+    int idx = first + (my - 126) / 51;
+    if (idx >= 0 && idx < youtube_count) {
+      if (idx == youtube_selection) youtube_key(SDLK_RETURN, false);
+      else {
+        youtube_selection = idx;
+        yt_thumb_due = SDL_GetTicks() + 180;
+      }
+    }
+  } else if (mx >= 560 && mx <= 616 && my >= 230 && my <= 254 && youtube_count > 0) {
+    yt_toggle_fav_selected();
+  } else if (mx >= 408 && mx <= 616 && my >= 348 && my <= 386) {
+    youtube_key(SDLK_RETURN, false);
+  } else if (active && playing_youtube && mx >= 408 && mx <= 616 && my >= 390 && my <= 434) {
+    mode = playing_youtube_video ? 1 : 4;
+  }
 }
 
 static void draw_youtube(void) {
-  rect(0,0,640,480,bg);
-  yt_green = accent;
-  yt_ink = accent_fg;
-  yt_panel = elevated;
-  yt_white = textc;
-  yt_grey = muted;
-  draw_header("YouTube");
-  if (yt_job == YT_PLAY) {
-    const YoutubeRow *r = &yt_pending[yt_pending_idx];
-    uint32_t elapsed = SDL_GetTicks() - yt_load_started;
-    char status[72];
-    snprintf(status, sizeof(status), "Abrindo %s no YouTube   %us",
-             youtube_pending_is_music ? "música" : "vídeo", (unsigned)(elapsed / 1000));
-    rounded(160,80,320,180,14,panel);
-    transport_icon(320,170,KP_PLAY,accent);
-    for (int i = 0; i < 6; i++) {
-      YtCard *art = &yt_cards[i];
-      if (art->texture && !strcmp(art->id, r->id)) {
-        SDL_Rect crop = art->src;
-        if (crop.h*16 > crop.w*9) { crop.h = crop.w*9/16; crop.y = (art->src.h-crop.h)/2; }
-        rounded_image(art->texture,crop,(SDL_Rect){160,80,320,180},14);
-        break;
-      }
-    }
-    label(r->title,60,282,21,textc,520);
-    label(r->channel,60,314,16,muted,520);
-    rounded(60,354,520,6,3,elevated);
-    rounded(60+abs((int)((elapsed/3)%880)-440),354,80,6,3,accent);
-    centered(status,10,380,620,16,textc);
-    centered(ab_hint("A Cancelar"),10,426,620,14,muted);
-    return;
+  backdrop();
+  draw_header(youtube_music_tab ? "YouTube Music" : "YouTube");
+  const char *tabs[] = {"Início", "Buscar", "Biblioteca"};
+  for (int i = 0; i < 3; i++) {
+    rounded(16 + i * 128, 52, 120, 28, 8, i == yt_tab ? accent : elevated);
+    centered(tabs[i], 16 + i * 128, 58, 120, 13, i == yt_tab ? accent_fg : muted);
   }
+  rounded(400, 52, 224, 28, 8, elevated);
+  rounded(youtube_music_tab ? 400 : 512, 52, 112, 28, 8, (SDL_Color){192, 25, 42, 255});
+  centered("Música", 400, 58, 112, 12, youtube_music_tab ? textc : muted);
+  centered("Vídeo", 512, 58, 112, 12, youtube_music_tab ? muted : textc);
   if (yt_typing) {
     panel_card(20, 94, 600, 46, 10);
     size_t len = strlen(yt_query);
     label(len ? yt_query + (len > 45 ? len - 45 : 0) : "Digite música, artista ou vídeo",
           34, 106, 17, len ? textc : muted, 568);
-    const char *buttons[] = {"Buscar", "Limpar", "Cancelar"};
+    const char *buttons[] = {"Buscar", "Limpar", "Voltar"};
     for (int r = 0; r < 5; r++) for (int c = 0; c < (r ? 10 : 3); c++) {
       int w = r ? 60 : 200, x = 20 + c * w, y = 155 + r * 55;
       bool focus = yt_row == r && yt_col == c;
@@ -684,93 +807,126 @@ static void draw_youtube(void) {
     centered(ab_hint("A Cancelar"), 20, 430, 600, 13, muted);
     return;
   }
-  const char *sections[]={"Recentes","Músicas curtidas","Playlists e canais","Faixas"};
-  bool groups=yt_tab==YT_LIBRARY && yt_library==YT_GROUPS;
-  rect(0,39,640,43,yt_panel);
-  yt_chip(10,44,144,"Início",yt_tab==YT_HOME,4,0);
-  yt_chip(160,44,144,"Buscar",yt_tab==YT_SEARCH,4,1);
-  yt_chip(310,44,164,"Biblioteca",yt_tab==YT_LIBRARY,4,2);
-  yt_chip(482,44,148,"    Entrar com QR",true,4,3);
-  for (int i=0;i<4;i++) {
-    int x=493+i%2*8, y=53+i/2*8;
-    if (i==3) { rect(x,y,3,3,yt_ink); rect(x+3,y+3,3,3,yt_ink); }
-    else rounded_outline(x,y,6,6,1,yt_ink);
-  }
-  yt_chip(10,89,112,"   Músicas",youtube_music_tab,3,0);
-  yt_chip(126,89,108,"    Vídeos",!youtube_music_tab,3,1);
-  SDL_Color note=youtube_music_tab ? yt_ink : yt_grey;
-  fill_circle(28,110,3,note); rect(30,99,2,12,note); rect(30,99,6,2,note);
-  rounded_outline(140,100,14,10,2,youtube_music_tab ? yt_grey : yt_ink);
-  if (active && playing_youtube) {
-    transport_icon(266,105,paused?KP_PAUSE:KP_PLAY,yt_green);
-    label(title,283,97,13,yt_white,340);
-  }
-  rounded(10,129,513,36,9,yt_panel);
-  if (yt_bar==2) rounded_outline(10,129,513,36,9,yt_green);
-  label(yt_query[0] ? yt_query : "Buscar música, artista ou vídeo...",24,139,14,
-        yt_query[0] ? yt_white : yt_grey,482);
-  yt_chip(530,131,100,"   Buscar",true,2,0);
-  ring(548,145,6,4,yt_ink);
-  color(yt_ink); SDL_RenderDrawLine(renderer,552,149,557,154);
-  const char *heading = yt_tab==YT_LIBRARY ? sections[yt_library] :
-                        yt_tab==YT_SEARCH ? "Resultados da busca" :
-                        youtube_music_tab ? "Músicas em destaque" : "Vídeos em destaque";
-  label(heading,11,173,20,yt_white,425);
-  const char *sub = yt_job!=YT_IDLE ? "Carregando YouTube..." :
-                    yt_tab==YT_LIBRARY && yt_library!=YT_RECENT ? "START para sair da conta" :
-                    youtube_music_tab ? "Abre no player de música do K Player" :
-                    "Abre no player de vídeo do K Player";
-  label(sub,12,197,12,yt_job ? yt_green : yt_grey,428);
-  yt_chip(452,176,128,groups?"Recentes":"   Tocar tudo",false,1,0);
-  if (!groups) triangle(465,185,12,yt_green);
-  yt_chip(588,176,42,"",false,1,1);
-  color(yt_green);
-  for (int d=-1;d<=1;d+=2) {
-    int y=192+5*d;
-    SDL_RenderDrawLine(renderer,600,192-5*d,614,y);
-    SDL_RenderDrawLine(renderer,614,y,618,y);
-    SDL_RenderDrawLine(renderer,615,y-3,618,y);
-    SDL_RenderDrawLine(renderer,615,y+3,618,y);
-  }
-  int first=youtube_selection/3*3;
-  if (!youtube_count) {
-    centered(yt_job ? "Carregando..." : yt_tab==YT_LIBRARY ? "Sua biblioteca está vazia" :
-             "Nenhum resultado",10,285,620,18,yt_white);
-    centered(yt_tab==YT_LIBRARY ? "Y para entrar na conta" : "Y para pesquisar",10,315,620,14,yt_grey);
-  }
-  for (int slot=0;slot<6 && first+slot<youtube_count;slot++) {
-    int idx=first+slot,x=10+(slot%3)*209,y=220+(slot/3)*186;
-    YoutubeRow *r=&youtube_rows[idx];
-    bool focus=!yt_bar && idx==youtube_selection;
-    rounded(x,y,201,178,11,yt_panel);
-    if (focus) {
-      rounded_outline(x,y,201,178,11,yt_green);
-      rounded_outline(x+1,y+1,199,176,10,yt_green);
+  const char *sections[] = {"Recentes", "Favoritos", "Inscrições", "Curtidas", "Playlists e canais", "Faixas"};
+  int sec_idx = (yt_library >= 0 && yt_library < 6) ? yt_library : 0;
+  bool group = yt_tab == YT_LIBRARY && yt_library == YT_GROUPS;
+  bool youtube_loading = yt_job != YT_IDLE;
+  bool youtube_resolving = yt_job == YT_PLAY;
+
+  /* Left column: search bar / section header + track list */
+  int lx = 16, lw = 372, px = 400, pw = 224;
+  panel_card(lx, 90, lw, 30, 8);
+  const char *bar_text = yt_tab == YT_LIBRARY
+      ? sections[sec_idx]
+      : (yt_query[0] ? yt_query
+                     : (youtube_music_tab ? "Buscar música ou artista (Y)" : "Buscar vídeo ou canal (Y)"));
+  label(bar_text, lx + 12, 97, 12, (yt_tab == YT_LIBRARY || yt_query[0]) ? textc : muted, lw - 24);
+
+  panel_card(lx, 126, lw, 316, 12);
+  panel_card(px, 90, pw, 352, 12);
+
+  if (youtube_count == 0) {
+    centered(youtube_loading ? (yt_job == YT_FIND ? "Buscando no YouTube..." : tr("Carregando..."))
+                             : tr("Nenhum item disponível"),
+             lx + 16, 254, lw - 32, 14, muted);
+    centered(yt_tab == YT_LIBRARY
+                 ? (yt_library == YT_FAVORITES ? "R1 em qualquer faixa para favoritar"
+                                               : yt_library == YT_SUBS ? "Adicione canais em yt_subs.json"
+                                               : "Y para alternar seção ou conectar")
+                 : "Y para buscar por nome",
+             lx + 16, 280, lw - 32, 11, dim);
+  } else {
+    int visible = 6;
+    int first = youtube_selection >= visible ? youtube_selection - (visible - 1) : 0;
+    for (int i = first; i < youtube_count && i < first + visible; i++) {
+      const YoutubeRow *row = &youtube_rows[i];
+      int ry = 132 + (i - first) * 51;
+      bool foc = (i == youtube_selection);
+      bool is_cur = active && playing_youtube && !strcmp(youtube_playing_id, row->id);
+      bool has_dur = row->duration[0] != 0;
+      int tw = has_dur ? lw - 92 : lw - 48;
+      card(lx + 8, ry, lw - 16, 46, 8, foc, panel);
+      if (is_cur) rounded(lx + 8, ry + 8, 4, 30, 2, accent);
+      label(row->title, lx + 20, ry + 6, 13, foc ? accent : textc, tw);
+      char sub_line[168];
+      if (row->resume_ms >= 5000) {
+        char rt[16];
+        time_string(row->resume_ms, rt, sizeof(rt));
+        snprintf(sub_line, sizeof(sub_line), "%s%s%s • %s",
+                 row->fav ? "★ " : "", row->seen ? "✓ " : "", row->channel, rt);
+      } else {
+        snprintf(sub_line, sizeof(sub_line), "%s%s%s",
+                 row->fav ? "★ " : "", row->seen ? "✓ " : "", row->channel);
+      }
+      label(sub_line, lx + 20, ry + 26, 11, is_cur ? accent : (row->fav ? accent : muted), lw - 44);
+      if (has_dur) {
+        label(row->duration, lx + lw - 62, ry + 7, 11, foc ? accent : muted, 46);
+      }
     }
-    SDL_Rect target={x+8,y+8,185,103};
-    YtCard *a=&yt_cards[slot];
-    if (a->texture && !strcmp(a->id,r->id)) {
-      SDL_Rect crop=a->src;
-      if (crop.h*16>crop.w*9) { crop.h=crop.w*9/16; crop.y=(a->src.h-crop.h)/2; }
-      rounded_image(a->texture,crop,target,8);
+  }
+
+  /* Right preview / active miniplayer panel */
+  if (youtube_count > 0 && youtube_selection < youtube_count) {
+    const YoutubeRow *cur = &youtube_rows[youtube_selection];
+    rounded(px + 12, 102, pw - 24, 120, 10, (SDL_Color){24, 12, 14, 255});
+    if (yt_art && !strcmp(yt_art_id, cur->id)) {
+      rounded_image(yt_art, yt_art_src, (SDL_Rect){px + 12, 102, pw - 24, 120}, 10);
+    } else if (active && playing_youtube && !strcmp(youtube_playing_id, cur->id) && cover_texture) {
+      rounded_image(cover_texture, (SDL_Rect){0, 0, cover_w, cover_h},
+                    (SDL_Rect){px + 12, 102, pw - 24, 120}, 10);
     } else {
-      rounded(x+8,y+8,185,103,8,(SDL_Color){32,39,49,255});
-      transport_icon(x+100,y+59,KP_PLAY,yt_green);
+      rounded(px + 82, 138, 60, 44, 10, (SDL_Color){230, 33, 23, 255});
+      transport_icon(px + 112, 160, KP_PLAY, (SDL_Color){255, 255, 255, 255});
     }
-    if (r->duration[0]) {
-      rounded(x+128,y+86,60,20,5,(SDL_Color){5,7,9,220});
-      centered(r->duration,x+128,y+89,60,12,yt_white);
+    rounded(px + 12, 232, 76, 20, 6, alpha(accent, 34));
+    centered(youtube_music_tab ? "YT MUSIC" : "YOUTUBE", px + 12, 236, 76, 9, accent);
+    if (cur->duration[0]) {
+      rounded(px + 94, 232, 48, 20, 6, elevated);
+      centered(cur->duration, px + 94, 236, 48, 9, muted);
     }
-    wrapped(r->title,x+10,y+115,154,14,17,2,yt_white);
-    label(r->channel,x+10,y+153,12,yt_grey,178);
-    rounded(x+165,y+117,27,26,6,(SDL_Color){30,42,45,255});
-    transport_icon(x+178,y+130,active && playing_youtube && !paused &&
-                   !strcmp(r->id,youtube_playing_id) ? KP_PAUSE : KP_PLAY,yt_green);
+    rounded(px + pw - 62, 232, 50, 20, 6, cur->fav ? accent : elevated);
+    centered(cur->fav ? "★ Fav" : "☆ Fav", px + pw - 62, 236, 50, 9, cur->fav ? accent_fg : muted);
+    wrapped(cur->title, px + 12, 260, pw - 24, 13, 17, 3, textc);
+    label(cur->channel, px + 12, 316, 11, muted, pw - 24);
   }
-  rect(0,445,640,35,bg);
-  const FooterHint hints[]={{"DIR","Navegar"},{"B","Abrir"},{"X","Modo"},
-      {"Y",yt_tab == YT_LIBRARY ? (yt_library==YT_RECENT?"Conta":yt_library==YT_LIKED?"Playlists":"Recentes"):"Buscar"},
-      {"L/R","Abas"}};
-  footer_hints(hints,5);
+
+  bool is_playing_here = active && playing_youtube && !paused && youtube_count > 0 &&
+                         !strcmp(youtube_playing_id, youtube_rows[youtube_selection].id) &&
+                         youtube_music_tab == !playing_youtube_video;
+  rounded(px + 12, 348, pw - 24, 34, 8, accent);
+  transport_icon(px + 30, 365, is_playing_here ? KP_PAUSE : KP_PLAY, accent_fg);
+  label(youtube_resolving ? tr("Abrindo...")
+                          : youtube_loading ? "Carregando..."
+                          : group ? ab_hint("B Abrir")
+                          : is_playing_here ? ab_hint("B Pausar")
+                          : youtube_music_tab ? ab_hint(tr("B Ouvir música"))
+                          : ab_hint(tr("B Ver vídeo")),
+        px + 46, 357, 12, accent_fg, pw - 60);
+
+  if (active && playing_youtube) {
+    rounded(px + 12, 390, pw - 24, 42, 8, elevated);
+    rounded_outline(px + 12, 390, pw - 24, 42, 8, alpha(accent, 90));
+    transport_icon(px + 28, 411, paused ? KP_PLAY : KP_PAUSE, accent);
+    label(title[0] ? title : media_name, px + 44, 397, 11, textc, pw - 64);
+    label(playing_youtube_video ? "YouTube · L1/R1 faixa" : "YT Music · L1/R1 faixa",
+          px + 44, 414, 9, accent, pw - 64);
+  } else {
+    const char *details = yt_tab == YT_LIBRARY ? sections[sec_idx] :
+                          yt_tab == YT_SEARCH ? (yt_query[0] ? yt_query : "Busca") :
+                          "START Atualizar lista";
+    bool account_sec = yt_tab == YT_LIBRARY && (yt_library == YT_LIKED || yt_library == YT_GROUPS || yt_library == YT_CONTENT);
+    centered(account_sec ? "START Sair da conta" : details,
+             px + 10, 404, pw - 20, 11, muted);
+  }
+  const FooterHint hints[] = {
+      {"DIR", "Navegar"},
+      {"B", "Tocar"},
+      {"X", "Modo"},
+      {"Y", yt_tab == YT_LIBRARY
+                ? (yt_library == YT_RECENT ? "Favs" : yt_library == YT_FAVORITES ? "Inscrições" : yt_library == YT_SUBS ? "Conta" : yt_library == YT_LIKED ? "Playlists" : "Recentes")
+                : "Buscar"},
+      {"A", "Voltar"}};
+  footer_hints(hints, 5);
 }
-#endif
+
+#endif /* KPLAYER_YOUTUBE_MUSIC_H */
