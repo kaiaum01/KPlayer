@@ -28,6 +28,35 @@ permissions:
   contents: read
 
 jobs:
+  youtube-arm64:
+    name: Validar extrator nativo do YouTube
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testar executáveis ARM64 com mídia local
+        run: |
+          bash tools/fetch_youtube_arm64.sh
+          cd ports/kplayer
+          ./yt-dlp --version
+          ./qjs -e 'console.log(6 * 7)'
+          python3 - <<'PY'
+          import http.server, threading, wave
+          from pathlib import Path
+          import youtube_fetch as yt
+
+          with wave.open("fixture.wav", "wb") as audio:
+              audio.setparams((1, 2, 8000, 0, "NONE", ""))
+              audio.writeframes(bytes(16000))
+          with http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler) as server:
+              threading.Thread(target=server.serve_forever, daemon=True).start()
+              target = f"http://127.0.0.1:{server.server_port}/fixture.wav"
+              result = yt.ytdlp("--no-playlist", "--dump-single-json", "--", target)
+              assert result[0]["url"] == target
+              assert Path(".youtube-diagnostic").read_text().splitlines() == ["YT ARM 0"]
+              server.shutdown()
+          PY
+
   build-r36s:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -7,7 +7,7 @@ searches, blocked channels), SponsorBlock skip segments, search suggestions,
 and quality-aware stream format selection.
 
 OAuth session tokens are intentionally NOT stored on the shared ROM card;
-youtube_fetch.py keeps optional account sessions in private /tmp/<uid> storage.
+youtube_fetch.py keeps optional account sessions in private user storage.
 """
 from pathlib import Path
 import json
@@ -40,7 +40,7 @@ MAX_BLOCKED = 200
 
 DEFAULT_PREFS = {
     "quality": "auto",        # auto | 360 | 480
-    "sponsorblock": "true",   # true | false
+    "sponsorblock": "false",   # true | false
     "sb_categories": "sponsor,intro,outro,selfpromo,interaction",
     "autoplay": "true",       # true | false
     "hide_shorts": "true",    # true | false
@@ -70,7 +70,7 @@ CATEGORY_QUERIES = {
     "podcasts": "podcast completo brasil",
 }
 
-USER_AGENT = "KPlayer/3.1.3 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.1.7 (+https://github.com/kaiaum01/KPlayer)"
 
 
 def _clean_text(value, limit=180):
@@ -80,7 +80,7 @@ def _clean_text(value, limit=180):
 
 def _write_atomic_text(path, content):
     target = Path(path)
-    tmp = target.with_name(target.name + ".tmp")
+    tmp = target.with_name(target.name + ".%d.tmp" % os.getpid())
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(content)
     os.replace(tmp, target)
@@ -178,28 +178,46 @@ def sb_categories(prefs=None):
 
 
 def build_stream_format(kind="music", quality="auto"):
-    q = str(quality or "auto").strip().lower()
-    if q == "360":
-        video_fmt = (
-            "best[protocol=https][ext=mp4][vcodec^=avc1][height<=360]/"
-            "best[protocol=https][ext=mp4][height<=360]/"
-            "best[protocol=https][height<=360]/"
-            "best[protocol=https]"
-        )
-    else:
-        video_fmt = (
-            "best[protocol=https][ext=mp4][vcodec^=avc1][height<=480]/"
-            "best[protocol=https][ext=mp4][height<=480]/"
-            "best[protocol=https][height<=480]/"
-            "best[protocol=https]"
-        )
+    cap = 360 if str(quality) == "360" else 480
+    aac = "bestaudio[protocol=https][acodec^=mp4a]"
+    opus = "bestaudio[protocol=https][acodec^=opus]"
+    single = f"best[protocol=https][vcodec^=avc1][acodec^=mp4a][height<={cap}][fps<=30]"
+    avc = f"bestvideo[protocol=https][vcodec^=avc1][height<={cap}][fps<=30]"
+    vp9 = "bestvideo[protocol=https][vcodec^=vp9][height<=360][fps<=30]"
     if kind == "music":
-        return (
-            "bestaudio[protocol=https][ext=m4a]/"
-            "bestaudio[protocol=https][acodec^=mp4a]/"
-            "bestaudio[protocol=https]/" + video_fmt
-        )
-    return video_fmt
+        return "/".join((aac, opus, single))
+    return "/".join((single, avc+"+"+aac, avc+"+"+opus, vp9+"+"+opus, vp9+"+"+aac))
+
+
+def select_streams(formats, kind, quality):
+    """Rank direct HTTPS streams that the bundled ARM decoder can play."""
+    audio, muxed, video = [], [], []
+    cap = 360 if quality == "360" else 480
+    for f in formats or []:
+        if not isinstance(f, dict) or not str(f.get("url")).startswith("https://"):
+            continue
+        if f.get("has_drm") or f.get("protocol", "https") != "https":
+            continue
+        vc, ac = f.get("vcodec") or "none", f.get("acodec") or "none"
+        sound = ac.startswith(("mp4a", "opus"))
+        if vc == "none" and sound:
+            audio.append(f)
+        elif (vc.startswith(("avc1", "vp9", "vp09")) and
+              0 < (f.get("height") or 0) <= (cap if vc.startswith("avc1") else 360)
+              and (f.get("fps") or 0) <= 30):
+            if sound:
+                muxed.append(f)
+            elif ac == "none":
+                video.append(f)
+    best_audio = max(audio, key=lambda f: (f.get("language_preference") or 0,
+                     f["acodec"].startswith("mp4a"), f.get("abr") or 0), default=None)
+    if kind == "music" and best_audio:
+        return [best_audio]
+    choices = muxed + (video if best_audio else [])
+    if not choices:
+        return []
+    best = max(choices, key=lambda f: (f["vcodec"].startswith("avc1"), f["height"], f in muxed))
+    return [best] if best in muxed else [best, best_audio]
 
 
 # --- Subscriptions ---
@@ -472,7 +490,7 @@ def fetch_sponsorblock(video_id, prefs=None, timeout=5):
     if not VIDEO_ID_RE.match(vid):
         return []
     prefs = prefs if prefs is not None else load_prefs()
-    if not _as_bool(prefs.get("sponsorblock"), True):
+    if not _as_bool(prefs.get("sponsorblock"), False):
         return []
     cats = sb_categories(prefs)
     params = urllib.parse.urlencode({

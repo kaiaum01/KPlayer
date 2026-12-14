@@ -43,3 +43,7 @@ __pycache__/
 /ports/kplayer/.youtube-*
 
 /ports/kplayer/yt-core.pyz
+/ports/kplayer/u_preferences.txt
+/ports/kplayer/yt_*.json
+/ports/kplayer/oauth_token.json
+/.youtube-diagnostic

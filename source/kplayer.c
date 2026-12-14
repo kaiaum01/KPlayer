@@ -1065,6 +1065,8 @@ static void unlock_video(void *opaque, void *picture, void *const *planes) {
   video.ready = true;
   pthread_mutex_unlock(&video.mutex);
 }
+extern char **environ;
+#include "yt_decoder.h"
 #include "media_ui.h"
 // Browser uses the media state above.
 #include "music_browser.h"
@@ -1099,10 +1101,11 @@ static void stop_media(void) {
   radio_record_stop();
   playing_podcast = false;
   if (playing_youtube) youtube_save_position_now();
+  if (active && !playing_youtube && !preview_mode && resume_pending_ms < 0) save_resume();
+  yd_close();
   yt_stop_relay();
   playing_youtube = false;
   playing_youtube_video = false;
-  if (player && active && !preview_mode && resume_pending_ms < 0) save_resume();
   active = false;
   playing_radio = false;
   playing_iptv = false;
@@ -2968,6 +2971,7 @@ static void change_option(int dir) {
   menu_dirty = true;
 }
 static void toggle_pause(void) {
+  if (yd.active) { paused = !paused; yd_pause(paused); return; }
   if (!active || !player)
     return;
   crossfade_cancel();
@@ -2975,6 +2979,16 @@ static void toggle_pause(void) {
   libvlc_media_player_set_pause(player, paused);
 }
 static void seek_media(long long delta) {
+  if (yd.active) {
+    long long t = yd_clock() + delta;
+    if (yd.duration > 0 && t >= yd.duration) t = yd.duration - 500;
+    if (!yd_start_pair(yd.input, yd.audio_input, yd.music, t < 0 ? 0 : t, yd.duration)) {
+      stop_media();
+      mode = YOUTUBE_MODE;
+      notify("Falha ao buscar posição");
+    } else yd_pause(paused);
+    return;
+  }
   if (!active || !player || !libvlc_media_player_is_seekable(player))
     return;
   long long t = now_ms() + delta, len = duration_ms();
@@ -3003,6 +3017,10 @@ static void open_options(void) {
 }
 static void video_exec_dock_action(void) {
   char msg[64] = "";
+  if (yd.active && (video_dock_idx == 1 || video_dock_idx == 3 || video_dock_idx == 4)) {
+    video_show_toast("Indisponível neste vídeo");
+    return;
+  }
   switch (video_dock_idx) {
   case 0: /* Pause / Play */
     toggle_pause();
@@ -4512,7 +4530,7 @@ int main(int argc, char **argv) {
     online_poll();
     youtube_poll();
     radio_retry_tick();
-    if (active && player) {
+    if (active && (player || yd.active)) {
       if (playing_radio) radio_update_nowplaying();
       if (resume_pending_ms >= 0) {
         if ((int32_t)(SDL_GetTicks() - resume_deadline) >= 0) resume_pending_ms = -1;
@@ -4528,16 +4546,24 @@ int main(int argc, char **argv) {
       if (mode == 1 && !paused && video_ab_a >= 0 && video_ab_b > video_ab_a) {
         long long cpos = now_ms();
         if (cpos >= video_ab_b) {
-          libvlc_media_player_set_time(player, video_ab_a);
+          if (yd.active) seek_media(video_ab_a - cpos);
+          else libvlc_media_player_set_time(player, video_ab_a);
         }
       }
       if (playing_youtube) youtube_playback_tick(frame);
-      update_metadata();
-      libvlc_state_t state = libvlc_media_player_get_state(player);
+      if (!yd.active) update_metadata();
+      libvlc_state_t state = yd.active ? yd_state() : libvlc_media_player_get_state(player);
+      if (state == libvlc_Error && !yd.active && !playing_audio && !playing_iptv &&
+          !playing_news_video && !playing_radio && !playing_podcast && !playing_youtube &&
+          current_path[0] && access(current_path, R_OK) == 0) {
+        libvlc_media_player_stop(player);
+        resume_pending_ms = -1;
+        if (yd_start(current_path, false, 0, 0)) state = libvlc_Playing;
+      }
       bool playing_in_home = mode == 3 && ui_style == KP_STYLE_BLADE;
       if (playing_radio && state == libvlc_Playing) radio_note_playing();
       else if (playing_radio) radio_stable_since = 0;
-      if (crossfade_poll(state)) {
+      if (!yd.active && crossfade_poll(state)) {
         state = libvlc_Playing;
       }
       if (state == libvlc_Error) {
@@ -4548,7 +4574,10 @@ int main(int argc, char **argv) {
         bool was_radio = playing_radio;
         if (was_radio) { radio_record_stop(); active = false; playing_radio = false; paused = false; radio_schedule_retry(); }
         else stop_media();
-        notify(tr("Falha na reprodução. Consulte log.txt"));
+        if (was_youtube) {
+          yd_event("FAILED", -1, false);
+          notify("YouTube falhou. Veja o diagnóstico via Wi-Fi");
+        } else notify(tr("Falha na reprodução. Consulte log.txt"));
         if (was_radio)
           mode = 7;
         else if (was_news) mode = 15;
@@ -4564,12 +4593,12 @@ int main(int argc, char **argv) {
           bool yt_audio = !playing_youtube_video;
           int prev_mode = mode;
           bool repeat_current = repeat_mode == 1;
-          bool advance = yt_audio && yt_queue_count > 1;
+          bool advance = ((yt_audio && yt_autoplay) || yt_play_all) && yt_queue_count > 1;
           stop_media();
           mode = prev_mode;
           if (repeat_current || advance) {
             int next = repeat_current ? yt_queue_idx : (yt_queue_idx + 1) % yt_queue_count;
-            if (!repeat_current && shuffle_enabled) next = (yt_queue_idx + 1 + rand() % (yt_queue_count - 1)) % yt_queue_count;
+            if (!repeat_current && (shuffle_enabled || yt_mix)) next = (yt_queue_idx + 1 + rand() % (yt_queue_count - 1)) % yt_queue_count;
             if (!yt_job) yt_play(yt_queue, yt_queue_count, next, yt_audio);
           } else {
             mode = (prev_mode == 3) ? 3 : YOUTUBE_MODE;
@@ -4672,6 +4701,8 @@ int main(int argc, char **argv) {
   }
   wifi_transfer_stop();
   online_shutdown();
+  if (playing_youtube) youtube_save_position_now();
+  yd_close();
   youtube_shutdown();
   kp_hw_set_screen_off(false);
   save_settings();

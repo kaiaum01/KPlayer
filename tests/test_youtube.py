@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import signal
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -121,6 +122,74 @@ class YouTubeTest(unittest.TestCase):
             self.assertIn("C:UC123", write.call_args_list[0].args[1])
             self.assertIn("Música", write.call_args_list[1].args[1])
 
+    def test_slow_resolver_tries_pyz_with_remaining_budget(self):
+        with patch.object(yt.sys, "version_info", (3, 11)), patch.object(yt.Path, "is_file", return_value=True), \
+                patch.object(yt.os, "access", return_value=True), patch.object(yt, "diagnostic") as log, \
+                patch.object(yt.subprocess, "run") as run:
+            run.side_effect = [yt.subprocess.TimeoutExpired("arm", 60),
+                               yt.subprocess.CompletedProcess([], 0, stdout='{"id":"test"}')]
+            self.assertEqual(yt.ytdlp("--no-playlist"), [{"id": "test"}])
+            self.assertEqual([c.kwargs["timeout"] for c in run.call_args_list], [60, 60])
+            self.assertTrue(run.call_args_list[0].args[0][0].endswith("yt-dlp"))
+            log.assert_any_call("TIMEOUT", 60)
+            log.assert_any_call("ARM")
+            log.assert_any_call("PYZ")
+            run.side_effect = [yt.subprocess.TimeoutExpired("arm", 60),
+                               yt.subprocess.TimeoutExpired("pyz", 60)]
+            with self.assertRaises(yt.subprocess.TimeoutExpired):
+                yt.ytdlp("--no-playlist")
+            log.assert_called_with("TIMEOUT", 60)
+
+    def test_interrupted_resolution_logs_elapsed_seconds(self):
+        def stop(*args):
+            signal.raise_signal(signal.SIGTERM)
+
+        previous = signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, previous)
+        with patch.object(yt.sys, "argv", ["youtube_fetch.py", "--resolve=Abcdefg-123"]), \
+                patch.object(yt, "resolve_stream", side_effect=stop), \
+                patch.object(yt.time, "monotonic", side_effect=[100, 117]), \
+                patch.object(yt, "diagnostic") as log:
+            with self.assertRaises(SystemExit) as result:
+                yt.main()
+            self.assertEqual(result.exception.code, 143)
+            log.assert_called_once_with("INTERRUPTED", 17)
+
+    def test_metadata_selects_supported_tracks(self):
+        audio = dict(url="https://example.org/a", acodec="mp4a.40.2", vcodec="none")
+        video = dict(url="https://example.org/v", vcodec="avc1.42", acodec="none", height=480)
+        mux = dict(video, url="https://example.org/m", height=360, acodec="mp4a")
+        formats = [audio, video, mux, dict(video, height=720), dict(video, fps=60),
+                   dict(video, vcodec="av01"), dict(video, has_drm=True)]
+        self.assertEqual(yt_extras.select_streams(formats, "music", "auto"), [audio])
+        self.assertEqual(yt_extras.select_streams(formats, "video", "360"), [mux])
+        with patch.object(yt, "ytdlp", return_value=[dict(formats=formats, duration=180)]) as helper, \
+                patch.object(yt, "serve_media", return_value=0) as relay, patch.object(yt, "diagnostic"), \
+                patch.object(yt_extras, "get_resume_ms", return_value=21000), \
+                patch.object(yt_extras, "load_prefs", return_value=dict(yt_extras.DEFAULT_PREFS, autoplay="false")):
+            self.assertEqual(yt.resolve_stream("Abcdefg-123", "video", "out"), 0)
+            self.assertIn("--dump-single-json", helper.call_args.args)
+            relay.assert_called_once_with(video["url"], {}, "out", 180, audio, 21000, 0)
+
+    def test_console_menu(self):
+        with tempfile.TemporaryDirectory() as folder:
+            old = os.getcwd()
+            os.chdir(folder)
+            try:
+                src, dst = ".youtube-video.tsv", "actions"
+                vid, cid = "Abcdefg-123", "UC1234567890123456789012"
+                yt.save_tracks([dict(id=vid, title="Vídeo", artist="Canal", channel_id=cid)], src)
+                for key in ("menu", "fav", "sub", "quality", "block"):
+                    self.assertEqual(yt.local_menu(key, vid, src, dst), 0)
+                self.assertEqual(yt_extras.load_favorites()[0]["id"], vid)
+                self.assertEqual(yt_extras.load_subs()[0]["id"], cid)
+                self.assertEqual(yt_extras.load_prefs()["quality"], "360")
+                self.assertEqual(Path(src).read_text(), "")
+                yt.local_menu("unblock", "canal", src, dst)
+                self.assertEqual(yt_extras.load_blocked(), [])
+            finally:
+                os.chdir(old)
+
     def test_resolver(self):
         with tempfile.TemporaryDirectory() as tmp:
             old_cwd = os.getcwd()
@@ -136,7 +205,7 @@ class YouTubeTest(unittest.TestCase):
                         fmt = helper.call_args.args[3]
                         self.assertIn("height<=360", fmt)
                         self.assertIn("best[protocol=https]", fmt)
-                        self.assertEqual("bestaudio" in fmt, mode == "music")
+                        self.assertEqual(fmt.startswith("bestaudio"), mode == "music")
                 self.assertEqual(yt.serve_media("file:///bad", {}, "out"), 1)
                 self.assertEqual(yt.serve_media("https://", {}, "out"), 1)
             finally:
@@ -149,7 +218,7 @@ class YouTubeTest(unittest.TestCase):
             try:
                 prefs = yt_extras.ensure_prefs()
                 self.assertEqual(prefs["quality"], "auto")
-                self.assertEqual(prefs["sponsorblock"], "true")
+                self.assertEqual(prefs["sponsorblock"], "false")
 
                 self.assertTrue(yt_extras.toggle_favorite("Abcdefg-123", "Song 1", "Artist A", "3:10"))
                 self.assertEqual(len(yt_extras.load_favorites()), 1)

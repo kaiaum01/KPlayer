@@ -1,26 +1,40 @@
 # YouTube no R36S
 
-Abra **YouTube** na tela inicial do Console Blade ou em **Opções → YouTube**. A busca pública e a reprodução usam Wi-Fi e não dependem do PilasTube. O console usa o player nativo do K Player (`yt_extras.py` + `youtube_fetch.py` + player C/SDL2).
+Abra **YouTube** no início ou em **Opções**. A pesquisa e a reprodução de vídeos públicos usam Wi-Fi. O PilasTube e o login são opcionais.
 
-| Controle | Função |
+## Controles
+
+| Tecla | Ação |
 | --- | --- |
-| ← e → | Trocar entre Início, Buscar e Biblioteca |
-| ↑ e ↓ | Selecionar o item |
-| X | Alternar Música e Vídeo ou símbolos no teclado |
-| Y | Buscar por nome (Início/Buscar) ou alternar seções da Biblioteca |
-| B e A | Confirmar e voltar, conforme a opção Trocar A e B |
-| L1 e R1 | Faixa anterior e próxima na fila atual (R1 favorita quando parado) |
-| START | Atualizar lista, Tocar tudo (Buscar) ou sair da conta (Curtidas/Playlists) |
+| Direcional | Escolher cartões e acessar a barra superior |
+| B e A | Confirmar e cancelar, conforme a opção de inverter A e B |
+| L1 e R1 | Trocar de aba no catálogo ou de faixa no player |
+| X | Alternar entre músicas e vídeos |
+| Y | Buscar ou trocar de seção na Biblioteca |
+| START | Abrir as ações do item e as preferências |
 
-## Recursos locais (sem login)
+Na **Biblioteca**, use **Y** para acessar Recentes, Favoritos e Inscrições. As inscrições locais usam os feeds RSS dos canais. Favoritar, inscrever-se e bloquear afetam somente o console. Para desfazer um bloqueio, use **START → Desbloquear canal** e atualize a lista.
 
-- **Preferências editáveis (`u_preferences.txt`)**: criado automaticamente em `ports/kplayer/u_preferences.txt` (`quality=auto|360|480`, `sponsorblock=true|false`, `sb_categories`, `autoplay`, `hide_shorts`, `hide_seen`, `resume_enabled`, `region`).
-- **Dados persistentes em JSON**: `yt_subs.json` (inscrições via RSS), `yt_favorites.json` (favoritos), `yt_history.json` (histórico), `yt_positions.json` (retomar de onde parou), `yt_seen.json` (marcador de assistidos), `yt_searches.json` (buscas recentes) e `yt_blocked.json` (canais bloqueados).
-- **SponsorBlock**: pula automaticamente trechos configurados (`sponsor`, `intro`, `outro`, `selfpromo`, `interaction`) quando `sponsorblock=true`.
-- **Sugestões de busca**: suporte via `--suggest` na camada de dados (`yt_extras.py`).
+## Reprodução e preferências
 
-## Conta opcional (sessão privada)
+O pacote inclui o mesmo executável oficial de yt-dlp ARM64 de 2026.08.19 que acompanha a cópia do PilasTube usada como referência. O K Player lê os formatos, escolhe H.264 até 480p ou VP9 até 360p, com AAC ou Opus, e entrega as faixas ao FFmpeg integrado. A saída é SDL2. Conteúdo privado, transmissões ao vivo e vídeos com restrições podem falhar.
 
-1. Use um servidor K Player Web seu com HTTPS válido e as variáveis `GOOGLE_YOUTUBE_CLIENT_ID` e `GOOGLE_YOUTUBE_CLIENT_SECRET` configuradas apenas no servidor.
-2. Crie `ports/kplayer/youtube-server.txt` contendo somente a origem (ex.: `https://player.example.org`). Nunca grave senhas, chaves ou tokens OAuth no cartão SD.
-3. Na Biblioteca, pressione **Y** até a seção **Curtidas** para emparelhar via QR Code. A sessão local fica somente em pasta privada temporária do sistema (`/tmp/kplayer-youtube-<uid>`).
+**START → Preferências** permite alterar qualidade, avanço automático de músicas, retomada, filtros e SponsorBlock. Também é possível editar `ports/kplayer/u_preferences.txt` com o aplicativo fechado. Atualize a lista após alterar filtros. O SponsorBlock começa desativado. Ao ativar, o aplicativo consulta o serviço externo com o identificador do vídeo e as categorias configuradas em `sb_categories`.
+
+Em `ports/kplayer`, os arquivos `yt_subs.json`, `yt_favorites.json`, `yt_history.json`, `yt_positions.json`, `yt_seen.json`, `yt_searches.json` e `yt_blocked.json` guardam os dados locais. As posições são salvas durante a reprodução e ao sair. Aos 95% de vídeos com mais de dez segundos, a posição é removida e o vídeo é marcado como visto.
+
+## Conta opcional
+
+Configure `GOOGLE_YOUTUBE_CLIENT_ID` e `GOOGLE_YOUTUBE_CLIENT_SECRET` apenas no seu servidor K Player Web. Em `ports/kplayer/youtube-server.txt`, informe somente a origem HTTPS do seu servidor. Use **Entrar com QR**. Com uma sessão válida, o aplicativo recupera as curtidas, playlists e inscrições da conta. Para sair, pressione **START → Sair da conta** em Curtidas ou Playlists.
+
+A sessão do K Player Web é guardada em uma pasta privada do usuário ou temporariamente em `/tmp` quando a pasta privada não está disponível. Uma reinicialização do servidor ou a expiração da sessão pode exigir novo login. Não copie `oauth_token.json` do PilasTube para o cartão.
+
+## Diagnóstico
+
+Após uma falha, abra **Transferir via Wi-Fi** e acesse o endereço pelo celular ou PC. Digite o PIN e escolha **Diagnóstico do YouTube → Baixar relatório**. O envio de `KPlayer-YouTube.txt` é manual.
+
+`ARM` indica o extrator principal. Em sistemas com Python 3.11 ou superior e os dois extratores disponíveis, cada um tem até 60 segundos por tentativa. `PYZ` indica a alternativa. `INTERRUPTED` registra uma interrupção, inclusive ao abrir opções durante o carregamento. `SINGLE` ou `SEPARATE` indicam que as faixas foram encontradas e `READY` registra o início da decodificação.
+
+## English
+
+Open **Options → YouTube**. Press X to switch music/video, Y to search or cycle library sections and START for item actions and preferences. For optional QR login, put your trusted K Player Web HTTPS origin in `ports/kplayer/youtube-server.txt`. Keep Google credentials on the server. The Wi-Fi file manager provides a downloadable YouTube diagnostic report.
