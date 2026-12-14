@@ -1,5 +1,5 @@
-# K Player 3.2.0 — Recursos completos do YouTube na Web, OAuth e refinos de design
+# K Player 3.2.1 — Login por código no R36S e página do YouTube logada
 
-- A prévia Web do YouTube ganhou biblioteca local completa (Recentes, Favoritos, Inscrições via RSS e Canais bloqueados), buscas recentes, sugestões ao digitar, retomada de reprodução, SponsorBlock opcional e painel de preferências.
-- Suporte reforçado ao JSON OAuth `"installed"` do Google (via variáveis de ambiente no servidor ou `ports/kplayer/youtube-client.json` local fora do git), mantendo credenciais privadas fora do repositório.
-- Revisão geral do código e refinos visuais no YouTube Web e no R36S.
+- Configuração do login do YouTube (TV / código) direto pelo celular via **Opções → Transferir via Wi-Fi** no R36S (JSON OAuth ou URL HTTPS do K Player Web, sem precisar tirar o cartão SD).
+- Nova página do YouTube logada no R36S e na Web, exibindo perfil/avatar do canal, contadores, suas **playlists** e seus **vídeos/músicas curtidas** juntos, além de inscrições interativas.
+- Endpoints relay `/device/code` e `/token` no servidor Web para pareamento seguro do R36S (sem segredos embutidos no código).

@@ -33,6 +33,19 @@
 <p id="message" role="status"></p>
 <main id="manager" hidden>
   <details>
+    <summary>Configurar login do YouTube (TV / código)</summary>
+    <p>Cole o JSON do cliente OAuth (tipo TVs e dispositivos de entrada limitada) ou a URL HTTPS do seu K Player Web. As credenciais nunca são exibidas de volta.</p>
+    <p id="ytSetupStatus"></p>
+    <label for="ytClientJson" style="display:block;margin-top:.5rem">JSON OAuth do Google (opcional se usar URL abaixo)</label>
+    <textarea id="ytClientJson" rows="4" style="width:100%;box-sizing:border-box;font:13px monospace;padding:.5rem;border:1px solid #3a4654;border-radius:.4rem;background:#202832;color:inherit" placeholder='{"installed":{"client_id":"...","client_secret":"..."}}'></textarea>
+    <label for="ytServerUrl" style="display:block;margin-top:.5rem">URL HTTPS do K Player Web (opcional)</label>
+    <input id="ytServerUrl" type="url" style="width:100%;box-sizing:border-box" placeholder="https://seu-servidor.exemplo.com">
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem">
+      <button type="button" id="ytSaveSetup" style="background:#adeb80;color:#16240e;border-color:transparent;font-weight:700">Salvar no R36S</button>
+      <button type="button" id="ytClearSetup">Remover configuração</button>
+    </div>
+  </details>
+  <details>
     <summary>Diagnóstico do YouTube</summary>
     <p>Depois de tentar tocar uma música ou vídeo, baixe o relatório para anexar ao chat. Nada é enviado automaticamente.</p>
     <button type="button" id="ytView">Ver relatório</button>
@@ -101,6 +114,43 @@
   byId('ytView').onclick = () => showReport(false);
   byId('ytSave').onclick = () => showReport(true);
 
+  async function loadYtSetup() {
+    try {
+      const info = await request('/youtube-setup');
+      const parts = [];
+      if (info.hasClient) parts.push('Cliente OAuth TV configurado');
+      if (info.serverUrl) parts.push('Servidor HTTPS: ' + info.serverUrl);
+      byId('ytSetupStatus').textContent = parts.length ? parts.join(' · ') : 'Nenhuma configuração salva ainda.';
+      byId('ytServerUrl').value = info.serverUrl || '';
+    } catch {}
+  }
+  byId('ytSaveSetup').onclick = () => perform(async () => {
+    const clientJson = byId('ytClientJson').value.trim();
+    const serverUrl = byId('ytServerUrl').value.trim();
+    const resp = await fetch('/youtube-setup', {
+      method: 'POST',
+      headers: {'X-KPlayer-Pin': pin, 'Content-Type': 'application/json'},
+      body: JSON.stringify({clientJson, serverUrl})
+    });
+    const result = await resp.json();
+    if (!resp.ok) throw new Error(result.error || 'Falha ao salvar.');
+    byId('ytClientJson').value = '';
+    message.textContent = 'Configuração do YouTube salva! Volte ao R36S e escolha Entrar no YouTube.';
+    await loadYtSetup();
+  });
+  byId('ytClearSetup').onclick = () => perform(async () => {
+    if (!confirm('Remover a configuração OAuth do YouTube neste R36S?')) return;
+    const resp = await fetch('/youtube-setup', {
+      method: 'POST',
+      headers: {'X-KPlayer-Pin': pin, 'Content-Type': 'application/json'},
+      body: JSON.stringify({clear: true})
+    });
+    const result = await resp.json();
+    if (!resp.ok) throw new Error(result.error || 'Falha ao remover.');
+    message.textContent = 'Configuração removida.';
+    await loadYtSetup();
+  });
+
   function button(parent, label, action) {
     const control = document.createElement('button');
     control.type = 'button';
@@ -168,6 +218,7 @@
       const {roots} = await request('/files');
       root.replaceChildren(...roots.map(name => new Option(name, name)));
       await list();
+      await loadYtSetup();
       byId('login').hidden = true;
       byId('manager').hidden = false;
     });

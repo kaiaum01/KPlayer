@@ -62,7 +62,7 @@ def youtube_report(gamedir: Path) -> str:
     allowed = set(("MUSIC VIDEO PYZ ARM MISSING FORMAT LOGIN TLS PERMISSION SPACE JS HTTP TIMEOUT "
                    "UNAVAILABLE RESOLVER RUNTIME EMPTY SINGLE SEPARATE H264 VP9 AAC OPUS STREAM "
                    "INTERRUPTED NETWORK OPEN AUDIO_ERROR SPAWN READY EXIT PCM FRAMES FEED SEARCH FAILED").split())
-    lines = ["K Player 3.2.0 • YouTube", "Python " + sys.version.split()[0]]
+    lines = ["K Player 3.2.1 • YouTube", "Python " + sys.version.split()[0]]
     for name in ("kp-ffmpeg", "qjs", "yt-dlp", "yt-core.pyz"):
         path = gamedir / name
         ok = path.is_file() and os.access(path, os.R_OK if name.endswith(".pyz") else os.X_OK)
@@ -142,6 +142,7 @@ def storage_roots(gamedir: Path) -> dict[str, Path]:
 
 def checked_name(name: str) -> str:
     if (name.casefold().rstrip(" .") in {"youtube-client.json", ".youtube-code", ".youtube-code.tmp",
+                                               ".youtube-profile.tsv", ".youtube-avatar.jpg",
                                                ".youtube-groups.tsv", ".youtube-playlist.tsv", ".youtube-liked.tsv"}
             or name in {"", ".", ".."} or len(name.encode("utf-8")) > 255
             or Path(name).name != name
@@ -444,6 +445,28 @@ def _make_handler(state: TransferState):
                     return
                 self._send_json(HTTPStatus.OK, {"report": youtube_report(state.gamedir)})
                 return
+            if parsed.path == "/youtube-setup":
+                if not self._verified(self.headers.get("X-KPlayer-Pin", "")):
+                    return
+                has_client = (state.gamedir / "youtube-client.json").is_file()
+                if not has_client:
+                    try:
+                        import pwd
+                        home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+                        has_client = (home / ".kplayer-youtube" / "client.json").is_file()
+                    except (ImportError, KeyError, OSError):
+                        pass
+                server_file = state.gamedir / "youtube-server.txt"
+                server_url = ""
+                if server_file.is_file() and not server_file.is_symlink():
+                    try:
+                        raw = server_file.read_text(encoding="utf-8").strip().rstrip("/")
+                        if re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", raw):
+                            server_url = raw
+                    except OSError:
+                        pass
+                self._send_json(HTTPStatus.OK, {"hasClient": has_client, "serverUrl": server_url})
+                return
             if parsed.path == "/files":
                 if not self._verified(self.headers.get("X-KPlayer-Pin", "")):
                     return
@@ -497,6 +520,83 @@ def _make_handler(state: TransferState):
 
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
+            if parsed.path == "/youtube-setup":
+                if not self._verified(self.headers.get("X-KPlayer-Pin", "")):
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length") or "0")
+                except ValueError:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Tamanho inválido."})
+                    return
+                if length <= 0 or length > 16384:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Dados inválidos (máx. 16 KB)."})
+                    return
+                try:
+                    body = json.loads(self.rfile.read(length).decode("utf-8"))
+                except (ValueError, UnicodeDecodeError):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "JSON inválido."})
+                    return
+                if not isinstance(body, dict):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Formato inválido."})
+                    return
+                client_raw = str(body.get("clientJson") or "").strip()
+                server_raw = str(body.get("serverUrl") or "").strip().rstrip("/")
+                if body.get("clear"):
+                    (state.gamedir / "youtube-server.txt").unlink(missing_ok=True)
+                    (state.gamedir / "youtube-client.json").unlink(missing_ok=True)
+                    self._send_json(HTTPStatus.OK, {"ok": True, "hasClient": False, "serverUrl": ""})
+                    return
+                if client_raw:
+                    try:
+                        parsed_cfg = json.loads(client_raw)
+                        settings = parsed_cfg.get("installed", parsed_cfg)
+                        cid = str(settings.get("client_id") or "").strip()
+                        secret = str(settings.get("client_secret") or "").strip()
+                        if cid.startswith("GOCSPX-") and secret.endswith(".apps.googleusercontent.com"):
+                            cid, secret = secret, cid
+                        if not cid.endswith(".apps.googleusercontent.com") or not secret:
+                            raise ValueError("missing fields")
+                        clean_json = json.dumps({"installed": {"client_id": cid, "client_secret": secret}})
+                    except (AttributeError, ValueError, TypeError):
+                        self._send_json(HTTPStatus.BAD_REQUEST, {
+                            "ok": False,
+                            "error": "JSON OAuth inválido. Use o arquivo baixado do Google Cloud (tipo TV).",
+                        })
+                        return
+                    target = state.gamedir / "youtube-client.json"
+                    try:
+                        import pwd
+                        home = Path(pwd.getpwuid(os.getuid()).pw_dir).resolve()
+                        roots = (state.gamedir.resolve(), Path("/roms"), Path("/roms2"), Path("/storage/roms"))
+                        if home != Path("/") and all(r != home and r not in home.parents for r in roots):
+                            priv = home / ".kplayer-youtube"
+                            priv.mkdir(mode=0o700, exist_ok=True)
+                            target = priv / "client.json"
+                    except (ImportError, KeyError, OSError):
+                        pass
+                    tmp = target.with_suffix(".tmp")
+                    tmp.write_text(clean_json, encoding="utf-8")
+                    try:
+                        os.chmod(tmp, 0o600)
+                    except OSError:
+                        pass
+                    os.replace(tmp, target)
+                if "serverUrl" in body:
+                    sfile = state.gamedir / "youtube-server.txt"
+                    if not server_raw:
+                        sfile.unlink(missing_ok=True)
+                    elif not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", server_raw):
+                        self._send_json(HTTPStatus.BAD_REQUEST, {
+                            "ok": False,
+                            "error": "Informe uma URL HTTPS válida (sem caminho no final).",
+                        })
+                        return
+                    else:
+                        tmp = sfile.with_suffix(".tmp")
+                        tmp.write_text(server_raw + "\n", encoding="utf-8")
+                        os.replace(tmp, sfile)
+                self._send_json(HTTPStatus.OK, {"ok": True})
+                return
             if parsed.path in {"/download", "/mkdir", "/rename", "/remove", "/send"}:
                 self._manage(parsed.path, parse_qs(parsed.query))
                 return

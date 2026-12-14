@@ -25,7 +25,7 @@ if _SELF_DIR not in sys.path:
 import yt_extras  # noqa: E402
 import yt_account  # noqa: E402
 
-USER_AGENT = "KPlayer/3.2.0 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.2.1 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -496,6 +496,9 @@ def library(out_path, data=None):
     if data is None:
         data = api("library")
     groups = []
+    playlists = data.get("playlists", [])[:96]
+    liked = data.get("likedTracks", [])[:96]
+    subs = data.get("subscriptions", [])[:96]
     for key, prefix, label in (("playlists", "P", "Playlist"), ("subscriptions", "C", "Canal")):
         for item in data.get(key, [])[:96]:
             ident = item.get("id", "")
@@ -509,7 +512,29 @@ def library(out_path, data=None):
             cover = hashlib.sha256(url.encode()).hexdigest()[:11] if url else "-"
             groups.append(f"{prefix}:{ident}\t{title}\t{owner}\t{size}\t{cover}\t{url}\n")
     write_atomic(".youtube-groups.tsv", "".join(groups))
-    return save_tracks(data["likedTracks"], out_path, apply_filters=False)
+    res = save_tracks(liked, out_path, apply_filters=False)
+    user = data.get("user") if isinstance(data.get("user"), dict) else {}
+    if not user and web_origin():
+        try:
+            st = api("auth/status")
+            if isinstance(st.get("user"), dict):
+                user = st["user"]
+        except (OSError, ValueError, KeyError):
+            pass
+    name = clean_tsv(str(user.get("channelTitle") or user.get("name") or "Minha conta"), 80)
+    avatar = clean_tsv(str(user.get("avatarUrl") or ""), 1024)
+    allowed_img = {"i.ytimg.com", "i1.ytimg.com", "yt3.ggpht.com", "yt3.googleusercontent.com",
+                   "lh3.googleusercontent.com", "yt3.google.com"}
+    parsed_av = urllib.parse.urlsplit(avatar)
+    if avatar and parsed_av.scheme == "https" and parsed_av.netloc in allowed_img:
+        fetch_image(avatar, ".youtube-avatar.jpg")
+    else:
+        avatar = ""
+    write_atomic(
+        ".youtube-profile.tsv",
+        f"{name}\t{len(playlists)}\t{len(liked)}\t{len(subs)}\t{avatar}\n",
+    )
+    return res
 
 
 def fetch_covers(keys):
@@ -875,7 +900,9 @@ def main() -> int:
             if args.account == "logout":
                 google.logout()
                 return 0
-            return library(args.out, google.library())
+            data = google.library()
+            data["user"] = google.profile()
+            return library(args.out, data)
         if args.account == "login":
             return login()
         if args.account == "logout":

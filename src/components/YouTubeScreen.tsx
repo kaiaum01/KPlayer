@@ -210,6 +210,10 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
   const [selectedPlaylist, setSelectedPlaylist] = useState<YtPlaylist | null>(null);
   const [playlistTracks, setPlaylistTracks] = useState<YtTrack[]>([]);
   const [playlistLoading, setPlaylistLoading] = useState(false);
+  const [accountView, setAccountView] = useState<'overview' | 'playlists' | 'liked' | 'channels'>('overview');
+  const [selectedAccountChannel, setSelectedAccountChannel] = useState<YtChannel | null>(null);
+  const [channelTracks, setChannelTracks] = useState<YtTrack[]>([]);
+  const [channelLoading, setChannelLoading] = useState(false);
 
   // Local YouTube data stores (mirroring R36S yt_extras.py & u_preferences.txt)
   const [prefs, setPrefs] = useState<YtPreferences>(() => loadYtPrefs());
@@ -477,6 +481,9 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
       void loadLibrary(token);
       setTab('library');
       setLibSection('account');
+      setAccountView('overview');
+      setSelectedPlaylist(null);
+      setSelectedAccountChannel(null);
     },
     [language, loadLibrary, notify]
   );
@@ -489,12 +496,16 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     setAccountSubs([]);
     setSelectedPlaylist(null);
     setPlaylistTracks([]);
+    setSelectedAccountChannel(null);
+    setChannelTracks([]);
+    setAccountView('overview');
     setAuthStatus((prev) => ({ ...prev, connected: false, user: null }));
     notify(tr('Conta Google desconectada.', language));
   }, [language, notify, sessionToken]);
 
   const openPlaylist = useCallback(
     async (playlist: YtPlaylist) => {
+      setSelectedAccountChannel(null);
       setSelectedPlaylist(playlist);
       setPlaylistTracks([]);
       setPlaylistLoading(true);
@@ -508,6 +519,16 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     },
     [notify, sessionToken]
   );
+
+  const openAccountChannel = useCallback(async (ch: YtChannel) => {
+    setSelectedPlaylist(null);
+    setSelectedAccountChannel(ch);
+    setChannelTracks([]);
+    setChannelLoading(true);
+    const items = await fetchYtChannelFeed(ch.id);
+    setChannelLoading(false);
+    setChannelTracks(items);
+  }, []);
 
   const runSearch = useCallback(
     async (rawQuery: string, targetMode: YtSearchMode) => {
@@ -604,8 +625,13 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
       setPlaylistTracks([]);
       return;
     }
+    if (tab === 'library' && selectedAccountChannel) {
+      setSelectedAccountChannel(null);
+      setChannelTracks([]);
+      return;
+    }
     onBack();
-  }, [onBack, qrOpen, selectedPlaylist, suggestOpen, tab]);
+  }, [onBack, qrOpen, selectedAccountChannel, selectedPlaylist, suggestOpen, tab]);
 
   useImperativeHandle(
     ref,
@@ -1082,24 +1108,39 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
         <div className="flex items-center gap-2 shrink-0">
           {authStatus.connected && authStatus.user ? (
             <div className="flex items-center gap-2 shrink-0">
-              {authStatus.user.avatarUrl ? (
-                <img
-                  src={authStatus.user.avatarUrl}
-                  alt={authStatus.user.name}
-                  referrerPolicy="no-referrer"
-                  className="w-7 h-7 rounded-full object-cover shrink-0"
-                />
-              ) : (
-                <div
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-                  style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
-                >
-                  {authStatus.user.name.slice(0, 1).toUpperCase()}
-                </div>
-              )}
-              <span className="text-xs font-semibold truncate max-w-[110px] hidden @min-[620px]:inline">
-                {authStatus.user.name}
-              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('library');
+                  setLibSection('account');
+                  setSelectedPlaylist(null);
+                  setSelectedAccountChannel(null);
+                }}
+                className="min-h-[34px] px-2 rounded-lg flex items-center gap-2 cursor-pointer hover:brightness-115 transition-colors"
+                style={{
+                  backgroundColor: tab === 'library' && libSection === 'account' ? rgbToRgba(theme.accent, 0.16) : theme.elevated,
+                  color: theme.text,
+                }}
+              >
+                {authStatus.user.avatarUrl ? (
+                  <img
+                    src={authStatus.user.avatarUrl}
+                    alt={authStatus.user.name}
+                    referrerPolicy="no-referrer"
+                    className="w-6 h-6 rounded-full object-cover shrink-0"
+                  />
+                ) : (
+                  <div
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
+                    style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+                  >
+                    {authStatus.user.name.slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <span className="text-xs font-semibold truncate max-w-[116px] hidden @min-[620px]:inline">
+                  {authStatus.user.channelTitle || authStatus.user.name}
+                </span>
+              </button>
               <button
                 type="button"
                 onClick={() => void handleLogout()}
@@ -1495,7 +1536,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                       <QrCode size={36} style={{ color: theme.accent }} />
                       <h2 className="text-base font-bold">{tr('Conecte sua conta Google', language)}</h2>
                       <p className="text-xs max-w-md leading-relaxed" style={{ color: theme.muted }}>
-                        {tr('Sincronize suas playlists, músicas curtidas e inscrições da conta via QR Code. Os recursos locais (favoritos, histórico, RSS e SponsorBlock) já funcionam sem login.', language)}
+                        {tr('Sincronize suas playlists, músicas e vídeos curtidos e inscrições via QR Code ou código de ativação. Os recursos locais já funcionam sem login.', language)}
                       </p>
                       <button
                         type="button"
@@ -1504,167 +1545,344 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                         style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
                       >
                         <QrCode size={15} />
-                        <span>{tr('Entrar com QR', language)}</span>
+                        <span>{tr('Entrar com código / QR', language)}</span>
                       </button>
-                    </div>
-                  ) : selectedPlaylist ? (
-                    <div className="flex flex-col gap-3">
-                      <div className="flex items-center justify-between gap-3 flex-wrap">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedPlaylist(null);
-                              setPlaylistTracks([]);
-                            }}
-                            className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center cursor-pointer"
-                            style={{ backgroundColor: theme.panel }}
-                            aria-label={tr('Voltar', language)}
-                          >
-                            <ArrowLeft size={16} />
-                          </button>
-                          <div className="min-w-0">
-                            <h2 className="text-base font-bold truncate">{selectedPlaylist.title}</h2>
-                            <p className="text-xs tabular-nums" style={{ color: theme.muted }}>
-                              {selectedPlaylist.owner || 'YouTube'} · {playlistTracks.length} {tr('faixas', language)}
-                            </p>
-                          </div>
-                        </div>
-                        {playlistTracks.length > 0 && (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => launchMusic(playlistTracks, 0)}
-                              className="min-h-[36px] px-4 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
-                              style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
-                            >
-                              <Play size={13} />
-                              <span>{tr('Tocar tudo', language)}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const shuffled = [...playlistTracks].sort(() => Math.random() - 0.5);
-                                launchMusic(shuffled, 0);
-                              }}
-                              className="min-h-[36px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
-                              style={{ backgroundColor: theme.panel, color: theme.text }}
-                            >
-                              <Shuffle size={13} />
-                              <span>{tr('Aleatório', language)}</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                      {playlistLoading ? (
-                        <div className="py-10 flex justify-center">
-                          <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
-                        </div>
-                      ) : (
-                        <div>{playlistTracks.map((t, i) => renderTrackRow(t, i, playlistTracks, 'music'))}</div>
-                      )}
-                    </div>
-                  ) : libraryLoading ? (
-                    <div className="py-12 flex justify-center">
-                      <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
-                    </div>
-                  ) : libraryError ? (
-                    <div className="rounded-xl p-4 text-xs text-rose-300" style={{ backgroundColor: theme.panel }}>
-                      {libraryError}
                     </div>
                   ) : (
                     <div className="flex flex-col gap-5">
-                      <section className="flex flex-col gap-2.5">
-                        <h2 className="text-sm font-bold flex items-center gap-1.5">
-                          <ListMusic size={15} style={{ color: theme.accent }} />
-                          {tr('Suas playlists', language)}
-                        </h2>
-                        {playlists.length === 0 ? (
-                          <p className="text-xs" style={{ color: theme.muted }}>
-                            {tr('Nenhuma playlist encontrada nesta conta.', language)}
-                          </p>
-                        ) : (
-                          <div className="grid grid-cols-2 @min-[620px]:grid-cols-3 @min-[820px]:grid-cols-4 gap-3">
-                            {playlists.map((pl) => (
-                              <button
-                                key={pl.id}
-                                type="button"
-                                onClick={() => void openPlaylist(pl)}
-                                className="text-left rounded-xl p-2.5 flex flex-col gap-2 cursor-pointer transition-colors hover:brightness-105"
-                                style={{
-                                  backgroundColor: theme.panel,
-                                  border: `1px solid ${themeHairline(theme)}`,
-                                }}
-                              >
-                                <div className="aspect-square w-full rounded-lg overflow-hidden bg-black/30 flex items-center justify-center">
-                                  {pl.thumbnail ? (
-                                    <img
-                                      src={pl.thumbnail}
-                                      alt={pl.title}
-                                      referrerPolicy="no-referrer"
-                                      className="w-full h-full object-cover"
-                                    />
-                                  ) : (
-                                    <ListMusic size={26} style={{ color: theme.muted }} />
-                                  )}
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="text-xs font-semibold truncate">{pl.title}</div>
-                                  <div className="text-[11px] tabular-nums truncate" style={{ color: theme.muted }}>
-                                    {pl.itemCount} {tr('itens', language)}
-                                  </div>
-                                </div>
-                              </button>
-                            ))}
+                      {/* Logged-in Channel Hero Banner */}
+                      <section
+                        className="rounded-2xl p-4 flex items-center justify-between gap-4 flex-wrap"
+                        style={{
+                          background: `linear-gradient(135deg, ${rgbToRgba(theme.accent, 0.14)} 0%, ${theme.panel} 62%)`,
+                          border: `1px solid ${themeHairline(theme)}`,
+                        }}
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {authStatus.user?.avatarUrl ? (
+                            <img
+                              src={authStatus.user.avatarUrl}
+                              alt={authStatus.user.channelTitle || authStatus.user.name}
+                              referrerPolicy="no-referrer"
+                              className="w-12 h-12 rounded-full object-cover shrink-0"
+                              style={{ border: `2px solid ${rgbToRgba(theme.accent, 0.45)}` }}
+                            />
+                          ) : (
+                            <div
+                              className="w-12 h-12 rounded-full flex items-center justify-center text-lg font-bold shrink-0"
+                              style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+                            >
+                              {(authStatus.user?.channelTitle || authStatus.user?.name || 'Y').slice(0, 1).toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <h1 className="text-base font-bold truncate">
+                              {authStatus.user?.channelTitle || authStatus.user?.name || tr('Minha conta', language)}
+                            </h1>
+                            <p className="text-xs mt-0.5 tabular-nums" style={{ color: theme.muted }}>
+                              {playlists.length} {tr('playlists', language)} · {likedTracks.length} {tr('curtidos', language)} · {accountSubs.length} {tr('canais', language)}
+                            </p>
                           </div>
-                        )}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => sessionToken && void loadLibrary(sessionToken)}
+                            className="min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer hover:brightness-115"
+                            style={{ backgroundColor: theme.elevated, color: theme.text }}
+                          >
+                            <RefreshCw size={13} className={libraryLoading ? 'animate-spin' : ''} />
+                            <span>{tr('Atualizar', language)}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleLogout()}
+                            className="min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer hover:brightness-115"
+                            style={{ backgroundColor: theme.elevated, color: theme.muted }}
+                          >
+                            <LogOut size={13} />
+                            <span>{tr('Sair', language)}</span>
+                          </button>
+                        </div>
                       </section>
 
-                      {likedTracks.length > 0 && (
-                        <section className="flex flex-col gap-2">
-                          <div className="flex items-center justify-between">
-                            <h2 className="text-sm font-bold flex items-center gap-1.5">
-                              <Heart size={15} style={{ color: theme.accent }} />
-                              {tr('Músicas curtidas', language)}
-                            </h2>
+                      {selectedPlaylist ? (
+                        <div className="flex flex-col gap-3">
+                          <div className="flex items-center justify-between gap-3 flex-wrap">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPlaylist(null);
+                                  setPlaylistTracks([]);
+                                }}
+                                className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center cursor-pointer"
+                                style={{ backgroundColor: theme.panel }}
+                                aria-label={tr('Voltar', language)}
+                              >
+                                <ArrowLeft size={16} />
+                              </button>
+                              <div className="min-w-0">
+                                <h2 className="text-base font-bold truncate">{selectedPlaylist.title}</h2>
+                                <p className="text-xs tabular-nums" style={{ color: theme.muted }}>
+                                  {selectedPlaylist.owner || 'YouTube'} · {playlistTracks.length} {tr('itens', language)}
+                                </p>
+                              </div>
+                            </div>
+                            {playlistTracks.length > 0 && (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => launchMusic(playlistTracks, 0)}
+                                  className="min-h-[36px] px-4 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                                  style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+                                >
+                                  <Play size={13} />
+                                  <span>{tr('Tocar tudo', language)}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const shuffled = [...playlistTracks].sort(() => Math.random() - 0.5);
+                                    launchMusic(shuffled, 0);
+                                  }}
+                                  className="min-h-[36px] px-3 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                                  style={{ backgroundColor: theme.panel, color: theme.text }}
+                                >
+                                  <Shuffle size={13} />
+                                  <span>{tr('Aleatório', language)}</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          {playlistLoading ? (
+                            <div className="py-10 flex justify-center">
+                              <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
+                            </div>
+                          ) : playlistTracks.length === 0 ? (
+                            <p className="text-xs py-8 text-center" style={{ color: theme.muted }}>
+                              {tr('Playlist vazia ou privada.', language)}
+                            </p>
+                          ) : (
+                            <div>{playlistTracks.map((t, i) => renderTrackRow(t, i, playlistTracks, 'music'))}</div>
+                          )}
+                        </div>
+                      ) : selectedAccountChannel ? (
+                        <div className="flex flex-col gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
                             <button
                               type="button"
-                              onClick={() => launchMusic(likedTracks, 0)}
-                              className="text-xs font-semibold cursor-pointer"
-                              style={{ color: theme.accent }}
+                              onClick={() => {
+                                setSelectedAccountChannel(null);
+                                setChannelTracks([]);
+                              }}
+                              className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center cursor-pointer shrink-0"
+                              style={{ backgroundColor: theme.panel }}
+                              aria-label={tr('Voltar', language)}
                             >
-                              {tr('Tocar tudo', language)}
+                              <ArrowLeft size={16} />
                             </button>
+                            <div className="min-w-0">
+                              <h2 className="text-base font-bold truncate">{selectedAccountChannel.title}</h2>
+                              <p className="text-xs" style={{ color: theme.muted }}>
+                                {tr('Vídeos recentes do canal', language)}
+                              </p>
+                            </div>
                           </div>
-                          <div>{likedTracks.map((t, i) => renderTrackRow(t, i, likedTracks, 'music'))}</div>
-                        </section>
-                      )}
+                          {channelLoading ? (
+                            <div className="py-10 flex justify-center">
+                              <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
+                            </div>
+                          ) : channelTracks.length === 0 ? (
+                            <p className="text-xs py-8 text-center" style={{ color: theme.muted }}>
+                              {tr('Nenhum vídeo público encontrado neste canal.', language)}
+                            </p>
+                          ) : (
+                            <div className="grid grid-cols-2 @min-[560px]:grid-cols-3 @min-[840px]:grid-cols-4 gap-3">
+                              {channelTracks.map((t, i) => renderFeedCard(t, i, channelTracks, 'video'))}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          {/* Account Sub-tabs */}
+                          <div className="flex items-center gap-1.5 overflow-x-auto">
+                            {(
+                              [
+                                { id: 'overview', label: tr('Visão geral', language) },
+                                { id: 'playlists', label: `${tr('Playlists', language)} (${playlists.length})` },
+                                { id: 'liked', label: `${tr('Curtidos', language)} (${likedTracks.length})` },
+                                { id: 'channels', label: `${tr('Canais', language)} (${accountSubs.length})` },
+                              ] as const
+                            ).map((item) => {
+                              const active = accountView === item.id;
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  onClick={() => setAccountView(item.id)}
+                                  className="min-h-[32px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                                  style={
+                                    active
+                                      ? { backgroundColor: rgbToRgba(theme.accent, 0.18), color: theme.accent }
+                                      : { backgroundColor: theme.panel, color: theme.muted }
+                                  }
+                                >
+                                  {item.label}
+                                </button>
+                              );
+                            })}
+                          </div>
 
-                      {accountSubs.length > 0 && (
-                        <section className="flex flex-col gap-2">
-                          <h2 className="text-sm font-bold">{tr('Canais inscritos da conta', language)}</h2>
-                          <div className="grid grid-cols-2 @min-[580px]:grid-cols-4 gap-2">
-                            {accountSubs.map((ch) => (
+                          {libraryLoading ? (
+                            <div className="py-12 flex justify-center">
+                              <Loader2 size={24} className="animate-spin" style={{ color: theme.accent }} />
+                            </div>
+                          ) : libraryError ? (
+                            <div className="rounded-xl p-4 text-xs text-rose-300" style={{ backgroundColor: theme.panel }}>
+                              {libraryError}
+                            </div>
+                          ) : (
+                            <div className="flex flex-col gap-6">
+                              {(accountView === 'overview' || accountView === 'playlists') && (
+                                <section className="flex flex-col gap-2.5">
+                                  <h2 className="text-sm font-bold flex items-center gap-1.5">
+                                    <ListMusic size={15} style={{ color: theme.accent }} />
+                                    {tr('Suas playlists', language)}
+                                  </h2>
+                                  {playlists.length === 0 ? (
+                                    <p className="text-xs" style={{ color: theme.muted }}>
+                                      {tr('Nenhuma playlist encontrada nesta conta.', language)}
+                                    </p>
+                                  ) : (
+                                    <div className="grid grid-cols-2 @min-[620px]:grid-cols-3 @min-[820px]:grid-cols-4 gap-3">
+                                      {playlists.map((pl) => (
+                                        <button
+                                          key={pl.id}
+                                          type="button"
+                                          onClick={() => void openPlaylist(pl)}
+                                          className="text-left rounded-xl p-2.5 flex flex-col gap-2 cursor-pointer transition-colors hover:brightness-105"
+                                          style={{
+                                            backgroundColor: theme.panel,
+                                            border: `1px solid ${themeHairline(theme)}`,
+                                          }}
+                                        >
+                                          <div className="aspect-video w-full rounded-lg overflow-hidden bg-black/30 flex items-center justify-center relative">
+                                            {pl.thumbnail ? (
+                                              <img
+                                                src={pl.thumbnail}
+                                                alt={pl.title}
+                                                referrerPolicy="no-referrer"
+                                                className="w-full h-full object-cover"
+                                              />
+                                            ) : (
+                                              <ListMusic size={24} style={{ color: theme.muted }} />
+                                            )}
+                                            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/82 text-[10px] font-semibold text-white tabular-nums leading-none">
+                                              {pl.itemCount}
+                                            </span>
+                                          </div>
+                                          <div className="min-w-0">
+                                            <div className="text-xs font-semibold truncate">{pl.title}</div>
+                                            <div className="text-[11px] truncate" style={{ color: theme.muted }}>
+                                              {pl.owner || 'YouTube'}
+                                            </div>
+                                          </div>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </section>
+                              )}
+
+                              {(accountView === 'overview' || accountView === 'liked') && (
+                                <section className="flex flex-col gap-2.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <h2 className="text-sm font-bold flex items-center gap-1.5">
+                                      <Heart size={15} style={{ color: theme.accent }} />
+                                      {tr('Seus vídeos e músicas curtidas', language)}
+                                    </h2>
+                                    {likedTracks.length > 0 && (
+                                      <div className="flex items-center gap-2">
+                                        <button
+                                          type="button"
+                                          onClick={() => launchMusic(likedTracks, 0)}
+                                          className="text-xs font-semibold cursor-pointer"
+                                          style={{ color: theme.accent }}
+                                        >
+                                          {tr('Tocar tudo', language)}
+                                        </button>
+                                        {accountView === 'overview' && likedTracks.length > 8 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => setAccountView('liked')}
+                                            className="text-xs font-semibold cursor-pointer"
+                                            style={{ color: theme.muted }}
+                                          >
+                                            {tr('Ver tudo', language)}
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                  {likedTracks.length === 0 ? (
+                                    <p className="text-xs" style={{ color: theme.muted }}>
+                                      {tr('Nenhum vídeo ou música curtida encontrada.', language)}
+                                    </p>
+                                  ) : accountView === 'overview' ? (
+                                    <div className="grid grid-cols-2 @min-[560px]:grid-cols-3 @min-[840px]:grid-cols-4 gap-3">
+                                      {likedTracks.slice(0, 8).map((t, i) => renderFeedCard(t, i, likedTracks, 'video'))}
+                                    </div>
+                                  ) : (
+                                    <div>{likedTracks.map((t, i) => renderTrackRow(t, i, likedTracks, 'music'))}</div>
+                                  )}
+                                </section>
+                              )}
+
+                              {(accountView === 'overview' || accountView === 'channels') && accountSubs.length > 0 && (
+                                <section className="flex flex-col gap-2.5">
+                                  <h2 className="text-sm font-bold">{tr('Inscrições da conta', language)}</h2>
+                                  <div className="grid grid-cols-2 @min-[580px]:grid-cols-4 gap-2.5">
+                                    {(accountView === 'overview' ? accountSubs.slice(0, 8) : accountSubs).map((ch) => (
+                                      <button
+                                        key={ch.id}
+                                        type="button"
+                                        onClick={() => void openAccountChannel(ch)}
+                                        className="flex items-center gap-2.5 p-2.5 rounded-xl text-left cursor-pointer hover:brightness-110 transition-colors"
+                                        style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
+                                      >
+                                        {ch.thumbnail ? (
+                                          <img
+                                            src={ch.thumbnail}
+                                            alt={ch.title}
+                                            referrerPolicy="no-referrer"
+                                            className="w-8 h-8 rounded-full object-cover shrink-0"
+                                          />
+                                        ) : (
+                                          <div
+                                            className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+                                            style={{ backgroundColor: theme.elevated, color: theme.accent }}
+                                          >
+                                            {ch.title.slice(0, 1).toUpperCase()}
+                                          </div>
+                                        )}
+                                        <span className="text-xs font-medium truncate">{ch.title}</span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </section>
+                              )}
+
                               <div
-                                key={ch.id}
-                                className="flex items-center gap-2 p-2 rounded-xl"
-                                style={{ backgroundColor: theme.panel, border: `1px solid ${themeHairline(theme)}` }}
+                                className="rounded-xl px-3.5 py-2.5 text-[11.5px] leading-relaxed"
+                                style={{ backgroundColor: theme.panel, color: theme.muted, border: `1px solid ${themeHairline(theme)}` }}
                               >
-                                {ch.thumbnail ? (
-                                  <img
-                                    src={ch.thumbnail}
-                                    alt={ch.title}
-                                    referrerPolicy="no-referrer"
-                                    className="w-8 h-8 rounded-full object-cover shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-8 h-8 rounded-full bg-white/10 shrink-0" />
-                                )}
-                                <span className="text-xs font-medium truncate">{ch.title}</span>
+                                {tr('No R36S: abra Opções → Transferir via Wi-Fi para enviar seu JSON OAuth (tipo TV) ou URL HTTPS publicada pelo celular e entrar por código sem remover o cartão SD.', language)}
                               </div>
-                            ))}
-                          </div>
-                        </section>
+                            </div>
+                          )}
+                        </>
                       )}
                     </div>
                   )}

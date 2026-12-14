@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.2.1 — Login por código no R36S e página do YouTube logada
+
+- Novo fluxo de configuração do login do YouTube (TV / código) pelo celular via **Opções → Transferir via Wi-Fi**, aceitando o JSON OAuth (`installed`) ou uma URL HTTPS publicada do K Player Web sem precisar remover o cartão SD.
+- Endpoints relay stateless `/device/code` e `/token` no servidor Web (compatíveis com `yt_account.py` e `youtube-device.mjs`), suporte a `verification_uri` / `m.youtube.com` e normalização automática de credenciais invertidas no ambiente do servidor.
+- Nova **página do YouTube logada** no R36S e na Web: cabeçalho com avatar, nome do canal e contadores (`playlists · curtidos · canais`), abas de navegação com destaque ativo, visão geral exibindo **playlists e vídeos/músicas curtidas juntos** e canais inscritos interativos.
+
 ## v3.2.0 — Recursos completos do YouTube na Web, OAuth e refinos de design
 
 - A versão Web do YouTube agora traz favoritos, inscrições locais por RSS, histórico, retomada de reprodução, itens vistos, canais bloqueados, buscas recentes, sugestões em tempo real, SponsorBlock e painel de preferências.

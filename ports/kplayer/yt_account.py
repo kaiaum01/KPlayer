@@ -52,21 +52,26 @@ def client_config(folder):
                 if not isinstance(cid, str) or not isinstance(secret, str):
                     raise ValueError()
                 cid, secret = cid.strip(), secret.strip()
+                if cid.startswith("GOCSPX-") and secret.endswith(".apps.googleusercontent.com"):
+                    cid, secret = secret, cid
                 if not cid.endswith(".apps.googleusercontent.com") or not secret:
                     raise ValueError()
                 return {"client_id": cid, "client_secret": secret}
             except (AttributeError, ValueError, TypeError, KeyError):
                 raise AccountError(8)
-    if re.fullmatch(r"https://[A-Za-z0-9.-]+", SHARED_ORIGIN):
+    if re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?", SHARED_ORIGIN):
         return {}
     raise AccountError(3)
 
 
 def activation(url, code, lifetime):
     from wifi_transfer import encode_qr_matrix
+    url = str(url or "").strip()
+    code = str(code or "").strip()
     parsed = urllib.parse.urlsplit(url)
     if (parsed.scheme != "https" or parsed.netloc.lower() not in
-            {"google.com", "www.google.com", "accounts.google.com", "youtube.com", "www.youtube.com", "yt.be"}
+            {"google.com", "www.google.com", "accounts.google.com",
+             "youtube.com", "www.youtube.com", "m.youtube.com", "yt.be"}
             or not re.fullmatch(r"[!-~]{1,240}", url) or not re.fullmatch(r"[ -~]{1,30}", code)):
         raise AccountError(8)
     rows = encode_qr_matrix(url)
@@ -102,7 +107,9 @@ class GoogleAccount:
         lifetime = int(flow["expires_in"])
         interval = max(5, int(flow.get("interval", 5)))
         deadline = time.monotonic() + lifetime
-        activation(flow.get("verification_url") or flow["verification_uri"], flow["user_code"], lifetime)
+        verify_url = (flow.get("verification_url_complete") or flow.get("verification_uri_complete")
+                      or flow.get("verification_url") or flow.get("verification_uri") or "")
+        activation(verify_url, flow["user_code"], lifetime)
         while time.monotonic() + interval < deadline:
             time.sleep(interval)
             reply = request(self.token_url, dict(self.client, device_code=flow["device_code"],
@@ -179,6 +186,19 @@ class GoogleAccount:
         return {"id": snippet.get("resourceId", {}).get("videoId") or item["id"],
                 "title": snippet["title"], "artist": snippet.get("videoOwnerChannelTitle") or snippet.get("channelTitle"),
                 "channel_id": snippet.get("videoOwnerChannelId") or snippet.get("channelId")}
+
+    def profile(self):
+        try:
+            channels = self.items("channels", mine="true")
+            if channels:
+                info = channels[0].get("snippet") or {}
+                thumbs = info.get("thumbnails") or {}
+                url = next((thumbs[k]["url"] for k in ("medium", "high", "default")
+                            if thumbs.get(k, {}).get("url")), "")
+                return {"name": str(info.get("title") or "Conta Google")[:80], "avatarUrl": str(url)[:1024]}
+        except (urllib.error.HTTPError, OSError, ValueError, KeyError, TypeError):
+            pass
+        return {"name": "Conta Google", "avatarUrl": ""}
 
     def library(self):
         return {

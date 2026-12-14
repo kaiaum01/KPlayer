@@ -2622,6 +2622,7 @@ async function fetchJsonWithFallback(paths: string[], timeoutMs = 8000): Promise
 async function createServer() {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
+  app.use(express.urlencoded({ extended: false, limit: '32kb' }));
 
   // Serve real R36S sprites and Manrope fonts from the latest commit
   app.use('/sprites', express.static(path.join(__dirname, 'ports', 'kplayer', 'sprites')));

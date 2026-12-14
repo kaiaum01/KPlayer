@@ -469,7 +469,7 @@ async function fetchPublicRssHome(mode: 'music' | 'video'): Promise<YtTrack[]> {
   const results = await Promise.allSettled(
     channelIds.map(async (cid) => {
       const resp = await fetch(`${YT_RSS_BASE}${cid}`, {
-        headers: { 'User-Agent': 'KPlayer/3.2.0' },
+        headers: { 'User-Agent': 'KPlayer/3.2.1' },
         signal: AbortSignal.timeout(7_000),
       });
       if (!resp.ok) return [] as YtTrack[];
@@ -1148,6 +1148,84 @@ export function registerYouTubeRoutes(app: Express): void {
     return res.json({ ok: true, id, tracks });
   });
 
+  // 8b. Stateless OAuth relay endpoints matching R36S yt_account.py & Cloudflare Worker
+  //     Allows any published K Player Web deployment to power R36S login via youtube-server.txt / SHARED_ORIGIN.
+  const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+  const relayValid = (val: unknown): val is string =>
+    typeof val === 'string' && /^[!-~]{1,4096}$/.test(val);
+
+  app.post('/device/code', async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isOAuthConfigured()) {
+      return res.status(503).json({ error: 'unavailable' });
+    }
+    try {
+      const upstream = await fetch(GOOGLE_DEVICE_CODE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: getClientId(),
+          scope: GOOGLE_SCOPES,
+        }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(12_000),
+      });
+      const data = (await upstream.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!data || typeof data !== 'object') return res.status(502).json({ error: 'unavailable' });
+      if (data.error) return res.json({ error: data.error });
+      if (!upstream.ok) return res.status(502).json({ error: 'unavailable' });
+      return res.json({
+        device_code: data.device_code,
+        verification_url: data.verification_url,
+        verification_uri: data.verification_uri,
+        user_code: data.user_code,
+        expires_in: data.expires_in,
+        interval: data.interval,
+      });
+    } catch {
+      return res.status(502).json({ error: 'unavailable' });
+    }
+  });
+
+  app.post('/token', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isOAuthConfigured()) {
+      return res.status(503).json({ error: 'unavailable' });
+    }
+    const rawBody = req.body as Record<string, unknown> | undefined;
+    const grant = typeof rawBody?.grant_type === 'string' ? rawBody.grant_type : '';
+    const field = grant === DEVICE_GRANT ? 'device_code' : grant === 'refresh_token' ? 'refresh_token' : null;
+    const tokenVal = field ? rawBody?.[field] : null;
+    if (!field || !relayValid(tokenVal)) {
+      return res.status(400).json({ error: 'invalid_request' });
+    }
+    try {
+      const upstream = await fetch(GOOGLE_TOKEN_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: getClientId(),
+          client_secret: getClientSecret(),
+          grant_type: grant,
+          [field]: tokenVal,
+        }),
+        redirect: 'error',
+        signal: AbortSignal.timeout(12_000),
+      });
+      const data = (await upstream.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!data || typeof data !== 'object') return res.status(502).json({ error: 'unavailable' });
+      if (data.error) return res.json({ error: data.error });
+      if (!upstream.ok) return res.status(502).json({ error: 'unavailable' });
+      return res.json({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token,
+        expires_in: data.expires_in,
+      });
+    } catch {
+      return res.status(502).json({ error: 'unavailable' });
+    }
+  });
+
   // 9. Public search suggestions (matches R36S yt_extras.fetch_suggestions)
   app.get('/api/youtube/suggest', async (req: Request, res: Response) => {
     const q = String(req.query.q || '').trim().slice(0, 100);
@@ -1162,7 +1240,7 @@ export function registerYouTubeRoutes(app: Express): void {
       url.searchParams.set('gl', gl);
       url.searchParams.set('q', q);
       const resp = await fetch(url.toString(), {
-        headers: { 'User-Agent': 'KPlayer/3.2.0' },
+        headers: { 'User-Agent': 'KPlayer/3.2.1' },
         signal: AbortSignal.timeout(4_500),
       });
       if (!resp.ok) return res.json({ ok: true, suggestions: [] });
@@ -1202,7 +1280,7 @@ export function registerYouTubeRoutes(app: Express): void {
       url.searchParams.set('videoID', videoId);
       url.searchParams.set('categories', JSON.stringify(activeCats));
       const resp = await fetch(url.toString(), {
-        headers: { 'User-Agent': 'KPlayer/3.2.0', Accept: 'application/json' },
+        headers: { 'User-Agent': 'KPlayer/3.2.1', Accept: 'application/json' },
         signal: AbortSignal.timeout(4_500),
       });
       if (resp.status === 404 || !resp.ok) {
@@ -1242,7 +1320,7 @@ export function registerYouTubeRoutes(app: Express): void {
     }
     try {
       const resp = await fetch(`${YT_RSS_BASE}${channelId}`, {
-        headers: { 'User-Agent': 'KPlayer/3.2.0' },
+        headers: { 'User-Agent': 'KPlayer/3.2.1' },
         signal: AbortSignal.timeout(7_000),
       });
       if (!resp.ok) return res.json({ ok: true, channelId, tracks: [] });
