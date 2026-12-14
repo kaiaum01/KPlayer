@@ -1,7 +1,19 @@
 {
   "schemaVersion": 2,
-  "latest": "3.2.1",
+  "latest": "3.2.2",
   "releases": [
+    {
+      "version": "3.2.2",
+      "releaseTag": "v3.2.2",
+      "releasedAt": "2026-12-14T17:39:06Z",
+      "r36s": "updates/v3.2.2/KPlayer-v3.2.2-R36S.zip",
+      "sha256": "47d2f529cc41506c54e56ac2023246c88953431251331cacb8f91153ab5e025b",
+      "notes": [
+        "Abra YouTube → Entrar no YouTube, leia o QR no celular e confirme o código com sua conta Google. O serviço de ativação já vem configurado.",
+        "A biblioteca mostra playlists, curtidas e inscrições da conta conectada. Use START → Trocar de conta para mudar de usuário.",
+        "O serviço do K Player processa códigos e tokens em trânsito durante a ativação e a renovação. O console consulta a biblioteca diretamente no YouTube. Configurações de servidor ou c"
+      ]
+    },
     {
       "version": "3.2.1",
       "releaseTag": "v3.2.1",
@@ -372,21 +384,6 @@
         "Corrigida a criptografia da sessão e a busca de casas/dispositivos para exibir seus aparelhos imediatamente após o login, com renovação automática de token.",
         "Mini-Player Nativo (L3 + R3) — Áudio Restaurado (Base v2.1.7), Aviso Experimental & Reinicialização Automática:",
         "Restaurado o motor de áudio estável da v2.1.7 (--aout=pulse / --aout=alsa direto sem fallback mudo para adummy), ipc_key_add_uid false no dmix para compartilhar áudio entre root e "
-      ]
-    },
-    {
-      "version": "2.1.8",
-      "releaseTag": "v2.1.8",
-      "releasedAt": "2026-11-30T12:25:37Z",
-      "r36s": "updates/v2.1.8/KPlayer-v2.1.8-R36S.zip",
-      "sha256": "ec313d74a935707cda72f6bdcb095a589f89a6701be1844dcf85a0fe1482d1dd",
-      "notes": [
-        "Casa Smart (Tuya Smart / Smart Life) com Login por QR Code:",
-        "Conecte sua conta Smart Life / Tuya Smart usando seu Código do Usuário (Conta e Segurança → Código do Usuário) e escaneando o QR Code oficial diretamente na tela do KPlayer.",
-        "Identifica automaticamente lâmpadas, tomadas, réguas, ar-condicionado e sensores (via conta Smart Life, Tuya Cloud ou rede Wi-Fi local UDP 6666/6667) permitindo ligar/desligar e aj",
-        "Notícias & Placar da Bola Unificados (L1 / R1):",
-        "Manchetes e jogos ao vivo reunidos em um único atalho no menu principal, alternando rapidamente entre as abas com L1/R1.",
-        "IPTV +18 Opcional com PornHub e XVideos:"
       ]
     }
   ]

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.2.1",
-  "nextVersion": "3.2.2",
+  "version": "3.2.2",
+  "nextVersion": "3.2.3",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.2.1",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.1",
-  "releasedAt": "2026-12-14T13:50:17Z",
+  "releaseTag": "v3.2.2",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.2",
+  "releasedAt": "2026-12-14T17:39:06Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,21 +25,21 @@
     "resume.cfg"
   ],
   "notes": [
-    "Configuração do login do YouTube (TV / código) direto pelo celular via Opções → Transferir via Wi-Fi no R36S (JSON OAuth ou URL HTTPS do K Player Web, sem precisar tirar o cartão S",
-    "Nova página do YouTube logada no R36S e na Web, exibindo perfil/avatar do canal, contadores, suas playlists e seus vídeos/músicas curtidas juntos, além de inscrições interativas.",
-    "Endpoints relay /device/code e /token no servidor Web para pareamento seguro do R36S (sem segredos embutidos no código)."
+    "Abra YouTube → Entrar no YouTube, leia o QR no celular e confirme o código com sua conta Google. O serviço de ativação já vem configurado.",
+    "A biblioteca mostra playlists, curtidas e inscrições da conta conectada. Use START → Trocar de conta para mudar de usuário.",
+    "O serviço do K Player processa códigos e tokens em trânsito durante a ativação e a renovação. O console consulta a biblioteca diretamente no YouTube. Configurações de servidor ou c"
   ],
   "r36s": {
-    "filename": "KPlayer-v3.2.1-R36S.zip",
-    "path": "updates/v3.2.1/KPlayer-v3.2.1-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.1/KPlayer-v3.2.1-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.1/KPlayer-v3.2.1-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.1/KPlayer-v3.2.1-R36S.zip.sha256",
-    "sha256": "9cb6c9a0edcd6f1ef3b104569d15ce02f7e858f770aebdc3f80e75598c9226d3",
-    "sizeBytes": 69958259
+    "filename": "KPlayer-v3.2.2-R36S.zip",
+    "path": "updates/v3.2.2/KPlayer-v3.2.2-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.2/KPlayer-v3.2.2-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.2/KPlayer-v3.2.2-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.2/KPlayer-v3.2.2-R36S.zip.sha256",
+    "sha256": "47d2f529cc41506c54e56ac2023246c88953431251331cacb8f91153ab5e025b",
+    "sizeBytes": 70259495
   },
   "web": {
-    "version": "3.2.1",
+    "version": "3.2.2",
     "reloadRequired": true
   }
 }
