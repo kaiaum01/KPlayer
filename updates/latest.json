@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.1.7",
-  "nextVersion": "3.1.8",
+  "version": "3.1.8",
+  "nextVersion": "3.1.9",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.1.7",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.1.7",
-  "releasedAt": "2026-12-14T03:51:40Z",
+  "releaseTag": "v3.1.8",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.1.8",
+  "releasedAt": "2026-12-14T04:15:39Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,22 +25,21 @@
     "resume.cfg"
   ],
   "notes": [
-    "O R36S usa primeiro o mesmo yt-dlp ARM64 do PilasTube (2026.08.19). O K Player consulta os formatos disponíveis, prioriza H.264 e combina som e vídeo quando chegam separados. A ver",
-    "Pressione START no catálogo para favoritar, inscrever-se em canais, bloquear canais, rever buscas ou ajustar qualidade, retomada, avanço automático e SponsorBlock.",
-    "Na Biblioteca, pressione Y para alternar entre recentes, favoritos e inscrições locais. A conta do K Player Web continua opcional, com restauração da sessão enquanto ela for válida",
-    "O diagnóstico via Wi-Fi mostra qual extrator iniciou, as faixas escolhidas e se o decodificador começou a reprodução."
+    "Selecione Entrar no YouTube na barra do catálogo ou pelo botão START. A tela mostra o endereço do Google, QR, código e tempo restante.",
+    "O login direto dispensa servidor. Configure uma vez o cliente OAuth de TV do Google em ports/kplayer/youtube-client.json. Veja o [guia do R36S](https://github.com/kaiaum01/KPlayer/",
+    "A conta permite consultar curtidas, playlists e inscrições. O K Player renova a sessão quando possível. A reprodução pública continua disponível sem login."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.1.7-R36S.zip",
-    "path": "updates/v3.1.7/KPlayer-v3.1.7-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.7/KPlayer-v3.1.7-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.7/KPlayer-v3.1.7-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.7/KPlayer-v3.1.7-R36S.zip.sha256",
-    "sha256": "bded5b49574438ea162b4d7999637ad7dc48e7f658d1e117b38b6c8f3d21042e",
-    "sizeBytes": 69937462
+    "filename": "KPlayer-v3.1.8-R36S.zip",
+    "path": "updates/v3.1.8/KPlayer-v3.1.8-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.8/KPlayer-v3.1.8-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.8/KPlayer-v3.1.8-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.8/KPlayer-v3.1.8-R36S.zip.sha256",
+    "sha256": "cd3d84aa2c91e99581a2225b684c817d0d4ea62bda710faefd58925dae262329",
+    "sizeBytes": 69940441
   },
   "web": {
-    "version": "3.1.7",
+    "version": "3.1.8",
     "reloadRequired": true
   }
 }
