@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "3.1.8",
+  "latest": "3.1.9",
   "releases": [
+    {
+      "version": "3.1.9",
+      "releaseTag": "v3.1.9",
+      "releasedAt": "2026-12-14T05:22:03Z",
+      "r36s": "updates/v3.1.9/KPlayer-v3.1.9-R36S.zip",
+      "sha256": "ad6a5fcb3945658b1247bdc254b619daa3a4fa4460045133ffd8a8e75ccd9918",
+      "notes": [
+        "Ao entrar no YouTube, o K Player abre as playlists da conta conectada. A grade mostra capas, nomes e quantidade de faixas quando disponíveis.",
+        "Escolha uma playlist com B, use Tocar tudo ou embaralhe a fila. A retorna à seleção anterior. Y alterna entre playlists, curtidas, canais e itens locais.",
+        "Em START → Trocar de conta, o console encerra a sessão anterior e pede um novo código. Favoritos e histórico locais continuam no aparelho.",
+        "O pacote público não inclui contas nem credenciais. Para entrar, siga o [guia de configuração do Google](https://github.com/kaiaum01/KPlayer/blob/main/docs/YOUTUBE.md#entrar-no-you"
+      ]
+    },
     {
       "version": "3.1.8",
       "releaseTag": "v3.1.8",
@@ -381,21 +394,6 @@
         "Combo L3 + R3 imune ao gptokeyb via EVIOCGKEY e SDL_GAMECONTROLLERCONFIG.",
         "Menu navegável em 5 linhas (Tocar/Pausar, Próxima, Anterior, Volume 10%–100% e Ocultar Menu) e atalhos diretos R2/L2.",
         "Demonstração interativa na Preview Web com botões virtuais L3/R3."
-      ]
-    },
-    {
-      "version": "2.1.4",
-      "releaseTag": "v2.1.4",
-      "releasedAt": "2026-11-26T17:39:58Z",
-      "r36s": "updates/v2.1.4/KPlayer-v2.1.4-R36S.zip",
-      "sha256": "d0b85f9bf4a2ce4c36afe6f9d199bd6d26af6a2e4bca2facfe7c17821734a7aa",
-      "notes": [
-        "Música e Rádio em Segundo Plano + Mini-Player no Jogo (SELECT + R2) (Teste prévio):",
-        "Nova opção Áudio em jogos (Teste prévio) em SELECT → Opções, permitindo ativar ou desativar a qualquer momento (salva em settings.cfg, desativada por padrão).",
-        "Roda diretamente pelo próprio ./kplayer --bg-audio usando a libvlc.so.5 embarcada (sem depender de cvlc/mpv/ffplay), com mixagem compartilhada automática via PulseAudio/PipeWire ou ALSA dmix.",
-        "Mini-Player no Jogo sob demanda (SELECT + R2) com overlay GLES2/SDL2 nativo (libkp_overlay.so) + leitura de controle imune ao gptokeyb (EVIOCGKEY/SDL_GAMECONTROLLERCONFIG) e fila completa da pasta.",
-        "Leitor de PDF Integrado Compatível com PdfCraft R36S (github.com/kaiaum01/PdfReader-R36s):",
-        "Abra arquivos .pdf diretamente no Gerenciador de Arquivos (Arquivos)."
       ]
     }
   ]
