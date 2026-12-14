@@ -1,7 +1,18 @@
 {
   "schemaVersion": 2,
-  "latest": "3.1.5",
+  "latest": "3.1.6",
   "releases": [
+    {
+      "version": "3.1.6",
+      "releaseTag": "v3.1.6",
+      "releasedAt": "2026-12-14T00:32:03Z",
+      "r36s": "updates/v3.1.6/KPlayer-v3.1.6-R36S.zip",
+      "sha256": "3504234eab0c0b55dd59f1b57b9f7e0dac5e1d20f87effc67a2445acd1e50efa",
+      "notes": [
+        "Se a busca pelo link de uma música ou vídeo demorar 45 segundos, o K Player tenta o executável ARM64 por até mais 75 segundos. Essa troca ocorre quando os dois métodos estão dispon",
+        "O diagnóstico do YouTube via Wi-Fi distingue o limite de espera (TIMEOUT) de uma abertura interrompida (INTERRUPTED) e mostra o tempo em segundos."
+      ]
+    },
     {
       "version": "3.1.5",
       "releaseTag": "v3.1.5",

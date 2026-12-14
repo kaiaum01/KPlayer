@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.1.5",
-  "nextVersion": "3.1.6",
+  "version": "3.1.6",
+  "nextVersion": "3.1.7",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.1.5",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.1.5",
-  "releasedAt": "2026-12-14T00:16:50Z",
+  "releaseTag": "v3.1.6",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.1.6",
+  "releasedAt": "2026-12-14T00:32:03Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,21 +25,20 @@
     "resume.cfg"
   ],
   "notes": [
-    "O YouTube usa as telas de música e vídeo do K Player. A abertura mostra capa, título e tempo de espera. O botão Voltar saiu da barra. A tecla física continua funcionando.",
-    "O player aceita áudio AAC ou Opus e combina faixas separadas de vídeo e som. No R36S, dá preferência a H.264 até 480p e aceita VP9 até 360p.",
-    "A transferência por Wi-Fi ganhou a seção Diagnóstico do YouTube. Após uma falha, entre com o PIN e baixe KPlayer-YouTube.txt para compartilhar manualmente."
+    "Se a busca pelo link de uma música ou vídeo demorar 45 segundos, o K Player tenta o executável ARM64 por até mais 75 segundos. Essa troca ocorre quando os dois métodos estão dispon",
+    "O diagnóstico do YouTube via Wi-Fi distingue o limite de espera (TIMEOUT) de uma abertura interrompida (INTERRUPTED) e mostra o tempo em segundos."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.1.5-R36S.zip",
-    "path": "updates/v3.1.5/KPlayer-v3.1.5-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.5/KPlayer-v3.1.5-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.5/KPlayer-v3.1.5-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.5/KPlayer-v3.1.5-R36S.zip.sha256",
-    "sha256": "4d069186381743051f46669a15bb49ad429fa2aff1ea687c1ca5ffaf9325dea9",
-    "sizeBytes": 70592241
+    "filename": "KPlayer-v3.1.6-R36S.zip",
+    "path": "updates/v3.1.6/KPlayer-v3.1.6-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.6/KPlayer-v3.1.6-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.6/KPlayer-v3.1.6-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.1.6/KPlayer-v3.1.6-R36S.zip.sha256",
+    "sha256": "3504234eab0c0b55dd59f1b57b9f7e0dac5e1d20f87effc67a2445acd1e50efa",
+    "sizeBytes": 70592391
   },
   "web": {
-    "version": "3.1.5",
+    "version": "3.1.6",
     "reloadRequired": true
   }
 }
