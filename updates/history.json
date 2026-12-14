@@ -1,7 +1,19 @@
 {
   "schemaVersion": 2,
-  "latest": "3.1.9",
+  "latest": "3.1.10",
   "releases": [
+    {
+      "version": "3.1.10",
+      "releaseTag": "v3.1.10",
+      "releasedAt": "2026-12-14T05:56:47Z",
+      "r36s": "updates/v3.1.10/KPlayer-v3.1.10-R36S.zip",
+      "sha256": "974adbc600e66b2cbf5ee5655802a4b3808b1e0084d0f88bd895555d158cf81d",
+      "notes": [
+        "O banner K Player YouTube aparece acima das abas no R36S e na versão web.",
+        "A ativação por QR aceita um serviço compartilhado quando configurado pelo distribuidor. Cada jogador autoriza sua própria conta e vê suas playlists.",
+        "Sem serviço de ativação configurado, o login requer um cliente OAuth de TV próprio. O pacote não inclui segredos nem contas pessoais."
+      ]
+    },
     {
       "version": "3.1.9",
       "releaseTag": "v3.1.9",
@@ -381,19 +393,6 @@
         "Demonstração na Preview Web: Botão Demo Mini-Player (L3+R3) exibindo o novo Mini-Player KPlayer diretamente sobre um jogo em execução.",
         "Fluxo Estável de Áudio em Jogos Restaurado:",
         "Ative em SELECT → Opções → Áudio em jogos (Teste prévio) e abra seus jogos ou scripts .sh pelo Gerenciador de Arquivos (Arquivos) com música ou rádio tocando em segundo plano (./kp"
-      ]
-    },
-    {
-      "version": "2.1.5",
-      "releaseTag": "v2.1.5",
-      "releasedAt": "2026-11-26T19:00:00Z",
-      "r36s": "updates/v2.1.5/KPlayer-v2.1.5-R36S.zip",
-      "sha256": "",
-      "notes": [
-        "Mini-Player flutuante acionado por L3 + R3 (clique nos dois analógicos) no canto superior esquerdo.",
-        "Combo L3 + R3 imune ao gptokeyb via EVIOCGKEY e SDL_GAMECONTROLLERCONFIG.",
-        "Menu navegável em 5 linhas (Tocar/Pausar, Próxima, Anterior, Volume 10%–100% e Ocultar Menu) e atalhos diretos R2/L2.",
-        "Demonstração interativa na Preview Web com botões virtuais L3/R3."
       ]
     }
   ]
