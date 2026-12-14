@@ -1,5 +1,7 @@
 import type { Express, Request, Response } from 'express';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import QRCode from 'qrcode';
 
 const GOOGLE_DEVICE_CODE_URL = 'https://oauth2.googleapis.com/device/code';
@@ -53,7 +55,12 @@ const sbCache = new Map<string, { ts: number; segments: Array<{ startMs: number;
 
 const MAX_PENDING_FLOWS = 200;
 const MAX_SESSIONS = 500;
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_COOKIE_NAME = 'kp_yt_session';
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_MAX_AGE_SEC = 30 * 24 * 60 * 60;
+const SESSION_TOUCH_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const SESSION_DIR = path.join(process.cwd(), '.kplayer-sessions');
+const SESSION_FILE = path.join(SESSION_DIR, 'yt-sessions.enc');
 const DEFAULT_FLOW_TTL_SEC = 1800;
 
 interface YtUserProfile {
@@ -76,6 +83,7 @@ interface YtSession {
   refreshToken?: string;
   expiresAtMs: number;
   sessionExpiresAtMs: number;
+  lastTouchedAtMs?: number;
   user: YtUserProfile;
 }
 
@@ -109,6 +117,7 @@ interface YtChannel {
 const globalYtStore = globalThis as typeof globalThis & {
   __kpYtPendingFlows?: Map<string, PendingDeviceFlow>;
   __kpYtSessions?: Map<string, YtSession>;
+  __kpYtSessionsLoaded?: boolean;
 };
 
 const pendingFlows = (globalYtStore.__kpYtPendingFlows ??= new Map());
@@ -203,23 +212,173 @@ function pruneMap<T>(map: Map<string, T>, isExpired: (v: T) => boolean, maxSize:
   }
 }
 
-function extractBearerToken(req: Request): string | null {
-  const header = req.headers.authorization;
-  if (!header || typeof header !== 'string') return null;
-  const match = header.match(/^Bearer\s+([a-f0-9]{64})$/i);
-  return match ? match[1] : null;
+function deriveSessionDiskKey(): Buffer | null {
+  const keyMaterial = cleanEnvValue(process.env.SESSION_SECRET) || getClientSecret();
+  if (!keyMaterial) return null;
+  return crypto.createHash('sha256').update(`kplayer-yt-session-v1:${keyMaterial}`).digest();
 }
 
-function getSession(req: Request): { token: string; session: YtSession } | null {
-  const token = extractBearerToken(req);
-  if (!token) return null;
-  const session = sessions.get(token);
+function loadSessionsFromDisk(): void {
+  if (globalYtStore.__kpYtSessionsLoaded) return;
+  globalYtStore.__kpYtSessionsLoaded = true;
+  const key = deriveSessionDiskKey();
+  if (!key || !fs.existsSync(SESSION_FILE)) return;
+  try {
+    const raw = fs.readFileSync(SESSION_FILE, 'utf8');
+    const envelope = JSON.parse(raw) as { v?: number; iv?: string; tag?: string; data?: string };
+    if (envelope.v !== 1 || !envelope.iv || !envelope.tag || !envelope.data) return;
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(envelope.iv, 'base64'));
+    decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
+    const plaintext = Buffer.concat([
+      decipher.update(Buffer.from(envelope.data, 'base64')),
+      decipher.final(),
+    ]).toString('utf8');
+    const entries = JSON.parse(plaintext) as unknown;
+    if (!Array.isArray(entries)) return;
+    const now = Date.now();
+    for (const entry of entries) {
+      if (!Array.isArray(entry) || entry.length !== 2) continue;
+      const [token, session] = entry as [unknown, unknown];
+      if (typeof token !== 'string' || !/^[a-f0-9]{64}$/i.test(token)) continue;
+      if (!session || typeof session !== 'object') continue;
+      const s = session as Partial<YtSession>;
+      if (typeof s.accessToken !== 'string' || !s.accessToken) continue;
+      if (typeof s.sessionExpiresAtMs !== 'number' || s.sessionExpiresAtMs <= now) continue;
+      if (!s.user || typeof s.user !== 'object' || typeof s.user.name !== 'string') continue;
+      sessions.set(token, {
+        accessToken: s.accessToken,
+        refreshToken: typeof s.refreshToken === 'string' && s.refreshToken ? s.refreshToken : undefined,
+        expiresAtMs: typeof s.expiresAtMs === 'number' ? s.expiresAtMs : 0,
+        sessionExpiresAtMs: s.sessionExpiresAtMs,
+        lastTouchedAtMs: typeof s.lastTouchedAtMs === 'number' ? s.lastTouchedAtMs : now,
+        user: {
+          name: String(s.user.name).slice(0, 80),
+          avatarUrl:
+            typeof s.user.avatarUrl === 'string' && /^https:\/\//i.test(s.user.avatarUrl)
+              ? s.user.avatarUrl
+              : '',
+          channelTitle:
+            typeof s.user.channelTitle === 'string' ? s.user.channelTitle.slice(0, 80) : undefined,
+        },
+      });
+    }
+    pruneMap(sessions, (s) => s.sessionExpiresAtMs <= now, MAX_SESSIONS);
+  } catch {
+    // Ignore unreadable or key-rotated session store; users can simply sign in again
+  }
+}
+
+function persistSessions(): void {
+  const key = deriveSessionDiskKey();
+  if (!key) return;
+  try {
+    const now = Date.now();
+    pruneMap(sessions, (s) => s.sessionExpiresAtMs <= now, MAX_SESSIONS);
+    const plaintext = JSON.stringify(Array.from(sessions.entries()));
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const payload = JSON.stringify({
+      v: 1,
+      iv: iv.toString('base64'),
+      tag: cipher.getAuthTag().toString('base64'),
+      data: encrypted.toString('base64'),
+    });
+    fs.mkdirSync(SESSION_DIR, { recursive: true, mode: 0o700 });
+    const tmpFile = `${SESSION_FILE}.tmp.${process.pid}.${Date.now()}`;
+    const fd = fs.openSync(tmpFile, 'w', 0o600);
+    try {
+      fs.writeFileSync(fd, payload, 'utf8');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmpFile, SESSION_FILE);
+  } catch {
+    // Non-fatal: keep in-memory session usable even if filesystem is read-only
+  }
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const xfProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (xfProto === 'https' || req.secure) return true;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  return /\.run\.app(?::\d+)?$/i.test(host);
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const attrs = isHttpsRequest(req)
+    ? `HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=${SESSION_MAX_AGE_SEC}`
+    : `HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_MAX_AGE_SEC}`;
+  res.append('Set-Cookie', `${SESSION_COOKIE_NAME}=${token}; ${attrs}`);
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const attrs = isHttpsRequest(req)
+    ? 'HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=0'
+    : 'HttpOnly; SameSite=Lax; Path=/; Max-Age=0';
+  res.append('Set-Cookie', `${SESSION_COOKIE_NAME}=; ${attrs}`);
+}
+
+function readCookieValue(req: Request, name: string): string | null {
+  const raw = req.headers.cookie;
+  if (!raw || typeof raw !== 'string') return null;
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    if (k !== name) continue;
+    const v = part.slice(idx + 1).trim();
+    return /^[a-f0-9]{64}$/i.test(v) ? v : null;
+  }
+  return null;
+}
+
+function extractSessionAuth(req: Request): { token: string; source: 'bearer' | 'cookie' } | null {
+  const header = req.headers.authorization;
+  if (header && typeof header === 'string') {
+    const match = header.match(/^Bearer\s+([a-f0-9]{64})$/i);
+    if (match) return { token: match[1], source: 'bearer' };
+  }
+  const cookieToken = readCookieValue(req, SESSION_COOKIE_NAME);
+  if (cookieToken) return { token: cookieToken, source: 'cookie' };
+  return null;
+}
+
+function isCsrfSafeForCookieMutation(req: Request): boolean {
+  if (req.headers['x-requested-with'] === 'KPlayer') return true;
+  const origin = req.headers.origin;
+  if (!origin || typeof origin !== 'string') return false;
+  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (!expectedHost) return false;
+  try {
+    return new URL(origin).host.toLowerCase() === expectedHost;
+  } catch {
+    return false;
+  }
+}
+
+function getSession(req: Request): { token: string; source: 'bearer' | 'cookie'; session: YtSession } | null {
+  loadSessionsFromDisk();
+  const extracted = extractSessionAuth(req);
+  if (!extracted) return null;
+  const session = sessions.get(extracted.token);
   if (!session) return null;
-  if (session.sessionExpiresAtMs <= Date.now()) {
-    sessions.delete(token);
+  const now = Date.now();
+  if (session.sessionExpiresAtMs <= now) {
+    sessions.delete(extracted.token);
+    persistSessions();
     return null;
   }
-  return { token, session };
+  if (!session.lastTouchedAtMs || now - session.lastTouchedAtMs >= SESSION_TOUCH_INTERVAL_MS) {
+    session.lastTouchedAtMs = now;
+    session.sessionExpiresAtMs = now + SESSION_TTL_MS;
+    persistSessions();
+  }
+  return { token: extracted.token, source: extracted.source, session };
 }
 
 function pickThumbnail(
@@ -252,9 +411,18 @@ function formatIsoDuration(iso?: string): string | undefined {
   return `${min}:${String(sec).padStart(2, '0')}`;
 }
 
-async function ensureFreshAccessToken(session: YtSession): Promise<string | null> {
-  if (session.expiresAtMs > Date.now() + 60_000) return session.accessToken;
-  if (!session.refreshToken || !isOAuthConfigured()) return null;
+async function ensureFreshAccessToken(
+  session: YtSession
+): Promise<{ token: string | null; revoked: boolean }> {
+  if (session.expiresAtMs > Date.now() + 60_000) {
+    return { token: session.accessToken, revoked: false };
+  }
+  if (!session.refreshToken) {
+    return { token: null, revoked: true };
+  }
+  if (!isOAuthConfigured()) {
+    return { token: null, revoked: false };
+  }
 
   try {
     const resp = await fetch(GOOGLE_TOKEN_URL, {
@@ -268,18 +436,25 @@ async function ensureFreshAccessToken(session: YtSession): Promise<string | null
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    const data = (await resp.json()) as {
+    const data = (await resp.json().catch(() => ({}))) as {
       access_token?: string;
       expires_in?: number;
       refresh_token?: string;
+      error?: string;
     };
-    if (!resp.ok || !data.access_token) return null;
+    if (!resp.ok || !data.access_token) {
+      const revoked = data.error === 'invalid_grant' || resp.status === 401;
+      return { token: null, revoked };
+    }
     session.accessToken = data.access_token;
     if (data.refresh_token) session.refreshToken = data.refresh_token;
     session.expiresAtMs = Date.now() + Number(data.expires_in || 3600) * 1000;
-    return session.accessToken;
+    session.sessionExpiresAtMs = Date.now() + SESSION_TTL_MS;
+    session.lastTouchedAtMs = Date.now();
+    persistSessions();
+    return { token: session.accessToken, revoked: false };
   } catch {
-    return null;
+    return { token: null, revoked: false };
   }
 }
 
@@ -287,7 +462,8 @@ async function ytFetchJson(
   endpoint: string,
   params: Record<string, string>,
   req: Request,
-  requireUserAuth = false
+  requireUserAuth = false,
+  res?: Response
 ): Promise<{ status: number; data: Record<string, unknown> | null; error?: string }> {
   const url = new URL(`${YT_API_BASE}/${endpoint}`);
   for (const [k, v] of Object.entries(params)) {
@@ -297,12 +473,21 @@ async function ytFetchJson(
   const headers: Record<string, string> = { Accept: 'application/json' };
   const auth = getSession(req);
   if (auth) {
-    const accessToken = await ensureFreshAccessToken(auth.session);
-    if (!accessToken) {
-      sessions.delete(auth.token);
-      return { status: 401, data: null, error: 'Sessão Google expirada. Conecte novamente via QR Code.' };
+    const refreshed = await ensureFreshAccessToken(auth.session);
+    if (!refreshed.token) {
+      if (refreshed.revoked) {
+        sessions.delete(auth.token);
+        persistSessions();
+        if (res && auth.source === 'cookie') clearSessionCookie(req, res);
+        return { status: 401, data: null, error: 'Sessão Google expirada. Conecte novamente via QR Code.' };
+      }
+      return {
+        status: 503,
+        data: null,
+        error: 'Não foi possível renovar sua sessão Google agora. Tente novamente em instantes.',
+      };
     }
-    headers.Authorization = `Bearer ${accessToken}`;
+    headers.Authorization = `Bearer ${refreshed.token}`;
   } else if (requireUserAuth) {
     return { status: 401, data: null, error: 'Conecte sua conta Google via QR Code para acessar sua biblioteca.' };
   } else {
@@ -621,9 +806,24 @@ async function fetchPublicYouTubeSearch(query: string): Promise<YtTrack[]> {
 }
 
 export function registerYouTubeRoutes(app: Express): void {
-  // 1. Auth & configuration status
-  app.get('/api/youtube/auth/status', (req: Request, res: Response) => {
-    const auth = getSession(req);
+  loadSessionsFromDisk();
+
+  // 1. Auth & configuration status (automatically restores saved HttpOnly session cookie)
+  app.get('/api/youtube/auth/status', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    let auth = getSession(req);
+    if (auth && auth.session.expiresAtMs <= Date.now() + 60_000) {
+      const refreshed = await ensureFreshAccessToken(auth.session);
+      if (!refreshed.token && refreshed.revoked) {
+        sessions.delete(auth.token);
+        persistSessions();
+        if (auth.source === 'cookie') clearSessionCookie(req, res);
+        auth = null;
+      }
+    }
+    if (auth && auth.source === 'cookie') {
+      setSessionCookie(req, res, auth.token);
+    }
     return res.json({
       ok: true,
       configured: isOAuthConfigured(),
@@ -829,15 +1029,19 @@ export function registerYouTubeRoutes(app: Express): void {
 
       pendingFlows.delete(flowId);
       const user = await fetchGoogleUserProfile(data.access_token);
-      pruneMap(sessions, (s) => s.sessionExpiresAtMs <= Date.now(), MAX_SESSIONS);
+      const nowMs = Date.now();
+      pruneMap(sessions, (s) => s.sessionExpiresAtMs <= nowMs, MAX_SESSIONS);
       const sessionToken = crypto.randomBytes(32).toString('hex');
       sessions.set(sessionToken, {
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
-        expiresAtMs: Date.now() + Number(data.expires_in || 3600) * 1000,
-        sessionExpiresAtMs: Date.now() + SESSION_TTL_MS,
+        expiresAtMs: nowMs + Number(data.expires_in || 3600) * 1000,
+        sessionExpiresAtMs: nowMs + SESSION_TTL_MS,
+        lastTouchedAtMs: nowMs,
         user,
       });
+      persistSessions();
+      setSessionCookie(req, res, sessionToken);
 
       return res.json({
         ok: true,
@@ -857,19 +1061,24 @@ export function registerYouTubeRoutes(app: Express): void {
   // 4. Logout & revoke token
   app.post('/api/youtube/auth/logout', async (req: Request, res: Response) => {
     const auth = getSession(req);
+    if (auth && auth.source === 'cookie' && !isCsrfSafeForCookieMutation(req)) {
+      return res.status(403).json({ ok: false, error: 'Origem da solicitação inválida.' });
+    }
     if (auth) {
       sessions.delete(auth.token);
+      persistSessions();
       try {
         await fetch(GOOGLE_REVOKE_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ token: auth.session.accessToken }),
+          body: new URLSearchParams({ token: auth.session.refreshToken || auth.session.accessToken }),
           signal: AbortSignal.timeout(5_000),
         });
       } catch {
         // Ignore remote revoke error; local session is already removed
       }
     }
+    clearSessionCookie(req, res);
     return res.json({ ok: true });
   });
 
@@ -1030,24 +1239,28 @@ export function registerYouTubeRoutes(app: Express): void {
 
   // 7. Authenticated Google user library: playlists, liked music/videos, subscriptions
   app.get('/api/youtube/library', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     const [playlistsRes, likedRes, subsRes] = await Promise.all([
       ytFetchJson(
         'playlists',
         { part: 'snippet,contentDetails', mine: 'true', maxResults: '25' },
         req,
-        true
+        true,
+        res
       ),
       ytFetchJson(
         'videos',
         { part: 'snippet,contentDetails', myRating: 'like', maxResults: '30' },
         req,
-        true
+        true,
+        res
       ),
       ytFetchJson(
         'subscriptions',
         { part: 'snippet', mine: 'true', maxResults: '25', order: 'alphabetical' },
         req,
-        true
+        true,
+        res
       ),
     ]);
 
@@ -1055,6 +1268,12 @@ export function registerYouTubeRoutes(app: Express): void {
       return res.status(401).json({
         ok: false,
         error: playlistsRes.error || likedRes.error || 'Sessão expirada.',
+      });
+    }
+    if (playlistsRes.status === 503 && likedRes.status === 503 && subsRes.status === 503) {
+      return res.status(503).json({
+        ok: false,
+        error: playlistsRes.error || 'Não foi possível renovar sua sessão Google agora.',
       });
     }
 

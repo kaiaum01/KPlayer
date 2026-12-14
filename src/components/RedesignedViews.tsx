@@ -51,6 +51,20 @@ export const BLADE_YOUTUBE_INDEX = BLADE_FOOTBALL_INDEX + 1;
 export const BLADE_HUB_COUNT = BLADE_YOUTUBE_INDEX + 1;
 const POSTER_ROTATION_MS = 5 * 60_000;
 const POSTER_BACKGROUND = '/assets/previews/cinema_still.jpg';
+const BANNER_NEWS_FALLBACK = '/assets/banners/banner-news.jpg';
+
+function weatherBannerImage(weatherData: WeatherData | null, hour: number): string {
+  const code = weatherData?.current?.weatherCode ?? -1;
+  const isDay = weatherData?.current?.isDay ?? (hour >= 6 && hour < 19);
+  if (code >= 95) return '/assets/banners/weather-storm.jpg';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return '/assets/banners/weather-snow.jpg';
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return '/assets/banners/weather-rain.jpg';
+  if (code === 45 || code === 48) return '/assets/banners/weather-fog.jpg';
+  if (code === 2 || code === 3) return '/assets/banners/weather-cloud.jpg';
+  if (!isDay) return '/assets/banners/weather-night.jpg';
+  if (hour >= 17 && hour <= 19) return '/assets/banners/weather-sunset.jpg';
+  return '/assets/banners/weather-sun.jpg';
+}
 
 export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: number | null): HubAppItem[] {
   return [
@@ -356,35 +370,63 @@ export function RedesignedHomeView({
     tag: weatherCopy ? `${weatherCopy.headline} · ${weatherCopy.accentSuffix}` : 'K PLAYER',
     title: greeting,
     sub: weatherCopy?.subtitle ?? `${tr('Seu som.', language)} ${tr('Sua tela.', language)}`,
-    image: POSTER_BACKGROUND,
+    image: weatherBannerImage(weatherData, hour),
     section: 'weather' as const,
   };
   const promoSlides = [
     {
+      tag: tr('MÚSICAS', language),
+      title: tr('Sua biblioteca', language),
+      sub: tr('Álbuns, letras e favoritos', language),
+      image: '/assets/banners/banner-music.jpg',
+      section: 'promo' as const,
+    },
+    {
+      tag: tr('VÍDEOS', language),
+      title: tr('Sessão de cinema', language),
+      sub: tr('Assista aos vídeos do cartão', language),
+      image: POSTER_BACKGROUND,
+      section: 'promo' as const,
+    },
+    {
+      tag: tr('RÁDIO ONLINE', language),
+      title: tr('Sintonize ao vivo', language),
+      sub: tr('Busque estações e salve as favoritas', language),
+      image: '/assets/previews/radio_dial.jpg',
+      section: 'promo' as const,
+    },
+    {
       tag: 'PODCASTS',
       title: tr('Episódios sob demanda', language),
       sub: tr('Player completo igual ao de música', language),
-      image: POSTER_BACKGROUND,
+      image: '/assets/banners/banner-podcasts.jpg',
       section: 'promo' as const,
     },
     {
       tag: 'IPTV · SAIMO TV',
       title: tr('Canais ao vivo em primeiro lugar', language),
       sub: tr('Abra o IPTV direto pelo Console Blade', language),
-      image: POSTER_BACKGROUND,
+      image: '/assets/banners/banner-iptv.jpg',
       section: 'promo' as const,
     },
     {
       tag: tr('PLACAR DA BOLA', language),
       title: tr('Rodada e placares ao vivo', language),
       sub: tr('Acompanhe os jogos sem sair do player', language),
-      image: POSTER_BACKGROUND,
+      image: '/assets/banners/banner-football.jpg',
+      section: 'promo' as const,
+    },
+    {
+      tag: 'YOUTUBE MUSIC',
+      title: tr('Músicas e vídeos', language),
+      sub: tr('Toque direto no player e no miniplayer', language),
+      image: '/assets/banners/banner-youtube.jpg',
       section: 'promo' as const,
     },
   ];
   const newsSlides = (online ? headlines : []).map((article) => ({
     tag: tr('Notícias', language), title: article.title, sub: article.source,
-    image: article.imageUrl || POSTER_BACKGROUND, section: 'news' as const,
+    image: article.imageUrl || BANNER_NEWS_FALLBACK, section: 'news' as const,
   }));
   const slides = [welcomeSlide, ...promoSlides, ...newsSlides];
   const activeSlideIndex = posterStep % slides.length;
@@ -408,10 +450,22 @@ export function RedesignedHomeView({
       <div key={`${currentPoster.section}-${activeSlideIndex}-${currentPoster.title}`} className="absolute inset-0 motion-safe:animate-[kp-banner-slide_360ms_ease-out]">
       {bannerImage && (
         <>
-          <img key={bannerImage} src={bannerImage} alt=""
-            onError={(event) => { event.currentTarget.hidden = true; }}
-            className="absolute inset-0 w-full h-full object-cover opacity-85" />
-          <div className="absolute inset-0 bg-gradient-to-b from-black/35 to-black/85" />
+          <img
+            key={bannerImage}
+            src={bannerImage}
+            alt={currentPoster.title}
+            referrerPolicy="no-referrer"
+            onError={(event) => {
+              if (!event.currentTarget.src.endsWith(POSTER_BACKGROUND)) {
+                event.currentTarget.src = POSTER_BACKGROUND;
+              } else {
+                event.currentTarget.hidden = true;
+              }
+            }}
+            className="absolute inset-0 w-full h-full object-cover opacity-90"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/82 via-black/48 to-black/22" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/72 via-transparent to-black/25" />
         </>
       )}
       <div className="relative z-10 h-full flex flex-col justify-center px-3 py-1.5">

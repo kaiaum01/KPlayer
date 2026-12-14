@@ -96,10 +96,20 @@ def fetch_channel_rss(channel_name: str, channel_id: str, max_items: int = 8):
     return items
 
 
-def write_atomic(path: str, content: str) -> None:
+def write_atomic(path: str, content: str, mode=None) -> None:
     tmp = f"{path}.tmp"
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(content)
+        fh.flush()
+        try:
+            os.fsync(fh.fileno())
+        except OSError:
+            pass
+    if mode is not None:
+        try:
+            os.chmod(tmp, mode)
+        except OSError:
+            pass
     os.replace(tmp, path)
 
 
@@ -272,7 +282,7 @@ def login():
         if reply["status"] == "pending":
             interval = max(interval, int(reply.get("interval", interval)))
         elif reply["status"] == "authorized" and re.fullmatch("[0-9a-f]{64}", reply["sessionToken"]):
-            write_atomic(str(session_file()), reply["sessionToken"])
+            write_atomic(str(session_file()), reply["sessionToken"], mode=0o600)
             return 0
         else:
             return 6 if reply["status"] == "denied" else 5
@@ -899,6 +909,9 @@ def main() -> int:
                 return google.login()
             if args.account == "logout":
                 google.logout()
+                for stale in (".youtube-profile.tsv", ".youtube-avatar.jpg", ".youtube-groups.tsv",
+                              ".youtube-liked.tsv", ".youtube-playlist.tsv"):
+                    Path(stale).unlink(missing_ok=True)
                 return 0
             data = google.library()
             data["user"] = google.profile()
@@ -911,6 +924,9 @@ def main() -> int:
             finally:
                 if session_file().exists():
                     session_file().unlink()
+                for stale in (".youtube-profile.tsv", ".youtube-avatar.jpg", ".youtube-groups.tsv",
+                              ".youtube-liked.tsv", ".youtube-playlist.tsv"):
+                    Path(stale).unlink(missing_ok=True)
             return 0
         if not session_file().exists():
             return 4

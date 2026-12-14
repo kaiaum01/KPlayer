@@ -426,6 +426,8 @@ static void youtube_open(int return_mode) {
     }
   }
   if (!preview_mode && access(".youtube-groups.tsv", R_OK) == 0) {
+    yt_connected = true;
+    yt_load_profile();
     yt_tab = YT_HOME;
     yt_library = YT_RECENT;
     yt_typing = false;
@@ -888,13 +890,18 @@ static void yt_activate_bar(void) {
   }
 }
 
+static void wifi_transfer_open(int ret_mode);
+
 static void youtube_key(SDL_Keycode k, bool repeat) {
   bool dir = k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN;
   if (repeat && !dir) return;
   if (yt_job == YT_SWITCH || yt_job == YT_LOGOUT) return;
   if (yt_setup) {
     if (k == SDLK_BACKSPACE) yt_setup = false;
-    if (k == SDLK_RETURN) {
+    else if (k == SDLK_m) {
+      yt_setup = false;
+      wifi_transfer_open(YOUTUBE_MODE);
+    } else if (k == SDLK_RETURN) {
       yt_setup = false;
       yt_run(YT_ACCOUNT,"--account","library",".youtube-liked.tsv",youtube_music_tab ? "music" : "video");
     }
@@ -1025,7 +1032,24 @@ static void youtube_key(SDL_Keycode k, bool repeat) {
 
 static void youtube_mouse_down(int x, int y) {
   if (yt_job == YT_SWITCH || yt_job == YT_LOGOUT) return;
-  if (yt_setup || yt_job == YT_LOGIN || yt_job == YT_PLAY || yt_menu || yt_job == YT_ACTION) return;
+  if (yt_setup) {
+    if (x >= 76 && x < 564 && y >= 236 && y < 286) {
+      yt_setup = false;
+      wifi_transfer_open(YOUTUBE_MODE);
+    } else if (y >= 400 && y < 448) {
+      if (x >= 20 && x < 220) {
+        yt_setup = false;
+        wifi_transfer_open(YOUTUBE_MODE);
+      } else if (x >= 220 && x < 440) {
+        yt_setup = false;
+        yt_run(YT_ACCOUNT,"--account","library",".youtube-liked.tsv",youtube_music_tab ? "music" : "video");
+      } else if (x >= 440 && x < 620) {
+        yt_setup = false;
+      }
+    }
+    return;
+  }
+  if (yt_job == YT_LOGIN || yt_job == YT_PLAY || yt_menu || yt_job == YT_ACTION) return;
   if (yt_typing) {
     if (y >= 155 && y < 430 && x >= 20 && x < 620) {
       yt_row = (y-155)/55;
@@ -1243,15 +1267,16 @@ static void draw_youtube(void) {
     return;
   }
   if (yt_setup) {
-    centered("Entrar no YouTube (TV / código)",20,82,600,23,textc);
-    panel_card(26,132,588,242,16);
-    centered("Ative o login por código em 1 minuto:",34,158,572,17,textc);
-    centered("1. Abra Opções  >  Transferir via Wi-Fi no K Player",34,196,572,15,muted);
-    centered("2. No celular, abra \"Configurar login do YouTube\"",34,222,572,15,muted);
-    centered("e cole o JSON OAuth (tipo TV) ou a URL do K Player Web.",34,246,572,14,muted);
-    centered("Ou copie manualmente para o cartão:",34,290,572,14,muted);
-    centered("ports/kplayer/youtube-client.json",34,318,572,17,accent);
-    centered(ab_hint("B Tentar novamente     A Fechar"),20,406,600,15,muted);
+    centered("Entrar no YouTube",20,66,600,24,textc);
+    panel_card(28,114,584,274,16);
+    centered("O QR Code e o código do Google aparecem aqui",40,138,560,16,textc);
+    centered("assim que o acesso for ativado uma única vez.",40,162,560,15,muted);
+    centered("Envie o JSON OAuth (TV) ou a URL HTTPS pelo celular:",40,202,560,14,muted);
+    rounded(76,236,488,50,12,accent);
+    centered("Y   Abrir QR Code Wi-Fi (celular)",76,250,488,17,bg);
+    centered("Ou copie direto para o cartão SD:",40,312,560,13,muted);
+    centered("ports/kplayer/youtube-client.json",40,336,560,16,accent);
+    centered(ab_hint("Y Abrir QR Wi-Fi     B Tentar novamente     A Fechar"),20,412,600,14,muted);
     return;
   }
   if (yt_job == YT_LOGIN) {

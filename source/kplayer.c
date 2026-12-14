@@ -1654,20 +1654,21 @@ static void home_poster_data(HomePoster *poster) {
     const char *tag;
     const char *heading;
     const char *subtitle;
+    const char *banner;
   } promos[] = {
-      {"MÚSICAS", "Sua biblioteca", "Álbuns, letras e favoritos"},
-      {"VÍDEOS", "Sessão de cinema", "Assista aos vídeos do cartão"},
-      {"RÁDIO ONLINE", "Sintonize ao vivo", "Busque estações e salve as favoritas"},
-      {"IPTV", "Canais ao vivo", "Saimo TV e IPTV-Org"},
-      {"NOTÍCIAS", "Manchetes do dia", "Confira as últimas notícias"},
-      {"CASA SMART", "Controle sua casa", "Luzes e tomadas Tuya"},
-      {"ARQUIVOS", "Explore o cartão", "Abra pastas e extraia arquivos"},
-      {"CLIMA", "Previsão do tempo", "Veja os próximos dias na sua cidade"},
-      {"WI-FI", "Transfira arquivos", "Acesse o cartão pelo navegador"},
-      {"OPÇÕES", "Personalize o K Player", "Ajuste o som e a reprodução"},
-      {"PODCASTS", "Seus podcasts", "Escolha um programa e ouça os episódios"},
-      {"PLACAR DA BOLA", "Futebol ao vivo", "Veja o último resultado de cada time"},
-      {"YOUTUBE MUSIC", "Músicas e vídeos", "Toque direto no player e no miniplayer"},
+      {"MÚSICAS", "Sua biblioteca", "Álbuns, letras e favoritos", "sprites/banner-music.jpg"},
+      {"VÍDEOS", "Sessão de cinema", "Assista aos vídeos do cartão", "sprites/banner-video.jpg"},
+      {"RÁDIO ONLINE", "Sintonize ao vivo", "Busque estações e salve as favoritas", "sprites/banner-radio.jpg"},
+      {"IPTV", "Canais ao vivo", "Saimo TV e IPTV-Org", "sprites/banner-iptv.jpg"},
+      {"NOTÍCIAS", "Manchetes do dia", "Confira as últimas notícias", "sprites/banner-news.jpg"},
+      {"CASA SMART", "Controle sua casa", "Luzes e tomadas Tuya", "sprites/banner-iptv.jpg"},
+      {"ARQUIVOS", "Explore o cartão", "Abra pastas e extraia arquivos", "sprites/banner-options.jpg"},
+      {"CLIMA", "Previsão do tempo", "Veja os próximos dias na sua cidade", NULL},
+      {"WI-FI", "Transfira arquivos", "Acesse o cartão pelo navegador", "sprites/banner-news.jpg"},
+      {"OPÇÕES", "Personalize o K Player", "Ajuste o som e a reprodução", "sprites/banner-options.jpg"},
+      {"PODCASTS", "Seus podcasts", "Escolha um programa e ouça os episódios", "sprites/banner-podcasts.jpg"},
+      {"PLACAR DA BOLA", "Futebol ao vivo", "Veja o último resultado de cada time", "sprites/banner-football.jpg"},
+      {"YOUTUBE MUSIC", "Músicas e vídeos", "Toque direto no player e no miniplayer", "sprites/banner-youtube.jpg"},
   };
   _Static_assert(sizeof(promos) / sizeof(promos[0]) == HOME_BLADE_COUNT, "One banner per app");
   const int promo_count = (int)(sizeof(promos) / sizeof(promos[0]));
@@ -1684,11 +1685,16 @@ static void home_poster_data(HomePoster *poster) {
   /* Alternate headlines with app banners while headlines are available. */
   int slot = poster->slide - promos_start;
   int article_index = slot >= 0 && slot < 2 * headlines && slot % 2 ? slot / 2 : -1;
-  const char *path = "sprites/banner.jpg";
-  if (poster->slide < promos_start) {
-    int code = have_weather ? today.code : -1;
-    bool day = have_weather ? today.is_day : local.tm_hour >= 6 && local.tm_hour < 19;
-    path = weather_banner(code, day, local.tm_hour);
+  int weather_code = have_weather ? today.code : -1;
+  bool is_day = have_weather ? today.is_day : local.tm_hour >= 6 && local.tm_hour < 19;
+  const char *path = weather_banner(weather_code, is_day, local.tm_hour);
+  if (poster->slide >= promos_start) {
+    if (article_index >= 0) {
+      path = "sprites/banner-news.jpg";
+    } else {
+      int p = slot < 2 * headlines ? slot / 2 : slot - headlines;
+      if (p >= 0 && p < promo_count && promos[p].banner) path = promos[p].banner;
+    }
   }
   kp_load_banner(path);
   poster->image = kp_banner_texture;

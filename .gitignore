@@ -32,6 +32,7 @@ __pycache__/
 *.pyc
 .env
 .env.local
+/.kplayer-sessions/
 /ports/kplayer/news.cfg
 /ports/kplayer/.news-cache.tsv
 /ports/kplayer/.news-thumbs/

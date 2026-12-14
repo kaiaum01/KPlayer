@@ -16,6 +16,7 @@ function authHeaders(sessionToken: string | null): HeadersInit {
 export async function fetchYtAuthStatus(sessionToken: string | null): Promise<YtAuthStatus> {
   const res = await fetch('/api/youtube/auth/status', {
     headers: authHeaders(sessionToken),
+    credentials: 'same-origin',
   });
   if (!res.ok) throw new Error('status_failed');
   const data = (await res.json()) as Partial<YtAuthStatus>;
@@ -30,7 +31,10 @@ export async function fetchYtAuthStatus(sessionToken: string | null): Promise<Yt
 export async function startYtQrLogin(): Promise<
   { ok: true; flow: YtQrFlow } | { ok: false; needsSetup?: boolean; error: string }
 > {
-  const res = await fetch('/api/youtube/auth/device/start', { method: 'POST' });
+  const res = await fetch('/api/youtube/auth/device/start', {
+    method: 'POST',
+    credentials: 'same-origin',
+  });
   const data = (await res.json()) as Partial<YtQrFlow> & {
     ok?: boolean;
     needsSetup?: boolean;
@@ -63,7 +67,9 @@ export async function pollYtQrLogin(flowId: string): Promise<{
   user?: YtAuthUser;
   error?: string;
 }> {
-  const res = await fetch(`/api/youtube/auth/device/poll?flowId=${encodeURIComponent(flowId)}`);
+  const res = await fetch(`/api/youtube/auth/device/poll?flowId=${encodeURIComponent(flowId)}`, {
+    credentials: 'same-origin',
+  });
   const data = (await res.json()) as {
     status?: 'pending' | 'authorized' | 'denied' | 'expired' | 'invalid' | 'error';
     interval?: number;
@@ -83,7 +89,11 @@ export async function pollYtQrLogin(flowId: string): Promise<{
 export async function logoutYtAccount(sessionToken: string | null): Promise<void> {
   await fetch('/api/youtube/auth/logout', {
     method: 'POST',
-    headers: authHeaders(sessionToken),
+    headers: {
+      ...authHeaders(sessionToken),
+      'X-Requested-With': 'KPlayer',
+    },
+    credentials: 'same-origin',
   }).catch(() => {});
 }
 
@@ -109,6 +119,7 @@ export async function fetchYtHome(
   const params = new URLSearchParams({ mode });
   const res = await fetch(`/api/youtube/home?${params.toString()}`, {
     headers: authHeaders(sessionToken),
+    credentials: 'same-origin',
     signal,
   });
   const data = (await res.json().catch(() => ({}))) as {
@@ -134,6 +145,7 @@ export async function searchYtTracks(
   const params = new URLSearchParams({ q: query, mode });
   const res = await fetch(`/api/youtube/search?${params.toString()}`, {
     headers: authHeaders(sessionToken),
+    credentials: 'same-origin',
     signal,
   });
   const data = (await res.json().catch(() => ({}))) as {
@@ -150,7 +162,7 @@ export async function searchYtTracks(
   };
 }
 
-export async function fetchYtLibrary(sessionToken: string): Promise<{
+export async function fetchYtLibrary(sessionToken: string | null): Promise<{
   playlists: YtPlaylist[];
   likedTracks: YtTrack[];
   subscriptions: YtChannel[];
@@ -159,6 +171,7 @@ export async function fetchYtLibrary(sessionToken: string): Promise<{
 }> {
   const res = await fetch('/api/youtube/library', {
     headers: authHeaders(sessionToken),
+    credentials: 'same-origin',
   });
   const data = (await res.json().catch(() => ({}))) as {
     playlists?: YtPlaylist[];
@@ -189,6 +202,7 @@ export async function fetchYtPlaylistTracks(
 ): Promise<{ tracks: YtTrack[]; error?: string }> {
   const res = await fetch(`/api/youtube/playlist?id=${encodeURIComponent(playlistId)}`, {
     headers: authHeaders(sessionToken),
+    credentials: 'same-origin',
   });
   const data = (await res.json().catch(() => ({}))) as { tracks?: YtTrack[]; error?: string };
   if (!res.ok) {

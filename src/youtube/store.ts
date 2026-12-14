@@ -1,4 +1,12 @@
-import type { YtPreferences, YtResumeEntry, YtSubChannel, YtTrack } from './types';
+import type {
+  YtAuthUser,
+  YtChannel,
+  YtPlaylist,
+  YtPreferences,
+  YtResumeEntry,
+  YtSubChannel,
+  YtTrack,
+} from './types';
 
 // Local non-credential metadata matching R36S yt_extras.py & u_preferences.txt.
 // OAuth tokens are never stored in localStorage.
@@ -11,7 +19,16 @@ export const YT_STORAGE_KEYS = {
   seen: 'kplayer_yt_seen_v1',
   searches: 'kplayer_yt_searches_v1',
   blocked: 'kplayer_yt_blocked_v1',
+  accountCache: 'kplayer_yt_account_cache_v1',
 } as const;
+
+export interface YtAccountCache {
+  user: YtAuthUser | null;
+  playlists: YtPlaylist[];
+  likedTracks: YtTrack[];
+  subscriptions: YtChannel[];
+  updatedAt: number;
+}
 
 export const DEFAULT_YT_PREFS: YtPreferences = {
   quality: 'auto',
@@ -248,6 +265,50 @@ export function formatMs(ms: number): string {
   const s = totalSec % 60;
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function loadYtAccountCache(): YtAccountCache | null {
+  try {
+    const raw = window.localStorage.getItem(YT_STORAGE_KEYS.accountCache);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<YtAccountCache>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      user:
+        parsed.user && typeof parsed.user === 'object' && typeof parsed.user.name === 'string'
+          ? {
+              name: parsed.user.name,
+              avatarUrl: typeof parsed.user.avatarUrl === 'string' ? parsed.user.avatarUrl : '',
+              channelTitle:
+                typeof parsed.user.channelTitle === 'string' ? parsed.user.channelTitle : undefined,
+            }
+          : null,
+      playlists: Array.isArray(parsed.playlists) ? parsed.playlists.slice(0, 50) : [],
+      likedTracks: Array.isArray(parsed.likedTracks) ? parsed.likedTracks.filter(isValidTrack).slice(0, 50) : [],
+      subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions.slice(0, 50) : [],
+      updatedAt: Number(parsed.updatedAt || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveYtAccountCache(cache: Omit<YtAccountCache, 'updatedAt'>): void {
+  writeJson(YT_STORAGE_KEYS.accountCache, {
+    user: cache.user,
+    playlists: cache.playlists.slice(0, 50),
+    likedTracks: cache.likedTracks.filter(isValidTrack).slice(0, 50),
+    subscriptions: cache.subscriptions.slice(0, 50),
+    updatedAt: Date.now(),
+  } satisfies YtAccountCache);
+}
+
+export function clearYtAccountCache(): void {
+  try {
+    window.localStorage.removeItem(YT_STORAGE_KEYS.accountCache);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function formatPrefsAsTxt(prefs: YtPreferences): string {

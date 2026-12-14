@@ -65,6 +65,7 @@ jobs:
       - name: Gerar pacote R36S e checksum
         env:
           KPLAYER_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          KPLAYER_YOUTUBE_ORIGIN: ${{ vars.KPLAYER_YOUTUBE_ORIGIN }}
         run: python3 tools/package_release.py
       - name: Disponibilizar artefato R36S
         uses: actions/upload-artifact@v4

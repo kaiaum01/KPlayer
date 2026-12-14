@@ -94,7 +94,14 @@ class GoogleAccount:
                  "expires": int(time.time()) + int(reply["expires_in"])}
         with tempfile.NamedTemporaryFile(mode="w", dir=self.path.parent, delete=False) as tmp:
             json.dump(token, tmp)
-        os.replace(tmp.name, self.path)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            tmp_name = tmp.name
+        try:
+            os.chmod(tmp_name, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp_name, self.path)
         return token["access_token"]
 
     def login(self):
@@ -135,9 +142,15 @@ class GoogleAccount:
     def access(self, renew=False):
         if not self.path.is_file():
             raise AccountError(4)
-        token = json.loads(self.path.read_text(encoding="utf-8"))
-        if not renew and token["expires"] > time.time() + 60:
-            return token["access_token"]
+        try:
+            token = json.loads(self.path.read_text(encoding="utf-8"))
+            expires = token["expires"]
+            access_token = token["access_token"]
+        except (OSError, ValueError, KeyError, TypeError):
+            self.logout()
+            raise AccountError(4)
+        if not renew and expires > time.time() + 60:
+            return access_token
         refresh = token.get("refresh_token")
         if not refresh:
             self.logout()

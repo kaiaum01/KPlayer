@@ -97,6 +97,7 @@ files = [
     runtime / "radios_usuario" / "Ilustrada FM 102.3.pls",
 ]
 files += sorted((runtime / "sprites").glob("weather-*.jpg"))
+files += sorted((runtime / "sprites").glob("banner-*.jpg"))
 files += sorted((runtime / "licencas").glob("*.txt"))
 FORBIDDEN_ARCHR_LIB_PREFIXES = (
     "libegl",

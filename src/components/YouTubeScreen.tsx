@@ -42,12 +42,14 @@ import {
 } from '../youtube/api';
 import { QrLoginModal } from '../youtube/QrLoginModal';
 import {
+  clearYtAccountCache,
   DEFAULT_YT_PREFS,
   formatMs,
   formatPrefsAsTxt,
   getYtResumeMs,
   isYtBlocked,
   isYtSubscribed,
+  loadYtAccountCache,
   loadYtBlocked,
   loadYtFavorites,
   loadYtHistory,
@@ -56,6 +58,7 @@ import {
   loadYtSearches,
   loadYtSeen,
   loadYtSubs,
+  saveYtAccountCache,
   saveYtBlocked,
   saveYtFavorites,
   saveYtHistory,
@@ -174,7 +177,8 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
   const [homeMode, setHomeMode] = useState<YtSearchMode>('music');
   const [libSection, setLibSection] = useState<YtLibrarySection>('recent');
 
-  // Session token stays strictly in React memory (never persisted to localStorage)
+  // Session stays in an HttpOnly cookie on the browser (never persisted to localStorage);
+  // optional in-memory token is only set immediately after QR authorization.
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [authStatus, setAuthStatus] = useState<YtAuthStatus>({
     configured: false,
@@ -350,18 +354,66 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     [blocked, prefs.hideSeen, seenMap]
   );
 
-  // Sync auth status
+  // Sync auth status and automatically restore saved account library via HttpOnly cookie
+  const authUserRef = useRef<YtAuthUser | null>(null);
+  useEffect(() => {
+    authUserRef.current = authStatus.user;
+  }, [authStatus.user]);
+
+  const loadLibrary = useCallback(async (token: string | null) => {
+    setLibraryLoading(true);
+    setLibraryError(null);
+    const data = await fetchYtLibrary(token);
+    setLibraryLoading(false);
+    if (data.status === 401) {
+      setSessionToken(null);
+      clearYtAccountCache();
+      setPlaylists([]);
+      setLikedTracks([]);
+      setAccountSubs([]);
+      setAuthStatus((prev) => ({ ...prev, connected: false, user: null }));
+      setLibraryError(data.error || 'Sessão expirada.');
+      return;
+    }
+    if (data.error) {
+      setLibraryError(data.error);
+      return;
+    }
+    setPlaylists(data.playlists);
+    setLikedTracks(data.likedTracks);
+    setAccountSubs(data.subscriptions);
+    saveYtAccountCache({
+      user: authUserRef.current,
+      playlists: data.playlists,
+      likedTracks: data.likedTracks,
+      subscriptions: data.subscriptions,
+    });
+  }, []);
+
   useEffect(() => {
     let active = true;
-    fetchYtAuthStatus(sessionToken)
+    fetchYtAuthStatus(null)
       .then((status) => {
-        if (active) setAuthStatus(status);
+        if (!active) return;
+        setAuthStatus(status);
+        if (status.connected) {
+          const cached = loadYtAccountCache();
+          if (cached) {
+            setPlaylists((prev) => (prev.length ? prev : cached.playlists));
+            setLikedTracks((prev) => (prev.length ? prev : cached.likedTracks));
+            setAccountSubs((prev) => (prev.length ? prev : cached.subscriptions));
+          }
+          authUserRef.current = status.user;
+          void loadLibrary(null);
+        } else {
+          clearYtAccountCache();
+        }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [sessionToken]);
+  }, [loadLibrary]);
 
   // Periodically refresh resume positions / seen markers while viewing YouTube
   useEffect(() => {
@@ -452,28 +504,9 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     return () => controller.abort();
   }, [tab, libSection, subs]);
 
-  const loadLibrary = useCallback(async (token: string) => {
-    setLibraryLoading(true);
-    setLibraryError(null);
-    const data = await fetchYtLibrary(token);
-    setLibraryLoading(false);
-    if (data.status === 401) {
-      setSessionToken(null);
-      setAuthStatus((prev) => ({ ...prev, connected: false, user: null }));
-      setLibraryError(data.error || 'Sessão expirada.');
-      return;
-    }
-    if (data.error) {
-      setLibraryError(data.error);
-      return;
-    }
-    setPlaylists(data.playlists);
-    setLikedTracks(data.likedTracks);
-    setAccountSubs(data.subscriptions);
-  }, []);
-
   const handleAuthorized = useCallback(
     (token: string, user: YtAuthUser) => {
+      authUserRef.current = user;
       setSessionToken(token);
       setAuthStatus((prev) => ({ ...prev, connected: true, searchConfigured: true, user }));
       setQrOpen(false);
@@ -490,6 +523,8 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
 
   const handleLogout = useCallback(async () => {
     await logoutYtAccount(sessionToken);
+    authUserRef.current = null;
+    clearYtAccountCache();
     setSessionToken(null);
     setPlaylists([]);
     setLikedTracks([]);
@@ -1588,7 +1623,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                         <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="button"
-                            onClick={() => sessionToken && void loadLibrary(sessionToken)}
+                            onClick={() => void loadLibrary(sessionToken)}
                             className="min-h-[34px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer hover:brightness-115"
                             style={{ backgroundColor: theme.elevated, color: theme.text }}
                           >
