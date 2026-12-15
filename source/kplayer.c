@@ -3149,7 +3149,10 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (k == SDLK_F1 && !repeat) {
-    if (mode == YOUTUBE_MODE) yt_cancel();
+    if (mode == YOUTUBE_MODE) {
+      youtube_key(k, false);
+      return;
+    }
     if (mode == 2)
       mode = return_mode;
     else

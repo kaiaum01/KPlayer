@@ -31,7 +31,7 @@ class AccountError(Exception):
 def request(url, form=None, bearer=None):
     body = urllib.parse.urlencode(form).encode("ascii") if form else None
     req = urllib.request.Request(url, data=body)
-    req.add_header("User-Agent", "KPlayer/3.2.2 (+https://github.com/kaiaum01/KPlayer)")
+    req.add_header("User-Agent", "KPlayer/3.2.3 (+https://github.com/kaiaum01/KPlayer)")
     if bearer:
         req.add_unredirected_header("Authorization", "Bearer " + bearer)
     try:

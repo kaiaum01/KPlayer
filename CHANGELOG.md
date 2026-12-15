@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.2.3 — Busca única, opções próprias no SELECT e refinamento visual do YouTube
+
+- Unificado o YouTube com **apenas uma barra de busca** (removida a aba "Buscar" duplicada no R36S e na prévia Web, além do botão repetido ao lado do campo).
+- Novo menu **Opções do YouTube ao apertar SELECT** no R36S e na prévia Web, reunindo conta Google, preferências de reprodução, qualidade, SponsorBlock, filtros, buscas recentes, canais bloqueados, login via QR Wi-Fi e acesso às opções gerais do K Player.
+- Refinamento do tema e da grade no R36S e na Web: barra superior mais limpa, segunda linha horizontal sem corte vertical, melhor contraste e espaçamento equilibrado.
+
 ## v3.2.2 — Login do YouTube por QR no R36S
 
 - Abra YouTube → Entrar no YouTube, leia o QR no celular e confirme o código com sua conta Google. O serviço de ativação já vem configurado.

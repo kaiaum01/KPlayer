@@ -25,7 +25,7 @@ if _SELF_DIR not in sys.path:
 import yt_extras  # noqa: E402
 import yt_account  # noqa: E402
 
-USER_AGENT = "KPlayer/3.2.2 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.2.3 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -751,7 +751,9 @@ def local_menu(action, video_id, source, dest):
                       ("sub", "Cancelar inscrição" if sub else "Inscrever-se no canal"),
                       ("block", "Bloquear " + item["artist"])]
         lines += [("recent", "Buscas recentes"), ("blocked", "Desbloquear canal"),
-                  ("settings", "Preferências"), ("refresh", "Atualizar lista")]
+                  ("settings", "Preferências do YouTube"), ("refresh", "Atualizar lista"),
+                  ("wifi_setup", "Configurar login via QR Wi-Fi"),
+                  ("kplayer_options", "Opções gerais do K Player")]
         linked = False
         try:
             path = session_file()
@@ -760,7 +762,8 @@ def local_menu(action, video_id, source, dest):
             pass
         lines.insert(0, ("account", "Minha conta do YouTube" if linked else "Entrar no YouTube"))
         if linked:
-            lines.extend([("switch", "Trocar de conta"), ("logout", "Sair da conta")])
+            lines.insert(1, ("switch", "Trocar de conta"))
+            lines.insert(2, ("logout", "Sair da conta"))
     elif action == "recent":
         lines = [("find", q) for q in yt_extras.load_searches()]
     elif action == "blocked":

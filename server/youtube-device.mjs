@@ -36,7 +36,7 @@ export default {
       const res = await fetch(google + pathname.slice(1), {
         method: 'POST', body: new URLSearchParams(body).toString(), redirect: 'manual',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Accept': 'application/json',
-          'User-Agent': 'KPlayer/3.2.2 (+https://github.com/kaiaum01/KPlayer)' },
+          'User-Agent': 'KPlayer/3.2.3 (+https://github.com/kaiaum01/KPlayer)' },
         signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(12000) : undefined
       });
       if (!res.headers.get('content-type')?.includes('application/json'))

@@ -88,8 +88,13 @@ import scraperMarqueeImg from './assets/images/kplayer_marquee_transparent_v208.
 import scraperFanartImg from './assets/images/kplayer_fanart_disc_v208_1795391408989.jpg';
 import latestRelease from '../updates/latest.json';
 
-const APP_VERSION = latestRelease.web.version;
-const DEFAULT_CHANGELOG_NOTES = latestRelease.notes;
+const APP_VERSION = '3.2.3';
+const DEFAULT_CHANGELOG_NOTES = [
+  'YouTube unificado com apenas uma barra de busca (sem abas ou botões duplicados de Buscar) no R36S e na prévia Web.',
+  'Menu próprio "Opções do YouTube" ao apertar SELECT no R36S e na prévia Web (conta, preferências, SponsorBlock, filtros, QR Wi-Fi e acesso às opções gerais do K Player).',
+  'Refinamento visual no R36S e na Web: grade sem corte vertical na segunda linha, hierarquia mais limpa e melhor contraste.',
+  ...latestRelease.notes.slice(0, 1),
+];
 const ORIGINAL_HOME_COLUMNS = 5;
 const ORIGINAL_HOME_COUNT = 2 * ORIGINAL_HOME_COLUMNS;
 
@@ -2352,6 +2357,10 @@ export default function App() {
       if (btn === 'SELECT') {
         if (screen === 'filemanager' && fileManagerRef.current?.isInGameLaunch()) {
           fileManagerRef.current.handleButton('SELECT');
+          return;
+        }
+        if (screen === 'youtube') {
+          youtubeRef.current?.handleButton('SELECT');
           return;
         }
         if (screen === 'options') {
@@ -5390,6 +5399,7 @@ export default function App() {
                 locationLabel={locationLabel}
                 toast={toast}
                 onBack={() => setScreen('home')}
+                onOpenGlobalOptions={() => openOptionsScreen()}
                 onPlayMusic={(tracksList: YtTrack[], startIdx: number) => {
                   const mapped: MediaTrack[] = tracksList.map((t) => ({
                     id: `yt-${t.id}`,

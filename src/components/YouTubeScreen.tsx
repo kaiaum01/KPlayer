@@ -92,6 +92,7 @@ interface Props {
   locationLabel: string;
   toast?: string | null;
   onBack: () => void;
+  onOpenGlobalOptions?: () => void;
   onPlayMusic: (tracks: YtTrack[], startIndex: number) => void;
   onPlayVideo: (track: YtTrack) => void;
 }
@@ -170,7 +171,7 @@ function YtThumb({
 }
 
 export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function YouTubeScreen(
-  { theme, language, locationLabel, toast, onBack, onPlayMusic, onPlayVideo },
+  { theme, language, locationLabel, toast, onBack, onOpenGlobalOptions, onPlayMusic, onPlayVideo },
   ref
 ) {
   const [tab, setTab] = useState<YtTab>('home');
@@ -187,6 +188,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     user: null,
   });
   const [qrOpen, setQrOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
   // Public Home Feeds (loaded automatically without login)
   const [homeMusic, setHomeMusic] = useState<YtTrack[]>([]);
@@ -647,12 +649,21 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
   };
 
   const goBack = useCallback(() => {
+    if (optionsOpen) {
+      setOptionsOpen(false);
+      return;
+    }
     if (qrOpen) {
       setQrOpen(false);
       return;
     }
     if (suggestOpen) {
       setSuggestOpen(false);
+      return;
+    }
+    if (tab === 'search') {
+      setTab('home');
+      setSearchError(null);
       return;
     }
     if (tab === 'library' && selectedPlaylist) {
@@ -666,26 +677,41 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
       return;
     }
     onBack();
-  }, [onBack, qrOpen, selectedAccountChannel, selectedPlaylist, suggestOpen, tab]);
+  }, [onBack, optionsOpen, qrOpen, selectedAccountChannel, selectedPlaylist, suggestOpen, tab]);
 
   useImperativeHandle(
     ref,
     () => ({
       handleButton: (btn: R36SButton) => {
-        const order: YtTab[] = ['home', 'search', 'library', 'prefs'];
-        if (btn === 'A') goBack();
-        else if (btn === 'L1') setTab((cur) => order[(order.indexOf(cur) - 1 + order.length) % order.length]);
-        else if (btn === 'R1') setTab((cur) => order[(order.indexOf(cur) + 1) % order.length]);
+        if (btn === 'SELECT') {
+          setOptionsOpen((cur) => !cur);
+          return;
+        }
+        if (btn === 'A') {
+          goBack();
+          return;
+        }
+        if (btn === 'X') {
+          if (tab === 'search') {
+            const next = searchMode === 'music' ? 'video' : 'music';
+            setSearchMode(next);
+            if (searchQuery.trim() && hasSearched) void runSearch(searchQuery, next);
+          } else {
+            setHomeMode((cur) => (cur === 'music' ? 'video' : 'music'));
+          }
+          return;
+        }
+        if (btn === 'L1' || btn === 'R1') {
+          setTab((cur) => (cur === 'library' ? 'home' : 'library'));
+        }
       },
     }),
-    [goBack]
+    [goBack, hasSearched, runSearch, searchMode, searchQuery, tab]
   );
 
   const navItems: Array<{ id: YtTab; label: string; icon: typeof Home }> = [
     { id: 'home', label: tr('Início', language), icon: Home },
-    { id: 'search', label: tr('Buscar', language), icon: Search },
     { id: 'library', label: tr('Biblioteca', language), icon: Library },
-    { id: 'prefs', label: tr('Preferências', language), icon: SlidersHorizontal },
   ];
 
   const activeFeed = useMemo(
@@ -903,7 +929,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
   };
 
   const renderSearchBar = (modeOverride: YtSearchMode, showModeSwitch: boolean) => (
-    <div className="relative flex flex-col @min-[620px]:flex-row items-stretch @min-[620px]:items-center gap-2">
+    <div className="relative flex flex-col @min-[620px]:flex-row items-stretch @min-[620px]:items-center gap-2.5">
       {showModeSwitch && (
         <div
           className="inline-flex items-center gap-1 p-1 rounded-xl shrink-0 self-start"
@@ -951,10 +977,20 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
       )}
 
       <form
-        className="relative flex-1 flex gap-2 min-w-0"
+        className="relative flex-1 min-w-0"
         onSubmit={(e) => void handleSearchSubmit(e, modeOverride)}
       >
         <div className="relative flex-1 min-w-0">
+          <button
+            type="submit"
+            disabled={!searchQuery.trim() || searchLoading}
+            aria-label={tr('Pesquisar', language)}
+            title={tr('Pesquisar', language)}
+            className="absolute left-1.5 top-1/2 -translate-y-1/2 min-h-[32px] min-w-[32px] rounded-lg flex items-center justify-center cursor-pointer disabled:opacity-60 transition-colors hover:bg-white/10"
+            style={{ color: searchQuery.trim() ? theme.accent : theme.muted }}
+          >
+            {searchLoading ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
+          </button>
           <input
             value={searchQuery}
             maxLength={140}
@@ -967,7 +1003,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
               setSearchError(null);
               setSuggestOpen(true);
             }}
-            className="w-full min-h-[42px] rounded-xl pl-3.5 pr-8 text-[12.5px] outline-none focus-visible:ring-2 transition-shadow"
+            className="w-full min-h-[42px] rounded-xl pl-10 pr-9 text-[12.5px] outline-none focus-visible:ring-2 transition-shadow"
             style={{
               backgroundColor: theme.panel,
               color: theme.text,
@@ -981,14 +1017,15 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
               onClick={() => {
                 setSearchQuery('');
                 setSuggestions([]);
+                if (tab === 'search') setTab('home');
               }}
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md hover:bg-white/10 cursor-pointer"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[30px] min-w-[30px] rounded-lg flex items-center justify-center hover:bg-white/10 cursor-pointer"
               style={{ color: theme.muted }}
             >
               <X size={13} />
             </button>
           )}
-          {suggestOpen && suggestions.length > 0 && (
+          {suggestOpen && (suggestions.length > 0 || (!searchQuery.trim() && recentSearches.length > 0)) && (
             <div
               role="listbox"
               className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 rounded-xl py-1.5 shadow-2xl overflow-hidden"
@@ -997,7 +1034,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                 border: `1px solid ${themeHairline(theme)}`,
               }}
             >
-              {suggestions.map((item) => (
+              {(suggestions.length > 0 ? suggestions : recentSearches.slice(0, 6)).map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -1010,22 +1047,17 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                   className="w-full px-3.5 py-2 text-left text-xs flex items-center gap-2 hover:bg-white/8 cursor-pointer transition-colors"
                   style={{ color: theme.text }}
                 >
-                  <Search size={12} style={{ color: theme.muted }} className="shrink-0" />
+                  {suggestions.length > 0 ? (
+                    <Search size={12} style={{ color: theme.muted }} className="shrink-0" />
+                  ) : (
+                    <Clock3 size={12} style={{ color: theme.muted }} className="shrink-0" />
+                  )}
                   <span className="truncate">{item}</span>
                 </button>
               ))}
             </div>
           )}
         </div>
-        <button
-          type="submit"
-          disabled={!searchQuery.trim() || searchLoading}
-          className="min-h-[42px] px-4 rounded-xl inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
-          style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
-        >
-          {searchLoading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
-          <span>{tr('Buscar', language)}</span>
-        </button>
       </form>
     </div>
   );
@@ -1085,17 +1117,20 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     >
       <HeaderBar theme={theme} section="YouTube" location={locationLabel} />
 
-      <div className="flex shrink-0 justify-center bg-black py-1">
+      <div
+        className="flex shrink-0 justify-center py-1"
+        style={{ backgroundColor: '#07080b', borderBottom: `1px solid ${themeHairline(theme)}` }}
+      >
         <img
           src="/kplayer-youtube.svg"
           alt="K Player YouTube"
           width="300"
           height="56"
-          className="block w-auto max-w-[88%] h-[clamp(32px,7.5vh,56px)] object-contain"
+          className="block w-auto max-w-[88%] h-[clamp(30px,6.5vh,48px)] object-contain"
         />
       </div>
 
-      {/* Single-row workspace bar */}
+      {/* Single-row workspace bar (clean 2-tab nav + YouTube Options button + Account) */}
       <div
         className="flex items-center justify-between gap-2 px-3 py-2 shrink-0 overflow-x-auto"
         style={{ borderBottom: `1px solid ${themeHairline(theme)}`, backgroundColor: theme.panel }}
@@ -1125,7 +1160,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className="min-h-[32px] px-2.5 rounded-md inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                  className="min-h-[32px] px-3 rounded-md inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                   style={
                     active
                       ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
@@ -1133,7 +1168,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                   }
                 >
                   <Icon size={13} />
-                  <span className="hidden @min-[480px]:inline">{item.label}</span>
+                  <span className="hidden @min-[420px]:inline">{item.label}</span>
                 </button>
               );
             })}
@@ -1141,6 +1176,21 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setOptionsOpen(true)}
+            aria-label={tr('Opções do YouTube', language)}
+            title={tr('Opções do YouTube (SELECT)', language)}
+            className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors hover:brightness-115"
+            style={{
+              backgroundColor: optionsOpen ? theme.accent : theme.elevated,
+              color: optionsOpen ? (theme.accentFg ?? theme.bg) : theme.text,
+              border: `1px solid ${themeHairline(theme)}`,
+            }}
+          >
+            <SlidersHorizontal size={13} />
+            <span className="hidden @min-[520px]:inline">{tr('Opções', language)}</span>
+          </button>
           {authStatus.connected && authStatus.user ? (
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -2099,6 +2149,234 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
         )}
       </div>
 
+      {optionsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={tr('Opções do YouTube', language)}
+          className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+          onClick={() => setOptionsOpen(false)}
+        >
+          <div
+            className="w-full max-w-[540px] max-h-[88%] flex flex-col rounded-2xl overflow-hidden shadow-2xl"
+            style={{
+              backgroundColor: theme.panel,
+              border: `1px solid ${themeHairline(theme)}`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className="flex items-center justify-between gap-3 px-4 py-3 shrink-0"
+              style={{ borderBottom: `1px solid ${themeHairline(theme)}` }}
+            >
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold tracking-tight">{tr('Opções do YouTube', language)}</h2>
+                <p className="text-[11px] tabular-nums mt-0.5" style={{ color: theme.muted }}>
+                  SELECT {tr('para abrir ou fechar', language)} · {favorites.length} {tr('fav', language)} · {subs.length} {tr('canais', language)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOptionsOpen(false)}
+                aria-label={tr('Fechar', language)}
+                className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center cursor-pointer hover:bg-white/10"
+                style={{ color: theme.muted }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 py-2 flex flex-col gap-1">
+              <div className="py-2 flex flex-wrap items-center gap-2" style={{ borderBottom: `1px solid ${rgbToRgba(theme.text, 0.06)}` }}>
+                {authStatus.connected ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionsOpen(false);
+                        setTab('library');
+                        setLibSection('account');
+                      }}
+                      className="min-h-[36px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                      style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+                    >
+                      <UserCheck size={14} />
+                      <span>{tr('Minha conta', language)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleLogout()}
+                      className="min-h-[36px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                      style={{ backgroundColor: theme.elevated, color: theme.text }}
+                    >
+                      <LogOut size={14} />
+                      <span>{tr('Sair da conta', language)}</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      setQrOpen(true);
+                    }}
+                    className="min-h-[36px] px-3.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                    style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+                  >
+                    <QrCode size={14} />
+                    <span>{tr('Entrar no YouTube (QR)', language)}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOptionsOpen(false);
+                    setTab('library');
+                    setLibSection('blocked');
+                  }}
+                  className="min-h-[36px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+                  style={{ backgroundColor: theme.elevated, color: theme.text }}
+                >
+                  <Ban size={13} />
+                  <span>{tr('Canais bloqueados', language)} ({blocked.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOptionsOpen(false);
+                    setHomeReloadTick((t) => t + 1);
+                    if (authStatus.connected) void loadLibrary(sessionToken);
+                    notify(tr('Atualizando YouTube...', language));
+                  }}
+                  className="min-h-[36px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+                  style={{ backgroundColor: theme.elevated, color: theme.text }}
+                >
+                  <RefreshCw size={13} />
+                  <span>{tr('Atualizar lista', language)}</span>
+                </button>
+              </div>
+
+              <div
+                className="flex items-center justify-between gap-3 py-2.5"
+                style={{ borderBottom: `1px solid ${rgbToRgba(theme.text, 0.06)}` }}
+              >
+                <span className="text-[12.5px] font-semibold">{tr('Qualidade (R36S)', language)}</span>
+                <div className="inline-flex items-center gap-1 p-1 rounded-lg" style={{ backgroundColor: theme.bg }}>
+                  {(['auto', '360', '480'] as const).map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => updatePrefs({ quality: q })}
+                      className="min-h-[30px] px-2.5 rounded-md text-xs font-semibold cursor-pointer"
+                      style={
+                        prefs.quality === q
+                          ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
+                          : { color: theme.muted }
+                      }
+                    >
+                      {q === 'auto' ? 'Auto' : `${q}p`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {renderToggleRow(
+                tr('Avanço automático', language),
+                tr('Toca a próxima música automaticamente.', language),
+                prefs.autoplay,
+                () => updatePrefs({ autoplay: !prefs.autoplay })
+              )}
+              {renderToggleRow(
+                tr('Retomar reprodução', language),
+                tr('Salva o ponto e marca como visto em 95%.', language),
+                prefs.resumeEnabled,
+                () => updatePrefs({ resumeEnabled: !prefs.resumeEnabled })
+              )}
+              {renderToggleRow(
+                tr('Ocultar Shorts', language),
+                tr('Ignora vídeos curtos verticais nos feeds.', language),
+                prefs.hideShorts,
+                () => updatePrefs({ hideShorts: !prefs.hideShorts })
+              )}
+              {renderToggleRow(
+                tr('Ocultar assistidos', language),
+                tr('Esconde vídeos concluídos nas listas públicas.', language),
+                prefs.hideSeen,
+                () => updatePrefs({ hideSeen: !prefs.hideSeen })
+              )}
+              {renderToggleRow(
+                'SponsorBlock',
+                tr('Pula patrocínios, intros e trechos configurados.', language),
+                prefs.sponsorblock,
+                () => updatePrefs({ sponsorblock: !prefs.sponsorblock })
+              )}
+
+              <div className="py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium" style={{ color: theme.muted }}>
+                    {tr('Região:', language)}
+                  </span>
+                  {(['BR', 'PT', 'US'] as const).map((reg) => (
+                    <button
+                      key={reg}
+                      type="button"
+                      onClick={() => updatePrefs({ region: reg })}
+                      className="min-h-[30px] px-2.5 rounded-md text-xs font-semibold cursor-pointer"
+                      style={
+                        prefs.region === reg
+                          ? { backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }
+                          : { backgroundColor: theme.elevated, color: theme.muted }
+                      }
+                    >
+                      {reg}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOptionsOpen(false);
+                    setTab('prefs');
+                  }}
+                  className="min-h-[32px] px-3 rounded-lg text-xs font-semibold cursor-pointer"
+                  style={{ backgroundColor: theme.elevated, color: theme.accent }}
+                >
+                  {tr('Mais preferências', language)}
+                </button>
+              </div>
+            </div>
+
+            {onOpenGlobalOptions && (
+              <div
+                className="px-4 py-2.5 flex items-center justify-between gap-2 shrink-0"
+                style={{ borderTop: `1px solid ${themeHairline(theme)}`, backgroundColor: theme.bg }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOptionsOpen(false);
+                    onOpenGlobalOptions();
+                  }}
+                  className="text-xs font-semibold cursor-pointer hover:underline"
+                  style={{ color: theme.muted }}
+                >
+                  {tr('Abrir opções gerais do K Player', language)}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportPrefs}
+                  className="min-h-[32px] px-3 rounded-lg inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                  style={{ backgroundColor: theme.elevated, color: theme.text }}
+                >
+                  <Download size={13} />
+                  <span>u_preferences.txt</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {qrOpen && (
         <QrLoginModal
           theme={theme}
@@ -2109,7 +2387,16 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
         />
       )}
 
-      <FooterBar theme={theme} toast={inlineMsg || toast} hints={[]} />
+      <FooterBar
+        theme={theme}
+        toast={inlineMsg || toast}
+        hints={[
+          { key: 'L/R', label: tr('Abas', language) },
+          { key: 'X', label: tr('Modo', language) },
+          { key: 'SELECT', label: tr('Opções do YouTube', language) },
+          { key: 'A', label: tr('Voltar', language) },
+        ]}
+      />
     </div>
   );
 });

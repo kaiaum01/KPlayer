@@ -654,7 +654,7 @@ async function fetchPublicRssHome(mode: 'music' | 'video'): Promise<YtTrack[]> {
   const results = await Promise.allSettled(
     channelIds.map(async (cid) => {
       const resp = await fetch(`${YT_RSS_BASE}${cid}`, {
-        headers: { 'User-Agent': 'KPlayer/3.2.2' },
+        headers: { 'User-Agent': 'KPlayer/3.2.3' },
         signal: AbortSignal.timeout(7_000),
       });
       if (!resp.ok) return [] as YtTrack[];
@@ -1459,7 +1459,7 @@ export function registerYouTubeRoutes(app: Express): void {
       url.searchParams.set('gl', gl);
       url.searchParams.set('q', q);
       const resp = await fetch(url.toString(), {
-        headers: { 'User-Agent': 'KPlayer/3.2.2' },
+        headers: { 'User-Agent': 'KPlayer/3.2.3' },
         signal: AbortSignal.timeout(4_500),
       });
       if (!resp.ok) return res.json({ ok: true, suggestions: [] });
@@ -1499,7 +1499,7 @@ export function registerYouTubeRoutes(app: Express): void {
       url.searchParams.set('videoID', videoId);
       url.searchParams.set('categories', JSON.stringify(activeCats));
       const resp = await fetch(url.toString(), {
-        headers: { 'User-Agent': 'KPlayer/3.2.2', Accept: 'application/json' },
+        headers: { 'User-Agent': 'KPlayer/3.2.3', Accept: 'application/json' },
         signal: AbortSignal.timeout(4_500),
       });
       if (resp.status === 404 || !resp.ok) {
@@ -1539,7 +1539,7 @@ export function registerYouTubeRoutes(app: Express): void {
     }
     try {
       const resp = await fetch(`${YT_RSS_BASE}${channelId}`, {
-        headers: { 'User-Agent': 'KPlayer/3.2.2' },
+        headers: { 'User-Agent': 'KPlayer/3.2.3' },
         signal: AbortSignal.timeout(7_000),
       });
       if (!resp.ok) return res.json({ ok: true, channelId, tracks: [] });

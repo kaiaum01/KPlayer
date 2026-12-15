@@ -1,5 +1,5 @@
-# K Player 3.2.2 — Login do YouTube por QR no R36S
+# K Player 3.2.3 — Busca única, opções próprias no SELECT e refinamento do YouTube
 
-- Abra YouTube → Entrar no YouTube, leia o QR no celular e confirme o código com sua conta Google. O serviço de ativação já vem configurado.
-- A biblioteca mostra playlists, curtidas e inscrições da conta conectada. Use START → Trocar de conta para mudar de usuário.
-- O serviço do K Player processa códigos e tokens em trânsito durante a ativação e a renovação. O console consulta a biblioteca diretamente no YouTube. Configurações de servidor ou cliente próprio continuam tendo prioridade.
+- O YouTube agora tem **apenas uma barra de busca** no R36S e na prévia Web, sem aba ou botão duplicado.
+- Apertar **SELECT** no YouTube abre o menu próprio **Opções do YouTube** (conta Google, preferências, SponsorBlock, filtros, buscas recentes, canais bloqueados, QR Wi-Fi e atalho para as opções gerais do K Player).
+- Visual refinado no R36S e na Web: cabeçalho mais enxuto, cards horizontais na segunda linha sem corte vertical e contraste aprimorado.
