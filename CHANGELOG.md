@@ -1,5 +1,11 @@
 # Changelog
 
+## K Player 3.2.4 — K IA com pesquisa na internet
+
+- Abra **K IA** no menu Console Blade do R36S. Com Wi-Fi, pergunte sobre qualquer assunto no teste público sem código. Use **B** para digitar, **Y** para enviar e **L1/R1** para ler a resposta e as fontes.
+- A pesquisa usa Bing, Google Notícias ou Wikipédia. O teste público usa Llama 3.1 na Cloudflare, com limite compartilhado de 200 consultas diárias. O modo privado pareado usa o NVIDIA Nemotron.
+- Confira informações importantes nas fontes. Evite digitar dados pessoais. **SELECT** fecha a conversa e limpa o histórico local do console.
+
 ## v3.2.3 — Busca única, opções próprias no SELECT e refinamento visual do YouTube
 
 - Unificado o YouTube com **apenas uma barra de busca** (removida a aba "Buscar" duplicada no R36S e na prévia Web, além do botão repetido ao lado do campo).

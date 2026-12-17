@@ -32,6 +32,8 @@ __pycache__/
 *.pyc
 .env
 .env.local
+.dev.vars
+.dev.vars.*
 /.kplayer-sessions/
 /ports/kplayer/news.cfg
 /ports/kplayer/.news-cache.tsv

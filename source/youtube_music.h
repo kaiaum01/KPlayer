@@ -753,6 +753,10 @@ static void youtube_poll(void) {
       int job = yt_job;
       youtube_job_pid = 0;
       yt_job = YT_IDLE;
+      if (job == YT_FIND && code == 9) {
+        notify("IA indisponível. Busca normal concluída.");
+        code = 0;
+      }
       if (job == YT_LOGIN) yt_close_qr();
       if (job == YT_LOGOUT || job == YT_SWITCH) {
         yt_clear_library();
@@ -830,31 +834,31 @@ static void youtube_shutdown(void) {
   unlink(YOUTUBE_PLAY_ART_JPG);
 }
 
-static void yt_start_search(void) {
+static void yt_start_search(bool ai) {
   if (!yt_query[0]) return;
   yt_typing = false;
   yt_tab = YT_SEARCH;
   const char *kind = youtube_music_tab ? "music" : "video";
-  yt_run(YT_FIND, "--search", yt_query, yt_file(), kind);
+  yt_run(YT_FIND, ai ? "--ai-search" : "--search", yt_query, yt_file(), kind);
 }
 
 static void yt_keyboard(SDL_Keycode k) {
-  int cols = yt_row ? 10 : 3;
+  int cols = yt_row ? 10 : 4;
   size_t len = strlen(yt_query);
   if (k == SDLK_UP || k == SDLK_DOWN) {
     yt_row = (yt_row + (k == SDLK_UP ? 4 : 1)) % 5;
-    if (!yt_row && yt_col > 2) yt_col = 2;
+    if (!yt_row && yt_col > 3) yt_col = 3;
   } else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
     yt_col = (yt_col + cols + (k == SDLK_LEFT ? -1 : 1)) % cols;
   } else if (k == SDLK_BACKSPACE) {
     if (len) yt_query[len - 1] = 0;
     else yt_typing = false;
-  } else if (k == SDLK_m || (k == SDLK_RETURN && !yt_row && !yt_col)) {
-    yt_start_search();
+  } else if (k == SDLK_m || (k == SDLK_RETURN && !yt_row && yt_col < 2)) {
+    yt_start_search(k == SDLK_RETURN && yt_col == 1);
   } else if (k == SDLK_SPACE) {
     yt_symbols = !yt_symbols;
   } else if (k == SDLK_RETURN && !yt_row) {
-    if (yt_col == 1) yt_query[0] = 0;
+    if (yt_col == 2) yt_query[0] = 0;
     else yt_typing = false;
   } else if (k == SDLK_RETURN && len + 1 < sizeof(yt_query)) {
     yt_query[len] = podcast_keys[yt_row - 1 + (yt_symbols ? 4 : 0)][yt_col];
@@ -932,11 +936,11 @@ static void youtube_key(SDL_Keycode k, bool repeat) {
     } else if (!strcmp(a->key,"find")) {
       yt_menu = 0;
       snprintf(yt_query,sizeof(yt_query),"%s",a->label);
-      yt_start_search();
+      yt_start_search(false);
     } else if (!strcmp(a->key,"refresh")) {
       yt_menu = 0;
       if (yt_tab == YT_HOME) yt_run(YT_FEED,"--mode",kind,yt_file(),kind);
-      else if (yt_tab == YT_SEARCH) yt_start_search();
+      else if (yt_tab == YT_SEARCH) yt_start_search(false);
       else if (yt_library >= YT_LIKED) yt_run(YT_ACCOUNT,"--account","library",".youtube-liked.tsv",kind);
       else yt_view(yt_tab,yt_library);
     } else if (!strcmp(a->key,"logout") || !strcmp(a->key,"switch")) {
@@ -1071,7 +1075,7 @@ static void youtube_mouse_down(int x, int y) {
   if (yt_typing) {
     if (y >= 155 && y < 430 && x >= 20 && x < 620) {
       yt_row = (y-155)/55;
-      yt_col = (x-20)/(yt_row ? 60 : 200);
+      yt_col = (x-20)/(yt_row ? 60 : 150);
       yt_keyboard(SDLK_RETURN);
     }
     return;
@@ -1289,15 +1293,17 @@ static void draw_youtube(void) {
     size_t len = strlen(yt_query);
     label(len ? yt_query + (len > 45 ? len - 45 : 0) : "Digite música, artista ou vídeo",
           34, 106, 17, len ? textc : muted, 568);
-    const char *buttons[] = {"Buscar", "Limpar", "Cancelar"};
-    for (int r = 0; r < 5; r++) for (int c = 0; c < (r ? 10 : 3); c++) {
-      int w = r ? 60 : 200, x = 20 + c * w, y = 155 + r * 55;
+    const char *buttons[] = {"Buscar", "Buscar com IA", "Limpar", "Cancelar"};
+    for (int r = 0; r < 5; r++) for (int c = 0; c < (r ? 10 : 4); c++) {
+      int w = r ? 60 : 150, x = 20 + c * w, y = 155 + r * 55;
       bool focus = yt_row == r && yt_col == c;
       char ch[2] = {r ? podcast_keys[r - 1 + (yt_symbols ? 4 : 0)][c] : 0, 0};
       card(x, y, w - 5, 46, 9, focus, panel);
       centered(r ? (ch[0] == ' ' ? "_" : ch) : buttons[c], x, y + 13, w - 5, 16, focus ? accent : textc);
     }
-    label(ab_hint("B Digitar     A Apagar     X Símbolos     Y Buscar"), 28, 440, 14, muted, 580);
+    if (!yt_row && yt_col == 1)
+      centered("Envia o texto à NVIDIA. Ex.: rock para treinar", 20, 440, 600, 14, accent);
+    else label(ab_hint("B Digitar     A Apagar     X Símbolos     Y Buscar"), 28, 440, 14, muted, 580);
     return;
   }
   if (yt_setup) {

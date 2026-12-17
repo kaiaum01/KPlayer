@@ -1,8 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../server/youtube-device.mjs';
+import { aiSearch } from '../server/ai-search.mjs';
 
 const env = { GOOGLE_YOUTUBE_CLIENT_ID: 'test-id', GOOGLE_YOUTUBE_CLIENT_SECRET: 'test-secret' };
+test('AI search forwards no Google data and rejects malformed replies', async t => {
+  const ask = bindings => aiSearch(new Request('https://test.invalid/ai/search', {
+    method: 'POST', body: 'q=relaxar&kind=music',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+      'Content-Length': '20', 'Authorization': 'Bearer private-google' }
+  }), bindings);
+  const bindings = { ...env, NVIDIA_API_KEY: 'mock', AI_LIMIT: { limit: async () => ({ success: true }) } };
+  let content = 'lofi jazz';
+  const upstream = t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, 'https://integrate.api.nvidia.com/v1/chat/completions');
+    assert.equal(init.headers.Authorization, 'Bearer mock');
+    assert.equal(JSON.parse(init.body).messages[1].content, 'relaxar');
+    assert.doesNotMatch(init.body, /private-google|test-secret/);
+    return Response.json({ choices: [{ message: { content } }] });
+  });
+  assert.equal((await ask(env)).status, 503);
+  assert.equal((await ask({ ...bindings, AI_LIMIT: { limit: async () => ({ success: false }) } })).status, 429);
+  assert.equal(upstream.mock.callCount(), 0);
+  assert.deepEqual(await (await ask(bindings)).json(), { query: 'lofi jazz' });
+  content = 'https://example.com';
+  assert.equal((await ask(bindings)).status, 502);
+});
 function post(path, form) {
   const body = new URLSearchParams(form).toString();
   return worker.fetch(new Request('https://test.invalid/' + path, {

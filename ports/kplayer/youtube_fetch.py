@@ -25,7 +25,7 @@ if _SELF_DIR not in sys.path:
 import yt_extras  # noqa: E402
 import yt_account  # noqa: E402
 
-USER_AGENT = "KPlayer/3.2.3 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.2.4 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = 12
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -435,6 +435,23 @@ def fetch_public_youtube_search(query: str, mode: str, max_items: int = 24):
     return tracks
 
 
+def ai_search(query, mode, out_path):
+    original = query.strip()[:256]
+    if not original or original.lower().startswith(("http:", "https:")):
+        return search(original, mode, out_path)
+    try:
+        body = urllib.parse.urlencode({"q": original, "kind": mode}).encode("ascii")
+        import ai_chat
+        terms = ai_chat.request("search", body, ai_chat.load_code(), "application/x-www-form-urlencoded")["query"]
+        if (not isinstance(terms, str) or not terms.strip() or len(terms) > 140
+                or re.search(r"https?:|[\r\n<>]", terms, re.I)):
+            raise ValueError("Invalid search terms")
+    except (OSError, ValueError, TypeError, KeyError):
+        # Exit 9 tells the UI that the original search succeeded without AI.
+        return search(original, mode, out_path) or 9
+    return search(terms.strip(), mode, out_path)
+
+
 def search(query, mode, out_path):
     query = query.strip()[:256]
     if not query:
@@ -819,6 +836,7 @@ def main() -> int:
     parser.add_argument("--thumb", metavar="VIDEO_ID", help="Download video thumbnail")
     parser.add_argument("--out", help="Output file path")
     parser.add_argument("--search")
+    parser.add_argument("--ai-search")
     parser.add_argument("--account", choices=["login", "logout", "library"])
     parser.add_argument("--group")
     parser.add_argument("--favorites", action="store_true", help="Export local favorites JSON to TSV")
@@ -903,6 +921,8 @@ def main() -> int:
         write_atomic(out, "".join(lines))
         return 0
 
+    if args.ai_search:
+        return ai_search(args.ai_search, args.kind, args.out)
     if args.search:
         return search(args.search, args.kind, args.out)
     if args.account:

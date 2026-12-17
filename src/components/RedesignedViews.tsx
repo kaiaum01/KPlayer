@@ -1,4 +1,5 @@
 import React from 'react';
+import { HomeChat, type ChatControls } from './HomeChat';
 import {
   CloudSun,
   Film,
@@ -210,6 +211,8 @@ export function RedesignedFooterStrip({
 }
 
 interface RedesignedHomeProps {
+  chatRef: React.Ref<ChatControls>;
+  chatFocus: boolean;
   theme: KpTheme;
   language: LanguageCode;
   dashFocus: number;
@@ -239,6 +242,7 @@ interface RedesignedHomeProps {
 }
 
 export function RedesignedHomeView({
+  chatRef, chatFocus,
   theme,
   language,
   dashFocus,
@@ -699,6 +703,7 @@ export function RedesignedHomeView({
           )}
         </div>
 
+        {blade && !editLayoutMode && <HomeChat ref={chatRef} theme={theme} focused={chatFocus} />}
         {blade && editLayoutMode && (
           <div
             style={{
@@ -791,7 +796,7 @@ export function RedesignedHomeView({
             <div key={p} inert={p !== page} className={`grid w-full shrink-0 gap-2 ${blade ? 'h-full grid-cols-4 grid-rows-2' : 'grid-cols-2 @min-[520px]:grid-cols-5'}`}>
           {apps.slice(p * pageSize, (p + 1) * pageSize).map((app, position) => {
             const i = p * pageSize + position;
-            const focused = i === safeFocus;
+            const focused = i === safeFocus && !chatFocus;
             const isEditing = blade && editLayoutMode;
             const isGrabbed = isEditing && (grabbedSlot === i || dragFromSlot === i);
             const isDropTarget = isEditing && dragOverSlot === i && dragFromSlot !== null && dragFromSlot !== i;

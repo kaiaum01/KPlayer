@@ -15,6 +15,22 @@ Abra **YouTube** no início ou em **Opções**. A pesquisa e a reprodução de v
 
 Na **Biblioteca**, use **Y** para acessar Recentes, Favoritos e Inscrições. As inscrições locais usam os feeds RSS dos canais. Favoritar, inscrever-se e bloquear afetam somente o console. Para desfazer um bloqueio, use **START → Desbloquear canal** e atualize a lista.
 
+## Buscar com IA
+
+Conecte o R36S ao Wi-Fi, abra **K IA** na tela inicial do Console Blade e envie sua pergunta com **Y**. A versão 3.2.4 inclui um teste sem código com Llama 3.1 no Workers AI. O limite é de seis pedidos por minuto por IP e até 200 pedidos de teste por dia UTC no total. A Cloudflare recebe a pergunta e até duas trocas anteriores. O console consulta Bing e Wikipédia ou Google Notícias com a pergunta atual e envia trechos dos resultados ao servidor. Confira as fontes e evite incluir dados pessoais.
+
+Para testar o Nemotron em privado, pressione **START** com o chat vazio. No computador usado para configurar o servidor, execute `tools/Codigo-K-IA.ps1`. Digite os 20 caracteres no console com o direcional e **B** e confirme com **Y**. Guarde o código em segredo. O pareamento também habilita a busca com IA no YouTube.
+
+Use **Y** para enviar, **L1/R1** para ler as páginas, **START** para limpar e **SELECT** para fechar. No modo privado, o chat envia a pergunta e até quatro trocas anteriores à NVIDIA pelo Worker privado `server/ai-device.mjs`. Fechar o chat limpa a conversa no console. O código fica em uma pasta privada do sistema e pode ser solicitado novamente após reiniciar se o sistema só permitir armazenamento temporário.
+
+No R36S, abra o teclado com **Y** no início do YouTube, digite um pedido como “rock brasileiro para correr” e selecione **Buscar com IA** na primeira linha. Na web, use **IA** ao lado da lupa. O botão **Buscar** e o atalho **Y** dentro do teclado continuam fazendo a busca normal.
+
+A opção de IA envia o texto e o modo escolhido (música ou vídeo) ao serviço do K Player. O NVIDIA Nemotron 3 Ultra sugere termos para a busca no YouTube. O aplicativo não envia a sessão Google, as playlists nem o histórico a essa rota. Evite colocar dados pessoais no pedido. Se a IA falhar ou estiver indisponível, o player pesquisa o texto original.
+
+Para testar no Windows, execute `./tools/preview-ai.ps1` no PowerShell e abra `http://127.0.0.1:3000`. O script espera uma SecureString do PowerShell salva em `%LOCALAPPDATA%\KPlayer\nvidia-dev.xml` pelo mesmo usuário do Windows. A prévia aceita até seis consultas por minuto e só atende o navegador local.
+
+Os [termos de teste da NVIDIA, seção 1.2](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf) restringem esse acesso ao desenvolvimento. A ativação pública no R36S exige uma oferta que permita produção. Mantenha as credenciais fora do ZIP, do código web e do GitHub.
+
 ## Reprodução e preferências
 
 O pacote inclui o mesmo executável oficial de yt-dlp ARM64 de 2026.08.19 que acompanha a cópia do PilasTube usada como referência. O K Player lê os formatos, escolhe H.264 até 480p ou VP9 até 360p, com AAC ou Opus, e entrega as faixas ao FFmpeg integrado. A saída é SDL2. Conteúdo privado, transmissões ao vivo e vídeos com restrições podem falhar.

@@ -248,6 +248,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
 
   useEffect(() => {
     return () => {
+      searchAbortRef.current?.abort();
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
@@ -568,13 +569,12 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
   }, []);
 
   const runSearch = useCallback(
-    async (rawQuery: string, targetMode: YtSearchMode) => {
-      const q = rawQuery.trim();
+    async (rawQuery: string, targetMode: YtSearchMode, withAI = false) => {
+      let q = rawQuery.trim();
       if (!q) return;
       setSuggestOpen(false);
       setSuggestions([]);
       setSearchQuery(q);
-      setRecentSearches((prev) => recordYtSearchTerm(q, prev));
 
       searchAbortRef.current?.abort();
       const controller = new AbortController();
@@ -583,6 +583,32 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
       setSearchLoading(true);
       setSearchError(null);
       setHasSearched(true);
+      if (withAI && !/^https?:/i.test(q)) {
+        const ai = new AbortController();
+        const cancel = () => ai.abort();
+        controller.signal.addEventListener('abort', cancel, { once: true });
+        const timer = window.setTimeout(cancel, 15000);
+        try {
+          if (window.location.origin !== 'http://127.0.0.1:3000') throw new Error('IA disponível na prévia local');
+          const endpoint = '/api/preview/ai/search';
+          const response = await fetch(endpoint, {
+            method: 'POST', body: new URLSearchParams({ q, kind: targetMode }),
+            signal: ai.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer'
+          });
+          const terms = response.ok && (await response.json()).query;
+          if (typeof terms !== 'string' || !terms.trim() || terms.length > 140 || /https?:|[\r\n<>]/i.test(terms))
+            throw new Error('Invalid search terms');
+          q = terms.trim();
+        } catch {
+          if (!controller.signal.aborted) notify(tr('IA indisponível. Usando busca normal.', language));
+        } finally {
+          window.clearTimeout(timer);
+          controller.signal.removeEventListener('abort', cancel);
+        }
+        if (controller.signal.aborted) return;
+        setSearchQuery(q);
+      }
+      setRecentSearches((prev) => recordYtSearchTerm(q, prev));
       const res = await searchYtTracks(q, targetMode, sessionToken, controller.signal);
       if (controller.signal.aborted) return;
       setSearchLoading(false);
@@ -596,16 +622,16 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
         setSearchError(tr('Nenhum resultado encontrado para essa busca.', language));
       }
     },
-    [language, sessionToken]
+    [language, sessionToken, notify]
   );
 
-  const handleSearchSubmit = async (e?: React.FormEvent, overrideMode?: YtSearchMode) => {
+  const handleSearchSubmit = async (e?: React.FormEvent, overrideMode?: YtSearchMode, withAI = false) => {
     e?.preventDefault();
     const targetMode = overrideMode ?? searchMode;
     if (!searchQuery.trim()) return;
     setSearchMode(targetMode);
     setTab('search');
-    await runSearch(searchQuery, targetMode);
+    await runSearch(searchQuery, targetMode, withAI);
   };
 
   const handleExportPrefs = () => {
@@ -999,22 +1025,34 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
             onFocus={() => setSuggestOpen(true)}
             onBlur={() => window.setTimeout(() => setSuggestOpen(false), 160)}
             onChange={(e) => {
+              searchAbortRef.current?.abort();
+              setSearchLoading(false);
               setSearchQuery(e.target.value);
               setSearchError(null);
               setSuggestOpen(true);
             }}
-            className="w-full min-h-[42px] rounded-xl pl-10 pr-9 text-[12.5px] outline-none focus-visible:ring-2 transition-shadow"
+            className="w-full min-h-[42px] rounded-xl pl-10 pr-20 text-[12.5px] outline-none focus-visible:ring-2 transition-shadow"
             style={{
               backgroundColor: theme.panel,
               color: theme.text,
               border: `1px solid ${themeHairline(theme)}`,
             }}
           />
+          <button type="button" disabled={searchLoading || !searchQuery.trim()}
+            title={tr('Buscar com IA — envia o texto à NVIDIA', language)}
+            aria-label={tr('Buscar com IA — envia o texto à NVIDIA', language)}
+            onClick={() => void handleSearchSubmit(undefined, modeOverride, true)}
+            className="absolute right-9 top-1/2 -translate-y-1/2 rounded-lg h-7 px-2 font-bold text-xs disabled:opacity-50 cursor-pointer"
+            style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}>
+            IA
+          </button>
           {searchQuery && (
             <button
               type="button"
               aria-label={tr('Limpar busca', language)}
               onClick={() => {
+                searchAbortRef.current?.abort();
+                setSearchLoading(false);
                 setSearchQuery('');
                 setSuggestions([]);
                 if (tab === 'search') setTab('home');

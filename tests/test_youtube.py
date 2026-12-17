@@ -19,7 +19,36 @@ yt = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(yt)
 
 
+import ai_chat
+
+
 class YouTubeTest(unittest.TestCase):
+    @patch.object(ai_chat, "load_code", return_value="mock-device")
+    def test_ai_search_only_sends_query_and_kind(self, _code):
+        with patch.object(yt.urllib.request, "build_opener") as opener, patch.object(yt, "search", return_value=0) as search:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = b'{"query":"lofi instrumental study"}'
+            self.assertEqual(yt.ai_search("musica para estudar", "music", "out"), 0)
+            request = opener.return_value.open.call_args.args[0]
+            self.assertEqual(yt.urllib.parse.parse_qs(request.data.decode()),
+                             {"q": ["musica para estudar"], "kind": ["music"]})
+            self.assertEqual(request.get_header("Authorization"), "Bearer mock-device")
+            self.assertEqual(request.full_url, ai_chat.ORIGIN + "search")
+            search.assert_called_once_with("lofi instrumental study", "music", "out")
+
+    @patch.object(ai_chat, "load_code", return_value="mock-device")
+    def test_ai_search_fallback(self, _code):
+        with patch.object(yt.urllib.request, "build_opener") as opener, patch.object(yt, "search", return_value=0) as search:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = b'{"query":"https://example.org"}'
+            self.assertEqual(yt.ai_search("natureza", "video", "out"), 9)
+            search.assert_called_with("natureza", "video", "out")
+            opener.return_value.open.side_effect = TimeoutError()
+            self.assertEqual(yt.ai_search("chuva", "music", "out"), 9)
+            search.assert_called_with("chuva", "music", "out")
+            search.return_value = 1
+            self.assertEqual(yt.ai_search("chuva", "music", "out"), 1)
+
     def test_public_search_zero_login_and_duration(self):
         with tempfile.TemporaryDirectory() as tmp:
             old_cwd = os.getcwd()

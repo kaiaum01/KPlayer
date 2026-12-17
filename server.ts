@@ -11,6 +11,7 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import latestRelease from './updates/latest.json' with { type: 'json' };
 import podcastCatalog from './ports/kplayer/podcast_catalog.json' with { type: 'json' };
 import { registerYouTubeRoutes } from './server/youtubeMusic.ts';
+import { aiChat, aiSearch } from './server/ai-search.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 3000;
@@ -2623,6 +2624,49 @@ async function createServer() {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
   app.use(express.urlencoded({ extended: false, limit: '32kb' }));
+
+  // The NVIDIA trial key belongs only to the local, loopback-bound preview.
+  if (HOST === '127.0.0.1' && process.env.NODE_ENV !== 'production') {
+    const key = process.env.KPLAYER_PREVIEW_NVIDIA_KEY;
+    delete process.env.KPLAYER_PREVIEW_NVIDIA_KEY;
+    let recent: number[] = [];
+    app.post(['/api/preview/ai/search', '/api/preview/ai/chat'], async (req, res) => {
+      const origin = 'http://127.0.0.1:' + PORT;
+      res.set('Cache-Control', 'no-store');
+      if (req.headers.origin !== origin || req.headers.host !== '127.0.0.1:' + PORT ||
+          req.socket.remoteAddress !== '127.0.0.1') return res.sendStatus(403);
+      if (!key) return res.sendStatus(503);
+      const now = Date.now();
+      recent = recent.filter(t => now - t < 60000);
+      if (recent.length >= 6) return res.sendStatus(429);
+      recent.push(now);
+      if (req.path.endsWith('/chat')) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 45000);
+        res.once('close', () => controller.abort());
+        try {
+          const result = await aiChat(req.body?.messages, key, controller.signal);
+          return res.status(result.status).json(result);
+        } catch {
+          return res.sendStatus(502);
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      const { q, kind } = req.body ?? {};
+      if (typeof q !== 'string' || typeof kind !== 'string') return res.sendStatus(400);
+      const body = new URLSearchParams({ q, kind }).toString();
+      try {
+        const result = await aiSearch(new Request(origin + '/ai/search', {
+          method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded',
+            'Content-Length': String(Buffer.byteLength(body)) }
+        }), { NVIDIA_API_KEY: key, AI_LIMIT: { limit: async () => ({ success: true }) } });
+        return res.status(result.status).json(await result.json());
+      } catch {
+        return res.sendStatus(502);
+      }
+    });
+  }
 
   // Serve real R36S sprites and Manrope fonts from the latest commit
   app.use('/sprites', express.static(path.join(__dirname, 'ports', 'kplayer', 'sprites')));

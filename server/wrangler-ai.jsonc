@@ -1,0 +1,14 @@
+{
+  "name": "kplayer-ia-dev",
+  "main": "ai-device.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "TrialQuota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TrialQuota"] }],
+  "ratelimits": [
+    { "name": "AI_LIMIT", "namespace_id": "32301", "simple": { "limit": 6, "period": 60 } }
+  ]
+}

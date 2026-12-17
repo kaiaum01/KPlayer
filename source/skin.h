@@ -596,6 +596,23 @@ static void draw_home_redesigned(void) {
   }
 
   int tile_top = blade ? hy + hh + 10 : 200;
+  if (blade && !home_edit_mode) {
+    bool chat_focus = home_top_focus == 3;
+    rounded_gradient(14,tile_top,612,42,10,mix(panel,accent,0.16f),panel);
+    rounded_outline(14,tile_top,612,42,10,chat_focus ? accent : mix(panel,accent,0.34f));
+    if (chat_focus) rounded_outline(13,tile_top-1,614,44,11,accent);
+    int cx=39, cy=tile_top+21;
+    for (int d=-8;d<=8;d++) {
+      int w = (8-abs(d))*(8-abs(d))/10;
+      rect(cx-w,cy+d,2*w+1,1,accent);
+    }
+    fill_circle(cx+8,cy-8,2,accent);
+    label("K IA",59,tile_top+12,16,textc,50);
+    rect(110,tile_top+11,1,20,muted);
+    label("Pergunte sobre músicas, filmes ou qualquer assunto",125,tile_top+14,13,chat_focus?textc:muted,427);
+    label("B  Abrir",558,tile_top+13,13,accent,65);
+    tile_top += 50;
+  }
   int gap = 8;
   int gw = blade ? (W - 28 - (HOME_BLADE_COLUMNS - 1) * gap) / HOME_BLADE_COLUMNS : 116;
   int gh = blade ? (468 - tile_top - gap) / 2 : 112;

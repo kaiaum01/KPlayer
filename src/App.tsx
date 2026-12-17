@@ -55,6 +55,7 @@ import {
   themeHairline,
 } from './components/R36SIcons';
 import { R36SControls, type R36SButton } from './components/R36SControls';
+import type { ChatControls } from './components/HomeChat';
 import { VideoScreen, type VideoScreenHandle } from './components/VideoScreen';
 import { CloudSun, Mic, Newspaper, Lightbulb, Pause, Play, SkipBack, SkipForward, SlidersHorizontal, Wifi } from 'lucide-react';
 import { PlacarDaBolaScreen, type PlacarDaBolaHandle } from './components/PlacarDaBolaScreen';
@@ -88,7 +89,7 @@ import scraperMarqueeImg from './assets/images/kplayer_marquee_transparent_v208.
 import scraperFanartImg from './assets/images/kplayer_fanart_disc_v208_1795391408989.jpg';
 import latestRelease from '../updates/latest.json';
 
-const APP_VERSION = '3.2.3';
+const APP_VERSION = '3.2.4';
 const DEFAULT_CHANGELOG_NOTES = [
   'YouTube unificado com apenas uma barra de busca (sem abas ou botões duplicados de Buscar) no R36S e na prévia Web.',
   'Menu próprio "Opções do YouTube" ao apertar SELECT no R36S e na prévia Web (conta, preferências, SponsorBlock, filtros, QR Wi-Fi e acesso às opções gerais do K Player).',
@@ -444,6 +445,8 @@ export default function App() {
   >('iptv');
   const [noticeReturn, setNoticeReturn] = useState<ScreenMode>('home');
   const [dashFocus, setDashFocus] = useState(0);
+  const chatRef = useRef<ChatControls>(null);
+  const [chatFocus, setChatFocus] = useState(false);
 
   // Boot splash animation & upfront preload state
   const [bootRunId, setBootRunId] = useState(0);
@@ -2345,6 +2348,7 @@ export default function App() {
         return;
       }
 
+      if (screen === 'home' && chatRef.current?.press(btn)) return;
       if (btn === 'START') {
         if (screen === 'filemanager' && fileManagerRef.current?.isInGameLaunch()) {
           fileManagerRef.current.handleButton('START');
@@ -2508,6 +2512,13 @@ export default function App() {
           }
           const row = Math.floor(dashFocus / BLADE_COLUMNS);
           const column = dashFocus % BLADE_COLUMNS;
+          if (chatFocus) {
+            if (btn === 'B') chatRef.current?.open();
+            else if (btn === 'DOWN' || btn === 'A') setChatFocus(false);
+            else if (btn === 'UP') { setChatFocus(false); setDashFocus(BLADE_HUB_COUNT - 1); }
+            return;
+          }
+          if (row === 0 && btn === 'UP') { setChatFocus(true); return; }
           if (btn === 'LEFT' || btn === 'RIGHT') {
             const step = btn === 'LEFT' ? -1 : 1;
             const rowStart = row * BLADE_COLUMNS;
@@ -2705,6 +2716,7 @@ export default function App() {
       welcomeFocus,
       termsReturn,
       dashFocus,
+      chatFocus,
       homeEditMode,
       homeGrabbedSlot,
       homeTileOrder,
@@ -3852,10 +3864,12 @@ export default function App() {
                       location={locationLabel}
                     />
                     <RedesignedHomeView
+                      chatRef={chatRef}
+                      chatFocus={chatFocus && uiStyle === 'blade'}
                       theme={theme}
                       language={language}
                       dashFocus={dashFocus}
-                      setDashFocus={setDashFocus}
+                      setDashFocus={idx => { setChatFocus(false); setDashFocus(idx); }}
                       onOpenHubItem={(i) => {
                         playUiSfx('confirm');
                         openRedesignedHubItem(i);
@@ -6076,6 +6090,7 @@ export default function App() {
                   });
                 }}
                 onStartEditHomeBlocks={() => {
+                  setChatFocus(false);
                   setHomeGrabbedSlot(null);
                   setHomeEditMode(true);
                   setScreen('home');

@@ -1444,7 +1444,7 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_BLADE_COUNT (HOME_YOUTUBE_ITEM + 1)
 #define HOME_ORIGINAL_COLUMNS 5
 #define HOME_ORIGINAL_COUNT (2 * HOME_ORIGINAL_COLUMNS)
-static int home_top_focus = 0; /* 0 = grid tiles, 1 = banner, 2 = mini-player */
+static int home_top_focus = 0; /* 0 = tiles, 1 = banner, 2 = mini-player, 3 = chat */
 static bool home_edit_mode = false;
 static bool home_edit_grabbed = false;
 static int home_tile_order[HOME_BLADE_COUNT];
@@ -1597,6 +1597,7 @@ static void football_open(void);
 #include "tuya.h"
 #include "file_manager.h"
 #include "youtube_music.h"
+#include "home_chat.h"
 #include "bg_miniplayer.h"
 #include "updater.h"
 #include "weather.h"
@@ -3127,6 +3128,7 @@ static void key(SDL_Keycode k, bool repeat) {
   }
   if (!repeat || k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT)
     sfx_play_for_key(k);
+  if (mode == 3 && chat_open) { chat_key(k, repeat); return; }
   if (radio_play_is_busy()) {
     if (mode == 8 && !repeat) { iptv_key(k); return; }
     if (mode == 7 && k != SDLK_ESCAPE && k != SDLK_F1 && k != SDLK_TAB)
@@ -3380,11 +3382,17 @@ static void key(SDL_Keycode k, bool repeat) {
           }
           return;
         }
+        if (home_top_focus == 3) {
+          if (k == SDLK_UP) home_top_focus = dash_focus % HOME_BLADE_COLUMNS < 2 ? 1 : 2;
+          else if (k == SDLK_DOWN || k == SDLK_BACKSPACE) home_top_focus = 0;
+          else if (k == SDLK_RETURN && !repeat) chat_enter();
+          return;
+        }
         if (home_top_focus == 1 || home_top_focus == 2) {
           if (k == SDLK_LEFT || k == SDLK_RIGHT) {
             home_top_focus = (home_top_focus == 1) ? 2 : 1;
           } else if (k == SDLK_DOWN) {
-            home_top_focus = 0;
+            home_top_focus = 3;
           } else if (k == SDLK_RETURN && !repeat) {
             if (home_top_focus == 1) home_poster_next_slide();
             else home_open_active_player();
@@ -3409,7 +3417,7 @@ static void key(SDL_Keycode k, bool repeat) {
           dash_focus = row_start + (column + step + row_size) % row_size;
         } else if (k == SDLK_UP) {
           if (row == 0) {
-            home_top_focus = (column < 2) ? 1 : 2;
+            home_top_focus = 3;
             return;
           }
           int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
@@ -4521,7 +4529,16 @@ int main(int argc, char **argv) {
       } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         int mx = e.button.x, my = e.button.y;
         if (mode == 3 && ui_style == KP_STYLE_BLADE && !home_edit_mode) {
-          if (mx >= 14 && mx <= 386 && my >= 50 && my <= 216) {
+          if (chat_open) {
+            if (my>=306 && my<450 && mx>=16 && mx<626) {
+              chat_col=(mx-16)/61; chat_row=(my-306)/36;
+              chat_key(SDLK_RETURN,false);
+            } else if (my>=232 && my<277 && mx>=500) chat_key(SDLK_m,false);
+            else if (my<46 && mx>=490) chat_key(SDLK_F1,false);
+          } else if (mx>=14 && mx<=626 && my>=226 && my<268) {
+            home_top_focus = 3;
+            chat_enter();
+          } else if (mx >= 14 && mx <= 386 && my >= 50 && my <= 216) {
             home_top_focus = 1;
             home_poster_next_slide();
           } else if (mx >= 396 && mx <= 626 && my >= 50 && my <= 216) {
@@ -4538,6 +4555,10 @@ int main(int argc, char **argv) {
     radio_poll_play();
     online_poll();
     youtube_poll();
+    if (chat_open) {
+      if (mode != 3) { chat_clear(); chat_open = false; }
+      else chat_poll();
+    }
     radio_retry_tick();
     if (active && (player || yd.active)) {
       if (playing_radio) radio_update_nowplaying();
@@ -4649,8 +4670,10 @@ int main(int argc, char **argv) {
       draw_video();
     else if (mode == 2)
       draw_options();
-    else if (mode == 3)
-      draw_home();
+    else if (mode == 3) {
+      if (chat_open) draw_chat();
+      else draw_home();
+    }
     else if (mode == 4)
       draw_music();
     else if (mode == 5)
@@ -4712,6 +4735,7 @@ int main(int argc, char **argv) {
   online_shutdown();
   if (playing_youtube) youtube_save_position_now();
   yd_close();
+  chat_clear();
   youtube_shutdown();
   kp_hw_set_screen_off(false);
   save_settings();
