@@ -1,7 +1,22 @@
 {
   "schemaVersion": 2,
-  "latest": "3.2.2",
+  "latest": "3.2.4",
   "releases": [
+    {
+      "version": "3.2.4",
+      "releaseTag": "v3.2.4",
+      "releasedAt": "2026-12-17T03:19:20Z",
+      "r36s": "updates/v3.2.4/KPlayer-v3.2.4-R36S.zip",
+      "sha256": "59543ca85153a1a207d83df2ebdf2a35981860d68c44c86f22892bcb49cf143d",
+      "notes": [
+        "Abra K IA no menu Console Blade do R36S. Com Wi-Fi, pergunte sobre qualquer assunto no teste público sem código. Use B para digitar, Y para enviar e L1/R1 para ler a resposta e as ",
+        "A pesquisa usa Bing, Google Notícias ou Wikipédia. O teste público usa Llama 3.1 na Cloudflare, com limite compartilhado de 200 consultas diárias. O modo privado pareado usa o NVID",
+        "Confira informações importantes nas fontes. Evite digitar dados pessoais. SELECT fecha a conversa e limpa o histórico local do console.",
+        "O YouTube agora tem apenas uma barra de busca no R36S e na prévia Web, sem aba ou botão duplicado.",
+        "Apertar SELECT no YouTube abre o menu próprio Opções do YouTube (conta Google, preferências, SponsorBlock, filtros, buscas recentes, canais bloqueados, QR Wi-Fi e atalho para as op",
+        "Visual refinado no R36S e na Web: cabeçalho mais enxuto, cards horizontais na segunda linha sem corte vertical e contraste aprimorado."
+      ]
+    },
     {
       "version": "3.2.2",
       "releaseTag": "v3.2.2",
@@ -362,21 +377,6 @@
       "releasedAt": "2026-12-04T16:24:13Z",
       "r36s": "updates/v2.2.0/KPlayer-v2.2.0-R36S.zip",
       "sha256": "7cf9284b56c6c1f406575c9d9026ff70d166e581dd79b055f1fc44033962eaee",
-      "notes": [
-        "Casa Smart — Login Exclusivo por QR Code Smart Life (Região US):",
-        "Limpeza completa de credenciais antigas de API Tuya Cloud, tuya.cfg e cadastros manuais/LAN.",
-        "Digite seu Código do Usuário (Smart Life → Eu → Configurações → Conta e Segurança → Código do Usuário) diretamente dentro do próprio app (teclado virtual no R36S ou campo na Previe",
-        "Corrigida a criptografia da sessão e a busca de casas/dispositivos para exibir seus aparelhos imediatamente após o login, com renovação automática de token.",
-        "Mini-Player Nativo (L3 + R3) — Áudio Restaurado (Base v2.1.7), Aviso Experimental & Reinicialização Automática:",
-        "Restaurado o motor de áudio estável da v2.1.7 (--aout=pulse / --aout=alsa direto sem fallback mudo para adummy), ipc_key_add_uid false no dmix para compartilhar áudio entre root e "
-      ]
-    },
-    {
-      "version": "2.1.9",
-      "releaseTag": "v2.1.9",
-      "releasedAt": "2026-12-03T15:31:12Z",
-      "r36s": "updates/v2.1.9/KPlayer-v2.1.9-R36S.zip",
-      "sha256": "b55072f4a4466eb4a99b56251aaeec0c484bca1342b5f7c9d232947b558b6ef5",
       "notes": [
         "Casa Smart — Login Exclusivo por QR Code Smart Life (Região US):",
         "Limpeza completa de credenciais antigas de API Tuya Cloud, tuya.cfg e cadastros manuais/LAN.",

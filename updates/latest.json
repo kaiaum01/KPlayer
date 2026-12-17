@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.2.2",
-  "nextVersion": "3.2.3",
+  "version": "3.2.4",
+  "nextVersion": "3.2.5",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.2.2",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.2",
-  "releasedAt": "2026-12-14T17:39:06Z",
+  "releaseTag": "v3.2.4",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.4",
+  "releasedAt": "2026-12-17T03:19:20Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,21 +25,24 @@
     "resume.cfg"
   ],
   "notes": [
-    "Abra YouTube → Entrar no YouTube, leia o QR no celular e confirme o código com sua conta Google. O serviço de ativação já vem configurado.",
-    "A biblioteca mostra playlists, curtidas e inscrições da conta conectada. Use START → Trocar de conta para mudar de usuário.",
-    "O serviço do K Player processa códigos e tokens em trânsito durante a ativação e a renovação. O console consulta a biblioteca diretamente no YouTube. Configurações de servidor ou c"
+    "Abra K IA no menu Console Blade do R36S. Com Wi-Fi, pergunte sobre qualquer assunto no teste público sem código. Use B para digitar, Y para enviar e L1/R1 para ler a resposta e as ",
+    "A pesquisa usa Bing, Google Notícias ou Wikipédia. O teste público usa Llama 3.1 na Cloudflare, com limite compartilhado de 200 consultas diárias. O modo privado pareado usa o NVID",
+    "Confira informações importantes nas fontes. Evite digitar dados pessoais. SELECT fecha a conversa e limpa o histórico local do console.",
+    "O YouTube agora tem apenas uma barra de busca no R36S e na prévia Web, sem aba ou botão duplicado.",
+    "Apertar SELECT no YouTube abre o menu próprio Opções do YouTube (conta Google, preferências, SponsorBlock, filtros, buscas recentes, canais bloqueados, QR Wi-Fi e atalho para as op",
+    "Visual refinado no R36S e na Web: cabeçalho mais enxuto, cards horizontais na segunda linha sem corte vertical e contraste aprimorado."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.2.2-R36S.zip",
-    "path": "updates/v3.2.2/KPlayer-v3.2.2-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.2/KPlayer-v3.2.2-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.2/KPlayer-v3.2.2-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.2/KPlayer-v3.2.2-R36S.zip.sha256",
-    "sha256": "47d2f529cc41506c54e56ac2023246c88953431251331cacb8f91153ab5e025b",
-    "sizeBytes": 70259495
+    "filename": "KPlayer-v3.2.4-R36S.zip",
+    "path": "updates/v3.2.4/KPlayer-v3.2.4-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.4/KPlayer-v3.2.4-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.4/KPlayer-v3.2.4-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.4/KPlayer-v3.2.4-R36S.zip.sha256",
+    "sha256": "59543ca85153a1a207d83df2ebdf2a35981860d68c44c86f22892bcb49cf143d",
+    "sizeBytes": 70268048
   },
   "web": {
-    "version": "3.2.2",
+    "version": "3.2.4",
     "reloadRequired": true
   }
 }
