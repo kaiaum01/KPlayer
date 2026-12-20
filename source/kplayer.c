@@ -1166,6 +1166,7 @@ static bool auto_eco_below20 = true;
 static int game_genre_idx = 0; /* 0=RPG, 1=Corrida, 2=Ação, 3=Luta */
 /* Stage 3 Connectivity state (v3.2.6+) */
 static bool auto_fetch_lrc = true;
+static bool auto_fetch_cover = true;
 static bool web_remote_enabled = true;
 static int r36s_peer_mode = 0; /* 0=off, 1=send, 2=receive */
 /* Stage 4 Customization state (restored & expanded in v3.3.1+) */

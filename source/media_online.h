@@ -693,7 +693,7 @@ static char metadata_auto_last_path[PATH_MAX];
 static uint32_t metadata_auto_ready_at = 0;
 
 static void music_metadata_auto_tick(uint32_t now_ticks) {
-  if (!auto_fetch_lrc || preview_mode || online_job) return;
+  if ((!auto_fetch_cover && !auto_fetch_lrc) || preview_mode || online_job) return;
   if (!active || !playing_audio || playing_radio || playing_podcast || playing_youtube) return;
   if (!current_path[0]) return;
   if (strcmp(metadata_auto_last_path, current_path) != 0) {
@@ -705,9 +705,13 @@ static void music_metadata_auto_tick(uint32_t now_ticks) {
   metadata_auto_ready_at = 0;
   if (!title[0] && !artist[0]) return;
   const char *extension = strrchr(current_path, '.');
-  if (!extension || (strcasecmp(extension, ".mp3") && strcasecmp(extension, ".flac"))) return;
-  bool want_cover = !cover_texture;
-  bool want_lyrics = (lyric_count == 0 && plain_count == 0);
+  if (!extension ||
+      (strcasecmp(extension, ".mp3") && strcasecmp(extension, ".flac") &&
+       strcasecmp(extension, ".m4a") && strcasecmp(extension, ".ogg") &&
+       strcasecmp(extension, ".opus") && strcasecmp(extension, ".aac") &&
+       strcasecmp(extension, ".wav"))) return;
+  bool want_cover = auto_fetch_cover && !cover_texture;
+  bool want_lyrics = auto_fetch_lrc && (lyric_count == 0 && plain_count == 0);
   if (!want_cover && !want_lyrics) return;
   char seconds[24];
   snprintf(seconds, sizeof(seconds), "%lld", (duration_ms() + 500) / 1000);

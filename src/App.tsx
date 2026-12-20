@@ -3091,18 +3091,27 @@ export default function App() {
   // Apply cached/offline cover & lyrics immediately and enrich online when enabled
   const enrichedAttemptedRef = useRef<Set<string>>(new Set());
   const applyEnrichedToTrack = useCallback(
-    (trackId: string, meta: { coverDataUrl?: string | null; coverUrl?: string | null; album?: string | null; syncedLyrics?: string | null; plainLyrics?: string | null }) => {
+    (
+      trackId: string,
+      meta: { coverDataUrl?: string | null; coverUrl?: string | null; album?: string | null; syncedLyrics?: string | null; plainLyrics?: string | null },
+      opts?: { allowCover?: boolean; allowLyrics?: boolean }
+    ) => {
+      const allowCover = opts?.allowCover ?? true;
+      const allowLyrics = opts?.allowLyrics ?? true;
       setTracks((prev) =>
         prev.map((t) => {
           if (t.id !== trackId) return t;
-          const nextCover = t.coverUrl || meta.coverDataUrl || meta.coverUrl || undefined;
-          const nextLyrics =
-            t.lyrics && t.lyrics.length > 0
+          const nextCover = allowCover
+            ? t.coverUrl || meta.coverDataUrl || meta.coverUrl || undefined
+            : t.coverUrl;
+          const nextLyrics = allowLyrics
+            ? t.lyrics && t.lyrics.length > 0
               ? t.lyrics
               : meta.syncedLyrics
               ? parseLrc(meta.syncedLyrics)
-              : undefined;
-          const nextAlbum = t.album || meta.album || '';
+              : undefined
+            : t.lyrics;
+          const nextAlbum = allowCover ? t.album || meta.album || '' : t.album;
           return { ...t, coverUrl: nextCover, lyrics: nextLyrics, album: nextAlbum };
         })
       );
@@ -3127,7 +3136,13 @@ export default function App() {
           force,
         });
         if (meta && (meta.coverDataUrl || meta.coverUrl || meta.syncedLyrics || meta.plainLyrics)) {
-          applyEnrichedToTrack(activeTrack.id, meta);
+          applyEnrichedToTrack(
+            activeTrack.id,
+            meta,
+            force
+              ? { allowCover: true, allowLyrics: true }
+              : { allowCover: connectivity.autoFetchCover, allowLyrics: connectivity.autoFetchLyrics }
+          );
           if (force) {
             const parts: string[] = [];
             if (meta.coverDataUrl || meta.coverUrl) parts.push('capa');
@@ -3141,21 +3156,26 @@ export default function App() {
         if (force) notify('Sem conexão para buscar capa e letra.');
       }
     },
-    [activeTrack, applyEnrichedToTrack, notify]
+    [activeTrack, applyEnrichedToTrack, connectivity.autoFetchCover, connectivity.autoFetchLyrics, notify]
   );
 
   useEffect(() => {
     if (!activeTrack || activeTrack.kind !== 'audio') return;
+    const needCover = connectivity.autoFetchCover && !activeTrack.coverUrl;
+    const needLyrics = connectivity.autoFetchLyrics && !activeTrack.lyrics?.length;
     const cached = getCachedTrackMetadata(activeTrack.id);
-    if (cached && (!activeTrack.coverUrl || !activeTrack.lyrics?.length)) {
-      applyEnrichedToTrack(activeTrack.id, cached);
+    if (cached && (needCover || needLyrics)) {
+      applyEnrichedToTrack(activeTrack.id, cached, {
+        allowCover: connectivity.autoFetchCover,
+        allowLyrics: connectivity.autoFetchLyrics,
+      });
     }
-    if (!connectivity.autoFetchLyrics) return;
-    if (activeTrack.coverUrl && activeTrack.lyrics?.length) return;
-    if (enrichedAttemptedRef.current.has(activeTrack.id)) return;
-    enrichedAttemptedRef.current.add(activeTrack.id);
+    if (!needCover && !needLyrics) return;
+    const attemptKey = `${activeTrack.id}|c:${needCover ? 1 : 0}|l:${needLyrics ? 1 : 0}`;
+    if (enrichedAttemptedRef.current.has(attemptKey)) return;
+    enrichedAttemptedRef.current.add(attemptKey);
     void handleEnrichActiveTrack(false);
-  }, [activeTrack, connectivity.autoFetchLyrics, applyEnrichedToTrack, handleEnrichActiveTrack]);
+  }, [activeTrack, connectivity.autoFetchCover, connectivity.autoFetchLyrics, applyEnrichedToTrack, handleEnrichActiveTrack]);
 
   const handleSaveEmbeddedActiveTrack = useCallback(async () => {
     if (!activeTrack || activeTrack.kind !== 'audio') {
@@ -6769,6 +6789,13 @@ export default function App() {
                     const next = Math.max(-5000, Math.min(5000, prev.lyricOffsetMs + deltaMs));
                     notify(`Sincronia da letra (.lrc): ${formatLyricOffset(next)}`);
                     return { ...prev, lyricOffsetMs: next };
+                  });
+                }}
+                onToggleAutoCover={() => {
+                  setConnectivity((prev) => {
+                    const next = !prev.autoFetchCover;
+                    notify(`Baixar capa do álbum automaticamente: ${next ? 'Ativada' : 'Desativada'}`);
+                    return { ...prev, autoFetchCover: next };
                   });
                 }}
                 onToggleAutoLyrics={() => {

@@ -2,6 +2,7 @@ export type R36SPeerMode = 'off' | 'send' | 'receive';
 
 export interface ConnectivitySettings {
   lyricOffsetMs: number;
+  autoFetchCover: boolean;
   autoFetchLyrics: boolean;
   webRemoteEnabled: boolean;
   peerMode: R36SPeerMode;
@@ -16,6 +17,7 @@ function generatePeerPin(): string {
 
 export const DEFAULT_CONNECTIVITY: ConnectivitySettings = {
   lyricOffsetMs: 0,
+  autoFetchCover: true,
   autoFetchLyrics: true,
   webRemoteEnabled: true,
   peerMode: 'off',
@@ -35,6 +37,7 @@ export function loadConnectivitySettings(): ConnectivitySettings {
     const peerPin = typeof p.peerPin === 'string' && /^\d{4}$/.test(p.peerPin) ? p.peerPin : generatePeerPin();
     return {
       lyricOffsetMs: off,
+      autoFetchCover: typeof p.autoFetchCover === 'boolean' ? p.autoFetchCover : true,
       autoFetchLyrics: typeof p.autoFetchLyrics === 'boolean' ? p.autoFetchLyrics : true,
       webRemoteEnabled: typeof p.webRemoteEnabled === 'boolean' ? p.webRemoteEnabled : true,
       peerMode,

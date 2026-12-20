@@ -177,7 +177,8 @@ enum {
   OPT_REMAP_L2 = 116,
   OPT_REMAP_R2 = 117,
   OPT_MINI_COMBO = 118,
-  OPT_HOME_HIDE = 119
+  OPT_HOME_HIDE = 119,
+  OPT_AUTO_COVER = 120
 };
 enum { OPT_CAT_ALL = 0, OPT_CAT_CONTROLS = 1, OPT_CAT_AUDIO = 2, OPT_CAT_SYSTEM = 3, OPT_CAT_COUNT = 4 };
 static int opt_root_cat = OPT_CAT_ALL;
@@ -185,10 +186,10 @@ static bool kp_minimize_on_exit = false;
 static bool kp_options_has_underlay = false;
 static const int opt_home_ids[] = {OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 24, OPT_SWAP_AB, OPT_WEB_REMOTE, 84, -98, 19, 8};
 #define OPT_HOME_COUNT ((int)(sizeof(opt_home_ids) / sizeof(opt_home_ids[0])))
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
+static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
 static const int opt_cat_controls_ids[] = {OPT_SWAP_AB, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_HOLD_LOCK, OPT_HOLD_COMBO, 20, 26, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 25, 5};
-static const int opt_cat_audio_ids[] = {OPT_MINIMIZE, 27, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, 80, 81, OPT_YOUTUBE};
+static const int opt_cat_audio_ids[] = {OPT_MINIMIZE, 27, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, 80, 81, OPT_YOUTUBE};
 static const int opt_cat_system_ids[] = {OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, 84, 83, 82, 22, 18, 6, 19, 8};
 
 static const int opt_weather_ids[] = {30, 31, 32, 11, 33, -99};
@@ -205,7 +206,7 @@ static const int opt_video_ids[] = {0, 1, 2, 3, 81, 88, 4, 14, 15, -98};
 #define OPT_VIDEO_COUNT ((int)(sizeof(opt_video_ids) / sizeof(opt_video_ids[0])))
 
 /* Music player contextual options ONLY */
-static const int opt_music_ids[] = {12, 89, 16, 7, 13, 85, 86, 87, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 81, 4, 14, 0, 25, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, -98};
+static const int opt_music_ids[] = {12, 89, OPT_AUTO_COVER, OPT_AUTO_LRC, 16, 7, 13, 85, 86, 87, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_LYRIC_OFFSET, OPT_STATS, 81, 4, 14, 0, 25, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, -98};
 #define OPT_MUSIC_COUNT ((int)(sizeof(opt_music_ids) / sizeof(opt_music_ids[0])))
 
 /* TV / IPTV contextual options ONLY (Seção +18 & PIN live strictly here) */
@@ -493,6 +494,7 @@ static const char *opt_label_for(int id) {
   case OPT_BATTERY_PROFILE: return tr("Perfil de economia de bateria");
   case OPT_AUTO_ECO: return tr("Economia automática (<20%)");
   case OPT_LYRIC_OFFSET: return tr("Ajuste de tempo da letra (.lrc)");
+  case OPT_AUTO_COVER: return tr("Baixar capa do álbum auto");
   case OPT_AUTO_LRC: return tr("Sincronizar letras (.lrc) auto");
   case OPT_WEB_REMOTE: return tr("Controle remoto pelo celular (QR)");
   case OPT_PEER_R36S: return tr("Transferir entre R36S (LAN)");
@@ -727,6 +729,9 @@ static void opt_value_for(int id, char *value, size_t cap) {
   case OPT_LYRIC_OFFSET:
     if (lyric_offset_ms == 0) snprintf(value, cap, "0.0s");
     else snprintf(value, cap, "%+.1fs", lyric_offset_ms / 1000.0);
+    break;
+  case OPT_AUTO_COVER:
+    snprintf(value, cap, "%s", tr(auto_fetch_cover ? "Ativada" : "Desativada"));
     break;
   case OPT_AUTO_LRC:
     snprintf(value, cap, "%s", tr(auto_fetch_lrc ? "Ativada" : "Desativada"));
@@ -1358,6 +1363,11 @@ static void change_option(int dir) {
       snprintf(msg, sizeof(msg), "Offset da letra: %+.1fs", lyric_offset_ms / 1000.0);
       notify(msg);
     }
+    break;
+  case OPT_AUTO_COVER:
+    auto_fetch_cover = !auto_fetch_cover;
+    save_settings();
+    notify(tr(auto_fetch_cover ? "Download automático de capa ativado" : "Download automático de capa desativado"));
     break;
   case OPT_AUTO_LRC:
     auto_fetch_lrc = !auto_fetch_lrc;

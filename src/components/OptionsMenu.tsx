@@ -155,6 +155,7 @@ export interface OptionsMenuProps {
   onApplyGamePlaylistRule?: (rule: GamePlaylistRule) => void;
   connectivity?: ConnectivitySettings;
   onStepLyricOffset?: (deltaMs: number) => void;
+  onToggleAutoCover?: () => void;
   onToggleAutoLyrics?: () => void;
   onToggleWebRemote?: () => void;
   onCyclePeerMode?: () => void;
@@ -333,6 +334,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     onApplyGamePlaylistRule,
     connectivity,
     onStepLyricOffset,
+    onToggleAutoCover,
     onToggleAutoLyrics,
     onToggleWebRemote,
     onCyclePeerMode,
@@ -753,6 +755,20 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 : []),
               ...(connectivity
                 ? [
+                    {
+                      id: 'mus-cover-auto',
+                      label: 'Baixar capa do álbum automaticamente',
+                      value: connectivity.autoFetchCover ? 'Ativada' : 'Desativada',
+                      selected: connectivity.autoFetchCover,
+                      onSelect: () => onToggleAutoCover?.(),
+                    },
+                    {
+                      id: 'mus-lrc-auto',
+                      label: 'Sincronizar letras (.lrc) auto',
+                      value: connectivity.autoFetchLyrics ? 'Ativada' : 'Desativada',
+                      selected: connectivity.autoFetchLyrics,
+                      onSelect: () => onToggleAutoLyrics?.(),
+                    },
                     {
                       id: 'mus-lrc-offset',
                       label: 'Sincronia da letra (.lrc)',
@@ -1175,6 +1191,14 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 value: formatPeerMode(connectivity.peerMode, connectivity.peerPin),
                 selected: connectivity.peerMode !== 'off',
                 onSelect: () => onCyclePeerMode?.(),
+              },
+              {
+                id: 'conn-cover-auto',
+                group: 'audio' as RootCategoryId,
+                label: 'Baixar capa do álbum auto',
+                value: connectivity.autoFetchCover ? 'Ativada' : 'Desativada',
+                selected: connectivity.autoFetchCover,
+                onSelect: () => onToggleAutoCover?.(),
               },
               {
                 id: 'conn-lrc-auto',
@@ -1794,6 +1818,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     onApplyGamePlaylistRule,
     connectivity,
     onStepLyricOffset,
+    onToggleAutoCover,
     onToggleAutoLyrics,
     onToggleWebRemote,
     onCyclePeerMode,
