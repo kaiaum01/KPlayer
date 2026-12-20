@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.2.4",
-  "nextVersion": "3.2.5",
+  "version": "3.2.5",
+  "nextVersion": "3.2.6",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.2.4",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.4",
-  "releasedAt": "2026-12-17T03:19:20Z",
+  "releaseTag": "v3.2.5",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.5",
+  "releasedAt": "2026-12-20T03:39:48Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -25,24 +25,24 @@
     "resume.cfg"
   ],
   "notes": [
-    "Abra K IA no menu Console Blade do R36S. Com Wi-Fi, pergunte sobre qualquer assunto no teste público sem código. Use B para digitar, Y para enviar e L1/R1 para ler a resposta e as ",
-    "A pesquisa usa Bing, Google Notícias ou Wikipédia. O teste público usa Llama 3.1 na Cloudflare, com limite compartilhado de 200 consultas diárias. O modo privado pareado usa o NVID",
-    "Confira informações importantes nas fontes. Evite digitar dados pessoais. SELECT fecha a conversa e limpa o histórico local do console.",
-    "O YouTube agora tem apenas uma barra de busca no R36S e na prévia Web, sem aba ou botão duplicado.",
-    "Apertar SELECT no YouTube abre o menu próprio Opções do YouTube (conta Google, preferências, SponsorBlock, filtros, buscas recentes, canais bloqueados, QR Wi-Fi e atalho para as op",
-    "Visual refinado no R36S e na Web: cabeçalho mais enxuto, cards horizontais na segunda linha sem corte vertical e contraste aprimorado."
+    "Novo modo Minimizar (manter música) em Opções, mantendo a reprodução em segundo plano no EmulationStation (systemd-run --unit=kplayer-bg / setsid) com controle automático do audio.",
+    "Controle via socket IPC (/dev/shm/kplayer-bg.sock, chmod 0600) e CLI ./kplayer --bg-ctl <COMANDO> (STATUS, PLAY, PAUSE, TOGGLE, NEXT, PREV, SEEKREL, VOL, MUTE, SLEEP, QUIT).",
+    "Recursos de hardware inspirados no DavMP3: troca automática Playback Path (SPK_HP/HP) ao plugar fone (SW_HEADPHONE_INSERT), botões AVRCP de fone Bluetooth e monitoramento de saída ",
+    "Áudio mais suave e retomada real: rampa de ~30 ms no pause/resume, fade-out de 5 s no timer de sono e salvamento atômico em bg-state.ini preservando faixa e posição exata.",
+    "Console IA restaurado: rotas /api/ai/status e /api/ai/chat religadas em server.ts.",
+    "Abra K IA no menu Console Blade do R36S. Com Wi-Fi, pergunte sobre qualquer assunto no teste público sem código. Use B para digitar, Y para enviar e L1/R1 para ler a resposta e as "
   ],
   "r36s": {
-    "filename": "KPlayer-v3.2.4-R36S.zip",
-    "path": "updates/v3.2.4/KPlayer-v3.2.4-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.4/KPlayer-v3.2.4-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.4/KPlayer-v3.2.4-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.4/KPlayer-v3.2.4-R36S.zip.sha256",
-    "sha256": "59543ca85153a1a207d83df2ebdf2a35981860d68c44c86f22892bcb49cf143d",
-    "sizeBytes": 70268048
+    "filename": "KPlayer-v3.2.5-R36S.zip",
+    "path": "updates/v3.2.5/KPlayer-v3.2.5-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.5/KPlayer-v3.2.5-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.5/KPlayer-v3.2.5-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.5/KPlayer-v3.2.5-R36S.zip.sha256",
+    "sha256": "0a265e96297574fa61e4fd4c6d5b4779612611da29bbfe6b2f033a4f941cad51",
+    "sizeBytes": 70282307
   },
   "web": {
-    "version": "3.2.4",
+    "version": "3.2.5",
     "reloadRequired": true
   }
 }
