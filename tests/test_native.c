@@ -1167,6 +1167,23 @@ int main(void) {
   running = 1;
   mode = 4;
   clear_queue();
+  {
+    FmBgTrack batch[2];
+    char captions[2][128];
+    int selected = -1;
+    queue_paths[0] = strdup("/music/first.mp3");
+    queue_paths[1] = strdup("/music/second.mp3");
+    queue_paths[2] = strdup("/music/third.mp3");
+    queue_count = 3;
+    queue_index = 2;
+    assert(export_music_queue(batch, captions, 2, NULL, NULL, &selected) == 2);
+    assert(selected == 0 && !strcmp(batch[1].title, "second.mp3"));
+    assert(export_music_queue(batch, captions, 2, queue_paths[2], "Third", &selected) == 2);
+    assert(selected == 1 && !strcmp(batch[1].title, "Third"));
+    assert(!strcmp(batch[1].uri, queue_paths[2]) && !batch[1].is_radio);
+    assert(export_music_queue(batch, captions, 0, queue_paths[2], "Third", &selected) == 0);
+    clear_queue();
+  }
   queue_count = 3;
   queue_index = 2;
   playing_audio = true;

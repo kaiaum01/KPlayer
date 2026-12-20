@@ -29,6 +29,18 @@ class UpdaterLauncherTest(unittest.TestCase):
                 self.assertEqual(info["latestVersion"], "3.0.0")
                 self.assertTrue(info["updateAvailable"])
 
+    def test_direct_330_upgrade(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+                updater, "fetch_manifest", return_value=({"version": "3.3.0"}, "github", "")):
+            app = Path(tmp)
+            for current in ("3.2.7", "3.2.8", "3.2.9"):
+                (app / "installed-version.txt").write_text(current)
+                self.assertEqual(updater.next_expected_version(current), "3.3.0")
+                result = updater.check_update(app)
+                self.assertTrue(result["updateAvailable"])
+                self.assertEqual(result["latestVersion"], "3.3.0")
+                self.assertEqual(result["nextExpectedVersion"], "3.3.0")
+
     def test_bridge_309_to_3010_to_310(self) -> None:
         manifest = {"version": "3.0.10", "nextVersion": "3.1.0", "r36s": {"sha256": "a" * 64}}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(

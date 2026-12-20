@@ -72,6 +72,32 @@ static int append_cached_audio_tracks(FmBgTrack *tracks, char titles[][128],
   return count;
 }
 
+/* Borrow queue paths for the synchronous JSON write. Keep the active song even
+ * if its queue position exceeds the miniplayer's smaller track limit. */
+static int export_music_queue(FmBgTrack *tracks, char titles[][128], int capacity,
+                              const char *current, const char *caption, int *selected) {
+  int count = 0, match = -1;
+  *selected = 0;
+  if (capacity <= 0) return 0;
+  for (int i = 0; i < queue_count && count < capacity; i++) {
+    const char *path = queue_paths[i];
+    if (!path || !*path) continue;
+    if (current && !strcmp(path, current) && (match < 0 || i == queue_index))
+      match = count;
+    const char *base = strrchr(path, '/');
+    snprintf(titles[count], 128, "%.127s", base && base[1] ? base + 1 : path);
+    tracks[count] = (FmBgTrack){.uri = path, .title = titles[count], .is_radio = false};
+    count++;
+  }
+  if (current && *current) {
+    if (match < 0) match = count < capacity ? count++ : capacity - 1;
+    *selected = match;
+    snprintf(titles[match], 128, "%.127s", caption && *caption ? caption : current);
+    tracks[match] = (FmBgTrack){.uri = current, .title = titles[match], .is_radio = false};
+  }
+  return count;
+}
+
 static bool kp_export_audio_payload(const char *out_path, const char *target_path,
                                     bool is_script, bool enable_miniplayer) {
   const char *mtype = "none";
@@ -122,31 +148,8 @@ static bool kp_export_audio_payload(const char *out_path, const char *target_pat
       libvlc_time_t cur_t = libvlc_media_player_get_time(player);
       if (cur_t > 0) mpos = (long long)cur_t;
     }
-    bool found_cur = false;
-    for (int i = 0; i < queue_count && bg_track_count < BG_MP_MAX_TRACKS; i++) {
-      if (!queue_paths[i] || !queue_paths[i][0]) continue;
-      if (!strcmp(queue_paths[i], current_path)) {
-        bg_track_index = bg_track_count;
-        found_cur = true;
-        snprintf(bg_title_buf[bg_track_count], sizeof(bg_title_buf[0]), "%.127s", mtitle);
-      } else {
-        const char *bn = strrchr(queue_paths[i], '/');
-        snprintf(bg_title_buf[bg_track_count], sizeof(bg_title_buf[0]), "%.127s",
-                 (bn && bn[1]) ? bn + 1 : queue_paths[i]);
-      }
-      bg_tracks[bg_track_count].uri = queue_paths[i];
-      bg_tracks[bg_track_count].title = bg_title_buf[bg_track_count];
-      bg_tracks[bg_track_count].is_radio = false;
-      bg_track_count++;
-    }
-    if (!found_cur && bg_track_count < BG_MP_MAX_TRACKS) {
-      bg_track_index = bg_track_count;
-      snprintf(bg_title_buf[bg_track_count], sizeof(bg_title_buf[0]), "%.127s", mtitle);
-      bg_tracks[bg_track_count].uri = current_path;
-      bg_tracks[bg_track_count].title = bg_title_buf[bg_track_count];
-      bg_tracks[bg_track_count].is_radio = false;
-      bg_track_count++;
-    }
+    bg_track_count = export_music_queue(bg_tracks, bg_title_buf, BG_MP_MAX_TRACKS,
+                                        current_path, mtitle, &bg_track_index);
     /* If opened as a single song, scan sibling audio files in the same folder */
     if (bg_track_count <= 1 && current_path[0] == '/') {
       char dir_buf[1024];
@@ -207,16 +210,8 @@ static bool kp_export_audio_payload(const char *out_path, const char *target_pat
     }
   } else if (enable_miniplayer) {
     /* Native Mini-Player ready even when paused/idle: export queue, cached audio, or radios */
-    for (int i = 0; i < queue_count && bg_track_count < BG_MP_MAX_TRACKS; i++) {
-      if (!queue_paths[i] || !queue_paths[i][0]) continue;
-      const char *bn = strrchr(queue_paths[i], '/');
-      snprintf(bg_title_buf[bg_track_count], sizeof(bg_title_buf[0]), "%.127s",
-               (bn && bn[1]) ? bn + 1 : queue_paths[i]);
-      bg_tracks[bg_track_count].uri = queue_paths[i];
-      bg_tracks[bg_track_count].title = bg_title_buf[bg_track_count];
-      bg_tracks[bg_track_count].is_radio = false;
-      bg_track_count++;
-    }
+    bg_track_count = export_music_queue(bg_tracks, bg_title_buf, BG_MP_MAX_TRACKS,
+                                        NULL, NULL, &bg_track_index);
     if (bg_track_count == 0) {
       bg_track_count = append_cached_audio_tracks(bg_tracks, bg_title_buf,
                                                   bg_track_count, bg_owned_uris,
@@ -245,16 +240,7 @@ static bool kp_export_audio_payload(const char *out_path, const char *target_pat
   char accent_hex[16];
   SDL_Color ac = themes[theme_index].highlight;
   snprintf(accent_hex, sizeof(accent_hex), "#%02x%02x%02x", ac.r, ac.g, ac.b);
-  int handoff_volume = crossfade_volume;
-  if (kp_amem_active) {
-    pthread_mutex_lock(&kp_amem_mutex);
-    handoff_volume = kp_amem_gain;
-    pthread_mutex_unlock(&kp_amem_mutex);
-  } else if (player && p_libvlc_audio_get_volume && !crossfade_player) {
-    int v = libvlc_audio_get_volume(player);
-    if (v >= 0) handoff_volume = v;
-  }
-  if (handoff_volume > 100) handoff_volume = 100;
+  int handoff_volume = playback_handoff_volume();
   bool ok = fm_write_bg_launch_json_ext(out_path, target_path ? target_path : "",
                                         is_script, keep_bg, auto_play,
                                         mtype, muri, mpos, handoff_volume, mtitle, accent_hex,

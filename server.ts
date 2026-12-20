@@ -2760,6 +2760,7 @@ async function createServer() {
     const m = ver.trim().replace(/^v/i, '').match(SEMVER_RE);
     if (!m) return '2.1.10';
     if (m[0] === '2.2.3') return '3.0.0';
+    if (['3.2.7', '3.2.8', '3.2.9'].includes(m[0])) return '3.3.0';
     return `${m[1]}.${m[2]}.${Number(m[3]) + 1}`;
   }
 
@@ -2991,7 +2992,7 @@ async function createServer() {
     const payload: CheckedUpdatePayload = {
       currentVersion,
       latestVersion,
-      nextExpectedVersion: nextExpectedVersion(currentVersion),
+      nextExpectedVersion: updateAvailable ? latestVersion : nextExpectedVersion(currentVersion),
       updateAvailable,
       repository,
       branch,

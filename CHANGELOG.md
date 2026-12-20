@@ -1,5 +1,14 @@
 # Changelog
 
+## K Player v3.3.0 — Reprodução e integração com o R36S
+
+- O miniplayer mantém a música atual mesmo quando a fila ultrapassa seu limite de faixas.
+- A transferência para segundo plano usa o volume de reprodução e preserva a pausa.
+- A abertura ficou mais curta e a biblioteca evita cópias desnecessárias durante a busca.
+- O diagnóstico diferencia serviço ativo, reprodução, pausa e falha de áudio.
+- O atualizador verifica espaço e backup e evita regravar arquivos idênticos nas próximas instalações.
+- A fila, a retomada, as opções e a integração com o sistema agora ficam em módulos separados.
+
 ## K Player v3.2.9 — Diagnóstico e interface
 
 - O diagnóstico consulta o miniplayer e diferencia serviço ativo, pausa, carregamento, reprodução e falhas de áudio.

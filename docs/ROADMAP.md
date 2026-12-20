@@ -1,4 +1,4 @@
-# Próximas versões do K Player para R36S
+# Planejamento do K Player para R36S
 
 ## 3.2.8 — Recuperação automática, desempenho e estabilidade
 
@@ -18,3 +18,16 @@
 - Separar gradualmente reprodução, interface, integração com o sistema e atualização.
 - Definir qual módulo controla a fila, o volume e a retomada. Eliminar duplicações sem mudar os controles do usuário.
 - Validar cada etapa com testes de regressão e uma atualização a partir da 3.2.9, preservando as configurações existentes.
+
+### Organização do código na 3.3.0
+
+O projeto continua compilando a partir de `source/kplayer.c`. Os módulos C compartilham a mesma unidade de compilação. O ponto de entrada coordena eventos, inicialização e encerramento.
+
+| Módulo em `source/` | Responsabilidade |
+| --- | --- |
+| `playback_queue.h` | Alocar e liberar os caminhos locais, avançar a fila e manter o histórico aleatório. |
+| `playback_engine.h` | Abrir a mídia, controlar as transições e obter o volume para o miniplayer. |
+| `playback_resume.h` | Ler e salvar `resume.cfg`, aplicar a posição quando a mídia aceitar busca e controlar o intervalo de gravação. |
+| `system_handoff.h` | Exportar a fila para o miniplayer e chamar a integração com o sistema. Os caminhos da fila são emprestados até o fim da gravação do JSON. |
+| `ui_options.h` e `app_settings.h` | Apresentar as opções e persistir as preferências, respectivamente. |
+| `updater.h` | Exibir o progresso da atualização. A instalação e a recuperação ficam em `ports/kplayer/updater.py`. |

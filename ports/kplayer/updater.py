@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-CURRENT_FALLBACK = "3.2.9"
+CURRENT_FALLBACK = "3.3.0"
 UA = f"KPlayer-Updater/{CURRENT_FALLBACK}"
 ALLOWED_HOSTS = {
     "raw.githubusercontent.com",
@@ -213,7 +213,7 @@ def parse_semver(raw: str) -> tuple[int, int, int]:
 
 def next_expected_version(ver: str) -> str:
     maj, min_, pat = parse_semver(ver)
-    if (maj, min_, pat) == (3, 2, 9):
+    if maj == 3 and min_ == 2 and 7 <= pat <= 9:
         return "3.3.0"
     if (maj, min_, pat) == (3, 0, 10):
         return "3.1.0"

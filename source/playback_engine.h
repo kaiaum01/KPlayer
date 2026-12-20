@@ -171,4 +171,18 @@ static bool crossfade_poll(libvlc_state_t state) {
   return false;
 }
 
+/* During a crossfade, transfer the steady volume instead of a transient gain. */
+static int playback_handoff_volume(void) {
+  int handoff_volume = crossfade_volume;
+  if (kp_amem_active) {
+    pthread_mutex_lock(&kp_amem_mutex);
+    handoff_volume = kp_amem_gain;
+    pthread_mutex_unlock(&kp_amem_mutex);
+  } else if (player && p_libvlc_audio_get_volume && !crossfade_player) {
+    int v = libvlc_audio_get_volume(player);
+    if (v >= 0) handoff_volume = v;
+  }
+  return handoff_volume < 0 ? 0 : handoff_volume > 100 ? 100 : handoff_volume;
+}
+
 #endif /* KP_PLAYBACK_ENGINE_H */

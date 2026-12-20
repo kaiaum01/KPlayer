@@ -121,7 +121,7 @@ import scraperMarqueeImg from './assets/images/kplayer_marquee_transparent_v208.
 import scraperFanartImg from './assets/images/kplayer_fanart_disc_v208_1795391408989.jpg';
 import latestRelease from '../updates/latest.json';
 
-const APP_VERSION = '3.2.9';
+const APP_VERSION = '3.3.0';
 const DEFAULT_CHANGELOG_NOTES = [
   'YouTube unificado com apenas uma barra de busca (sem abas ou botões duplicados de Buscar) no R36S e na prévia Web.',
   'Menu próprio "Opções do YouTube" ao apertar SELECT no R36S e na prévia Web (conta, preferências, SponsorBlock, filtros, QR Wi-Fi e acesso às opções gerais do K Player).',
