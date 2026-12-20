@@ -1,6 +1,6 @@
 # K Player para Android
 
-[English](#english) · [Voltar ao README](../README.pt-BR.md)
+[English](#english) · [Voltar ao README](../README.md)
 
 ## Português
 

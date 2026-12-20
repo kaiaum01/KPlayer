@@ -1,6 +1,6 @@
 # Controles do K Player no R36S
 
-[English](#english) · [Voltar ao README](../README.pt-BR.md)
+[English](#english) · [Voltar ao README](../README.md)
 
 ## Português
 
@@ -19,6 +19,12 @@ Em **Início → Opções → Trocar A e B**, use ←/→ para inverter os botõ
 | Transferir via Wi-Fi | Abra pelo menu inicial e use o endereço ou QR Code mostrado no console. Confirme o PIN no navegador. |
 | Atualização | **SELECT → Verificar atualizações → Baixar e atualizar**. |
 
+### Clima
+
+Pressione **X** no início. Para escolher a cidade sem usar a localização por IP, selecione **Pesquisar cidade manualmente** e confirme com **B**. Para mudar a escolha depois, abra **SELECT → Clima e Localização**.
+
+![Configuração do clima por IP ou por pesquisa manual](images/v3.3.0/weather.png)
+
 ### Podcasts
 
 1. Abra **Podcasts** pelo início ou pressione **L2** no Rádio Online.
@@ -28,7 +34,9 @@ Em **Início → Opções → Trocar A e B**, use ←/→ para inverter os botõ
 
 ### Miniplayers
 
-O miniplayer do início mostra a mídia atual e abre o player completo com **B**. Para ports iniciados com o miniplayer ativado pelo gerenciador de arquivos, use **L3 + R3** para mostrar ou esconder o painel sobre o jogo. A opção experimental de integração com o sistema inteiro está nas Opções quando o firmware oferece suporte.
+O miniplayer do início mostra a mídia atual e abre o player completo com **B**. Para sair mantendo a música, procure **Minimizar (manter música)** nas opções. Em **Diagnóstico do sistema → Atualizar status**, confira se o serviço está ativo e se o player está reproduzindo, em pausa ou aguardando áudio.
+
+Para ports iniciados com o miniplayer ativado pelo gerenciador de arquivos, use **L3 + R3** para mostrar ou esconder o painel sobre o jogo. A opção experimental de integração com o sistema inteiro está nas Opções quando o firmware oferece suporte.
 
 ## English
 

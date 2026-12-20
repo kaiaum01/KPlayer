@@ -1,6 +1,6 @@
 # Compilação e testes do K Player
 
-[Voltar ao README](../README.pt-BR.md) · [Android](ANDROID.md) · [Publicação estável](../updates/README.md)
+[Voltar ao README](../README.md) · [Android](ANDROID.md) · [Publicação estável](../updates/README.md)
 
 ## R36S em Linux
 

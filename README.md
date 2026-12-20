@@ -1,38 +1,51 @@
-![K Player — Portable media center for R36S](docs/images/banner.svg)
+# K Player para R36S
 
-# K Player for R36S
+**[Baixar a versão 3.3.0 para R36S · ZIP](https://github.com/kaiaum01/KPlayer/releases/download/v3.3.0/KPlayer-v3.3.0-R36S.zip)** · [Primeiros passos](README.pt-BR.md) · [Controles](docs/CONTROLS.md#português) · [English](README.en.md)
 
-[Português (Brasil)](README.pt-BR.md) · [Download the latest release](https://github.com/kaiaum01/KPlayer/releases/latest) · [Installation](docs/INSTALL.md#english) · [Controls](docs/CONTROLS.md#english)
+Ouça músicas do cartão, assista a vídeos e baixe podcasts para ouvir offline no **dArkOS** ou **Arch R**. Com Wi-Fi, você também pode abrir o YouTube, ouvir rádio, acessar IPTV e enviar arquivos pelo celular.
 
-**[Download K Player 3.3.0 for R36S](https://github.com/kaiaum01/KPlayer/releases/tag/v3.3.0)** · [YouTube and QR sign-in](docs/YOUTUBE.md#english)
-
-K Player is a native media center for the R36S running dArkOS or Arch R. It runs on ARM64 with C, SDL2 and libVLC. The current stable R36S release is **3.3.0**.
-
-| Section | What you can do |
+| Início · Console Blade | Música · Letras, fila e pasta |
 | --- | --- |
-| Music and video | Play local files, read synced `.lrc` lyrics, manage the music queue and resume media from the Home mini-player. |
-| Podcasts and radio | Browse 18 featured podcasts, open episode lists, download episodes for offline listening on R36S, and tune to online or custom radio stations. |
-| IPTV | Browse Saimo TV and IPTV-Org in separate tabs, see programme listings where available, and add your own M3U playlists. |
-| Files | Manage files, read PDFs, edit text and extract archives. Use **Files via Wi-Fi** to browse the SD cards from your browser and transfer files with the console PIN. |
-| Home | Browse the Console Blade dashboard, switch its banner, open the active player, and check news, weather and football scores. |
+| [![Início com banner, miniplayer e atalhos para músicas, vídeos, rádio e podcasts](docs/images/v3.3.0/home.png)](docs/images/v3.3.0/home.png) | [![Player com capa, visualizador, progresso e botões de reprodução](docs/images/v3.3.0/audio.png)](docs/images/v3.3.0/audio.png) |
+| Selecione **Músicas** e pressione **B**. Use **↓** para ver mais atalhos. | Use **X** para trocar de painel e **L1/R1** para trocar de faixa. |
 
-## Install or update
+*Capturas da interface nativa da 3.3.0 em 640 × 480, com dados de demonstração. Toque nas imagens para ampliar.*
 
-1. Download the **R36S ZIP** from the [latest release](https://github.com/kaiaum01/KPlayer/releases/latest).
-2. Extract `KPlayer.sh` and the `kplayer/` folder into your firmware’s `ports/` directory.
-3. Open **Ports → KPlayer**. For later updates, use **SELECT → Verificar atualizações**.
+## Instalar no cartão
 
-See the [installation guide](docs/INSTALL.md#english) for firmware paths, manual updates and troubleshooting.
+1. [Baixe o ZIP para R36S](https://github.com/kaiaum01/KPlayer/releases/download/v3.3.0/KPlayer-v3.3.0-R36S.zip). Escolha o arquivo que termina em **R36S.zip** na página da versão.
+2. Extraia **KPlayer.sh** e a pasta **kplayer/** lado a lado dentro de **ports/**. Use a linha correspondente ao seu cartão na tabela.
+3. Recoloque o cartão no console e abra **Ports → KPlayer**. Se o atalho ainda não aparecer, atualize a lista de jogos do EmulationStation.
 
-## Documentation
+| Sistema | Instalação | Músicas | Vídeos |
+| --- | --- | --- | --- |
+| dArkOS · SD1 | `/roms/ports/` | `/roms/bgmusic/` | `/roms/videos/` |
+| dArkOS · SD2 | `/roms2/ports/` | `/roms2/bgmusic/` | `/roms2/videos/` |
+| Arch R | `/storage/roms/ports/` | `/storage/roms/music/` | `/storage/roms/videos/` |
 
-| Guide | Covers |
+**Já tem o K Player?** No início, conecte o console ao Wi-Fi e use **SELECT → Verificar atualizações → Baixar e atualizar**. A versão 3.2.7 pode ir direto para a 3.3.0. [Instalação manual e recuperação](docs/INSTALL.md#português).
+
+## Conheça as telas
+
+| Biblioteca | Opções |
 | --- | --- |
-| [Controls](docs/CONTROLS.md#english) | Gamepad, keyboard and podcast playback |
-| [Media](docs/MEDIA.md#english) | Media folders, file formats, covers, lyrics and playlists |
-| [Build and web preview](docs/BUILD.md) | ARM64 build, test suite, packaging and local preview |
-| [Android](docs/ANDROID.md#english) | Separate Android app and build instructions |
-| [Stable auto-update](updates/README.md) | Manifest, checksum and release workflow |
-| [Changelog](CHANGELOG.md) and [release notes](releases/RELEASE_NOTES.md) | Changes by version |
+| [![Biblioteca com pastas, arquivos de áudio e vídeo e filtros](docs/images/v3.3.0/library.png)](docs/images/v3.3.0/library.png) | [![Opções da versão 3.3.0 com backup, brilho, clima e diagnóstico](docs/images/v3.3.0/options.png)](docs/images/v3.3.0/options.png) |
+| **B** abre o item e **A** volta. [Organize capas, letras e playlists](docs/MEDIA.md#português). | **SELECT** abre as opções da tela. Em **Diagnóstico do sistema**, teste o som e confira a última atualização. |
+| **Rádio Online** | **IPTV** |
+| [![Estações de exemplo, categorias e controles de rádio](docs/images/v3.3.0/radio.png)](docs/images/v3.3.0/radio.png) | [![IPTV com abas separadas para Saimo TV, IPTV-Org, filmes, séries e listas próprias](docs/images/v3.3.0/iptv.png)](docs/images/v3.3.0/iptv.png) |
+| **L1** abre a busca. Pressione **B** para ouvir uma estação ou **X** para favoritar. | Na lista de categorias, use **←/→** para trocar de fonte. Pressione **B** para abrir a categoria e escolher um canal. |
 
-K Player plays local media and streams from external providers. Availability depends on each provider. See the [terms](TERMS.md), [GPL license](LICENSE) and [third-party notices](THIRD_PARTY.md).
+## O que você quer fazer?
+
+- [Tocar a primeira música e configurar capa e letra](README.pt-BR.md#tocar-a-primeira-música)
+- [Transferir arquivos pelo celular, sem retirar o cartão](README.pt-BR.md#enviar-arquivos-pelo-celular)
+- [Baixar um episódio para ouvir sem internet](README.pt-BR.md#ouvir-um-podcast-sem-internet)
+- [Entrar no YouTube pelo QR Code](docs/YOUTUBE.md#entrar-no-youtube)
+- [Continuar ouvindo música enquanto joga](docs/CONTROLS.md#miniplayers)
+- [Resolver problemas de instalação, áudio e conexão](README.pt-BR.md#resolver-problemas)
+
+## Sobre o projeto
+
+[Notas da 3.3.0](https://github.com/kaiaum01/KPlayer/releases/tag/v3.3.0) · [Histórico](CHANGELOG.md) · [Compilação e prévia web](docs/BUILD.md) · [Android](docs/ANDROID.md#português) · [Auto-update](updates/README.md)
+
+A disponibilidade das transmissões depende dos serviços de origem. Consulte os [termos de uso](TERMS.md), a [licença GPL](LICENSE) e os [avisos de terceiros](THIRD_PARTY.md).

@@ -1,38 +1,42 @@
-![K Player — Central de mídia portátil para R36S](docs/images/banner.svg)
+# Primeiros passos no K Player
 
-# K Player para R36S
+[Início](README.md) · [Instalação](docs/INSTALL.md#português) · [Controles](docs/CONTROLS.md#português) · [English](README.en.md)
 
-[English](README.md) · [Baixar a versão mais recente](https://github.com/kaiaum01/KPlayer/releases/latest) · [Instalação](docs/INSTALL.md#português) · [Controles](docs/CONTROLS.md#português)
+## Tocar a primeira música
 
-**[Baixar K Player 3.2.2 para R36S](https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.2)** · [YouTube e login por QR](docs/YOUTUBE.md)
+1. Com o console desligado, conecte o cartão ao computador. No dArkOS, abra a pasta `bgmusic` no cartão de ROMs. No Arch R, use `bgmusic` ou `music`.
+2. Copie sua música. Para exibir a capa e a letra, use o mesmo nome de arquivo para os três itens.
+3. Recoloque o cartão, abra **Ports → KPlayer → Músicas** e confirme a faixa com **B**. Use **START** para pausar e **L1/R1** para trocar de faixa.
 
-O K Player é uma central de mídia nativa para o R36S com dArkOS ou Arch R. O player usa C, SDL2 e libVLC em ARM64. A versão estável atual para R36S é a **3.2.2**.
+```text
+bgmusic/
+└── Meu álbum/
+    ├── Horizonte.mp3
+    ├── Horizonte.jpg
+    └── Horizonte.lrc
+```
 
-| Tela | O que você pode fazer |
+A capa e a letra são opcionais. Para uma capa por álbum, use `cover.jpg` na pasta do álbum. Para vídeos, use a pasta `videos`. Consulte [formatos e caminhos completos](docs/MEDIA.md#português).
+
+## Enviar arquivos pelo celular
+
+1. Conecte o celular e o R36S à mesma rede Wi-Fi de confiança.
+2. No início do K Player, abra **Transferir via Wi-Fi**. Deixe a tela aberta.
+3. Leia o QR Code ou digite no navegador o endereço exibido no console. Informe o PIN.
+4. Escolha o cartão e a pasta de destino antes de enviar o arquivo. Ao terminar, feche a transferência no console.
+
+## Ouvir um podcast sem internet
+
+Abra **Podcasts**, escolha um programa com **B** e selecione o episódio. Pressione **X** na lista de episódios para baixar. Aguarde o fim do download. No catálogo, pressione **Y** até chegar aos baixados e use **B** para ouvir.
+
+## Resolver problemas
+
+| O que aconteceu | O que conferir |
 | --- | --- |
-| Músicas e Vídeos | Reproduza arquivos locais, acompanhe letras `.lrc`, organize a fila de música e volte ao player pelo miniplayer do início. |
-| Podcasts e Rádio | Explore 18 podcasts em destaque, abra as listas de episódios, baixe episódios para ouvir offline no R36S e sintonize rádios online ou personalizadas. |
-| IPTV | Navegue pelas abas separadas de Saimo TV e IPTV-Org, consulte a programação quando houver EPG e adicione suas listas M3U. |
-| Arquivos | Navegue, edite texto, leia PDFs e extraia compactados. Em **Transferir via Wi-Fi**, use o PIN do console para navegar pelos cartões SD e transferir arquivos no navegador. |
-| Início | Navegue pelo Console Blade, troque o destaque do banner, abra o player ativo e consulte notícias, clima e Placar da Bola. |
+| K Player não aparece em Ports | Confira se `KPlayer.sh` e `kplayer/` estão lado a lado em `ports/`. Atualize a lista de jogos. |
+| Os botões parecem invertidos | Em **Início → Opções → Trocar A e B**, ajuste com **←/→**. |
+| A música está sem som | Confira o volume físico. Em **Opções → Diagnóstico do sistema**, selecione **Testar som** e depois **Atualizar status**. |
+| O YouTube não abre um vídeo | Confira o Wi-Fi e siga o [diagnóstico do YouTube](docs/YOUTUBE.md#diagnóstico). |
+| A instalação parou | Reabra o aplicativo e siga o [guia de recuperação](docs/INSTALL.md#recuperar-uma-atualização-interrompida). |
 
-## Instalar ou atualizar
-
-1. Baixe o **ZIP para R36S** na [release mais recente](https://github.com/kaiaum01/KPlayer/releases/latest).
-2. Extraia `KPlayer.sh` e a pasta `kplayer/` no diretório `ports/` do seu firmware.
-3. Abra **Ports → KPlayer**. Para as próximas versões, use **SELECT → Verificar atualizações**.
-
-Consulte o [guia de instalação](docs/INSTALL.md#português) para ver os caminhos por firmware, a atualização manual e como identificar falhas.
-
-## Documentação
-
-| Guia | Conteúdo |
-| --- | --- |
-| [Controles](docs/CONTROLS.md#português) | Botões, teclado e reprodução de episódios |
-| [Mídias](docs/MEDIA.md#português) | Pastas, formatos, capas, letras e playlists |
-| [Build e prévia web](docs/BUILD.md) | Compilação ARM64, testes, empacotamento e prévia local |
-| [Android](docs/ANDROID.md#português) | Aplicativo separado e instruções de compilação |
-| [Auto-update estável](updates/README.md) | Manifesto, SHA-256 e fluxo de publicação |
-| [Changelog](CHANGELOG.md) e [notas da versão](releases/RELEASE_NOTES.md) | Mudanças por versão |
-
-O K Player reproduz arquivos locais e transmissões de serviços externos, sujeitas à disponibilidade de cada fonte. Consulte os [termos de uso](TERMS.md), a [licença GPL](LICENSE) e os [avisos de terceiros](THIRD_PARTY.md).
+Se o problema continuar, [abra uma ocorrência](https://github.com/kaiaum01/KPlayer/issues/new). Informe o firmware, a versão do K Player, o que fez e o que apareceu. Se o aplicativo fechar sozinho, procure `ports/kplayer/log.txt`. Compartilhe apenas o trecho relevante, sem PIN, tokens ou dados pessoais.
