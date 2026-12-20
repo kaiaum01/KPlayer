@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.2.5",
-  "nextVersion": "3.2.6",
+  "version": "3.2.6",
+  "nextVersion": "3.2.7",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.2.5",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.5",
-  "releasedAt": "2026-12-20T03:39:48Z",
+  "releaseTag": "v3.2.6",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.6",
+  "releasedAt": "2026-12-20T04:55:40Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -22,27 +22,28 @@
     "history.txt",
     "favorites.txt",
     "radio-favorites.tsv",
-    "resume.cfg"
+    "resume.cfg",
+    "bg-state.ini",
+    "bg_audio.cfg"
   ],
   "notes": [
-    "Novo modo Minimizar (manter música) em Opções, mantendo a reprodução em segundo plano no EmulationStation (systemd-run --unit=kplayer-bg / setsid) com controle automático do audio.",
-    "Controle via socket IPC (/dev/shm/kplayer-bg.sock, chmod 0600) e CLI ./kplayer --bg-ctl <COMANDO> (STATUS, PLAY, PAUSE, TOGGLE, NEXT, PREV, SEEKREL, VOL, MUTE, SLEEP, QUIT).",
-    "Recursos de hardware inspirados no DavMP3: troca automática Playback Path (SPK_HP/HP) ao plugar fone (SW_HEADPHONE_INSERT), botões AVRCP de fone Bluetooth e monitoramento de saída ",
-    "Áudio mais suave e retomada real: rampa de ~30 ms no pause/resume, fade-out de 5 s no timer de sono e salvamento atômico em bg-state.ini preservando faixa e posição exata.",
-    "Console IA restaurado: rotas /api/ai/status e /api/ai/chat religadas em server.ts.",
-    "Abra K IA no menu Console Blade do R36S. Com Wi-Fi, pergunte sobre qualquer assunto no teste público sem código. Use B para digitar, Y para enviar e L1/R1 para ler a resposta e as "
+    "Novo menu de Opções em popup compacto sobre o player (R36S e prévia Web), mantendo a mídia visível e escurecida ao fundo.",
+    "Categorias rápidas com L1/R1 (ou clique): Todas, Comandos (trocar A/B, comandos, sons, layout, protetor, idioma), Áudio (minimizar, mini-player do sistema, sono, brilho) e Sistema (Wi-Fi, clima, tela, diagnóstico, backup, termos, atualizações e sair).",
+    "Estabilidade reforçada no áudio em segundo plano: thread Bluetooth sem race condition e encerramento limpo sem pactl, fallback de botões de mídia para fones Bluetooth sem \"AVRCP\" no nome e reconexão automática do fone P2 após ENODEV.",
+    "Launcher KPlayer.sh com --uid/--gid no systemd-run e fallback no --bg-ctl QUIT para evitar erro de permissão no socket IPC, além de menos restarts desnecessários do EmulationStation ao minimizar.",
+    "Atualizador agora preserva bg-state.ini e bg_audio.cfg entre versões e corta notas longas apenas em fim de palavra."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.2.5-R36S.zip",
-    "path": "updates/v3.2.5/KPlayer-v3.2.5-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.5/KPlayer-v3.2.5-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.5/KPlayer-v3.2.5-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.5/KPlayer-v3.2.5-R36S.zip.sha256",
-    "sha256": "0a265e96297574fa61e4fd4c6d5b4779612611da29bbfe6b2f033a4f941cad51",
-    "sizeBytes": 70282307
+    "filename": "KPlayer-v3.2.6-R36S.zip",
+    "path": "updates/v3.2.6/KPlayer-v3.2.6-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.6/KPlayer-v3.2.6-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.6/KPlayer-v3.2.6-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.6/KPlayer-v3.2.6-R36S.zip.sha256",
+    "sha256": "3600f2e2323df7138ff505964566b01b9d6c4a5e5fc6a0589481084755f6ca04",
+    "sizeBytes": 70292254
   },
   "web": {
-    "version": "3.2.5",
+    "version": "3.2.6",
     "reloadRequired": true
   }
 }

@@ -1,7 +1,21 @@
 {
   "schemaVersion": 2,
-  "latest": "3.2.5",
+  "latest": "3.2.6",
   "releases": [
+    {
+      "version": "3.2.6",
+      "releaseTag": "v3.2.6",
+      "releasedAt": "2026-12-20T04:55:40Z",
+      "r36s": "updates/v3.2.6/KPlayer-v3.2.6-R36S.zip",
+      "sha256": "3600f2e2323df7138ff505964566b01b9d6c4a5e5fc6a0589481084755f6ca04",
+      "notes": [
+        "Novo menu de Opções em popup compacto sobre o player (R36S e prévia Web), mantendo a mídia visível e escurecida ao fundo.",
+        "Categorias rápidas com L1/R1 (ou clique): Todas, Comandos (trocar A/B, comandos, sons, layout, protetor, idioma), Áudio (minimizar, mini-player do sistema, sono, brilho) e Sistema (Wi-Fi, clima, tela, diagnóstico, backup, termos, atualizações e sair).",
+        "Estabilidade reforçada no áudio em segundo plano: thread Bluetooth sem race condition e encerramento limpo sem pactl, fallback de botões de mídia para fones Bluetooth sem \"AVRCP\" no nome e reconexão automática do fone P2 após ENODEV.",
+        "Launcher KPlayer.sh com --uid/--gid no systemd-run e fallback no --bg-ctl QUIT para evitar erro de permissão no socket IPC, além de menos restarts desnecessários do EmulationStation ao minimizar.",
+        "Atualizador agora preserva bg-state.ini e bg_audio.cfg entre versões e corta notas longas apenas em fim de palavra."
+      ]
+    },
     {
       "version": "3.2.5",
       "releaseTag": "v3.2.5",
@@ -372,18 +386,6 @@
         "Busca opcional de letras sincronizadas no LRCLIB e de capas via MusicBrainz e Cover Art Archive para faixas MP3 e FLAC. Os arquivos ficam ao lado da música.",
         "Crossfade de até três segundos na fila de músicas quando a saída de áudio permite dois players, e nivelamento por tags ReplayGain.",
         "Gravação de trechos de rádios com fluxo de áudio HTTP direto em musicas/Gravacoes."
-      ]
-    },
-    {
-      "version": "2.2.1",
-      "releaseTag": "v2.2.1",
-      "releasedAt": "2026-12-10T03:34:56Z",
-      "r36s": "updates/v2.2.1/KPlayer-v2.2.1-R36S.zip",
-      "sha256": "f0ba0c4e87d6a5df07744cadcb95d243abd02af6a33f486bfbd8f9d8abf66038",
-      "notes": [
-        "Suporte nativo ao Arch R, com detecção automática do PortMaster, integração com Wayland/Sway e acesso às mídias em /storage/roms.",
-        "No Arch R, o tema Oceano Profundo é selecionado quando ainda não há configurações salvas. Você pode trocar de tema nas opções.",
-        "No Arch R, o áudio usa PipeWire quando disponível, com ALSA como alternativa. O lançador localiza os plugins do VLC conforme o sistema."
       ]
     }
   ]
