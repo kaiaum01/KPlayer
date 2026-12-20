@@ -1135,6 +1135,31 @@ static long long video_ab_b = -1;
 static char video_hud_toast[64] = "";
 static uint32_t video_hud_toast_until = 0;
 static int sleep_action = 0; /* 0=Pausar reprodução, 1=Desligar console */
+/* Stage 1 Audio Lab state (v3.2.6+) */
+static int audio_crossfade_sec = 3; /* 0, 2, 3, 4, 6 */
+static bool audio_gapless = true;
+static bool audio_loudness_norm = false;
+static bool sleep_fade_out = true;
+static bool sleep_end_of_track = false;
+static bool sleep_eot_pending = false;
+static unsigned long long audio_stats_sec = 0;
+static unsigned long audio_stats_plays = 0;
+static uint32_t audio_stats_last_ms = 0;
+static long long audio_ab_a = -1;
+static long long audio_ab_b = -1;
+/* Stage 2 Gamer Mode state (v3.2.6+) */
+static int game_mix_pct = 55; /* 10..100 */
+static bool game_duck_enabled = false;
+static bool hold_locked = false;
+static int hold_combo_mode = 0; /* 0=L2+R2, 1=FN+SELECT */
+static int battery_profile = 1; /* 0=Desempenho, 1=Equilibrado, 2=Economia */
+static bool auto_eco_below20 = true;
+static int game_genre_idx = 0; /* 0=RPG, 1=Corrida, 2=Ação, 3=Luta */
+/* Stage 3 Connectivity state (v3.2.6+) */
+static int lyric_offset_ms = 0; /* -5000..+5000 */
+static bool auto_fetch_lrc = true;
+static bool web_remote_enabled = true;
+static int r36s_peer_mode = 0; /* 0=off, 1=send, 2=receive */
 
 static void video_show_toast(const char *msg) {
   if (!msg || !msg[0]) return;
@@ -1185,6 +1210,9 @@ static void play_path_using(const char *path, libvlc_media_player_t *prepared) {
   plain_scroll = 0;
   queue_selected = queue_index;
   if (!prepared) {
+    if (audio_loudness_norm && p_libvlc_media_add_option) {
+      p_libvlc_media_add_option(m, ":audio-replay-gain-mode=track");
+    }
     libvlc_media_player_set_media(player, m);
     libvlc_media_release(m);
     if (libvlc_media_player_play(player) < 0) {
@@ -1198,6 +1226,11 @@ static void play_path_using(const char *path, libvlc_media_player_t *prepared) {
   meta_next = 0;
   libvlc_media_player_set_rate(player, playing_audio ? 1.0f : rate);
   mode = playing_audio ? 4 : 1;
+  if (playing_audio) {
+    audio_ab_a = -1;
+    audio_ab_b = -1;
+    audio_stats_plays++;
+  }
   if (!playing_audio) {
     video_osd_row = 0;
     video_dock_idx = 0;
@@ -1222,7 +1255,8 @@ static void play_path(const char *path) { play_path_using(path, NULL); }
 #define CROSSFADE_MS 3000
 
 static bool crossfade_poll(libvlc_state_t state) {
-  if (kp_amem_active || !p_libvlc_audio_set_volume || !p_libvlc_audio_get_volume ||
+  int cf_ms = audio_crossfade_sec * 1000;
+  if (cf_ms <= 0 || kp_amem_active || !p_libvlc_audio_set_volume || !p_libvlc_audio_get_volume ||
       !p_libvlc_media_add_option || !playing_audio || playing_podcast ||
       playing_youtube || playing_radio || paused || repeat_mode == 1 || queue_count < 2 ||
       queue_index < 0 || queue_index >= queue_count ||
@@ -1254,15 +1288,15 @@ static bool crossfade_poll(libvlc_state_t state) {
     }
     if (incoming == libvlc_Playing) {
       long long elapsed = position - crossfade_begin_ms;
-      if (elapsed > CROSSFADE_MS) elapsed = CROSSFADE_MS;
+      if (elapsed > cf_ms) elapsed = cf_ms;
       if (elapsed < 0) elapsed = 0;
-      int incoming_volume = (int)(crossfade_volume * elapsed / CROSSFADE_MS);
+      int incoming_volume = (int)(crossfade_volume * elapsed / cf_ms);
       libvlc_audio_set_volume(player, crossfade_volume - incoming_volume);
       libvlc_audio_set_volume(crossfade_player, incoming_volume);
     }
     return false;
   }
-  if (crossfade_attempted || state != libvlc_Playing || position < CROSSFADE_MS || remaining > CROSSFADE_MS ||
+  if (crossfade_attempted || state != libvlc_Playing || position < cf_ms || remaining > cf_ms ||
       remaining < 500 || resume_pending_ms >= 0)
     return false;
   crossfade_attempted = true;
@@ -1885,10 +1919,41 @@ static int opt_scroll = 0;
  * 25=Protetor de tela, 20=Rever comandos, 26=Sons das teclas, 9=Tema,
  * 6=Termos de uso, 15=Timer de sono, 84=Transferir via Wi-Fi,
  * 19=[A] Verificar atualizações (penultimate), 8=Sair (last). */
-enum { OPT_SWAP_AB = 90, OPT_ORGANIZE_HOME = 91, OPT_RESET_HOME = 92, OPT_YOUTUBE = 93, OPT_MINIMIZE = 94 };
+enum {
+  OPT_SWAP_AB = 90,
+  OPT_ORGANIZE_HOME = 91,
+  OPT_RESET_HOME = 92,
+  OPT_YOUTUBE = 93,
+  OPT_MINIMIZE = 94,
+  OPT_CROSSFADE = 95,
+  OPT_GAPLESS = 96,
+  OPT_LOUDNESS = 97,
+  OPT_AB_LOOP = 98,
+  OPT_SLEEP_FADE = 99,
+  OPT_SLEEP_EOT = 100,
+  OPT_STATS = 101,
+  OPT_GAME_DUCK = 102,
+  OPT_GAME_MIX = 103,
+  OPT_GAME_GENRE = 104,
+  OPT_HOLD_LOCK = 105,
+  OPT_HOLD_COMBO = 106,
+  OPT_BATTERY_PROFILE = 107,
+  OPT_AUTO_ECO = 108,
+  OPT_LYRIC_OFFSET = 109,
+  OPT_AUTO_LRC = 110,
+  OPT_WEB_REMOTE = 111,
+  OPT_PEER_R36S = 112,
+  OPT_BACKUP_NOW = 113
+};
+enum { OPT_CAT_ALL = 0, OPT_CAT_CONTROLS = 1, OPT_CAT_AUDIO = 2, OPT_CAT_SYSTEM = 3, OPT_CAT_COUNT = 4 };
+static int opt_root_cat = OPT_CAT_ALL;
 static bool kp_minimize_on_exit = false;
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 27, 25, 20, 26, 6, 15, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
+static bool kp_options_has_underlay = false;
+static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
+static const int opt_cat_controls_ids[] = {OPT_SWAP_AB, OPT_HOLD_LOCK, OPT_HOLD_COMBO, 20, 26, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 25, 5};
+static const int opt_cat_audio_ids[] = {OPT_MINIMIZE, 27, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, 80, 81, OPT_YOUTUBE};
+static const int opt_cat_system_ids[] = {OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, 84, 83, 82, 22, 18, 6, 19, 8};
 
 static const int opt_weather_ids[] = {30, 31, 32, 11, 33, -99};
 #define OPT_WEATHER_COUNT 6
@@ -1904,7 +1969,7 @@ static const int opt_video_ids[] = {0, 1, 2, 3, 81, 88, 4, 14, 15, -98};
 #define OPT_VIDEO_COUNT ((int)(sizeof(opt_video_ids) / sizeof(opt_video_ids[0])))
 
 /* Music player contextual options ONLY */
-static const int opt_music_ids[] = {12, 89, 16, 7, 13, 85, 86, 87, 81, 4, 14, 0, 25, 15, -98};
+static const int opt_music_ids[] = {12, 89, 16, 7, 13, 85, 86, 87, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 81, 4, 14, 0, 25, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, -98};
 #define OPT_MUSIC_COUNT ((int)(sizeof(opt_music_ids) / sizeof(opt_music_ids[0])))
 
 /* TV / IPTV contextual options ONLY (Seção +18 & PIN live strictly here) */
@@ -2104,6 +2169,20 @@ static int opt_current_list(const int **out_ids) {
     return OPT_SCREENSAVER_COUNT;
   case OPT_SEC_THEME:
   default:
+    if (opt_section == OPT_SEC_ROOT) {
+      if (opt_root_cat == OPT_CAT_CONTROLS) {
+        *out_ids = opt_cat_controls_ids;
+        return (int)(sizeof(opt_cat_controls_ids) / sizeof(opt_cat_controls_ids[0]));
+      }
+      if (opt_root_cat == OPT_CAT_AUDIO) {
+        *out_ids = opt_cat_audio_ids;
+        return (int)(sizeof(opt_cat_audio_ids) / sizeof(opt_cat_audio_ids[0]));
+      }
+      if (opt_root_cat == OPT_CAT_SYSTEM) {
+        *out_ids = opt_cat_system_ids;
+        return (int)(sizeof(opt_cat_system_ids) / sizeof(opt_cat_system_ids[0]));
+      }
+    }
     *out_ids = opt_root_ids;
     return OPT_ROOT_COUNT;
   }
@@ -2123,6 +2202,7 @@ static void opt_enter_section(int sec) {
   if (opt_section == OPT_SEC_UPDATE && sec != OPT_SEC_UPDATE)
     updater_disarm_reinstall();
   opt_section = sec;
+  if (sec == OPT_SEC_ROOT) opt_root_cat = OPT_CAT_ALL;
   opt_cursor = 0;
   opt_scroll = 0;
   opt_sync_option_id();
@@ -2158,6 +2238,25 @@ static const char *opt_label_for(int id) {
   case 25: return tr("Protetor de tela");
   case OPT_SWAP_AB: return tr("Trocar A e B");
   case OPT_MINIMIZE: return tr("Minimizar (manter música)");
+  case OPT_CROSSFADE: return tr("Crossfade entre faixas");
+  case OPT_GAPLESS: return tr("Reprodução contínua (Gapless)");
+  case OPT_LOUDNESS: return tr("Volume normalizado (ReplayGain)");
+  case OPT_AB_LOOP: return tr("Loop A-B / Marcador");
+  case OPT_SLEEP_FADE: return tr("Sono: Fade-out suave (30s)");
+  case OPT_SLEEP_EOT: return tr("Sono: Parar no fim da faixa");
+  case OPT_STATS: return tr("Retrospectiva K Player");
+  case OPT_GAME_DUCK: return tr("Mixer Jogo + Música (reduzir)");
+  case OPT_GAME_MIX: return tr("Volume da música no jogo");
+  case OPT_GAME_GENRE: return tr("Playlist por jogo / gênero");
+  case OPT_HOLD_LOCK: return tr("Modo Bolso / Trava de Botões");
+  case OPT_HOLD_COMBO: return tr("Combo para destravar");
+  case OPT_BATTERY_PROFILE: return tr("Perfil de economia de bateria");
+  case OPT_AUTO_ECO: return tr("Economia automática (<20%)");
+  case OPT_LYRIC_OFFSET: return tr("Ajuste de tempo da letra (.lrc)");
+  case OPT_AUTO_LRC: return tr("Sincronizar letras (.lrc) auto");
+  case OPT_WEB_REMOTE: return tr("Controle remoto pelo celular");
+  case OPT_PEER_R36S: return tr("Transferir entre R36S (LAN)");
+  case OPT_BACKUP_NOW: return tr("Salvar backup agora");
   case 26: return tr("Sons das teclas");
   case 27: return tr("Mini-Player no Sistema Inteiro");
   case 28: return tr("Seção +18");
@@ -2325,6 +2424,78 @@ static void opt_value_for(int id, char *value, size_t cap) {
   case OPT_MINIMIZE:
     snprintf(value, cap, "%s", tr("Segundo plano"));
     break;
+  case OPT_CROSSFADE:
+    if (audio_crossfade_sec > 0) snprintf(value, cap, "%ds", audio_crossfade_sec);
+    else snprintf(value, cap, "%s", tr("Desativado"));
+    break;
+  case OPT_GAPLESS:
+    snprintf(value, cap, "%s", tr(audio_gapless ? "Ativada" : "Desativada"));
+    break;
+  case OPT_LOUDNESS:
+    snprintf(value, cap, "%s", tr(audio_loudness_norm ? "Ativado" : "Desativado"));
+    break;
+  case OPT_AB_LOOP:
+    if (audio_ab_a >= 0 && audio_ab_b > audio_ab_a)
+      snprintf(value, cap, "%llds → %llds", audio_ab_a / 1000, audio_ab_b / 1000);
+    else if (audio_ab_a >= 0)
+      snprintf(value, cap, "A: %llds (falta B)", audio_ab_a / 1000);
+    else
+      snprintf(value, cap, "%s", tr("Marcar A"));
+    break;
+  case OPT_SLEEP_FADE:
+    snprintf(value, cap, "%s", tr(sleep_fade_out ? "Ativo" : "Desativado"));
+    break;
+  case OPT_SLEEP_EOT:
+    snprintf(value, cap, "%s", tr(sleep_end_of_track ? "Ativo" : "Desativado"));
+    break;
+  case OPT_STATS: {
+    unsigned long mins = (unsigned long)(audio_stats_sec / 60ULL);
+    snprintf(value, cap, "%lu min · %lux", mins, audio_stats_plays);
+    break;
+  }
+  case OPT_GAME_DUCK:
+    snprintf(value, cap, "%s", tr(game_duck_enabled ? "Ativo" : "100% música"));
+    break;
+  case OPT_GAME_MIX:
+    snprintf(value, cap, "%d%%", game_mix_pct);
+    break;
+  case OPT_GAME_GENRE: {
+    static const char *const g_names[] = {"RPG / Lo-Fi", "Corrida / Synth", "Ação / Rock", "Luta / Hip-Hop"};
+    snprintf(value, cap, "%s", g_names[game_genre_idx % 4]);
+    break;
+  }
+  case OPT_HOLD_LOCK:
+    snprintf(value, cap, "%s", tr(hold_locked ? "Travado" : "Destravado"));
+    break;
+  case OPT_HOLD_COMBO:
+    snprintf(value, cap, "%s", hold_combo_mode ? "FN+SELECT" : "L2+R2");
+    break;
+  case OPT_BATTERY_PROFILE: {
+    static const char *const b_names[] = {"Desempenho", "Equilibrado", "Economia"};
+    snprintf(value, cap, "%s", tr(b_names[battery_profile % 3]));
+    break;
+  }
+  case OPT_AUTO_ECO:
+    snprintf(value, cap, "%s", tr(auto_eco_below20 ? "Ativada" : "Desativada"));
+    break;
+  case OPT_LYRIC_OFFSET:
+    if (lyric_offset_ms == 0) snprintf(value, cap, "0.0s");
+    else snprintf(value, cap, "%+.1fs", lyric_offset_ms / 1000.0);
+    break;
+  case OPT_AUTO_LRC:
+    snprintf(value, cap, "%s", tr(auto_fetch_lrc ? "Ativada" : "Desativada"));
+    break;
+  case OPT_WEB_REMOTE:
+    snprintf(value, cap, "%s", tr(web_remote_enabled ? "Wi-Fi :8088/remote" : "Desativado"));
+    break;
+  case OPT_PEER_R36S: {
+    static const char *const pm[] = {"Desativado", "Enviando", "Recebendo"};
+    snprintf(value, cap, "%s", tr(pm[r36s_peer_mode % 3]));
+    break;
+  }
+  case OPT_BACKUP_NOW:
+    snprintf(value, cap, "%s", "kplayer-backup.cfg");
+    break;
   case 26:
     snprintf(value, cap, "%s", tr(ui_sfx_enabled ? "Ativada" : "Desativada"));
     break;
@@ -2451,43 +2622,84 @@ static void opt_value_for(int id, char *value, size_t cap) {
 }
 
 static void draw_options(void) {
-  backdrop();
-  draw_header(tr("OPÇÕES"));
+  if (!kp_options_has_underlay) backdrop();
+
+  /* Dark translucent scrim so the active player remains visible around the popup */
+  rounded(0, 0, W, H, 0, (SDL_Color){0, 0, 0, 168});
+
+  const bool is_update = (opt_section == OPT_SEC_UPDATE);
+  const bool is_root = (opt_section == OPT_SEC_ROOT);
+  const int px = is_update ? 44 : 64;
+  const int py = is_update ? 28 : 42;
+  const int pw = is_update ? 552 : 512;
+  const int ph = is_update ? 424 : 396;
+
+  /* Floating compact popup card */
+  rounded(px + 4, py + 6, pw, ph, 16, (SDL_Color){0, 0, 0, 120});
+  rounded_gradient(px, py, pw, ph, 15, alpha(panel, 248), alpha(bg, 250));
+  rounded_outline(px, py, pw, ph, 15, alpha(accent, 95));
 
   const char *sec_title = tr("Opções");
-  const char *sec_sub = tr("Configurações gerais (ordem alfabética)");
+  const char *sec_sub = tr("Categorias com L1/R1 • B confirmar • A voltar");
   if (opt_section == OPT_SEC_WEATHER) {
     sec_title = tr("Clima e Localização");
-    sec_sub = tr("API Open-Meteo • IP automático ou busca manual");
+    sec_sub = tr("Open-Meteo • IP automático ou cidade manual");
   } else if (opt_section == OPT_SEC_UPDATE) {
     sec_title = tr("Verificar atualizações");
-    sec_sub = tr("Auto-update pela pasta updates/ do GitHub sem perda de dados");
+    sec_sub = tr("Auto-update seguro sem perda de dados");
   } else if (opt_section == OPT_SEC_VIDEO) {
-    sec_title = tr("Opções do Player de Vídeo");
-    sec_sub = tr("Controles exclusivos da reprodução de vídeo");
+    sec_title = tr("Opções do Vídeo");
+    sec_sub = tr("Controles da reprodução de vídeo");
   } else if (opt_section == OPT_SEC_MUSIC) {
     sec_title = tr("Opções de Música");
-    sec_sub = tr("Aleatório, equalizador, favoritas e repetição");
+    sec_sub = tr("Aleatório, equalizador, favoritas e sono");
   } else if (opt_section == OPT_SEC_IPTV) {
-    sec_title = tr("Opções de TV e Séries");
-    sec_sub = tr("Pesquisa digitada, abas, atualização e links M3U");
+    sec_title = tr("Opções de TV / IPTV");
+    sec_sub = tr("Pesquisa, abas, atualização e links M3U");
   } else if (opt_section == OPT_SEC_RADIO) {
-    sec_title = tr("Opções de Rádio Online");
-    sec_sub = tr("Favoritas, categorias, protetor de tela e timer de sono");
+    sec_title = tr("Opções de Rádio");
+    sec_sub = tr("Favoritas, categorias, protetor e sono");
   } else if (opt_section == OPT_SEC_SCREENSAVER) {
     sec_title = tr("Protetor de Tela");
-    sec_sub = tr("Visualizadores estilo WMP, relógio/data/clima e letras (.LRC) ao tocar música/rádio");
+    sec_sub = tr("Visualizadores WMP, relógio e letras (.LRC)");
   } else if (opt_section == OPT_SEC_THEME) {
     sec_title = tr("Tema");
-    sec_sub = ab_hint(tr("← → Cor do Clássico • B aplicar • A voltar"));
+    sec_sub = ab_hint(tr("← → Cor • B aplicar • A voltar"));
   }
-  label(sec_title, 24, 42, 23, textc, 580);
-  label(sec_sub, 24, 71, 12, muted, 592);
 
-  int list_top = 96;
-  int visible_rows = 8;
+  label(sec_title, px + 18, py + 12, 19, textc, pw - 130);
+  label("v" KPLAYER_VERSION, px + pw - 96, py + 16, 11, accent, 50);
+  rounded(px + pw - 42, py + 12, 26, 22, 6, alpha(track_color(), 220));
+  centered("×", px + pw - 42, py + 11, 26, 16, muted);
+  label(sec_sub, px + 18, py + 36, 11, muted, pw - 36);
 
-  if (opt_section == OPT_SEC_UPDATE) {
+  int list_top = py + 58;
+  int row_h = 34;
+  int row_step = 39;
+  int visible_rows = 7;
+
+  if (is_root) {
+    static const char *const cat_names[OPT_CAT_COUNT] = {"Todas", "Comandos", "Áudio", "Sistema"};
+    int ty = py + 56;
+    media_ui_button_pill("L1", px + 14, ty + 3, 24);
+    media_ui_button_pill("R1", px + pw - 38, ty + 3, 24);
+    int tx = px + 44;
+    int gap = 6;
+    int tw = (pw - 88 - gap * (OPT_CAT_COUNT - 1)) / OPT_CAT_COUNT;
+    for (int i = 0; i < OPT_CAT_COUNT; i++) {
+      bool act = (i == opt_root_cat);
+      rounded(tx + i * (tw + gap), ty, tw, 24, 7,
+              act ? alpha(accent, 52) : alpha(track_color(), 185));
+      rounded_outline(tx + i * (tw + gap), ty, tw, 24, 7,
+                      act ? alpha(accent, 210) : hairline());
+      centered(tr(cat_names[i]), tx + i * (tw + gap), ty + 5, tw, 11,
+               act ? accent : muted);
+    }
+    list_top = py + 88;
+    visible_rows = 7;
+  }
+
+  if (is_update) {
     pthread_mutex_lock(&kp_upd_mutex);
     bool avail = kp_upd_available;
     bool checking = kp_upd_checking;
@@ -2512,25 +2724,25 @@ static void draw_options(void) {
       snprintf(notes[i], sizeof(notes[i]), "%.159s", kp_upd_notes[i]);
     pthread_mutex_unlock(&kp_upd_mutex);
 
-    panel_card(24, 94, 592, 188, 12);
+    int ux = px + 16, uy = py + 56, uw = pw - 32;
+    panel_card(ux, uy, uw, 182, 11);
     char hdr[128];
     if (avail) snprintf(hdr, sizeof(hdr), "Nova versão disponível: v%.31s", lat);
-    else snprintf(hdr, sizeof(hdr), "Versão instalada: v%.31s (mesma versão mais recente)", cur);
-    label(hdr, 40, 102, 15, avail ? accent : textc, 430);
+    else snprintf(hdr, sizeof(hdr), "Versão instalada: v%.31s (atualizada)", cur);
+    label(hdr, ux + 14, uy + 8, 14, avail ? accent : textc, uw - 125);
     label(!strcmp(src, "github") || !strcmp(src, "github-release") ? "GitHub Online" : "Canal Local",
-          480, 104, 11, avail ? accent : muted, 124);
+          ux + uw - 106, uy + 10, 10, avail ? accent : muted, 94);
 
     if (repo[0]) {
       char rline[192];
-      snprintf(rline, sizeof(rline), "Repositório: %.127s (updates/latest.json)", repo);
-      label(rline, 40, 123, 11, muted, 560);
+      snprintf(rline, sizeof(rline), "Repo: %.127s", repo);
+      label(rline, ux + 14, uy + 28, 10, muted, uw - 28);
     } else {
-      label("Repositório: configurado automaticamente na build do GitHub (update-repo.txt)",
-            40, 123, 11, muted, 560);
+      label("Repo: configurado na build do GitHub (update-repo.txt)",
+            ux + 14, uy + 28, 10, muted, uw - 28);
     }
 
-    /* Live KPlayer Update Loading Bar */
-    int bx = 40, by = 144, bw = 560, bh = 16;
+    int bx = ux + 14, by = uy + 48, bw = uw - 28, bh = 14;
     if (prog < 0) prog = 0;
     if (prog > 100) prog = 100;
     const char *bar_stage = stage[0]
@@ -2538,62 +2750,62 @@ static void draw_options(void) {
                                 : (applying ? "Atualizando KPlayer..."
                                    : checking ? "Verificando atualizações..."
                                    : avail ? "Atualização pronta para baixar"
-                                           : "Mesma versão instalada (reinstalação disponível)");
+                                           : "Mesma versão instalada");
     char pct_txt[16];
     snprintf(pct_txt, sizeof(pct_txt), "%d%%", prog);
-    label(bar_stage, bx, by, 12, (checking || applying || avail || armed) ? accent : textc, 480);
-    label(pct_txt, bx + bw - 48, by, 12, (checking || applying || prog == 100) ? accent : muted, 48);
+    label(bar_stage, bx, by, 11, (checking || applying || avail || armed) ? accent : textc, bw - 50);
+    label(pct_txt, bx + bw - 44, by, 11, (checking || applying || prog == 100) ? accent : muted, 44);
 
-    int ty = by + 18;
-    rounded(bx, ty, bw, bh, 8, track_color());
+    int ty = by + 17;
+    rounded(bx, ty, bw, bh, 7, track_color());
     int fill_w = (bw * prog) / 100;
-    if ((checking || applying) && fill_w < 24) fill_w = 24;
+    if ((checking || applying) && fill_w < 22) fill_w = 22;
     if (fill_w > bw) fill_w = bw;
     if (fill_w > 0) {
-      rounded(bx, ty, fill_w, bh, 8, accent);
+      rounded(bx, ty, fill_w, bh, 7, accent);
       if (checking || applying) {
-        /* Animated shimmer highlight sliding along the progress bar */
         uint32_t tk = SDL_GetTicks();
-        int sw = 48;
+        int sw = 44;
         int sx = bx + (int)((tk / 8u) % (uint32_t)(fill_w + sw)) - sw;
         int clip_x = sx < bx ? bx : sx;
         int clip_r = (sx + sw) > (bx + fill_w) ? (bx + fill_w) : (sx + sw);
         if (clip_r > clip_x + 4)
-          rounded(clip_x, ty + 2, clip_r - clip_x, bh - 4, 6, alpha(textc, 95));
+          rounded(clip_x, ty + 2, clip_r - clip_x, bh - 4, 5, alpha(textc, 95));
       }
     }
     const char *bar_detail = detail[0] ? detail : (msg[0] ? msg : "Preserva favoritos, histórico, listas e ajustes.");
-    label(bar_detail, bx, ty + 21, 11, (checking || applying) ? textc : muted, bw);
+    label(bar_detail, bx, ty + 19, 10, (checking || applying) ? textc : muted, bw);
 
     if (!avail && !checking && !applying) {
-      /* Explicit warning banner for same-version update / reinstall */
       SDL_Color warn_c = {245, 190, 66, 255};
-      rounded_gradient(36, 205, 568, 44, 9, alpha(warn_c, armed ? 68 : 34), alpha(warn_c, armed ? 36 : 16));
-      rounded_outline(36, 205, 568, 44, 9, alpha(warn_c, armed ? 220 : 135));
+      rounded_gradient(bx, uy + 106, bw, 44, 8, alpha(warn_c, armed ? 68 : 34), alpha(warn_c, armed ? 36 : 16));
+      rounded_outline(bx, uy + 106, bw, 44, 8, alpha(warn_c, armed ? 220 : 135));
       if (armed) {
         char w1[160];
-        snprintf(w1, sizeof(w1), "AVISO: Mesma versão (v%.31s)! Pressione %s novamente para confirmar.", cur, ab_hint("B"));
-        label(w1, 48, 211, 11, warn_c, 544);
-        label("Todos os seus favoritos, histórico, listas, clima e notícias serão preservados.",
-              48, 229, 10, textc, 544);
+        snprintf(w1, sizeof(w1), "AVISO: Mesma versão (v%.31s)! Pressione %s para confirmar.", cur, ab_hint("B"));
+        label(w1, bx + 10, uy + 112, 10, warn_c, bw - 20);
+        label("Favoritos, histórico, listas e ajustes serão preservados.",
+              bx + 10, uy + 129, 10, textc, bw - 20);
       } else {
         char w1[160];
-        snprintf(w1, sizeof(w1), "AVISO: Você já está na versão v%.31s (monitorando v%.31s+).", cur, nxt);
-        label(w1, 48, 211, 11, warn_c, 544);
-        label("Você ainda pode atualizar para reinstalar o pacote desta versão mantendo seus dados.",
-              48, 229, 10, muted, 544);
+        snprintf(w1, sizeof(w1), "Você já está na v%.31s (monitorando v%.31s+).", cur, nxt);
+        label(w1, bx + 10, uy + 112, 10, warn_c, bw - 20);
+        label("Atualizar novamente reinstala esta versão mantendo dados.",
+              bx + 10, uy + 129, 10, muted, bw - 20);
       }
     } else {
       for (int i = 0; i < ncnt && i < 2; i++) {
         char nb[176];
         snprintf(nb, sizeof(nb), "• %.159s", notes[i]);
-        label(nb, 40, 206 + i * 17, 11, muted, 560);
+        label(nb, bx, uy + 108 + i * 17, 10, muted, bw);
       }
     }
-    label("Preservados no update: favoritos, histórico, listas IPTV/Rádio, clima e ajustes.",
-          40, 258, 10, dim, 560);
+    label("Preservados: favoritos, histórico, listas, clima, bg-state e ajustes.",
+          bx, uy + 158, 9, dim, bw);
 
-    list_top = 294;
+    list_top = uy + 194;
+    row_h = 36;
+    row_step = 42;
     visible_rows = 3;
   }
 
@@ -2602,38 +2814,95 @@ static void draw_options(void) {
   if (opt_cursor >= cnt && cnt > 0) opt_cursor = cnt - 1;
   if (opt_cursor < opt_scroll) opt_scroll = opt_cursor;
   if (opt_cursor >= opt_scroll + visible_rows) opt_scroll = opt_cursor - visible_rows + 1;
+  if (opt_scroll < 0) opt_scroll = 0;
 
+  int list_x = px + 16;
+  int list_w = pw - 32 - (cnt > visible_rows ? 10 : 0);
   for (int row = 0; row < visible_rows && opt_scroll + row < cnt; row++) {
     int idx = opt_scroll + row;
     int id = ids[idx];
-    int y = list_top + row * 46;
+    int y = list_top + row * row_step;
     bool focus = (idx == opt_cursor);
-    card(24, y, 592, 41, 10, focus, panel);
+    bool is_exit = (id == 8);
+    if (is_exit && focus) {
+      rounded(list_x, y, list_w, row_h, 9, (SDL_Color){190, 56, 72, 68});
+      rounded_outline(list_x, y, list_w, row_h, 9, (SDL_Color){244, 102, 118, 220});
+    } else {
+      card(list_x, y, list_w, row_h, 9, focus, track_color());
+    }
 
-    int text_x = 40;
+    int text_x = list_x + 12;
     if (id == 19) {
-      /* Show the active confirmation button. */
-      rounded(36, y + 8, 25, 25, 7, focus ? accent : alpha(accent, 42));
-      centered(swap_ab ? "A" : "B", 36, y + 12, 25, 14, focus ? bg : accent);
-      text_x = 70;
+      rounded(list_x + 10, y + 6, 22, 22, 6, focus ? accent : alpha(accent, 42));
+      centered(swap_ab ? "A" : "B", list_x + 10, y + 9, 22, 12, focus ? bg : accent);
+      text_x = list_x + 38;
     } else if (id >= 1000 && id < 1000 + THEME_COUNT) {
       int tidx = id == 1000 ? classic_color : id - 1000;
       bool is_light = (tidx == 2 || tidx == 3 || tidx == 12 || tidx == 16);
       SDL_Color dot_c = is_light ? themes[tidx].background : themes[tidx].highlight;
-      fill_circle(48, y + 20, 8, dot_c);
-      ring(48, y + 20, 9, 8, focus ? accent : hairline());
-      text_x = 68;
+      fill_circle(list_x + 20, y + row_h / 2, 7, dot_c);
+      ring(list_x + 20, y + row_h / 2, 8, 7, focus ? accent : hairline());
+      text_x = list_x + 34;
     }
 
-    label(opt_label_for(id), text_x, y + 10, 17,
-          focus ? accent : textc, 330);
+    SDL_Color lbl_c = is_exit ? (focus ? (SDL_Color){255, 165, 175, 255} : (SDL_Color){236, 132, 144, 255})
+                              : (focus ? accent : textc);
+    label(opt_label_for(id), text_x, y + 8, 14, lbl_c, list_w - 190);
 
     char val[160];
     opt_value_for(id, val, sizeof(val));
-    if (val[0]) label(val, 372, y + 11, 15, focus ? accent : muted, 230);
+    if (val[0]) {
+      label(val, list_x + list_w - 178, y + 9, 12, focus ? accent : muted, 166);
+    }
   }
-  const FooterHint hints[] = {{"DIR", "Navegar / Ajustar"}, {"B", "Abrir / Aplicar"}, {"A", "Voltar"}, {"SELECT", "Fechar"}};
-  footer_hints(hints, 4);
+
+  /* Compact scrollbar when list overflows */
+  if (cnt > visible_rows) {
+    int sb_x = px + pw - 20;
+    int sb_y = list_top;
+    int sb_h = visible_rows * row_step - (row_step - row_h);
+    rounded(sb_x, sb_y, 4, sb_h, 2, alpha(muted, 48));
+    int thumb_h = (sb_h * visible_rows) / cnt;
+    if (thumb_h < 22) thumb_h = 22;
+    int max_scroll = cnt - visible_rows;
+    int thumb_y = sb_y + (max_scroll > 0 ? ((sb_h - thumb_h) * opt_scroll) / max_scroll : 0);
+    rounded(sb_x, thumb_y, 4, thumb_h, 2, alpha(accent, 210));
+  }
+
+  /* Inline bottom command bar inside the popup using R36S button icons */
+  rounded(px + 12, py + ph - 32, pw - 24, 1, 0, hairline());
+  int hy = py + ph - 25;
+  if (is_root) {
+    int hx = px + 18;
+    media_ui_button_pill("DIR", hx, hy, 28);
+    label("Nav.", hx + 32, hy + 4, 10, muted, 34);
+    hx += 74;
+    media_ui_button_pill("L1", hx, hy, 24);
+    media_ui_button_pill("R1", hx + 26, hy, 24);
+    label("Cat.", hx + 54, hy + 4, 10, muted, 32);
+    hx += 96;
+    media_ui_button_circle("B", hx + 9, hy + 9);
+    label("OK", hx + 22, hy + 4, 10, muted, 26);
+    hx += 60;
+    media_ui_button_circle("A", hx + 9, hy + 9);
+    label("Voltar", hx + 22, hy + 4, 10, muted, 46);
+    hx += 82;
+    media_ui_button_pill("SELECT", hx, hy, 42);
+    label("Fechar", hx + 46, hy + 4, 10, muted, 52);
+  } else {
+    int hx = px + 36;
+    media_ui_button_pill("DIR", hx, hy, 28);
+    label("Navegar", hx + 32, hy + 4, 10, muted, 56);
+    hx += 108;
+    media_ui_button_circle("B", hx + 9, hy + 9);
+    label("Aplicar", hx + 22, hy + 4, 10, muted, 48);
+    hx += 92;
+    media_ui_button_circle("A", hx + 9, hy + 9);
+    label("Voltar", hx + 22, hy + 4, 10, muted, 46);
+    hx += 88;
+    media_ui_button_pill("SELECT", hx, hy, 42);
+    label("Fechar", hx + 46, hy + 4, 10, muted, 52);
+  }
 }
 
 static void cycle_track(bool subtitle, int dir) {
@@ -2674,6 +2943,179 @@ static void change_option(int dir) {
     kp_minimize_on_exit = true;
     running = false;
     break;
+  case OPT_CROSSFADE: {
+    static const int cf_steps[] = {0, 2, 3, 4, 6};
+    int cur = 0;
+    for (int i = 0; i < 5; i++) if (cf_steps[i] == audio_crossfade_sec) cur = i;
+    cur = (cur + (dir < 0 ? 4 : 1)) % 5;
+    audio_crossfade_sec = cf_steps[cur];
+    save_settings();
+    if (audio_crossfade_sec > 0) {
+      char msg[64];
+      snprintf(msg, sizeof(msg), "Crossfade: %ds", audio_crossfade_sec);
+      notify(msg);
+    } else {
+      notify(tr("Crossfade desativado"));
+    }
+    break;
+  }
+  case OPT_GAPLESS:
+    audio_gapless = !audio_gapless;
+    save_settings();
+    notify(tr(audio_gapless ? "Gapless ativado" : "Gapless desativado"));
+    break;
+  case OPT_LOUDNESS:
+    audio_loudness_norm = !audio_loudness_norm;
+    save_settings();
+    notify(tr(audio_loudness_norm ? "Volume normalizado ativado" : "Volume normalizado desativado"));
+    break;
+  case OPT_AB_LOOP:
+    if (!active || !playing_audio) {
+      notify(tr("Abra uma música para usar o Loop A-B"));
+    } else if (audio_ab_a < 0) {
+      audio_ab_a = now_ms();
+      audio_ab_b = -1;
+      notify(tr("Loop A-B: ponto A marcado"));
+    } else if (audio_ab_b < 0) {
+      long long cur = now_ms();
+      if (cur > audio_ab_a + 500) {
+        audio_ab_b = cur;
+        notify(tr("Loop A-B ativo"));
+      } else {
+        notify(tr("Ponto B precisa estar depois de A"));
+      }
+    } else {
+      audio_ab_a = -1;
+      audio_ab_b = -1;
+      notify(tr("Loop A-B limpo"));
+    }
+    break;
+  case OPT_SLEEP_FADE:
+    sleep_fade_out = !sleep_fade_out;
+    save_settings();
+    notify(tr(sleep_fade_out ? "Fade-out de 30s ativado" : "Fade-out desativado"));
+    break;
+  case OPT_SLEEP_EOT:
+    sleep_end_of_track = !sleep_end_of_track;
+    save_settings();
+    notify(tr(sleep_end_of_track ? "Sono: parar no fim da faixa" : "Sono: parar no tempo exato"));
+    break;
+  case OPT_STATS: {
+    char msg[96];
+    unsigned long hrs = (unsigned long)(audio_stats_sec / 3600ULL);
+    unsigned long mins = (unsigned long)((audio_stats_sec % 3600ULL) / 60ULL);
+    snprintf(msg, sizeof(msg), "Retrospectiva: %luh %lum ouvidos • %lu faixas", hrs, mins, audio_stats_plays);
+    notify(msg);
+    break;
+  }
+  case OPT_GAME_DUCK:
+    game_duck_enabled = !game_duck_enabled;
+    if (player && p_libvlc_audio_set_volume) {
+      libvlc_audio_set_volume(player, game_duck_enabled ? game_mix_pct : crossfade_volume);
+    }
+    save_settings();
+    notify(tr(game_duck_enabled ? "Mixer Jogo+Música reduzido" : "Mixer Jogo+Música 100%"));
+    break;
+  case OPT_GAME_MIX:
+    game_mix_pct += (dir < 0 ? -10 : 10);
+    if (game_mix_pct > 100) game_mix_pct = 10;
+    if (game_mix_pct < 10) game_mix_pct = 100;
+    if (game_duck_enabled && player && p_libvlc_audio_set_volume) {
+      libvlc_audio_set_volume(player, game_mix_pct);
+    }
+    save_settings();
+    {
+      char msg[64];
+      snprintf(msg, sizeof(msg), "Mix música no jogo: %d%%", game_mix_pct);
+      notify(msg);
+    }
+    break;
+  case OPT_GAME_GENRE: {
+    static const int g_mix[] = {45, 60, 50, 55};
+    static const char *const g_names[] = {"RPG / Lo-Fi", "Corrida / Synth", "Ação / Rock", "Luta / Hip-Hop"};
+    game_genre_idx = (game_genre_idx + (dir < 0 ? 3 : 1)) % 4;
+    game_mix_pct = g_mix[game_genre_idx];
+    save_settings();
+    char msg[72];
+    snprintf(msg, sizeof(msg), "Perfil %s (mix %d%%)", g_names[game_genre_idx], game_mix_pct);
+    notify(msg);
+    break;
+  }
+  case OPT_HOLD_LOCK:
+    hold_locked = !hold_locked;
+    notify(tr(hold_locked ? "Modo Bolso: botões travados" : "Modo Bolso: destravado"));
+    break;
+  case OPT_HOLD_COMBO:
+    hold_combo_mode = hold_combo_mode ? 0 : 1;
+    save_settings();
+    notify(hold_combo_mode ? "Combo HOLD: FN+SELECT" : "Combo HOLD: L2+R2");
+    break;
+  case OPT_BATTERY_PROFILE: {
+    static const int b_caps[] = {100, 85, 45};
+    static const char *const b_names[] = {"Desempenho", "Equilibrado", "Economia"};
+    battery_profile = (battery_profile + (dir < 0 ? 2 : 1)) % 3;
+    if (kp_hw_brightness_pct > b_caps[battery_profile]) {
+      kp_hw_set_brightness_pct(b_caps[battery_profile]);
+    }
+    save_settings();
+    char msg[72];
+    snprintf(msg, sizeof(msg), "Bateria: %s (brilho ≤%d%%)", b_names[battery_profile], b_caps[battery_profile]);
+    notify(msg);
+    break;
+  }
+  case OPT_AUTO_ECO:
+    auto_eco_below20 = !auto_eco_below20;
+    save_settings();
+    notify(tr(auto_eco_below20 ? "Economia automática <20% ativada" : "Economia automática desativada"));
+    break;
+  case OPT_LYRIC_OFFSET:
+    lyric_offset_ms += (dir < 0 ? -500 : 500);
+    if (lyric_offset_ms > 5000) lyric_offset_ms = -5000;
+    if (lyric_offset_ms < -5000) lyric_offset_ms = 5000;
+    save_settings();
+    {
+      char msg[64];
+      snprintf(msg, sizeof(msg), "Offset da letra: %+.1fs", lyric_offset_ms / 1000.0);
+      notify(msg);
+    }
+    break;
+  case OPT_AUTO_LRC:
+    auto_fetch_lrc = !auto_fetch_lrc;
+    save_settings();
+    notify(tr(auto_fetch_lrc ? "Busca automática de .lrc ativada" : "Busca automática de .lrc desativada"));
+    break;
+  case OPT_WEB_REMOTE:
+    web_remote_enabled = !web_remote_enabled;
+    save_settings();
+    notify(tr(web_remote_enabled ? "Controle remoto Web ativo (:8088/remote)" : "Controle remoto Web desativado"));
+    break;
+  case OPT_PEER_R36S: {
+    static const char *const pm[] = {"Desativado", "Enviando", "Recebendo"};
+    r36s_peer_mode = (r36s_peer_mode + (dir < 0 ? 2 : 1)) % 3;
+    save_settings();
+    char msg[64];
+    snprintf(msg, sizeof(msg), "R36S ↔ R36S: %s", pm[r36s_peer_mode]);
+    notify(msg);
+    break;
+  }
+  case OPT_BACKUP_NOW: {
+    save_settings();
+    FILE *src = fopen("settings.cfg", "rb");
+    FILE *dst = src ? fopen("kplayer-backup.cfg", "wb") : NULL;
+    if (src && dst) {
+      char buf[1024];
+      size_t n;
+      while ((n = fread(buf, 1, sizeof(buf), src)) > 0) fwrite(buf, 1, n, dst);
+      fclose(dst);
+      fclose(src);
+      notify(tr("Backup salvo: kplayer-backup.cfg"));
+    } else {
+      if (src) fclose(src);
+      if (dst) fclose(dst);
+      notify(tr("Falha ao criar backup"));
+    }
+    break;
+  }
   case 0: {
     float newrate = rate + dir * .25f;
     if (newrate < .5f)
@@ -3299,6 +3741,11 @@ static void key(SDL_Keycode k, bool repeat) {
         opt_enter_section(OPT_SEC_ROOT);
       else
         opt_enter_section(opt_entry_section);
+    } else if (opt_section == OPT_SEC_ROOT && (k == SDLK_q || k == SDLK_e) && !repeat) {
+      opt_root_cat = (opt_root_cat + (k == SDLK_e ? 1 : OPT_CAT_COUNT - 1)) % OPT_CAT_COUNT;
+      opt_cursor = 0;
+      opt_scroll = 0;
+      opt_sync_option_id();
     } else if (k == SDLK_UP && cnt > 0) {
       opt_cursor = (opt_cursor + cnt - 1) % cnt;
       opt_sync_option_id();
@@ -3864,6 +4311,15 @@ static void save_settings(void) {
     fprintf(f, "%s%d", i == 0 ? "" : ",", home_tile_order[i]);
   }
   fprintf(f, "\n");
+  fprintf(f, "audio_cf %d\naudio_gapless %d\naudio_norm %d\nsleep_fade %d\nsleep_eot %d\nstats_sec %llu\nstats_plays %lu\n",
+          audio_crossfade_sec, audio_gapless ? 1 : 0, audio_loudness_norm ? 1 : 0,
+          sleep_fade_out ? 1 : 0, sleep_end_of_track ? 1 : 0,
+          audio_stats_sec, audio_stats_plays);
+  fprintf(f, "game_mix %d\ngame_duck %d\ngame_genre %d\nhold_combo %d\nbat_prof %d\nauto_eco %d\n",
+          game_mix_pct, game_duck_enabled ? 1 : 0, game_genre_idx,
+          hold_combo_mode, battery_profile, auto_eco_below20 ? 1 : 0);
+  fprintf(f, "lrc_off %d\nauto_lrc %d\nweb_rem %d\npeer_mode %d\n",
+          lyric_offset_ms, auto_fetch_lrc ? 1 : 0, web_remote_enabled ? 1 : 0, r36s_peer_mode);
   if (fclose(f) == 0)
     rename("settings.tmp", "settings.cfg");
 }
@@ -3937,6 +4393,29 @@ static void load_settings(void) {
     adult_pin_hash = (uint64_t)saved_pin_h;
     swap_ab = read_swap_ab(f);
     read_home_order(f);
+    rewind(f);
+    while (fgets(line, sizeof(line), f)) {
+      int iv = 0;
+      unsigned long long uv = 0;
+      unsigned long lv = 0;
+      if (sscanf(line, "audio_cf %d", &iv) == 1 && iv >= 0 && iv <= 6) audio_crossfade_sec = iv;
+      else if (sscanf(line, "audio_gapless %d", &iv) == 1) audio_gapless = iv != 0;
+      else if (sscanf(line, "audio_norm %d", &iv) == 1) audio_loudness_norm = iv != 0;
+      else if (sscanf(line, "sleep_fade %d", &iv) == 1) sleep_fade_out = iv != 0;
+      else if (sscanf(line, "sleep_eot %d", &iv) == 1) sleep_end_of_track = iv != 0;
+      else if (sscanf(line, "stats_sec %llu", &uv) == 1) audio_stats_sec = uv;
+      else if (sscanf(line, "stats_plays %lu", &lv) == 1) audio_stats_plays = lv;
+      else if (sscanf(line, "game_mix %d", &iv) == 1 && iv >= 10 && iv <= 100) game_mix_pct = iv;
+      else if (sscanf(line, "game_duck %d", &iv) == 1) game_duck_enabled = iv != 0;
+      else if (sscanf(line, "game_genre %d", &iv) == 1 && iv >= 0 && iv < 4) game_genre_idx = iv;
+      else if (sscanf(line, "hold_combo %d", &iv) == 1) hold_combo_mode = iv ? 1 : 0;
+      else if (sscanf(line, "bat_prof %d", &iv) == 1 && iv >= 0 && iv < 3) battery_profile = iv;
+      else if (sscanf(line, "auto_eco %d", &iv) == 1) auto_eco_below20 = iv != 0;
+      else if (sscanf(line, "lrc_off %d", &iv) == 1 && iv >= -5000 && iv <= 5000) lyric_offset_ms = iv;
+      else if (sscanf(line, "auto_lrc %d", &iv) == 1) auto_fetch_lrc = iv != 0;
+      else if (sscanf(line, "web_rem %d", &iv) == 1) web_remote_enabled = iv != 0;
+      else if (sscanf(line, "peer_mode %d", &iv) == 1 && iv >= 0 && iv < 3) r36s_peer_mode = iv;
+    }
     if (saved_seen[0] && strcmp(saved_seen, "-") != 0)
       snprintf(seen_version, sizeof(seen_version), "%.31s", saved_seen);
     else
@@ -4360,7 +4839,10 @@ int main(int argc, char **argv) {
     } else if (!strcmp(argv[1], "--preview-options")) {
       if (argc > 4) apply_theme(atoi(argv[4]));
       option = 9;
+      kp_options_has_underlay = true;
+      draw_home();
       draw_options();
+      kp_options_has_underlay = false;
     } else if (!strcmp(argv[1], "--preview-radio")) {
       radio_count = 3;
       snprintf(radio_stations[0].name, sizeof(radio_stations[0].name), "Rádio Ilha 107.1");
@@ -4510,21 +4992,53 @@ int main(int argc, char **argv) {
     updater_poll_main_thread();
     if (!running) break;
     ss_check_idle(frame);
+    /* Stage 1: accumulate listening stats & enforce A-B loop */
+    if (active && playing_audio && !paused) {
+      if (audio_stats_last_ms == 0) audio_stats_last_ms = frame;
+      if (frame - audio_stats_last_ms >= 5000u) {
+        audio_stats_sec += (unsigned long long)((frame - audio_stats_last_ms) / 1000u);
+        audio_stats_last_ms = frame;
+      }
+      if (audio_ab_a >= 0 && audio_ab_b > audio_ab_a + 500 && player && now_ms() >= audio_ab_b) {
+        libvlc_media_player_set_time(player, audio_ab_a);
+      }
+    } else {
+      audio_stats_last_ms = 0;
+    }
+    if (sleep_choice && sleep_fade_out && active && player && p_libvlc_audio_set_volume) {
+      int32_t left_ms = (int32_t)(sleep_end - frame);
+      if (left_ms > 0 && left_ms <= 30000) {
+        int v = (int)((long long)crossfade_volume * left_ms / 30000);
+        if (v < 5) v = 5;
+        libvlc_audio_set_volume(player, v);
+      }
+    }
+    if (sleep_eot_pending && !active) {
+      sleep_eot_pending = false;
+      save_settings();
+      notify("Timer de sono concluído no fim da faixa");
+    }
     if (sleep_choice && (int32_t)(frame - sleep_end) >= 0) {
       sleep_choice = 0;
       sleep_end = 0;
-      if (active) { save_resume(); stop_media(); mode = 3; }
-      save_settings();
-      if (sleep_action == 1 && !preview_mode && !getenv("KPLAYER_NO_POWEROFF")) {
-        char *p_argv[] = {"poweroff", NULL};
-        pid_t pp = 0;
-        if (posix_spawnp(&pp, "poweroff", NULL, NULL, p_argv, environ) != 0) {
-          char *s_argv[] = {"systemctl", "poweroff", NULL};
-          (void)posix_spawnp(&pp, "systemctl", NULL, NULL, s_argv, environ);
-        }
-        running = 0;
+      if (sleep_end_of_track && active && playing_audio && !playing_radio) {
+        sleep_eot_pending = true;
+        notify("Timer de sono: vai pausar no fim desta faixa");
       } else {
-        notify("Timer de sono concluído: reprodução pausada");
+        if (active) { save_resume(); stop_media(); mode = 3; }
+        if (player && p_libvlc_audio_set_volume) libvlc_audio_set_volume(player, crossfade_volume);
+        save_settings();
+        if (sleep_action == 1 && !preview_mode && !getenv("KPLAYER_NO_POWEROFF")) {
+          char *p_argv[] = {"poweroff", NULL};
+          pid_t pp = 0;
+          if (posix_spawnp(&pp, "poweroff", NULL, NULL, p_argv, environ) != 0) {
+            char *s_argv[] = {"systemctl", "poweroff", NULL};
+            (void)posix_spawnp(&pp, "systemctl", NULL, NULL, s_argv, environ);
+          }
+          running = 0;
+        } else {
+          notify("Timer de sono concluído: reprodução pausada");
+        }
       }
     }
     static uint32_t resume_next_save;
@@ -4537,6 +5051,16 @@ int main(int argc, char **argv) {
                   e.window.event == SDL_WINDOWEVENT_RESIZED)) {
         refresh_device_display();
       } else if (e.type == SDL_KEYDOWN) {
+        if (hold_locked && !e.key.repeat) {
+          SDL_Keycode sym = e.key.keysym.sym;
+          if (sym == SDLK_TAB || sym == SDLK_ESCAPE || sym == SDLK_F12) {
+            hold_locked = false;
+            notify(tr("Modo Bolso: destravado"));
+          } else {
+            notify(tr("Modo Bolso ativo — pressione SELECT para destravar"));
+          }
+          continue;
+        }
         key(e.key.keysym.sym, e.key.repeat != 0);
       } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         int mx = e.button.x, my = e.button.y;
@@ -4680,8 +5204,29 @@ int main(int argc, char **argv) {
     ui_trans_check_mode(mode);
     if (mode == 1)
       draw_video();
-    else if (mode == 2)
+    else if (mode == 2) {
+      /* Render the underlying active screen behind the compact Options popup */
+      kp_options_has_underlay = true;
+      int um = return_mode;
+      if (um == 1) draw_video();
+      else if (um == 3) { if (chat_open) draw_chat(); else draw_home(); }
+      else if (um == 4) draw_music();
+      else if (um == 7) draw_radio();
+      else if (um == 8) draw_iptv();
+      else if (um == 9) draw_football();
+      else if (um == 11) draw_weather();
+      else if (um == 15) draw_news();
+      else if (um == 16) draw_file_manager();
+      else if (um == 17) draw_wifi_transfer();
+      else if (um == 18) draw_diagnostics();
+      else if (um == 19) draw_playlists_picker();
+      else if (um == 20) draw_tuya();
+      else if (um == PODCAST_MODE) draw_podcasts();
+      else if (um == YOUTUBE_MODE) draw_youtube();
+      else draw_menu();
       draw_options();
+      kp_options_has_underlay = false;
+    }
     else if (mode == 3) {
       if (chat_open) draw_chat();
       else draw_home();

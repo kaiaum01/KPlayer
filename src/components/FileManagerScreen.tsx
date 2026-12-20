@@ -42,6 +42,7 @@ import type { LanguageCode } from '../types';
 import type { R36SButton } from './R36SControls';
 import { HeaderBar } from './HeaderBar';
 import {
+  CommandHintStrip,
   FooterBar,
   ModernBackdrop,
   mixRgb,
@@ -2690,21 +2691,65 @@ export const FileManagerScreen = forwardRef<FileManagerScreenHandle, FileManager
 
           {/* Compact Status Footer */}
           <div
-            className="px-2 py-0.5 flex items-center justify-between text-[10px] shrink-0"
+            className="px-2 py-0.5 flex items-center justify-between gap-2 text-[10px] shrink-0 overflow-hidden"
             style={{ color: theme.muted }}
           >
-            <span className="tabular-nums truncate">
-              {pdfView
-                ? `Pág. ${pdfView.currentPage}/${pdfView.pageCount} • L1/R1 páginas • X zoom • Y texto/PDF • A voltar`
-                : editorView
-                ? 'START / Ctrl+S salvar • A sair do editor'
-                : mediaListView
-                ? `${mediaListView.items.length} item(ns) • B reproduzir • X editar • A voltar`
-                : archiveView
-                ? `${archiveView.items.length} item(ns) no arquivo`
-                : `${entries.length} item(ns) • B abrir/tocar • X ações • Y selecionar • L1 atalhos`}
-            </span>
-            <span className="font-mono shrink-0">PDF • Editor • .sh • M3U8 • 7-Zip</span>
+            <div className="flex items-center gap-2.5 min-w-0 overflow-hidden">
+              <span className="tabular-nums shrink-0">
+                {pdfView
+                  ? `Pág. ${pdfView.currentPage}/${pdfView.pageCount}`
+                  : editorView
+                  ? 'Editor'
+                  : mediaListView
+                  ? `${mediaListView.items.length} item(ns)`
+                  : archiveView
+                  ? `${archiveView.items.length} item(ns)`
+                  : `${entries.length} item(ns)`}
+              </span>
+              {pdfView ? (
+                <CommandHintStrip
+                  theme={theme}
+                  className="justify-start! gap-x-2! flex-nowrap! overflow-hidden"
+                  hints={[
+                    { key: 'L1/R1', label: 'Páginas' },
+                    { key: 'X', label: 'Zoom' },
+                    { key: 'Y', label: 'Texto/PDF' },
+                    { key: 'A', label: 'Voltar' },
+                  ]}
+                />
+              ) : editorView ? (
+                <CommandHintStrip
+                  theme={theme}
+                  className="justify-start! gap-x-2! flex-nowrap! overflow-hidden"
+                  hints={[
+                    { key: 'START', label: 'Salvar' },
+                    { key: 'A', label: 'Sair' },
+                  ]}
+                />
+              ) : mediaListView ? (
+                <CommandHintStrip
+                  theme={theme}
+                  className="justify-start! gap-x-2! flex-nowrap! overflow-hidden"
+                  hints={[
+                    { key: 'B', label: 'Tocar' },
+                    { key: 'X', label: 'Editar' },
+                    { key: 'A', label: 'Voltar' },
+                  ]}
+                />
+              ) : archiveView ? null : (
+                <CommandHintStrip
+                  theme={theme}
+                  className="justify-start! gap-x-2! flex-nowrap! overflow-hidden"
+                  hints={[
+                    { key: 'B', label: 'Abrir' },
+                    { key: 'X', label: 'Ações' },
+                    { key: 'Y', label: 'Selecionar' },
+                    { key: 'L1', label: 'Atalhos' },
+                  ]}
+                />
+              )}
+            </div>
+            <span className="font-mono shrink-0 hidden @min-[520px]:inline">PDF • Editor • .sh • M3U8 • 7-Zip</span>
           </div>
         </div>
 

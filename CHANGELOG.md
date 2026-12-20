@@ -1,5 +1,12 @@
 # Changelog
 
+## K Player 3.2.6 — Menu de Opções em popup categorizado e melhorias de estabilidade
+
+- Novo **Menu de Opções em popup compacto sobre o player** no R36S e na prévia Web: mantém a tela/player visível e escurecido ao fundo em vez de cobrir tudo.
+- **Categorias com `L1`/`R1`** (ou clique na aba): **Todas**, **Comandos** (trocar A/B, rever comandos, sons das teclas, layout inicial, protetor, idioma), **Áudio** (minimizar em 2º plano, mini-player no sistema, timer de sono, brilho) e **Sistema** (Wi-Fi, clima, adaptação de tela, diagnóstico, backup, termos, verificar atualizações e sair).
+- **Mais estabilidade no áudio em segundo plano** (`bg_audio_hw.h`): correção de condição de corrida na thread Bluetooth, parada automática se `pactl` não estiver instalado, detecção fallback de botões de mídia em fones Bluetooth sem `"AVRCP"` no nome e reconexão automática do sensor de fone P2 após `ENODEV`.
+- **Launcher e atualizador mais seguros**: suporte a `--uid`/`--gid` no `systemd-run` (e fallback `$ESUDO` em `--bg-ctl QUIT`) para evitar bloqueio do socket IPC `0600`, redução de restarts desnecessários do EmulationStation ao minimizar, preservação de `bg-state.ini` e `bg_audio.cfg` nos updates e notas de lançamento sem corte no meio de palavras.
+
 ## K Player 3.2.5 — Player em segundo plano estilo DavMP3 e Console IA restaurado
 
 - Novo **modo Minimizar (manter música)** em **Opções → Minimizar (manter música)** (código de saída `44`): fecha a tela do K Player e volta ao EmulationStation mantendo a música ativa via daemon desacoplado (`systemd-run --unit=kplayer-bg` ou `setsid`), silenciando e restaurando automaticamente o `audio.bgmusic` do ES.

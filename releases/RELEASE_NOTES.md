@@ -1,4 +1,12 @@
-# K Player 3.2.5 — Player em segundo plano estilo DavMP3 e Console IA restaurado
+## K Player v3.2.6 — Popup de Opções categorizado e estabilidade no 2º plano
+
+- Novo menu de Opções em popup compacto sobre o player (R36S e prévia Web), mantendo a mídia visível e escurecida ao fundo.
+- Categorias rápidas com L1/R1 (ou clique): Todas, Comandos (trocar A/B, comandos, sons, layout, protetor, idioma), Áudio (minimizar, mini-player do sistema, sono, brilho) e Sistema (Wi-Fi, clima, tela, diagnóstico, backup, termos, atualizações e sair).
+- Estabilidade reforçada no áudio em segundo plano: thread Bluetooth sem race condition e encerramento limpo sem pactl, fallback de botões de mídia para fones Bluetooth sem "AVRCP" no nome e reconexão automática do fone P2 após ENODEV.
+- Launcher KPlayer.sh com --uid/--gid no systemd-run e fallback no --bg-ctl QUIT para evitar erro de permissão no socket IPC, além de menos restarts desnecessários do EmulationStation ao minimizar.
+- Atualizador agora preserva bg-state.ini e bg_audio.cfg entre versões e corta notas longas apenas em fim de palavra.
+
+## K Player v3.2.5 — Player em segundo plano estilo DavMP3 e Console IA restaurado
 
 - Novo **modo Minimizar (manter música)** em **Opções**, mantendo a reprodução em segundo plano no EmulationStation (`systemd-run --unit=kplayer-bg` / `setsid`) com controle automático do `audio.bgmusic` do ES.
 - **Controle via socket IPC** (`/dev/shm/kplayer-bg.sock`, `chmod 0600`) e CLI `./kplayer --bg-ctl <COMANDO>` (`STATUS`, `PLAY`, `PAUSE`, `TOGGLE`, `NEXT`, `PREV`, `SEEKREL`, `VOL`, `MUTE`, `SLEEP`, `QUIT`).

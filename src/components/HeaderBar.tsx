@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Battery, Clock3, Wifi, WifiOff } from 'lucide-react';
 import type { KpTheme } from '../themes';
-import { rgbToRgba, themeHairline } from './R36SIcons';
+import { R36SButtonIcon, rgbToRgba, themeHairline } from './R36SIcons';
 import playerIcon from '../../android/app/src/main/res/drawable/ic_kplayer_cover.png';
 
 export interface UpdateBannerContextValue {
@@ -189,7 +189,9 @@ export function HeaderBar({
             <span className="whitespace-nowrap">
               v{updateCtx.latestVersion}
             </span>
-            <span className="hidden @min-[520px]:inline opacity-80">· SELECT</span>
+            <span className="hidden @min-[520px]:inline-flex items-center">
+              <R36SButtonIcon btn="SELECT" theme={theme} size={13} />
+            </span>
           </button>
         )}
         {status}

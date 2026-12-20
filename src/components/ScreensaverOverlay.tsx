@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { KpTheme } from '../themes';
 import type { LyricLine, MediaTrack, RadioStation, WeatherData, WeatherLocation } from '../types';
 import { describeWeatherCode, formatWeatherLocationShort } from '../utils/weather';
-import { rgbToRgba } from './R36SIcons';
+import { R36SButtonIcon, rgbToRgba } from './R36SIcons';
 
 export const SCREENSAVER_TIMEOUT_OPTIONS = [0, 30, 60, 120, 300] as const;
 
@@ -890,9 +890,11 @@ export const ScreensaverOverlay: React.FC<ScreensaverOverlayProps> = ({
                   border: `1px solid ${rgbToRgba(theme.accent, 0.4)}`,
                   color: theme.accent,
                 }}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
               >
-                L1/R1 · Visualizador
+                <R36SButtonIcon btn="L1" theme={theme} size={14} />
+                <R36SButtonIcon btn="R1" theme={theme} size={14} />
+                <span>Visualizador</span>
               </button>
               <button
                 type="button"
@@ -905,9 +907,10 @@ export const ScreensaverOverlay: React.FC<ScreensaverOverlayProps> = ({
                   border: '1px solid rgba(255,255,255,0.16)',
                   color: showLyrics ? theme.accent : theme.muted,
                 }}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
               >
-                X · Letras {showLyrics ? 'ON' : 'OFF'}
+                <R36SButtonIcon btn="X" theme={theme} size={14} />
+                <span>Letras {showLyrics ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 type="button"
@@ -920,9 +923,10 @@ export const ScreensaverOverlay: React.FC<ScreensaverOverlayProps> = ({
                   border: '1px solid rgba(255,255,255,0.16)',
                   color: showClockWeather ? theme.accent : theme.muted,
                 }}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer"
               >
-                Y · Relógio/Clima {showClockWeather ? 'ON' : 'OFF'}
+                <R36SButtonIcon btn="Y" theme={theme} size={14} />
+                <span>Relógio/Clima {showClockWeather ? 'ON' : 'OFF'}</span>
               </button>
               <button
                 type="button"

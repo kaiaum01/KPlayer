@@ -28,6 +28,37 @@ import {
 } from './utils/media';
 import { describeWeatherCode, formatWeatherLocationShort } from './utils/weather';
 import { getWeatherHomeHero } from './utils/weatherMood';
+import {
+  CROSSFADE_OPTIONS,
+  createTrackBookmark,
+  emptyListeningStats,
+  loadAudioLabSettings,
+  loadListeningStats,
+  loadTrackBookmarks,
+  recordTrackListeningSeconds,
+  recordTrackPlayStart,
+  saveAudioLabSettings,
+  saveListeningStats,
+  saveTrackBookmarks,
+  type AudioLabSettings,
+  type ListeningStats,
+  type TrackBookmark,
+} from './utils/audioLab';
+import {
+  BATTERY_PROFILE_LABELS,
+  BATTERY_PROFILE_ORDER,
+  getBatteryProfileBrightnessCap,
+  loadGamerModeSettings,
+  saveGamerModeSettings,
+  type GamerModeSettings,
+} from './utils/gamerMode';
+import {
+  formatLyricOffset,
+  formatPeerMode,
+  loadConnectivitySettings,
+  saveConnectivitySettings,
+  type ConnectivitySettings,
+} from './utils/connectivity';
 import { HeaderBar, UpdateBannerContext } from './components/HeaderBar';
 import { OptionsMenu, type OptionsMenuHandle, type OptionSectionId } from './components/OptionsMenu';
 import {
@@ -90,7 +121,7 @@ import scraperMarqueeImg from './assets/images/kplayer_marquee_transparent_v208.
 import scraperFanartImg from './assets/images/kplayer_fanart_disc_v208_1795391408989.jpg';
 import latestRelease from '../updates/latest.json';
 
-const APP_VERSION = '3.2.5';
+const APP_VERSION = '3.2.6';
 const DEFAULT_CHANGELOG_NOTES = [
   'YouTube unificado com apenas uma barra de busca (sem abas ou botões duplicados de Buscar) no R36S e na prévia Web.',
   'Menu próprio "Opções do YouTube" ao apertar SELECT no R36S e na prévia Web (conta, preferências, SponsorBlock, filtros, QR Wi-Fi e acesso às opções gerais do K Player).',
@@ -309,7 +340,17 @@ export default function App() {
   const [playlistsModalOpen, setPlaylistsModalOpen] = useState<boolean>(false);
   const [radioSearchQuery, setRadioSearchQuery] = useState<string>('');
   const [gameAudioDucked, setGameAudioDucked] = useState<boolean>(false);
-  const [bgAudioVolume, setBgAudioVolume] = useState<number>(55);
+  const [gamerMode, setGamerMode] = useState<GamerModeSettings>(() => loadGamerModeSettings());
+  const [bgAudioVolume, setBgAudioVolume] = useState<number>(() => loadGamerModeSettings().gameMixPct);
+  const [holdLocked, setHoldLocked] = useState<boolean>(false);
+  const holdChordRef = useRef<{ btn: 'L2' | 'R2'; at: number } | null>(null);
+  useEffect(() => {
+    saveGamerModeSettings(gamerMode);
+  }, [gamerMode]);
+  const [connectivity, setConnectivity] = useState<ConnectivitySettings>(() => loadConnectivitySettings());
+  useEffect(() => {
+    saveConnectivitySettings(connectivity);
+  }, [connectivity]);
   // Interactive Mini-Player Preview Demo state (L3 + R3)
   const [trainerDemoActive, setTrainerDemoActive] = useState<boolean>(false);
   const [trainerDemoOpen, setTrainerDemoOpen] = useState<boolean>(true);
@@ -431,6 +472,13 @@ export default function App() {
     return () => movement?.cancel();
   }, [screen]);
   const [prevScreen, setPrevScreen] = useState<ScreenMode>('home');
+  const [swapAb, setSwapAb] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('kp_swap_ab') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [wifiReturn, setWifiReturn] = useState<'home' | 'options'>('options');
   const [podcastReturn, setPodcastReturn] = useState<'home' | 'radio'>('home');
   const [termsPage, setTermsPage] = useState(0);
@@ -528,6 +576,19 @@ export default function App() {
   const [showVideoOsd, setShowVideoOsd] = useState(true);
   const [sleepIdx, setSleepIdx] = useState(0);
   const [eqIdx, setEqIdx] = useState(0);
+  const [audioLab, setAudioLab] = useState<AudioLabSettings>(() => loadAudioLabSettings());
+  const [bookmarks, setBookmarks] = useState<TrackBookmark[]>(() => loadTrackBookmarks());
+  const [listeningStats, setListeningStats] = useState<ListeningStats>(() => loadListeningStats());
+  const [abLoop, setAbLoop] = useState<{ trackId: string | null; aMs: number | null; bMs: number | null }>({
+    trackId: null,
+    aMs: null,
+    bMs: null,
+  });
+  const [sleepEndPending, setSleepEndPending] = useState(false);
+  const sleepFadeFactorRef = useRef<number>(1.0);
+  const crossfadeGainRef = useRef<number>(1.0);
+  const lastStatTickRef = useRef<number>(0);
+  const lastStatSaveRef = useRef<number>(0);
   const [ytMusicQueue, setYtMusicQueue] = useState<MediaTrack[]>([]);
   const ytAudioEndedRef = useRef<() => void>(() => {});
   const activeYtAudioId = useMemo(() => {
@@ -1147,12 +1208,14 @@ export default function App() {
     };
   }, [bootRunId, fetchUserRadios]);
 
-  // Web Audio Equalizer chain
+  // Web Audio Equalizer + Loudness Normalizer (ReplayGain-style compressor) chain
   const eqNodesRef = useRef<{
     ctx: AudioContext;
     low: BiquadFilterNode;
     mid: BiquadFilterNode;
     high: BiquadFilterNode;
+    comp: DynamicsCompressorNode;
+    makeup: GainNode;
   } | null>(null);
 
   const ensureAudioEq = useCallback(() => {
@@ -1171,11 +1234,21 @@ export default function App() {
       const high = ctx.createBiquadFilter();
       high.type = 'highshelf';
       high.frequency.value = 6000;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -20;
+      comp.knee.value = 18;
+      comp.ratio.value = 1;
+      comp.attack.value = 0.008;
+      comp.release.value = 0.22;
+      const makeup = ctx.createGain();
+      makeup.gain.value = 1.0;
       src.connect(low);
       low.connect(mid);
       mid.connect(high);
-      high.connect(ctx.destination);
-      eqNodesRef.current = { ctx, low, mid, high };
+      high.connect(comp);
+      comp.connect(makeup);
+      makeup.connect(ctx.destination);
+      eqNodesRef.current = { ctx, low, mid, high, comp, makeup };
     } catch {
       // Fallback without Web Audio EQ
     }
@@ -1190,38 +1263,116 @@ export default function App() {
     }
   }, [eqIdx]);
 
-  // Sleep timer with live remaining-minutes countdown + Pause / Poweroff action
+  useEffect(() => {
+    saveAudioLabSettings(audioLab);
+    if (eqNodesRef.current) {
+      const { comp, makeup } = eqNodesRef.current;
+      if (audioLab.loudnessNorm) {
+        comp.threshold.value = -22;
+        comp.ratio.value = 4.5;
+        makeup.gain.value = 1.28;
+      } else {
+        comp.threshold.value = 0;
+        comp.ratio.value = 1;
+        makeup.gain.value = 1.0;
+      }
+    }
+  }, [audioLab]);
+
+  useEffect(() => {
+    saveTrackBookmarks(bookmarks);
+  }, [bookmarks]);
+
+  const applyEffectiveAudioVolume = useCallback(() => {
+    if (!audioRef.current) return;
+    const base = gameAudioDucked ? Math.max(0.1, Math.min(1, bgAudioVolume / 100)) : 1.0;
+    const combined = base * sleepFadeFactorRef.current * crossfadeGainRef.current;
+    audioRef.current.volume = Math.max(0, Math.min(1, combined));
+  }, [gameAudioDucked, bgAudioVolume]);
+
+  const finishSleepTimer = useCallback(() => {
+    audioRef.current?.pause();
+    videoRef.current?.pause();
+    setIsPlaying(false);
+    setIsPaused(true);
+    setSleepIdx(0);
+    setSleepRemainingMin(0);
+    setSleepEndPending(false);
+    sleepFadeFactorRef.current = 1.0;
+    if (audioRef.current) audioRef.current.volume = gameAudioDucked ? Math.max(0.1, Math.min(1, bgAudioVolume / 100)) : 1.0;
+    if (sleepAction === 'poweroff') {
+      setScreenOffActive(true);
+      notify('Timer de sono: console colocado em repouso');
+    } else {
+      notify(`${tr('Timer de sono', language)}: reprodução pausada`);
+    }
+  }, [sleepAction, language, notify, gameAudioDucked, bgAudioVolume]);
+
+  // Smart sleep timer with live countdown, 30s gradual fade-out, and optional end-of-track stop
   useEffect(() => {
     const mins = SLEEP_OPTIONS[sleepIdx];
     if (!mins) {
       setSleepRemainingMin(0);
+      setSleepEndPending(false);
+      sleepFadeFactorRef.current = 1.0;
+      applyEffectiveAudioVolume();
       return;
     }
     const deadline = Date.now() + mins * 60_000;
     setSleepRemainingMin(mins);
+    setSleepEndPending(false);
+    sleepFadeFactorRef.current = 1.0;
     const tick = window.setInterval(() => {
-      const rem = Math.max(0, Math.ceil((deadline - Date.now()) / 60_000));
+      const msLeft = deadline - Date.now();
+      const rem = Math.max(0, Math.ceil(msLeft / 60_000));
       setSleepRemainingMin(rem);
-    }, 15_000);
-    const id = window.setTimeout(() => {
-      audioRef.current?.pause();
-      videoRef.current?.pause();
-      setIsPlaying(false);
-      setIsPaused(true);
-      setSleepIdx(0);
-      setSleepRemainingMin(0);
-      if (sleepAction === 'poweroff') {
-        setScreenOffActive(true);
-        notify('Timer de sono: console colocado em repouso');
-      } else {
-        notify(`${tr('Timer de sono', language)}: reprodução pausada`);
+      if (audioLab.sleepFadeOut && msLeft <= 30_000 && msLeft > 0) {
+        sleepFadeFactorRef.current = Math.max(0.05, msLeft / 30_000);
+        applyEffectiveAudioVolume();
+      } else if (msLeft > 30_000 && sleepFadeFactorRef.current !== 1.0) {
+        sleepFadeFactorRef.current = 1.0;
+        applyEffectiveAudioVolume();
       }
-    }, mins * 60_000);
+      if (msLeft <= 0) {
+        window.clearInterval(tick);
+        if (audioLab.sleepEndOfTrack && isPlaying && activeTrack?.kind === 'audio' && !activeRadio) {
+          setSleepEndPending(true);
+          notify('Timer de sono: vai pausar ao final desta faixa');
+        } else {
+          finishSleepTimer();
+        }
+      }
+    }, 1000);
     return () => {
       window.clearInterval(tick);
-      window.clearTimeout(id);
     };
-  }, [sleepIdx, sleepAction, language, notify]);
+  }, [sleepIdx, audioLab.sleepFadeOut, audioLab.sleepEndOfTrack, applyEffectiveAudioVolume, finishSleepTimer, isPlaying, activeTrack?.kind, activeRadio, notify]);
+
+  // Accumulate listening stats while audio is playing (Retrospectiva K Player)
+  useEffect(() => {
+    if (!isPlaying || !activeTrack || activeTrack.kind !== 'audio' || activeRadio) {
+      lastStatTickRef.current = 0;
+      return;
+    }
+    lastStatTickRef.current = Date.now();
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      const delta = Math.min(10, Math.max(0, (now - (lastStatTickRef.current || now)) / 1000));
+      lastStatTickRef.current = now;
+      if (delta <= 0) return;
+      setListeningStats((prev) => {
+        const next = recordTrackListeningSeconds(prev, activeTrack, delta);
+        if (now - lastStatSaveRef.current > 10_000) {
+          lastStatSaveRef.current = now;
+          saveListeningStats(next);
+        }
+        return next;
+      });
+    }, 2000);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [isPlaying, activeTrack, activeRadio]);
 
   const stepBrightness = useCallback((delta: number) => {
     setBrightnessPct((prev) => Math.max(20, Math.min(100, prev + delta)));
@@ -1310,6 +1461,11 @@ export default function App() {
         savedPlaylists,
         watchHistory,
         iptvFavs: loadStorage('kp_iptv_favs', {}),
+        audioLab,
+        bookmarks,
+        listeningStats,
+        gamerMode,
+        connectivity,
       },
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1319,7 +1475,7 @@ export default function App() {
     a.download = `kplayer-backup-${APP_VERSION}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    notify('Backup exportado com sucesso');
+    notify('Backup completo exportado com sucesso');
   }, [
     language,
     effectiveThemeIndex,
@@ -1335,6 +1491,11 @@ export default function App() {
     favoriteRadios,
     savedPlaylists,
     watchHistory,
+    audioLab,
+    bookmarks,
+    listeningStats,
+    gamerMode,
+    connectivity,
     notify,
   ]);
 
@@ -1364,7 +1525,24 @@ export default function App() {
         if (d.iptvFavs && typeof d.iptvFavs === 'object') {
           localStorage.setItem('kp_iptv_favs', JSON.stringify(d.iptvFavs));
         }
-        notify('Backup restaurado com sucesso');
+        if (d.audioLab && typeof d.audioLab === 'object') {
+          setAudioLab((prev) => ({ ...prev, ...(d.audioLab as Partial<AudioLabSettings>) }));
+        }
+        if (Array.isArray(d.bookmarks)) {
+          setBookmarks(d.bookmarks as TrackBookmark[]);
+        }
+        if (d.listeningStats && typeof d.listeningStats === 'object') {
+          const st = d.listeningStats as ListeningStats;
+          setListeningStats(st);
+          saveListeningStats(st);
+        }
+        if (d.gamerMode && typeof d.gamerMode === 'object') {
+          setGamerMode((prev) => ({ ...prev, ...(d.gamerMode as Partial<GamerModeSettings>) }));
+        }
+        if (d.connectivity && typeof d.connectivity === 'object') {
+          setConnectivity((prev) => ({ ...prev, ...(d.connectivity as Partial<ConnectivitySettings>) }));
+        }
+        notify('Backup completo restaurado com sucesso');
       } catch {
         notify('Não foi possível restaurar o backup');
       }
@@ -1471,6 +1649,29 @@ export default function App() {
       audio.src = rawUrl;
       audio.playbackRate = playbackRate;
       recordHistory('audio', track.title, track.artist);
+      setListeningStats((prev) => {
+        const next = recordTrackPlayStart(prev, track);
+        saveListeningStats(next);
+        return next;
+      });
+      if (abLoop.trackId && abLoop.trackId !== track.id) {
+        setAbLoop({ trackId: null, aMs: null, bMs: null });
+      }
+      if (audioLab.crossfadeSec > 0 && !track.id.startsWith('podcast-')) {
+        crossfadeGainRef.current = 0.08;
+        applyEffectiveAudioVolume();
+        const startedAt = Date.now();
+        const fadeMs = Math.min(2500, audioLab.crossfadeSec * 500);
+        const fadeTimer = window.setInterval(() => {
+          const ratio = Math.min(1, (Date.now() - startedAt) / fadeMs);
+          crossfadeGainRef.current = 0.08 + 0.92 * ratio;
+          applyEffectiveAudioVolume();
+          if (ratio >= 1) window.clearInterval(fadeTimer);
+        }, 60);
+      } else {
+        crossfadeGainRef.current = 1.0;
+        applyEffectiveAudioVolume();
+      }
       audio
         .play()
         .then(() => {
@@ -1482,7 +1683,7 @@ export default function App() {
             notify(tr(isPodcastProxy ? 'Não foi possível abrir o podcast' : 'Não foi possível abrir a mídia', language));
         });
     },
-    [ensureAudioEq, playbackRate, screen, language, notify, recordHistory]
+    [ensureAudioEq, playbackRate, screen, language, notify, recordHistory, abLoop.trackId, audioLab.crossfadeSec, applyEffectiveAudioVolume]
   );
 
   const playRadioStation = useCallback(
@@ -1631,12 +1832,8 @@ export default function App() {
   }, [playbackRate, activeRadio]);
 
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = gameAudioDucked
-        ? Math.max(0.1, Math.min(1, bgAudioVolume / 100))
-        : 1.0;
-    }
-  }, [gameAudioDucked, bgAudioVolume]);
+    applyEffectiveAudioVolume();
+  }, [applyEffectiveAudioVolume]);
 
   // Fetch Radio stations when category changes or Radio opens (instant when preloaded at boot)
   const loadRadioCategory = useCallback(
@@ -2222,6 +2419,31 @@ export default function App() {
     (btn: R36SButton) => {
       lastActivityRef.current = Date.now();
       playSfxForButton(btn);
+
+      if (btn === 'L2' || btn === 'R2') {
+        const now = Date.now();
+        const prev = holdChordRef.current;
+        if (prev && prev.btn !== btn && now - prev.at <= 2500) {
+          holdChordRef.current = null;
+          setHoldLocked((locked) => {
+            const next = !locked;
+            setScreenOffActive(next && gamerMode.holdDimToMin);
+            notify(
+              next
+                ? `Modo Bolso ativo (${gamerMode.holdCombo} para destravar)`
+                : 'Botões destravados'
+            );
+            return next;
+          });
+          return;
+        }
+        holdChordRef.current = { btn, at: now };
+        if (holdLocked) return;
+      }
+
+      if (holdLocked) {
+        return;
+      }
 
       if (screenOffActive) {
         setScreenOffActive(false);
@@ -2830,17 +3052,18 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleButton, trainerDemoActive, trainerDemoOpen]);
 
-  // Current synced lyric index
+  // Current synced lyric index (with fine manual offset adjustment)
   const activeLyricIndex = useMemo(() => {
     const list = activeTrack?.lyrics;
     if (!list || list.length === 0) return -1;
+    const targetMs = currentMs + connectivity.lyricOffsetMs;
     let idx = -1;
     for (let i = 0; i < list.length; i++) {
-      if (list[i].timeMs <= currentMs) idx = i;
+      if (list[i].timeMs <= targetMs) idx = i;
       else break;
     }
     return idx;
-  }, [activeTrack, currentMs]);
+  }, [activeTrack, currentMs, connectivity.lyricOffsetMs]);
 
   const upNextTrack = useMemo(() => {
     if (!activeTrack || audioTracks.length <= 1) return null;
@@ -2860,6 +3083,9 @@ export default function App() {
   );
 
   const selectedRadio = visibleRadioStations[radioSelected] ?? radioStations[radioSelected];
+
+  const visualScreen: ScreenMode =
+    screen === 'options' ? (prevScreen === 'options' ? 'home' : prevScreen) : screen;
 
   return (
     <UpdateBannerContext.Provider value={updateBannerValue}>
@@ -2887,19 +3113,51 @@ export default function App() {
         crossOrigin="anonymous"
         onTimeUpdate={(e) => {
           const a = e.currentTarget;
-          setCurrentMs(a.currentTime * 1000);
+          const curMs = a.currentTime * 1000;
+          setCurrentMs(curMs);
           if (Number.isFinite(a.duration) && a.duration > 0) {
-            setDurationMs(a.duration * 1000);
+            const durMs = a.duration * 1000;
+            setDurationMs(durMs);
+            // A-B Loop enforcement
+            if (
+              activeTrack &&
+              abLoop.trackId === activeTrack.id &&
+              abLoop.aMs !== null &&
+              abLoop.bMs !== null &&
+              abLoop.bMs > abLoop.aMs + 500 &&
+              curMs >= abLoop.bMs
+            ) {
+              a.currentTime = abLoop.aMs / 1000;
+              return;
+            }
+            // Crossfade fade-out ramp before track end
+            if (audioLab.crossfadeSec > 0 && !activeRadio && !activeTrack?.id.startsWith('podcast-')) {
+              const remMs = durMs - curMs;
+              const cfMs = audioLab.crossfadeSec * 1000;
+              if (remMs > 0 && remMs < cfMs && curMs > cfMs) {
+                crossfadeGainRef.current = Math.max(0.08, remMs / cfMs);
+                applyEffectiveAudioVolume();
+              } else if (crossfadeGainRef.current !== 1.0 && remMs >= cfMs && curMs > 2600) {
+                crossfadeGainRef.current = 1.0;
+                applyEffectiveAudioVolume();
+              }
+            }
           }
         }}
         onEnded={() => {
+          if (sleepEndPending) {
+            finishSleepTimer();
+            return;
+          }
+          crossfadeGainRef.current = 1.0;
+          applyEffectiveAudioVolume();
           if (activeTrack?.id.startsWith('podcast-')) {
             setIsPlaying(false);
             setIsPaused(true);
           } else if (repeatMode === 1 && audioRef.current) {
             audioRef.current.currentTime = 0;
             audioRef.current.play().catch(() => {});
-          } else if (repeatMode === 2 || audioTracks.length > 1) {
+          } else if (repeatMode === 2 || (audioLab.gapless && audioTracks.length > 1) || audioTracks.length > 1) {
             stepTrack(1);
           } else {
             setIsPlaying(false);
@@ -3872,7 +4130,7 @@ export default function App() {
             })()}
 
             {/* ==================== DASHBOARD / HOME (v2.0.7: WEATHER-REACTIVE HERO + MINI PLAYER TOP + LARGE WEATHER BOTTOM) ==================== */}
-            {screen === 'home' && (() => {
+            {visualScreen === 'home' && (() => {
               const wxInfo = weatherData
                 ? describeWeatherCode(weatherData.current.weatherCode, weatherData.current.isDay)
                 : null;
@@ -4663,7 +4921,7 @@ export default function App() {
             })()}
 
             {/* ==================== LIBRARY / FILE BROWSER (v2.0.6: FULL-SCREEN, LARGER FONTS, TYPING SEARCH) ==================== */}
-            {screen === 'library' && (
+            {visualScreen === 'library' && (
               <div className="w-full h-full relative overflow-hidden flex flex-col">
                 <ModernBackdrop theme={theme} />
                 <HeaderBar
@@ -4942,7 +5200,7 @@ export default function App() {
             )}
 
             {/* ==================== MUSIC PLAYER (ADAPTIVE MODERN SKIN + REDESIGNED HTML UI) ==================== */}
-            {screen === 'music' && (theme.uiStyle && theme.uiStyle !== 'original' ? (
+            {visualScreen === 'music' && (theme.uiStyle && theme.uiStyle !== 'original' ? (
               <div className="w-full h-full relative overflow-hidden flex flex-col kp-screen-enter">
                 <ModernBackdrop theme={theme} artUrl={activeTrack?.coverUrl || undefined} />
                 <HeaderBar
@@ -5371,9 +5629,9 @@ export default function App() {
 
             {/* ==================== VIDEO & IPTV PLAYER ==================== */}
             {activeVideoSrc && (
-              <div className={screen === 'video' ? 'absolute inset-0 z-20' :
-                screen === 'home' && theme.uiStyle === 'blade' ? 'absolute top-[58px] right-5 z-20 overflow-hidden rounded pointer-events-none' : 'hidden'}
-                style={screen === 'home' && theme.uiStyle === 'blade' ? {
+              <div className={visualScreen === 'video' ? 'absolute inset-0 z-20' :
+                visualScreen === 'home' && theme.uiStyle === 'blade' ? 'absolute top-[58px] right-5 z-20 overflow-hidden rounded pointer-events-none' : 'hidden'}
+                style={visualScreen === 'home' && theme.uiStyle === 'blade' ? {
                   width: 'calc(max(108px, 34% - 8.16px) - 16px)',
                   height: 'calc(clamp(76px, 26cqh, 144px) - 40px)',
                 } : undefined}>
@@ -5445,7 +5703,7 @@ export default function App() {
             )}
 
             {/* ==================== ONLINE RADIO (ADAPTIVE MODERN SKIN) ==================== */}
-            {screen === 'youtube' && (
+            {visualScreen === 'youtube' && (
               <YouTubeScreen
                 ref={youtubeRef}
                 theme={theme}
@@ -5492,7 +5750,7 @@ export default function App() {
               />
             )}
 
-            {screen === 'ai' && (
+            {visualScreen === 'ai' && (
               <AiConsoleScreen
                 ref={aiRef}
                 theme={theme}
@@ -5503,7 +5761,7 @@ export default function App() {
               />
             )}
 
-            {screen === 'podcast' && (
+            {visualScreen === 'podcast' && (
               <PodcastScreen
                 ref={podcastRef}
                 theme={theme}
@@ -5549,7 +5807,7 @@ export default function App() {
               />
             )}
 
-            {screen === 'radio' && (() => {
+            {visualScreen === 'radio' && (() => {
               const onAir = Boolean(activeRadio && isPlaying && !isPaused);
               const featured = activeRadio ?? selectedRadio;
               const modern = Boolean(theme.uiStyle && theme.uiStyle !== 'original');
@@ -5855,7 +6113,7 @@ export default function App() {
             })()}
 
             {/* ==================== IPTV (CANAIS, FILMES, SÉRIES & USUÁRIO) ==================== */}
-            {screen === 'iptv' && (
+            {visualScreen === 'iptv' && (
               <IptvScreen
                 ref={iptvRef}
                 theme={theme}
@@ -5871,7 +6129,7 @@ export default function App() {
             )}
 
             {/* ==================== NOTÍCIAS & PLACAR (HUB UNIFICADO) ==================== */}
-            {screen === 'news' && (
+            {visualScreen === 'news' && (
               <NewsScreen
                 ref={newsRef}
                 theme={theme}
@@ -5885,7 +6143,7 @@ export default function App() {
             )}
 
             {/* ==================== GERENCIADOR DE ARQUIVOS COMPLETO (RAIZ + EDITOR + .SH + 7-ZIP) ==================== */}
-            {screen === 'filemanager' && (
+            {visualScreen === 'filemanager' && (
               <FileManagerScreen
                 ref={fileManagerRef}
                 theme={theme}
@@ -5994,7 +6252,7 @@ export default function App() {
             )}
 
             {/* ==================== PLACAR DA BOLA (ABA DO HUB NOTÍCIAS & PLACAR) ==================== */}
-            {screen === 'football' && (
+            {visualScreen === 'football' && (
               <PlacarDaBolaScreen
                 ref={placarRef}
                 theme={theme}
@@ -6010,7 +6268,7 @@ export default function App() {
             )}
 
             {/* ==================== CASA SMART (TUYA SMART IOT) ==================== */}
-            {screen === 'smarthome' && (
+            {visualScreen === 'smarthome' && (
               <SmartHomeScreen
                 ref={smartHomeRef}
                 theme={theme}
@@ -6023,7 +6281,7 @@ export default function App() {
             )}
 
             {/* ==================== OPEN-METEO WEATHER APP (OPENED VIA BUTTON X ON HOME) ==================== */}
-            {screen === 'weather' && (
+            {visualScreen === 'weather' && (
               <WeatherScreen
                 ref={weatherRef}
                 theme={theme}
@@ -6047,7 +6305,7 @@ export default function App() {
             )}
 
             {/* ==================== WI-FI FILE TRANSFER & SYSTEM DIAGNOSTICS ==================== */}
-            {screen === 'wifi' && (
+            {visualScreen === 'wifi' && (
               <WifiTransferScreen
                 theme={theme}
                 themeIndex={themeIndex}
@@ -6057,7 +6315,7 @@ export default function App() {
               />
             )}
 
-            {screen === 'diagnostics' && (
+            {visualScreen === 'diagnostics' && (
               <DiagnosticsScreen
                 theme={theme}
                 themeIndex={themeIndex}
@@ -6120,12 +6378,223 @@ export default function App() {
                 screensaverShowClock={screensaverShowClock}
                 screensaverShowLyrics={screensaverShowLyrics}
                 uiSfxEnabled={uiSfxEnabled}
+                swapAb={swapAb}
                 bgAudioPreview={bgAudioPreview}
                 adultSectionUnlocked={adultSectionUnlocked}
                 adultPinEnabled={adultPinEnabled}
                 brightnessPct={brightnessPct}
                 sleepAction={sleepAction}
                 savedPlaylistsCount={savedPlaylists.length}
+                audioLab={audioLab}
+                abLoop={abLoop}
+                bookmarks={bookmarks}
+                listeningStats={listeningStats}
+                currentPlaybackMs={currentMs}
+                onCycleCrossfade={() => {
+                  setAudioLab((prev) => {
+                    const idx = CROSSFADE_OPTIONS.indexOf(prev.crossfadeSec);
+                    const nextSec = CROSSFADE_OPTIONS[(idx + 1) % CROSSFADE_OPTIONS.length];
+                    notify(nextSec > 0 ? `Crossfade: ${nextSec}s` : prev.gapless ? 'Transição: Gapless' : 'Crossfade: Desativado');
+                    return { ...prev, crossfadeSec: nextSec };
+                  });
+                }}
+                onToggleGapless={() => {
+                  setAudioLab((prev) => {
+                    const next = !prev.gapless;
+                    notify(`Reprodução contínua (Gapless): ${next ? 'Ativada' : 'Desativada'}`);
+                    return { ...prev, gapless: next };
+                  });
+                }}
+                onToggleLoudness={() => {
+                  ensureAudioEq();
+                  setAudioLab((prev) => {
+                    const next = !prev.loudnessNorm;
+                    notify(`Volume normalizado (ReplayGain): ${next ? 'Ativado' : 'Desativado'}`);
+                    return { ...prev, loudnessNorm: next };
+                  });
+                }}
+                onToggleSleepFadeOut={() => {
+                  setAudioLab((prev) => {
+                    const next = !prev.sleepFadeOut;
+                    notify(`Fade-out no timer de sono: ${next ? 'Ativado (30s)' : 'Desativado'}`);
+                    return { ...prev, sleepFadeOut: next };
+                  });
+                }}
+                onToggleSleepEndOfTrack={() => {
+                  setAudioLab((prev) => {
+                    const next = !prev.sleepEndOfTrack;
+                    notify(`Sono inteligente: ${next ? 'Parar no fim da música' : 'Parar no tempo exato'}`);
+                    return { ...prev, sleepEndOfTrack: next };
+                  });
+                }}
+                onSetAbPointA={() => {
+                  if (!activeTrack || activeTrack.kind !== 'audio') {
+                    notify('Abra uma música para marcar o ponto A');
+                    return;
+                  }
+                  setAbLoop({ trackId: activeTrack.id, aMs: currentMs, bMs: null });
+                  notify(`Loop A-B: ponto A marcado em ${formatTime(currentMs)}`);
+                }}
+                onSetAbPointB={() => {
+                  if (!activeTrack || activeTrack.kind !== 'audio') {
+                    notify('Abra uma música para marcar o ponto B');
+                    return;
+                  }
+                  if (abLoop.trackId !== activeTrack.id || abLoop.aMs === null) {
+                    notify('Marque primeiro o ponto A');
+                    return;
+                  }
+                  if (currentMs <= abLoop.aMs + 500) {
+                    notify('O ponto B precisa estar depois do ponto A');
+                    return;
+                  }
+                  setAbLoop({ trackId: activeTrack.id, aMs: abLoop.aMs, bMs: currentMs });
+                  notify(`Loop A-B ativo: ${formatTime(abLoop.aMs)} → ${formatTime(currentMs)}`);
+                }}
+                onClearAbLoop={() => {
+                  setAbLoop({ trackId: null, aMs: null, bMs: null });
+                  notify('Loop A-B limpo');
+                }}
+                onAddBookmark={() => {
+                  if (!activeTrack || activeTrack.kind !== 'audio') {
+                    notify('Abra uma faixa para salvar um marcador');
+                    return;
+                  }
+                  const bm = createTrackBookmark(activeTrack, currentMs);
+                  setBookmarks((prev) => [bm, ...prev].slice(0, 60));
+                  notify(`Marcador salvo em ${bm.label}`);
+                }}
+                onJumpBookmark={(bm) => {
+                  if (!activeTrack || activeTrack.id !== bm.trackId) {
+                    const found = tracks.find((t) => t.id === bm.trackId);
+                    if (found) {
+                      playMediaTrack(found);
+                      window.setTimeout(() => {
+                        if (audioRef.current) audioRef.current.currentTime = bm.timeMs / 1000;
+                        setCurrentMs(bm.timeMs);
+                      }, 250);
+                    } else {
+                      notify('Faixa do marcador não encontrada');
+                    }
+                    return;
+                  }
+                  if (audioRef.current) audioRef.current.currentTime = bm.timeMs / 1000;
+                  setCurrentMs(bm.timeMs);
+                  notify(`Pulou para ${bm.label}`);
+                }}
+                onDeleteBookmark={(id) => {
+                  setBookmarks((prev) => prev.filter((b) => b.id !== id));
+                  notify('Marcador removido');
+                }}
+                onResetListeningStats={() => {
+                  const empty = emptyListeningStats();
+                  setListeningStats(empty);
+                  saveListeningStats(empty);
+                  notify('Retrospectiva zerada');
+                }}
+                gamerMode={gamerMode}
+                holdLocked={holdLocked}
+                gameAudioDucked={gameAudioDucked}
+                gameMixPct={bgAudioVolume}
+                onToggleGameDuck={() => {
+                  setGameAudioDucked((prev) => {
+                    const next = !prev;
+                    notify(next ? `Mixer Jogo+Música: reduzido (${bgAudioVolume}%)` : 'Mixer Jogo+Música: 100%');
+                    return next;
+                  });
+                }}
+                onStepGameMix={(delta) => {
+                  setBgAudioVolume((prev) => {
+                    const next = Math.max(10, Math.min(100, prev + delta));
+                    setGamerMode((gm) => ({ ...gm, gameMixPct: next }));
+                    notify(`Volume da música durante jogo: ${next}%`);
+                    return next;
+                  });
+                }}
+                onToggleHoldLock={() => {
+                  setHoldLocked((prev) => {
+                    const next = !prev;
+                    setScreenOffActive(next && gamerMode.holdDimToMin);
+                    notify(next ? `Modo Bolso ativo (${gamerMode.holdCombo} p/ destravar)` : 'Botões destravados');
+                    return next;
+                  });
+                }}
+                onToggleHoldCombo={() => {
+                  setGamerMode((gm) => {
+                    const next = gm.holdCombo === 'L2+R2' ? 'FN+SELECT' : 'L2+R2';
+                    notify(`Atalho do Modo Bolso: ${next}`);
+                    return { ...gm, holdCombo: next };
+                  });
+                }}
+                onToggleHoldDim={() => {
+                  setGamerMode((gm) => {
+                    const next = !gm.holdDimToMin;
+                    notify(`Apagar tela no Modo Bolso: ${next ? 'Ativo' : 'Desativado'}`);
+                    return { ...gm, holdDimToMin: next };
+                  });
+                }}
+                onCycleBatteryProfile={() => {
+                  setGamerMode((gm) => {
+                    const idx = BATTERY_PROFILE_ORDER.indexOf(gm.batteryProfile);
+                    const next = BATTERY_PROFILE_ORDER[(idx + 1) % BATTERY_PROFILE_ORDER.length];
+                    const cap = getBatteryProfileBrightnessCap(next);
+                    setBrightnessPct((b) => Math.min(b, cap));
+                    notify(`Perfil de bateria: ${BATTERY_PROFILE_LABELS[next]} (brilho ≤${cap}%)`);
+                    return { ...gm, batteryProfile: next };
+                  });
+                }}
+                onToggleAutoEco={() => {
+                  setGamerMode((gm) => {
+                    const next = !gm.autoEcoBelow20;
+                    notify(`Economia automática <20%: ${next ? 'Ativada' : 'Desativada'}`);
+                    return { ...gm, autoEcoBelow20: next };
+                  });
+                }}
+                onToggleGamePlaylistRule={(id) => {
+                  setGamerMode((gm) => ({
+                    ...gm,
+                    gamePlaylistRules: gm.gamePlaylistRules.map((r) =>
+                      r.id === id ? { ...r, enabled: !r.enabled } : r
+                    ),
+                  }));
+                }}
+                onApplyGamePlaylistRule={(rule) => {
+                  setBgAudioVolume(rule.targetMixPct);
+                  setGameAudioDucked(true);
+                  setGamerMode((gm) => ({ ...gm, gameMixPct: rule.targetMixPct }));
+                  notify(`Perfil ${rule.label}: mix ${rule.targetMixPct}% (${rule.moodQuery})`);
+                }}
+                connectivity={connectivity}
+                onStepLyricOffset={(deltaMs) => {
+                  setConnectivity((prev) => {
+                    const next = Math.max(-5000, Math.min(5000, prev.lyricOffsetMs + deltaMs));
+                    notify(`Sincronia da letra (.lrc): ${formatLyricOffset(next)}`);
+                    return { ...prev, lyricOffsetMs: next };
+                  });
+                }}
+                onToggleAutoLyrics={() => {
+                  setConnectivity((prev) => {
+                    const next = !prev.autoFetchLyrics;
+                    notify(`Auto-buscar letra (.lrc): ${next ? 'Ativada' : 'Desativada'}`);
+                    return { ...prev, autoFetchLyrics: next };
+                  });
+                }}
+                onToggleWebRemote={() => {
+                  setConnectivity((prev) => {
+                    const next = !prev.webRemoteEnabled;
+                    notify(next ? 'Controle remoto Web ativado (porta 8088 /remote)' : 'Controle remoto Web desativado');
+                    return { ...prev, webRemoteEnabled: next };
+                  });
+                }}
+                onCyclePeerMode={() => {
+                  setConnectivity((prev) => {
+                    const order: Array<'off' | 'send' | 'receive'> = ['off', 'send', 'receive'];
+                    const next = order[(order.indexOf(prev.peerMode) + 1) % order.length];
+                    notify(`R36S ↔ R36S: ${formatPeerMode(next, prev.peerPin)}`);
+                    return { ...prev, peerMode: next };
+                  });
+                }}
+                onExportBackup={exportSettingsBackup}
                 onSetThemeIndex={setThemeIndex}
                 onSetLanguage={setLanguage}
                 onSetDisplayMode={setR36sDisplayMode}
@@ -6156,6 +6625,26 @@ export default function App() {
                     notify(`Sons das teclas: ${next ? 'Ativado' : 'Desativado'}`);
                     return next;
                   });
+                }}
+                onToggleSwapAb={() => {
+                  setSwapAb((prev) => {
+                    const next = !prev;
+                    try {
+                      localStorage.setItem('kp_swap_ab', next ? '1' : '0');
+                    } catch {
+                      // ignore storage error
+                    }
+                    notify(next ? 'Botões trocados: A confirma · B volta' : 'Padrão: B confirma · A volta');
+                    return next;
+                  });
+                }}
+                onMinimizeBg={() => {
+                  setScreen('home');
+                  notify(
+                    activeTrack
+                      ? `Minimizando (2º plano ativo no R36S): ${activeTrack.title}`
+                      : 'No R36S, este modo volta ao sistema mantendo a música tocando.'
+                  );
                 }}
                 onToggleBgAudioPreview={() => {
                   setPendingStreamTarget(bgAudioPreview ? 'miniplayer_uninstall' : 'miniplayer_install');
@@ -6426,9 +6915,12 @@ export default function App() {
               <ScreenOffCurtain
                 trackTitle={activeRadio?.name ?? activeTrack?.title ?? 'KPlayer'}
                 isPlaying={isPlaying && !isPaused}
+                holdLocked={holdLocked}
+                holdCombo={gamerMode.holdCombo}
                 onWake={() => {
+                  setHoldLocked(false);
                   setScreenOffActive(false);
-                  notify('Tela reativada');
+                  notify(holdLocked ? 'Botões destravados' : 'Tela reativada');
                 }}
               />
             )}

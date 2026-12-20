@@ -642,6 +642,125 @@ const BUTTON_SPRITE_COL: Record<string, number> = {
   R1: 12,
 };
 
+void BUTTON_SPRITE_COL;
+
+export function R36SButtonIcon({
+  btn,
+  theme,
+  size = 16,
+  swapAb = false,
+}: {
+  btn: string;
+  theme: KpTheme;
+  size?: number;
+  swapAb?: boolean;
+}) {
+  const raw = btn.toUpperCase();
+  const key = swapAb ? (raw === 'A' ? 'B' : raw === 'B' ? 'A' : raw) : raw;
+  const fill = rgbToRgba(theme.elevated, 0.95);
+  const stroke = rgbToRgba(theme.text, 0.32);
+
+  if (key === 'DIR' || key === 'DPAD') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 20 20"
+        fill="none"
+        aria-label="Direcional"
+        className="shrink-0"
+      >
+        <path
+          d="M7.5 2.5H12.5V7.5H17.5V12.5H12.5V17.5H7.5V12.5H2.5V7.5H7.5V2.5Z"
+          fill={fill}
+          stroke={stroke}
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        <circle cx="10" cy="10" r="1.7" fill={rgbToRgba(theme.muted, 0.65)} />
+      </svg>
+    );
+  }
+
+  if (key === 'A' || key === 'B' || key === 'X' || key === 'Y' || key === 'FN') {
+    const isConfirm = key === (swapAb ? 'A' : 'B');
+    const bgColor = isConfirm ? rgbToRgba(theme.accent, 0.22) : fill;
+    const borderColor = isConfirm ? rgbToRgba(theme.accent, 0.78) : stroke;
+    const txtColor = isConfirm ? theme.accent : theme.text;
+    return (
+      <span
+        aria-label={key}
+        style={{
+          width: size,
+          height: size,
+          backgroundColor: bgColor,
+          border: `1.2px solid ${borderColor}`,
+          color: txtColor,
+          fontSize: Math.max(8, Math.round(size * 0.56)),
+        }}
+        className="inline-flex items-center justify-center rounded-full font-extrabold leading-none shrink-0 select-none"
+      >
+        {key}
+      </span>
+    );
+  }
+
+  const isShoulder = key === 'L1' || key === 'R1' || key === 'L2' || key === 'R2';
+  const radius = isShoulder ? '4px 4px 6px 6px' : '999px';
+  const label = key === 'SELECT' ? 'SEL' : key === 'START' ? 'STA' : key;
+  return (
+    <span
+      aria-label={key}
+      style={{
+        height: Math.max(14, size - 1),
+        minWidth: isShoulder ? Math.max(20, size + 4) : Math.max(24, size + 8),
+        paddingLeft: 4,
+        paddingRight: 4,
+        borderRadius: radius,
+        backgroundColor: fill,
+        border: `1.2px solid ${stroke}`,
+        color: theme.text,
+        fontSize: Math.max(7.5, Math.round(size * 0.48)),
+      }}
+      className="inline-flex items-center justify-center font-extrabold tracking-tight leading-none shrink-0 select-none"
+    >
+      {label}
+    </span>
+  );
+}
+
+export function CommandHintStrip({
+  hints,
+  theme,
+  swapAb = false,
+  className = '',
+}: {
+  hints: ReadonlyArray<{ key: string; label: string }>;
+  theme: KpTheme;
+  swapAb?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 ${className}`}>
+      {hints.map((h) => {
+        const parts = h.key.split('/');
+        return (
+          <span key={`${h.key}-${h.label}`} className="inline-flex items-center gap-1 shrink-0">
+            <span className="inline-flex items-center gap-0.5">
+              {parts.map((p) => (
+                <R36SButtonIcon key={p} btn={p} theme={theme} size={15} swapAb={swapAb} />
+              ))}
+            </span>
+            <span style={{ color: theme.muted }} className="text-[10px] font-semibold leading-none">
+              {h.label}
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 export function FooterBar({
   theme,
   toast,

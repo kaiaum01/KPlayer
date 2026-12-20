@@ -6,6 +6,7 @@ import type { R36SButton } from './R36SControls';
 import { tr } from '../i18n';
 import { HeaderBar } from './HeaderBar';
 import {
+  CommandHintStrip,
   FooterBar,
   ModernBackdrop,
   mixRgb,
@@ -352,11 +353,24 @@ export const NewsScreen = forwardRef<NewsScreenHandle, NewsScreenProps>(
                 style={{ borderTop: `1px solid ${themeHairline(theme)}`, color: theme.dim }}
                 className="pt-2 mt-2 flex items-center justify-between text-[10.5px] shrink-0"
               >
-                <span>
-                  {selectedArticle.videoUrl
-                    ? 'A: Voltar • X: Assistir vídeo • Cima/Baixo: Rolar • L1/R1: Próxima'
-                    : 'A: Voltar à lista • Cima/Baixo: Rolar • L1/R1: Próxima'}
-                </span>
+                <CommandHintStrip
+                  theme={theme}
+                  className="justify-start!"
+                  hints={
+                    selectedArticle.videoUrl
+                      ? [
+                          { key: 'A', label: 'Voltar' },
+                          { key: 'X', label: 'Vídeo' },
+                          { key: 'DIR', label: 'Rolar' },
+                          { key: 'L1/R1', label: 'Próxima' },
+                        ]
+                      : [
+                          { key: 'A', label: 'Voltar' },
+                          { key: 'DIR', label: 'Rolar' },
+                          { key: 'L1/R1', label: 'Próxima' },
+                        ]
+                  }
+                />
                 <button
                   type="button"
                   onClick={() => setDetailOpen(false)}

@@ -3239,7 +3239,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
     /* Poll DavMP3-inspired hardware watchers & Unix socket IPC */
     unsigned int ext_flags = BG_RES_NONE;
     long long ext_seek_ms = 0;
-    if (jack_ok && bg_jack_poll(&jack)) {
+    if (bg_jack_poll_with_reopen(&jack, loop_now, "/dev/input")) {
       st->route_is_hp = jack.headphones_in;
       const char *path_item = st->route_is_hp ? hw_cfg.route_headphones : hw_cfg.route_speaker;
       (void)bg_hw_set_playback_path(path_item);

@@ -255,12 +255,14 @@ static bool bg_hw_set_playback_path(const char *item) {
 typedef struct {
   int fd;
   bool headphones_in;
+  int64_t next_reopen_ms;
 } BgJackWatcher;
 
 static void bg_jack_init(BgJackWatcher *jw) {
   if (!jw) return;
   jw->fd = -1;
   jw->headphones_in = false;
+  jw->next_reopen_ms = 0;
 }
 
 static bool bg_jack_open(BgJackWatcher *jw, const char *input_dir) {
@@ -298,12 +300,13 @@ static bool bg_jack_open(BgJackWatcher *jw, const char *input_dir) {
   return false;
 }
 
-/* Returns true if headphone state changed. */
+/* Returns true if headphone state changed. Closes fd on fatal read error (e.g. ENODEV). */
 static bool bg_jack_poll(BgJackWatcher *jw) {
   if (!jw || jw->fd < 0) return false;
   bool changed = false;
   struct input_event ev;
-  while (read(jw->fd, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
+  ssize_t r;
+  while ((r = read(jw->fd, &ev, sizeof(ev))) == (ssize_t)sizeof(ev)) {
     if (ev.type == EV_SW && ev.code == SW_HEADPHONE_INSERT) {
       bool now_hp = (ev.value != 0);
       if (now_hp != jw->headphones_in) {
@@ -312,13 +315,35 @@ static bool bg_jack_poll(BgJackWatcher *jw) {
       }
     }
   }
+  if (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+    close(jw->fd);
+    jw->fd = -1;
+    jw->next_reopen_ms = 0;
+  }
   return changed;
+}
+
+/* Reopens the headphone jack evdev node if disconnected, throttled every 5 seconds. */
+static bool bg_jack_poll_with_reopen(BgJackWatcher *jw, int64_t now_ms, const char *input_dir) {
+  if (!jw) return false;
+  if (jw->fd < 0) {
+    if (now_ms < jw->next_reopen_ms) return false;
+    jw->next_reopen_ms = now_ms + 5000;
+    bool prev_hp = jw->headphones_in;
+    if (bg_jack_open(jw, input_dir)) {
+      jw->next_reopen_ms = now_ms + 5000;
+      return jw->headphones_in != prev_hp;
+    }
+    return false;
+  }
+  return bg_jack_poll(jw);
 }
 
 static void bg_jack_close(BgJackWatcher *jw) {
   if (!jw) return;
   if (jw->fd >= 0) close(jw->fd);
   jw->fd = -1;
+  jw->next_reopen_ms = 0;
 }
 
 /* ==================== AVRCP BLUETOOTH MEDIA BUTTON WATCHER ==================== */
@@ -369,6 +394,39 @@ static bool bg_avrcp_has_path(const BgAvrcpWatcher *aw, const char *p) {
   return false;
 }
 
+static bool bg_hw_icontains(const char *hay, const char *needle) {
+  if (!hay || !needle || !needle[0]) return false;
+  size_t nlen = strlen(needle);
+  for (const char *p = hay; *p; p++) {
+    size_t i = 0;
+    while (i < nlen && p[i] &&
+           tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i])) {
+      i++;
+    }
+    if (i == nlen) return true;
+  }
+  return false;
+}
+
+static bool bg_avrcp_is_media_device(int fd) {
+  char name[256];
+  memset(name, 0, sizeof(name));
+  if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) >= 0 && bg_hw_icontains(name, "AVRCP")) {
+    return true;
+  }
+  /* Fallback for Bluetooth headsets that omit "AVRCP" from their input device name.
+   * Exclude gamepads (BTN_SOUTH) and full keyboards (KEY_A) to avoid false grabs. */
+  const int w = (int)(8 * sizeof(unsigned long));
+  unsigned long keys[(KEY_MAX + 8 * sizeof(unsigned long)) / (8 * sizeof(unsigned long)) + 1];
+  memset(keys, 0, sizeof(keys));
+  if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) < 0) return false;
+  (void)w;
+  bool has_media = bg_hw_has_bit(keys, KEY_PLAYPAUSE) ||
+                   (bg_hw_has_bit(keys, KEY_NEXTSONG) && bg_hw_has_bit(keys, KEY_PREVIOUSSONG));
+  bool is_pad_or_kbd = bg_hw_has_bit(keys, BTN_SOUTH) || bg_hw_has_bit(keys, KEY_A);
+  return has_media && !is_pad_or_kbd;
+}
+
 static void bg_avrcp_scan(BgAvrcpWatcher *aw, const char *input_dir) {
   if (!aw) return;
   const char *dir = (input_dir && input_dir[0]) ? input_dir : "/dev/input";
@@ -383,9 +441,7 @@ static void bg_avrcp_scan(BgAvrcpWatcher *aw, const char *input_dir) {
     if (bg_avrcp_has_path(aw, p)) continue;
     int fd = open(p, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) continue;
-    char name[256];
-    memset(name, 0, sizeof(name));
-    if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) < 0 || !strstr(name, "AVRCP")) {
+    if (!bg_avrcp_is_media_device(fd)) {
       close(fd);
       continue;
     }
@@ -443,14 +499,17 @@ static const char *bg_avrcp_poll(BgAvrcpWatcher *aw, bool enabled, int64_t now_m
 
 typedef struct {
   pthread_t thread;
+  pthread_mutex_t pid_mu;
+  bool mu_init;
   bool started;
   volatile sig_atomic_t stop;
   volatile sig_atomic_t bt_active;
   volatile sig_atomic_t dirty;
-  pid_t child_pid;
+  volatile sig_atomic_t child_pid;
 } BgBtWatcher;
 
-static bool bg_bt_probe_default_sink(void) {
+static bool bg_bt_probe_default_sink(bool *out_missing) {
+  if (out_missing) *out_missing = false;
   int pfd[2];
   if (pipe(pfd) != 0) return false;
   pid_t pid = fork();
@@ -487,18 +546,32 @@ static bool bg_bt_probe_default_sink(void) {
   close(pfd[0]);
   int status = 0;
   while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+  if (WIFEXITED(status) && WEXITSTATUS(status) == 127) {
+    if (out_missing) *out_missing = true;
+    return false;
+  }
   return nr > 0 && strncmp(buf, "bluez", 5) == 0;
 }
 
 static void *bg_bt_thread_main(void *arg) {
   BgBtWatcher *bw = (BgBtWatcher *)arg;
-  bool initial = bg_bt_probe_default_sink();
+  bool missing = false;
+  bool initial = bg_bt_probe_default_sink(&missing);
   bw->bt_active = initial ? 1 : 0;
+  if (missing) return NULL;
   while (!bw->stop) {
     int pfd[2];
     if (pipe(pfd) != 0) break;
+    pthread_mutex_lock(&bw->pid_mu);
+    if (bw->stop) {
+      pthread_mutex_unlock(&bw->pid_mu);
+      close(pfd[0]);
+      close(pfd[1]);
+      break;
+    }
     pid_t pid = fork();
     if (pid < 0) {
+      pthread_mutex_unlock(&bw->pid_mu);
       close(pfd[0]);
       close(pfd[1]);
       break;
@@ -524,8 +597,9 @@ static void *bg_bt_thread_main(void *arg) {
       }
       _exit(127);
     }
+    bw->child_pid = (sig_atomic_t)pid;
+    pthread_mutex_unlock(&bw->pid_mu);
     close(pfd[1]);
-    bw->child_pid = pid;
     FILE *f = fdopen(pfd[0], "r");
     char line[512];
     while (!bw->stop && f && fgets(line, sizeof(line), f)) {
@@ -533,7 +607,12 @@ static void *bg_bt_thread_main(void *arg) {
       struct timespec db = {0, 250000000L};
       nanosleep(&db, NULL);
       if (bw->stop) break;
-      int now_bt = bg_bt_probe_default_sink() ? 1 : 0;
+      bool probe_missing = false;
+      int now_bt = bg_bt_probe_default_sink(&probe_missing) ? 1 : 0;
+      if (probe_missing) {
+        bw->stop = 1;
+        break;
+      }
       if (now_bt != bw->bt_active) {
         bw->bt_active = now_bt;
         bw->dirty = 1;
@@ -541,10 +620,13 @@ static void *bg_bt_thread_main(void *arg) {
     }
     if (f) fclose(f);
     else close(pfd[0]);
+    pthread_mutex_lock(&bw->pid_mu);
     bw->child_pid = 0;
+    pthread_mutex_unlock(&bw->pid_mu);
     (void)kill(pid, SIGTERM);
     int st = 0;
     while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    if (WIFEXITED(st) && WEXITSTATUS(st) == 127) break;
     for (int i = 0; i < 50 && !bw->stop; i++) {
       struct timespec wt = {0, 100000000L};
       nanosleep(&wt, NULL);
@@ -563,19 +645,32 @@ static void bg_bt_start(BgBtWatcher *bw, bool pulse_mode, bool enabled) {
   if (!bw || !pulse_mode || !enabled) return;
   const char *env_no = getenv("KPLAYER_NO_BT_WATCH");
   if (env_no && env_no[0] && env_no[0] != '0') return;
+  if (pthread_mutex_init(&bw->pid_mu, NULL) != 0) return;
+  bw->mu_init = true;
   bw->stop = 0;
   if (pthread_create(&bw->thread, NULL, bg_bt_thread_main, bw) == 0) {
     bw->started = true;
+  } else {
+    pthread_mutex_destroy(&bw->pid_mu);
+    bw->mu_init = false;
   }
 }
 
 static void bg_bt_stop(BgBtWatcher *bw) {
-  if (!bw || !bw->started) return;
-  bw->stop = 1;
-  pid_t cp = bw->child_pid;
-  if (cp > 1) (void)kill(cp, SIGTERM);
-  pthread_join(bw->thread, NULL);
-  bw->started = false;
+  if (!bw) return;
+  if (bw->started) {
+    if (bw->mu_init) pthread_mutex_lock(&bw->pid_mu);
+    bw->stop = 1;
+    pid_t cp = (pid_t)bw->child_pid;
+    if (cp > 1) (void)kill(cp, SIGTERM);
+    if (bw->mu_init) pthread_mutex_unlock(&bw->pid_mu);
+    pthread_join(bw->thread, NULL);
+    bw->started = false;
+  }
+  if (bw->mu_init) {
+    pthread_mutex_destroy(&bw->pid_mu);
+    bw->mu_init = false;
+  }
 }
 
 /* ==================== UNIX SOCKET IPC SERVER ==================== */

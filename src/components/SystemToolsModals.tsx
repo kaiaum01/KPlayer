@@ -181,30 +181,48 @@ export function GamepadPinModal({
 export function ScreenOffCurtain({
   trackTitle,
   isPlaying,
+  holdLocked = false,
+  holdCombo = 'L2+R2',
   onWake,
 }: {
   trackTitle: string;
   isPlaying: boolean;
+  holdLocked?: boolean;
+  holdCombo?: 'L2+R2' | 'FN+SELECT';
   onWake: () => void;
 }) {
   return (
     <div
-      onClick={onWake}
+      onClick={holdLocked ? undefined : onWake}
+      onDoubleClick={onWake}
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
-        e.preventDefault();
-        onWake();
+        if (!holdLocked) {
+          e.preventDefault();
+          onWake();
+        }
       }}
       className="absolute inset-0 z-50 bg-black flex flex-col items-center justify-center cursor-pointer select-none px-6 text-center"
     >
-      <Moon className="w-6 h-6 text-white/15 mb-3" />
-      <div className="text-[12px] font-medium text-white/20 max-w-[320px] truncate">
+      <Moon className="w-6 h-6 text-white/20 mb-3" />
+      <div className="text-[12px] font-medium text-white/25 max-w-[320px] truncate">
         {isPlaying ? trackTitle : 'Áudio pausado'}
       </div>
-      <div className="text-[10.5px] text-white/15 mt-2">
-        Tela apagada (Modo Bolso) · Pressione qualquer botão ou toque para acordar
-      </div>
+      {holdLocked ? (
+        <>
+          <div className="mt-3 px-3 py-1 rounded-full border border-white/15 bg-white/5 text-[10px] font-bold tracking-wider uppercase text-white/45">
+            Modo Bolso · Botões travados
+          </div>
+          <div className="text-[10.5px] text-white/25 mt-2">
+            Pressione {holdCombo} (ou toque 2× aqui) para destravar
+          </div>
+        </>
+      ) : (
+        <div className="text-[10.5px] text-white/20 mt-2">
+          Tela apagada (Modo Bolso) · Pressione qualquer botão ou toque para acordar
+        </div>
+      )}
     </div>
   );
 }

@@ -26,7 +26,7 @@ import type { LanguageCode, VideoFit } from '../types';
 import { tr } from '../i18n';
 import { formatTime } from '../utils/media';
 import { UpdateBannerContext } from './HeaderBar';
-import { PlayDisc, TransportSkipButton, rgbToRgba } from './R36SIcons';
+import { PlayDisc, R36SButtonIcon, TransportSkipButton, rgbToRgba } from './R36SIcons';
 import type { R36SButton } from './R36SControls';
 
 export interface VideoScreenHandle {
@@ -822,9 +822,10 @@ export const VideoScreen = forwardRef<
                 <button
                   type="button"
                   onClick={onOpenOptions}
-                  className="text-[11px] font-semibold text-white/85 hover:text-white px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/85 hover:text-white px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer whitespace-nowrap"
                 >
-                  SELECT · {tr('Opções', lang)}
+                  <R36SButtonIcon btn="SELECT" theme={theme} size={14} />
+                  <span>{tr('Opções', lang)}</span>
                 </button>
               </div>
             </div>

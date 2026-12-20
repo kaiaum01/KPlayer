@@ -58,7 +58,10 @@ def extract_notes(version: str) -> list[str]:
             clean = re.sub(r"\*\*([^*]+)\*\*", r"\1", s[2:]).strip()
             clean = re.sub(r"`([^`]+)`", r"\1", clean)
             if clean:
-                lines.append(clean[:180])
+                if len(clean) > 280:
+                    cut = clean[:279].rsplit(" ", 1)[0].rstrip(",;:- ")
+                    clean = f"{cut}…"
+                lines.append(clean)
         if len(lines) >= 6:
             break
     return lines or [f"Nova versão KPlayer R36S v{version} disponível."]
@@ -145,6 +148,8 @@ def main() -> None:
             "favorites.txt",
             "radio-favorites.tsv",
             "resume.cfg",
+            "bg-state.ini",
+            "bg_audio.cfg",
         ],
         "notes": notes,
         "r36s": r36s_info,

@@ -505,6 +505,58 @@ def _make_handler(state: TransferState):
                         {"ok": True, "count": len(state.uploaded)},
                     )
                 return
+            if parsed.path == "/api/peer/info":
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"ok": True, "app": "KPlayer", "ip": state.ip, "port": state.port},
+                )
+                return
+            if parsed.path == "/remote":
+                remote_html = (
+                    "<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>"
+                    "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+                    "<title>K Player · Controle Remoto</title>"
+                    "<style>"
+                    "body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#090b10;color:#f4f4f5;"
+                    "display:flex;align-items:center;justify-content:center;min-height:100vh;padding:18px;box-sizing:border-box}"
+                    ".card{width:100%;max-width:360px;background:#121620;border:1px solid #2a3142;border-radius:20px;padding:20px;text-align:center}"
+                    "h1{font-size:18px;margin:0 0 6px}p{font-size:12px;color:#9ca3af;margin:0 0 16px}"
+                    "input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid #334155;"
+                    "background:#0b0e16;color:#fff;font-size:16px;text-align:center;letter-spacing:4px;margin-bottom:14px}"
+                    ".grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:10px}"
+                    "button{padding:14px 10px;border-radius:14px;border:1px solid #2e374b;background:#1b2232;color:#fff;"
+                    "font-size:14px;font-weight:700;cursor:pointer}button.primary{background:#22d3ee;color:#051018;border:none}"
+                    "#msg{font-size:12px;color:#22d3ee;min-height:18px;margin-top:8px}"
+                    "</style></head><body><div class='card'>"
+                    "<h1>K Player · Remoto</h1><p>Digite o PIN exibido no R36S para controlar a música.</p>"
+                    "<input id='pin' type='text' inputmode='numeric' maxlength='6' placeholder='PIN 6 dígitos'>"
+                    "<div class='grid'>"
+                    "<button onclick=\"send('PREV')\">⏮ Ant.</button>"
+                    "<button class='primary' onclick=\"send('TOGGLE')\">⏯ Play</button>"
+                    "<button onclick=\"send('NEXT')\">Próx. ⏭</button>"
+                    "</div><div class='grid' style='grid-template-columns:repeat(2,1fr)'>"
+                    "<button onclick=\"send('VOL_DOWN')\">🔉 Vol -</button>"
+                    "<button onclick=\"send('VOL_UP')\">🔊 Vol +</button>"
+                    "</div><div id='msg'></div></div>"
+                    "<script>"
+                    "const pin=document.getElementById('pin'),msg=document.getElementById('msg');"
+                    "pin.value=localStorage.getItem('kp_rem_pin')||'';"
+                    "async function send(cmd){const p=pin.value.trim();if(!p){msg.textContent='Informe o PIN.';return;}"
+                    "localStorage.setItem('kp_rem_pin',p);"
+                    "try{const r=await fetch('/api/remote/cmd',{method:'POST',headers:{'Content-Type':'application/json','X-KPlayer-Pin':p},body:JSON.stringify({cmd})});"
+                    "const j=await r.json();msg.textContent=j.ok?('Comando enviado: '+cmd):(j.error||'Falha');}"
+                    "catch{msg.textContent='Sem conexão com o R36S.';}}"
+                    "</script></body></html>"
+                ).encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(remote_html)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("X-Frame-Options", "DENY")
+                self.end_headers()
+                self.wfile.write(remote_html)
+                return
             if parsed.path != "/":
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
@@ -520,6 +572,37 @@ def _make_handler(state: TransferState):
 
         def do_POST(self) -> None:
             parsed = urlparse(self.path)
+            if parsed.path == "/api/remote/cmd":
+                if not self._verified(self.headers.get("X-KPlayer-Pin", "")):
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length") or "0")
+                except ValueError:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Tamanho inválido."})
+                    return
+                if length <= 0 or length > 1024:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Requisição inválida."})
+                    return
+                try:
+                    body = json.loads(self.rfile.read(length).decode("utf-8"))
+                except (ValueError, UnicodeDecodeError):
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "JSON inválido."})
+                    return
+                cmd = str(body.get("cmd") or "").upper() if isinstance(body, dict) else ""
+                allowed_cmds = {"TOGGLE", "PREV", "NEXT", "VOL_UP", "VOL_DOWN", "PAUSE", "PLAY"}
+                if cmd not in allowed_cmds:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "Comando não permitido."})
+                    return
+                sock_path = "/dev/shm/kplayer-bg.sock"
+                try:
+                    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+                        s.settimeout(1.2)
+                        s.connect(sock_path)
+                        s.sendall((cmd + "\n").encode("ascii"))
+                    self._send_json(HTTPStatus.OK, {"ok": True, "cmd": cmd})
+                except OSError:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": "Player em 2º plano não está ativo."})
+                return
             if parsed.path == "/youtube-setup":
                 if not self._verified(self.headers.get("X-KPlayer-Pin", "")):
                     return

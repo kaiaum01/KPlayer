@@ -14,16 +14,36 @@ import type {
   WeatherMode,
 } from '../types';
 import { formatWeatherLocationShort } from '../utils/weather';
-import { HeaderBar } from './HeaderBar';
 import {
-  FooterBar,
-  ModernBackdrop,
+  CommandHintStrip,
   modernCardStyle,
   modernPanelStyle,
   modernPillStyle,
+  R36SButtonIcon,
   rgbToRgba,
   themeHairline,
 } from './R36SIcons';
+import {
+  formatCrossfadeLabel,
+  formatDurationCompact,
+  formatTimeShort,
+  getTopArtists,
+  getTopTracks,
+  type AudioLabSettings,
+  type ListeningStats,
+  type TrackBookmark,
+} from '../utils/audioLab';
+import {
+  BATTERY_PROFILE_LABELS,
+  getBatteryProfileSummary,
+  type GamePlaylistRule,
+  type GamerModeSettings,
+} from '../utils/gamerMode';
+import {
+  formatLyricOffset,
+  formatPeerMode,
+  type ConnectivitySettings,
+} from '../utils/connectivity';
 import type { R36SButton } from './R36SControls';
 
 import {
@@ -53,6 +73,9 @@ export type OptionSectionId =
   | 'playback_fit'
   | 'theme'
   | 'sleep'
+  | 'bookmarks'
+  | 'stats'
+  | 'game_playlists'
   | 'update';
 
 export interface OptionsMenuProps {
@@ -93,12 +116,49 @@ export interface OptionsMenuProps {
   screensaverShowClock: boolean;
   screensaverShowLyrics: boolean;
   uiSfxEnabled: boolean;
+  swapAb?: boolean;
   bgAudioPreview: boolean;
   adultSectionUnlocked: boolean;
   adultPinEnabled: boolean;
   brightnessPct: number;
   sleepAction: 'pause' | 'poweroff';
   savedPlaylistsCount: number;
+  audioLab?: AudioLabSettings;
+  abLoop?: { trackId: string | null; aMs: number | null; bMs: number | null };
+  bookmarks?: TrackBookmark[];
+  listeningStats?: ListeningStats;
+  currentPlaybackMs?: number;
+  onCycleCrossfade?: () => void;
+  onToggleGapless?: () => void;
+  onToggleLoudness?: () => void;
+  onToggleSleepFadeOut?: () => void;
+  onToggleSleepEndOfTrack?: () => void;
+  onSetAbPointA?: () => void;
+  onSetAbPointB?: () => void;
+  onClearAbLoop?: () => void;
+  onAddBookmark?: () => void;
+  onJumpBookmark?: (bm: TrackBookmark) => void;
+  onDeleteBookmark?: (id: string) => void;
+  onResetListeningStats?: () => void;
+  gamerMode?: GamerModeSettings;
+  holdLocked?: boolean;
+  gameAudioDucked?: boolean;
+  gameMixPct?: number;
+  onToggleGameDuck?: () => void;
+  onStepGameMix?: (delta: number) => void;
+  onToggleHoldLock?: () => void;
+  onToggleHoldCombo?: () => void;
+  onToggleHoldDim?: () => void;
+  onCycleBatteryProfile?: () => void;
+  onToggleAutoEco?: () => void;
+  onToggleGamePlaylistRule?: (id: string) => void;
+  onApplyGamePlaylistRule?: (rule: GamePlaylistRule) => void;
+  connectivity?: ConnectivitySettings;
+  onStepLyricOffset?: (deltaMs: number) => void;
+  onToggleAutoLyrics?: () => void;
+  onToggleWebRemote?: () => void;
+  onCyclePeerMode?: () => void;
+  onExportBackup?: () => void;
   onSetThemeIndex: (idx: number) => void;
   onSetLanguage: (lang: LanguageCode) => void;
   onSetDisplayMode: (mode: 'auto' | 'r36s' | 'square' | 'wide') => void;
@@ -106,6 +166,8 @@ export interface OptionsMenuProps {
   onStartEditHomeBlocks?: () => void;
   onResetHomeBlocks?: () => void;
   onToggleUiSfx: () => void;
+  onToggleSwapAb?: () => void;
+  onMinimizeBg?: () => void;
   onToggleBgAudioPreview: () => void;
   onToggleAdultSection: () => void;
   onConfigureAdultPin: () => void;
@@ -150,14 +212,25 @@ export interface OptionsMenuProps {
   onClose: () => void;
 }
 
+type RootCategoryId = 'all' | 'controls' | 'audio' | 'system';
+
+const ROOT_CATEGORIES: ReadonlyArray<{ id: RootCategoryId; label: string }> = [
+  { id: 'all', label: 'Todas' },
+  { id: 'controls', label: 'Comandos' },
+  { id: 'audio', label: 'Áudio' },
+  { id: 'system', label: 'Sistema' },
+];
+
 interface MenuEntry {
   id: string;
   label: string;
+  group?: RootCategoryId;
   value?: string;
   badge?: string;
   leadingTag?: string;
   accentDot?: string;
   selected?: boolean;
+  danger?: boolean;
   hideChevron?: boolean;
   onSelect: () => void;
   onStep?: (direction: number) => void;
@@ -215,12 +288,49 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     screensaverShowClock,
     screensaverShowLyrics,
     uiSfxEnabled,
+    swapAb = false,
     bgAudioPreview,
     adultSectionUnlocked,
     adultPinEnabled,
     brightnessPct,
     sleepAction,
     savedPlaylistsCount,
+    audioLab,
+    abLoop,
+    bookmarks = [],
+    listeningStats,
+    currentPlaybackMs = 0,
+    onCycleCrossfade,
+    onToggleGapless,
+    onToggleLoudness,
+    onToggleSleepFadeOut,
+    onToggleSleepEndOfTrack,
+    onSetAbPointA,
+    onSetAbPointB,
+    onClearAbLoop,
+    onAddBookmark,
+    onJumpBookmark,
+    onDeleteBookmark,
+    onResetListeningStats,
+    gamerMode,
+    holdLocked = false,
+    gameAudioDucked = false,
+    gameMixPct = 55,
+    onToggleGameDuck,
+    onStepGameMix,
+    onToggleHoldLock,
+    onToggleHoldCombo,
+    onToggleHoldDim,
+    onCycleBatteryProfile,
+    onToggleAutoEco,
+    onToggleGamePlaylistRule,
+    onApplyGamePlaylistRule,
+    connectivity,
+    onStepLyricOffset,
+    onToggleAutoLyrics,
+    onToggleWebRemote,
+    onCyclePeerMode,
+    onExportBackup,
     onSetThemeIndex,
     onSetLanguage,
     onSetDisplayMode,
@@ -228,6 +338,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     onStartEditHomeBlocks,
     onResetHomeBlocks,
     onToggleUiSfx,
+    onToggleSwapAb,
+    onMinimizeBg,
     onToggleBgAudioPreview,
     onToggleAdultSection,
     onConfigureAdultPin,
@@ -279,6 +391,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
 
   const [section, setSection] = useState<OptionSectionId>(entrySection);
   const [returnSection, setReturnSection] = useState<OptionSectionId>(entrySection);
+  const [rootCategory, setRootCategory] = useState<RootCategoryId>('all');
   const [cursor, setCursor] = useState<number>(0);
   const [repoInput, setRepoInput] = useState<string>(updateStatus?.repository ?? '');
   const [repoSaving, setRepoSaving] = useState<boolean>(false);
@@ -288,6 +401,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     const safeSec = entrySection === 'theme' ? 'root' : entrySection;
     setSection(safeSec);
     setReturnSection(safeSec);
+    setRootCategory('all');
     setCursor(0);
     setReinstallArmed(false);
   }, [entrySection]);
@@ -386,20 +500,25 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
       playback_fit: tr('Formato da imagem', language),
       theme: tr('Tema', language),
       sleep: tr('Timer de sono', language),
+      bookmarks: 'Marcadores & Loop A-B',
+      stats: 'Retrospectiva K Player',
+      game_playlists: 'Playlists por Jogo / Gênero',
       update: 'Verificar atualizações',
     };
     return titles[section];
   }, [section, language]);
 
   const sectionSubtitle = useMemo(() => {
-    if (section === 'root') return 'Configurações gerais (ordem alfabética)';
-    if (section === 'video_opts') return 'Controles exclusivos do player de vídeo';
-    if (section === 'music_opts') return 'Controles exclusivos do player de música';
-    if (section === 'iptv_opts') return 'Pesquisa digitada, abas, EPG e links M3U';
-    if (section === 'radio_opts') return 'Estações favoritas, categorias, protetor de tela e timer';
-    if (section === 'screensaver')
-      return 'Visualizadores estilo Windows Media Player, relógio/data/clima e letras (.LRC)';
-    return 'Escolha uma opção na lista e pressione B para confirmar';
+    if (section === 'root') return 'Use L1/R1 para alternar categorias';
+    if (section === 'video_opts') return 'Controles da reprodução de vídeo';
+    if (section === 'music_opts') return 'Controles da reprodução de música';
+    if (section === 'iptv_opts') return 'Pesquisa, abas, EPG e links M3U';
+    if (section === 'radio_opts') return 'Favoritas, categorias, protetor e sono';
+    if (section === 'screensaver') return 'Visualizadores WMP, relógio e letras (.LRC)';
+    if (section === 'bookmarks') return 'Repita um trecho (A-B) ou salve pontos da faixa';
+    if (section === 'stats') return 'Histórico local do que você mais ouviu';
+    if (section === 'game_playlists') return 'Trilha e volume sugeridos por gênero ou jogo';
+    return 'B para confirmar · A para voltar';
   }, [section]);
 
   const entries: MenuEntry[] = useMemo(() => {
@@ -538,6 +657,50 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           value: sleepIdx === 0 ? tr('Desativada', language) : `${sleepOptions[sleepIdx]} min`,
           onSelect: () => goSection('sleep', 'music_opts'),
         },
+        ...(audioLab
+          ? [
+              {
+                id: 'mus-crossfade',
+                label: 'Crossfade / Gapless',
+                value: formatCrossfadeLabel(audioLab.crossfadeSec, audioLab.gapless),
+                selected: audioLab.crossfadeSec > 0 || audioLab.gapless,
+                onSelect: () => onCycleCrossfade?.(),
+              },
+              {
+                id: 'mus-loudness',
+                label: 'Volume normalizado',
+                value: audioLab.loudnessNorm ? 'Ativado' : 'Desativado',
+                selected: audioLab.loudnessNorm,
+                onSelect: () => onToggleLoudness?.(),
+              },
+              {
+                id: 'mus-bookmarks',
+                label: 'Marcadores & Loop A-B',
+                value:
+                  abLoop && abLoop.trackId === activeTrack?.id && abLoop.aMs !== null && abLoop.bMs !== null
+                    ? `${formatTimeShort(abLoop.aMs)}→${formatTimeShort(abLoop.bMs)}`
+                    : `${bookmarks.length} salvo(s)`,
+                onSelect: () => goSection('bookmarks', 'music_opts'),
+              },
+              {
+                id: 'mus-stats',
+                label: 'Retrospectiva K Player',
+                value: listeningStats ? formatDurationCompact(listeningStats.totalSeconds) : '0s',
+                onSelect: () => goSection('stats', 'music_opts'),
+              },
+              ...(connectivity
+                ? [
+                    {
+                      id: 'mus-lrc-offset',
+                      label: 'Sincronia da letra (.lrc)',
+                      value: formatLyricOffset(connectivity.lyricOffsetMs),
+                      onSelect: () => onStepLyricOffset?.(connectivity.lyricOffsetMs >= 5000 ? -10000 : 500),
+                      onStep: (d: number) => onStepLyricOffset?.(d * 500),
+                    },
+                  ]
+                : []),
+            ]
+          : []),
         {
           id: 'mus-general',
           label: 'Configurações gerais',
@@ -687,71 +850,60 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
       ];
     }
 
-    // 5. General Root Options (strictly A–Z, NO video/music/TV/radio/adult clutter!)
-    // Penultimate: ONLY [A] Verificar atualizações · Last: ONLY Sair
+    // 5. General Root Options categorized into Comandos / Áudio / Sistema
+    // Penultimate: [A/B] Verificar atualizações · Last: Sair
     if (section === 'root') {
       const updBadge = updateStatus?.updateAvailable
         ? `v${updateStatus.latestVersion}`
         : undefined;
       const updValue = updateStatus?.updateAvailable
         ? `Nova v${updateStatus.latestVersion}`
-        : `v${updateStatus?.currentVersion ?? '3.2.5'}`;
+        : `v${updateStatus?.currentVersion ?? '3.2.6'}`;
 
-      return [
+      const allItems: MenuEntry[] = [
+        // Comandos & Interface
+        ...(onToggleSwapAb
+          ? [
+              {
+                id: 'swap-ab',
+                group: 'controls' as RootCategoryId,
+                label: 'Trocar botões A e B',
+                value: swapAb ? 'A confirma · B volta' : 'B confirma · A volta',
+                selected: swapAb,
+                onSelect: onToggleSwapAb,
+                onStep: () => onToggleSwapAb(),
+              },
+            ]
+          : []),
         {
-          id: 'sleep-action',
-          label: 'Ação do timer de sono',
-          value: sleepAction === 'poweroff' ? 'Desligar console' : 'Pausar reprodução',
-          onSelect: onToggleSleepAction,
+          id: 'commands',
+          group: 'controls',
+          label: 'Rever comandos',
+          value: 'Tutorial do controle',
+          onSelect: onOpenCommandsTutorial,
         },
         {
-          id: 'displayMode',
-          label: tr('Adaptação de tela', language),
-          value: activeDisplayLabel,
-          onSelect: () => goSection('displayMode', 'root'),
-        },
-        {
-          id: 'backup',
-          label: 'Backup e restauração',
-          value: 'Exportar / Importar dados',
-          onSelect: onOpenDiagnostics,
-        },
-        {
-          id: 'brightness',
-          label: 'Brilho da tela',
-          value: `${brightnessPct}%`,
-          onSelect: () => onStepBrightness(brightnessPct >= 100 ? -80 : 10),
-        },
-        {
-          id: 'weather',
-          label: 'Clima e Localização',
-          value: weatherSummary,
-          onSelect: () => goSection('weather', 'root'),
-        },
-        {
-          id: 'diagnostics',
-          label: 'Diagnóstico do sistema',
-          value: 'Áudio, Bateria, Som',
-          onSelect: onOpenDiagnostics,
-        },
-        {
-          id: 'language',
-          label: tr('Idioma', language),
-          value: LANGUAGE_NAMES[language],
-          onSelect: () => goSection('language', 'root'),
+          id: 'ui-sfx',
+          group: 'controls',
+          label: tr('Sons das teclas', language),
+          value: tr(uiSfxEnabled ? 'Ativada' : 'Desativada', language),
+          selected: uiSfxEnabled,
+          onSelect: onToggleUiSfx,
         },
         {
           id: 'home-layout',
+          group: 'controls',
           label: 'Layout da tela inicial',
-          value: homeLayoutInverted ? 'Invertido (Clima topo)' : 'Clima grande embaixo',
+          value: homeLayoutInverted ? 'Clima no topo' : 'Clima embaixo',
           onSelect: onToggleHomeLayout,
         },
         ...(onStartEditHomeBlocks
           ? [
               {
                 id: 'home-organize-blocks',
+                group: 'controls' as RootCategoryId,
                 label: 'Organizar blocos da tela inicial',
-                value: 'Mover blocos ›',
+                value: 'Mover ›',
                 onSelect: onStartEditHomeBlocks,
               },
             ]
@@ -760,6 +912,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           ? [
               {
                 id: 'home-reset-blocks',
+                group: 'controls' as RootCategoryId,
                 label: 'Restaurar ordem dos blocos',
                 value: 'Padrão',
                 onSelect: onResetHomeBlocks,
@@ -767,67 +920,273 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
             ]
           : []),
         {
-          id: 'bg-audio-preview',
-          label: 'Mini-Player no Sistema Inteiro',
-          value: bgAudioPreview ? 'Injetado no R36S' : 'Desativado (Em teste)',
-          badge: bgAudioPreview ? 'SISTEMA' : 'TESTE',
-          selected: bgAudioPreview,
-          onSelect: onToggleBgAudioPreview,
-        },
-        {
           id: 'screensaver',
+          group: 'controls',
           label: 'Protetor de tela',
           value: formatScreensaverTimeout(screensaverTimeoutSec),
           onSelect: () => goSection('screensaver', 'root'),
         },
         {
-          id: 'commands',
-          label: 'Rever comandos',
-          value: 'Tutorial do controle',
-          onSelect: onOpenCommandsTutorial,
+          id: 'language',
+          group: 'controls',
+          label: tr('Idioma', language),
+          value: LANGUAGE_NAMES[language],
+          onSelect: () => goSection('language', 'root'),
         },
+
+        // Áudio & Reprodução
+        ...(onMinimizeBg
+          ? [
+              {
+                id: 'minimize-bg',
+                group: 'audio' as RootCategoryId,
+                label: 'Minimizar (manter música)',
+                value: '2º plano',
+                badge: 'IPC',
+                onSelect: onMinimizeBg,
+              },
+            ]
+          : []),
         {
-          id: 'ui-sfx',
-          label: tr('Sons das teclas', language),
-          value: tr(uiSfxEnabled ? 'Ativada' : 'Desativada', language),
-          selected: uiSfxEnabled,
-          onSelect: onToggleUiSfx,
+          id: 'bg-audio-preview',
+          group: 'audio',
+          label: 'Mini-Player no Sistema Inteiro',
+          value: bgAudioPreview ? 'Ativo no R36S' : 'Desativado',
+          selected: bgAudioPreview,
+          onSelect: onToggleBgAudioPreview,
         },
-        {
-          id: 'terms',
-          label: tr('Termos de uso', language),
-          value: tr('Abrir', language),
-          onSelect: onOpenTerms,
-        },
+        ...(audioLab
+          ? [
+              {
+                id: 'audio-crossfade',
+                group: 'audio' as RootCategoryId,
+                label: 'Crossfade entre faixas',
+                value: audioLab.crossfadeSec > 0 ? `${audioLab.crossfadeSec}s` : 'Desativado',
+                selected: audioLab.crossfadeSec > 0,
+                onSelect: () => onCycleCrossfade?.(),
+              },
+              {
+                id: 'audio-gapless',
+                group: 'audio' as RootCategoryId,
+                label: 'Reprodução contínua (Gapless)',
+                value: audioLab.gapless ? 'Ativada' : 'Desativada',
+                selected: audioLab.gapless,
+                onSelect: () => onToggleGapless?.(),
+              },
+              {
+                id: 'audio-loudness',
+                group: 'audio' as RootCategoryId,
+                label: 'Volume normalizado (ReplayGain)',
+                value: audioLab.loudnessNorm ? 'Ativado' : 'Desativado',
+                selected: audioLab.loudnessNorm,
+                onSelect: () => onToggleLoudness?.(),
+              },
+              {
+                id: 'audio-bookmarks',
+                group: 'audio' as RootCategoryId,
+                label: 'Marcadores & Loop A-B',
+                value: `${bookmarks.length} salvo(s)`,
+                onSelect: () => goSection('bookmarks', 'root'),
+              },
+              {
+                id: 'audio-stats',
+                group: 'audio' as RootCategoryId,
+                label: 'Retrospectiva K Player',
+                value: listeningStats ? formatDurationCompact(listeningStats.totalSeconds) : '0s',
+                onSelect: () => goSection('stats', 'root'),
+              },
+            ]
+          : []),
         {
           id: 'sleep',
+          group: 'audio',
           label: tr('Timer de sono', language),
           value: sleepIdx === 0 ? tr('Desativada', language) : `${sleepOptions[sleepIdx]} min`,
           onSelect: () => goSection('sleep', 'root'),
         },
         {
+          id: 'sleep-action',
+          group: 'audio',
+          label: 'Ação do timer de sono',
+          value: sleepAction === 'poweroff' ? 'Desligar console' : 'Pausar',
+          onSelect: onToggleSleepAction,
+        },
+        ...(gamerMode
+          ? [
+              {
+                id: 'gamer-duck',
+                group: 'audio' as RootCategoryId,
+                label: 'Mixer Jogo + Música (reduzir)',
+                value: gameAudioDucked ? `Ativo (${gameMixPct}%)` : '100% música',
+                selected: gameAudioDucked,
+                onSelect: () => onToggleGameDuck?.(),
+              },
+              {
+                id: 'gamer-mix-pct',
+                group: 'audio' as RootCategoryId,
+                label: 'Volume da música no jogo',
+                value: `${gameMixPct}%`,
+                onSelect: () => onStepGameMix?.(gameMixPct >= 100 ? -90 : 10),
+                onStep: (d: number) => onStepGameMix?.(d * 10),
+              },
+              {
+                id: 'gamer-playlists',
+                group: 'audio' as RootCategoryId,
+                label: 'Playlists por jogo / gênero',
+                value: `${gamerMode.gamePlaylistRules.filter((r) => r.enabled).length} ativas`,
+                onSelect: () => goSection('game_playlists', 'root'),
+              },
+              {
+                id: 'gamer-hold',
+                group: 'controls' as RootCategoryId,
+                label: 'Modo Bolso / Trava de Botões',
+                value: holdLocked ? 'Travado' : gamerMode.holdCombo,
+                selected: holdLocked,
+                badge: 'HOLD',
+                onSelect: () => onToggleHoldLock?.(),
+              },
+              {
+                id: 'gamer-hold-combo',
+                group: 'controls' as RootCategoryId,
+                label: 'Combo para destravar',
+                value: gamerMode.holdCombo,
+                onSelect: () => onToggleHoldCombo?.(),
+              },
+              {
+                id: 'gamer-hold-dim',
+                group: 'controls' as RootCategoryId,
+                label: 'Apagar tela ao travar',
+                value: gamerMode.holdDimToMin ? 'Ativo' : 'Desativado',
+                selected: gamerMode.holdDimToMin,
+                onSelect: () => onToggleHoldDim?.(),
+              },
+              {
+                id: 'gamer-battery',
+                group: 'system' as RootCategoryId,
+                label: 'Perfil de economia de bateria',
+                value: BATTERY_PROFILE_LABELS[gamerMode.batteryProfile],
+                onSelect: () => onCycleBatteryProfile?.(),
+              },
+              {
+                id: 'gamer-auto-eco',
+                group: 'system' as RootCategoryId,
+                label: 'Economia automática (<20%)',
+                value: gamerMode.autoEcoBelow20 ? 'Ativada' : 'Desativada',
+                selected: gamerMode.autoEcoBelow20,
+                onSelect: () => onToggleAutoEco?.(),
+              },
+            ]
+          : []),
+        {
+          id: 'brightness',
+          group: 'audio',
+          label: 'Brilho da tela',
+          value: `${brightnessPct}%`,
+          onSelect: () => onStepBrightness(brightnessPct >= 100 ? -80 : 10),
+          onStep: (d) => onStepBrightness(d * 10),
+        },
+
+        // Rede & Sistema
+        {
           id: 'wifi-transfer',
+          group: 'system',
           label: 'Transferir via Wi-Fi',
-          value: 'QR Code + PIN (LAN)',
+          value: 'QR Code + PIN',
           onSelect: onOpenWifiTransfer,
         },
-        // Penultimate: ONLY "A" marker + "Verificar atualizações"
+        ...(connectivity
+          ? [
+              {
+                id: 'conn-remote',
+                group: 'system' as RootCategoryId,
+                label: 'Controle remoto pelo celular',
+                value: connectivity.webRemoteEnabled ? 'Wi-Fi /remote' : 'Desativado',
+                selected: connectivity.webRemoteEnabled,
+                badge: 'QR',
+                onSelect: () => onToggleWebRemote?.(),
+              },
+              {
+                id: 'conn-peer',
+                group: 'system' as RootCategoryId,
+                label: 'Transferir entre R36S (LAN)',
+                value: formatPeerMode(connectivity.peerMode, connectivity.peerPin),
+                selected: connectivity.peerMode !== 'off',
+                onSelect: () => onCyclePeerMode?.(),
+              },
+              {
+                id: 'conn-lrc-auto',
+                group: 'audio' as RootCategoryId,
+                label: 'Sincronizar letras (.lrc) auto',
+                value: connectivity.autoFetchLyrics ? 'Ativada' : 'Desativada',
+                selected: connectivity.autoFetchLyrics,
+                onSelect: () => onToggleAutoLyrics?.(),
+              },
+              {
+                id: 'conn-lrc-offset',
+                group: 'audio' as RootCategoryId,
+                label: 'Ajuste de tempo da letra',
+                value: formatLyricOffset(connectivity.lyricOffsetMs),
+                onSelect: () => onStepLyricOffset?.(connectivity.lyricOffsetMs >= 5000 ? -10000 : 500),
+                onStep: (d: number) => onStepLyricOffset?.(d * 500),
+              },
+            ]
+          : []),
+        {
+          id: 'weather',
+          group: 'system',
+          label: 'Clima e Localização',
+          value: weatherSummary,
+          onSelect: () => goSection('weather', 'root'),
+        },
+        {
+          id: 'displayMode',
+          group: 'system',
+          label: tr('Adaptação de tela', language),
+          value: activeDisplayLabel,
+          onSelect: () => goSection('displayMode', 'root'),
+        },
+        {
+          id: 'diagnostics',
+          group: 'system',
+          label: 'Diagnóstico do sistema',
+          value: 'Áudio, Bateria',
+          onSelect: onOpenDiagnostics,
+        },
+        {
+          id: 'backup',
+          group: 'system',
+          label: 'Backup e restauração',
+          value: onExportBackup ? 'Exportar .json' : 'Exportar / Importar',
+          onSelect: () => (onExportBackup ? onExportBackup() : onOpenDiagnostics()),
+        },
+        {
+          id: 'terms',
+          group: 'system',
+          label: tr('Termos de uso', language),
+          value: tr('Abrir', language),
+          onSelect: onOpenTerms,
+        },
         {
           id: 'update',
-          leadingTag: 'A',
+          group: 'system',
+          leadingTag: swapAb ? 'A' : 'B',
           label: 'Verificar atualizações',
           value: updValue,
           badge: updBadge,
           onSelect: () => goSection('update', 'root'),
         },
-        // Last: ONLY "Sair"
         {
           id: 'exit',
+          group: 'system',
           label: 'Sair',
+          danger: true,
           hideChevron: true,
           onSelect: onExitApp,
         },
       ];
+
+      if (rootCategory === 'all') return allItems;
+      return allItems.filter((item) => item.group === rootCategory);
     }
 
     if (section === 'weather') {
@@ -942,8 +1301,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
             : updateStatus?.updateAvailable
             ? `Baixar e atualizar para v${updateStatus.latestVersion}`
             : reinstallArmed
-            ? `CONFIRMAR: Reinstalar v${updateStatus?.currentVersion ?? '3.2.5'} mesmo assim`
-            : `Reinstalar mesma versão v${updateStatus?.currentVersion ?? '3.2.5'} (com aviso)`,
+            ? `CONFIRMAR: Reinstalar v${updateStatus?.currentVersion ?? '3.2.6'} mesmo assim`
+            : `Reinstalar mesma versão v${updateStatus?.currentVersion ?? '3.2.6'} (com aviso)`,
           badge: updateStatus?.updateAvailable
             ? 'PRONTO'
             : reinstallArmed
@@ -1080,13 +1439,152 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
       }));
     }
 
-    return sleepOptions.map((mins, idx) => ({
-      id: `sleep-${mins}`,
-      label: mins === 0 ? tr('Desativada', language) : `${mins} minutos`,
-      selected: idx === sleepIdx,
-      value: idx === sleepIdx ? 'Ativo' : undefined,
-      onSelect: () => onSetSleepIdx(idx),
-    }));
+    if (section === 'bookmarks') {
+      const sameTrack = activeTrack && abLoop?.trackId === activeTrack.id;
+      const aLabel = sameTrack && abLoop?.aMs !== null && abLoop?.aMs !== undefined ? formatTimeShort(abLoop.aMs) : '--:--';
+      const bLabel = sameTrack && abLoop?.bMs !== null && abLoop?.bMs !== undefined ? formatTimeShort(abLoop.bMs) : '--:--';
+      const items: MenuEntry[] = [
+        {
+          id: 'ab-set-a',
+          label: 'Marcar ponto A (início do loop)',
+          value: aLabel !== '--:--' ? aLabel : formatTimeShort(currentPlaybackMs),
+          selected: Boolean(sameTrack && abLoop?.aMs !== null),
+          onSelect: () => onSetAbPointA?.(),
+        },
+        {
+          id: 'ab-set-b',
+          label: 'Marcar ponto B (fim do loop)',
+          value: bLabel !== '--:--' ? bLabel : formatTimeShort(currentPlaybackMs),
+          selected: Boolean(sameTrack && abLoop?.bMs !== null),
+          onSelect: () => onSetAbPointB?.(),
+        },
+        {
+          id: 'ab-clear',
+          label: 'Limpar loop A-B',
+          value: sameTrack && (abLoop?.aMs !== null || abLoop?.bMs !== null) ? `${aLabel} → ${bLabel}` : 'Inativo',
+          onSelect: () => onClearAbLoop?.(),
+        },
+        {
+          id: 'bm-add',
+          label: 'Salvar marcador neste instante',
+          value: activeTrack ? formatTimeShort(currentPlaybackMs) : 'Sem faixa',
+          badge: '+BM',
+          onSelect: () => onAddBookmark?.(),
+        },
+      ];
+      for (const bm of bookmarks.slice(0, 12)) {
+        items.push({
+          id: `bm-${bm.id}`,
+          label: `${bm.trackTitle}`,
+          value: `${bm.label} · Ir`,
+          onSelect: () => onJumpBookmark?.(bm),
+        });
+      }
+      if (bookmarks.length > 0) {
+        items.push({
+          id: 'bm-del-last',
+          label: 'Remover marcador mais recente',
+          value: bookmarks[0].label,
+          danger: true,
+          onSelect: () => onDeleteBookmark?.(bookmarks[0].id),
+        });
+      }
+      return items;
+    }
+
+    if (section === 'stats') {
+      const topTracks = listeningStats ? getTopTracks(listeningStats, 3) : [];
+      const topArtists = listeningStats ? getTopArtists(listeningStats, 3) : [];
+      return [
+        {
+          id: 'st-total',
+          label: 'Tempo total ouvido',
+          value: listeningStats ? formatDurationCompact(listeningStats.totalSeconds) : '0s',
+          hideChevron: true,
+          onSelect: () => {},
+        },
+        {
+          id: 'st-plays',
+          label: 'Total de reproduções',
+          value: `${listeningStats?.totalPlays ?? 0}`,
+          hideChevron: true,
+          onSelect: () => {},
+        },
+        ...topTracks.map((t, idx) => ({
+          id: `st-track-${t.id}`,
+          label: `${idx + 1}. ${t.title}`,
+          value: `${t.plays}x · ${formatDurationCompact(t.seconds)}`,
+          hideChevron: true,
+          onSelect: () => {},
+        })),
+        ...topArtists.map((a, idx) => ({
+          id: `st-art-${a.artist}`,
+          label: `Artista #${idx + 1}: ${a.artist}`,
+          value: formatDurationCompact(a.seconds),
+          hideChevron: true,
+          onSelect: () => {},
+        })),
+        {
+          id: 'st-reset',
+          label: 'Zerar estatísticas',
+          danger: true,
+          hideChevron: true,
+          onSelect: () => onResetListeningStats?.(),
+        },
+      ];
+    }
+
+    if (section === 'game_playlists') {
+      const rules = gamerMode?.gamePlaylistRules ?? [];
+      return [
+        ...rules.map((rule) => ({
+          id: `gp-apply-${rule.id}`,
+          label: rule.label,
+          value: `${rule.enabled ? 'Ativa' : 'Pausa'} · Mix ${rule.targetMixPct}%`,
+          selected: rule.enabled,
+          badge: rule.enabled ? rule.moodQuery.split(' ')[0].toUpperCase() : undefined,
+          onSelect: () => onApplyGamePlaylistRule?.(rule),
+          onStep: () => onToggleGamePlaylistRule?.(rule.id),
+        })),
+        {
+          id: 'gp-battery-info',
+          label: 'Perfil de bateria atual',
+          value: gamerMode
+            ? `${BATTERY_PROFILE_LABELS[gamerMode.batteryProfile]} · ${getBatteryProfileSummary(gamerMode.batteryProfile)}`
+            : 'Equilibrado',
+          hideChevron: true,
+          onSelect: () => onCycleBatteryProfile?.(),
+        },
+      ];
+    }
+
+    return [
+      ...sleepOptions.map((mins, idx) => ({
+        id: `sleep-${mins}`,
+        label: mins === 0 ? tr('Desativada', language) : `${mins} minutos`,
+        selected: idx === sleepIdx,
+        value: idx === sleepIdx ? 'Ativo' : undefined,
+        onSelect: () => onSetSleepIdx(idx),
+      })),
+      ...(audioLab
+        ? [
+            {
+              id: 'sleep-fade',
+              label: 'Fade-out suave (últimos 30s)',
+              selected: audioLab.sleepFadeOut,
+              value: audioLab.sleepFadeOut ? 'Ativo' : 'Desativado',
+              onSelect: () => onToggleSleepFadeOut?.(),
+            },
+            {
+              id: 'sleep-eot',
+              label: 'Parar apenas no fim da faixa',
+              selected: audioLab.sleepEndOfTrack,
+              value: audioLab.sleepEndOfTrack ? 'Ativo' : 'Desativado',
+              onSelect: () => onToggleSleepEndOfTrack?.(),
+            },
+          ]
+        : []),
+    ];
   }, [
     section,
     updateStatus,
@@ -1164,6 +1662,12 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     brightnessPct,
     sleepAction,
     savedPlaylistsCount,
+    rootCategory,
+    swapAb,
+    onToggleSwapAb,
+    onMinimizeBg,
+    onStartEditHomeBlocks,
+    onResetHomeBlocks,
     onToggleUiSfx,
     onToggleBgAudioPreview,
     onToggleAdultSection,
@@ -1175,6 +1679,42 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     onOpenPlaylists,
     onTriggerScreenOff,
     onToggleVideoLock,
+    audioLab,
+    abLoop,
+    bookmarks,
+    listeningStats,
+    currentPlaybackMs,
+    onCycleCrossfade,
+    onToggleGapless,
+    onToggleLoudness,
+    onToggleSleepFadeOut,
+    onToggleSleepEndOfTrack,
+    onSetAbPointA,
+    onSetAbPointB,
+    onClearAbLoop,
+    onAddBookmark,
+    onJumpBookmark,
+    onDeleteBookmark,
+    onResetListeningStats,
+    gamerMode,
+    holdLocked,
+    gameAudioDucked,
+    gameMixPct,
+    onToggleGameDuck,
+    onStepGameMix,
+    onToggleHoldLock,
+    onToggleHoldCombo,
+    onToggleHoldDim,
+    onCycleBatteryProfile,
+    onToggleAutoEco,
+    onToggleGamePlaylistRule,
+    onApplyGamePlaylistRule,
+    connectivity,
+    onStepLyricOffset,
+    onToggleAutoLyrics,
+    onToggleWebRemote,
+    onCyclePeerMode,
+    onExportBackup,
     goBack,
   ]);
 
@@ -1204,6 +1744,14 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           setCursor((c) => (c + 1) % entries.length);
           return;
         }
+        if (section === 'root' && (btn === 'L1' || btn === 'R1')) {
+          const curIdx = ROOT_CATEGORIES.findIndex((c) => c.id === rootCategory);
+          const nextIdx =
+            (curIdx + (btn === 'R1' ? 1 : ROOT_CATEGORIES.length - 1)) % ROOT_CATEGORIES.length;
+          setRootCategory(ROOT_CATEGORIES[nextIdx].id);
+          setCursor(0);
+          return;
+        }
         if (btn === 'LEFT' || btn === 'RIGHT') {
           entries[cursor]?.onStep?.(btn === 'LEFT' ? -1 : 1);
         } else if (btn === 'B' && entries[cursor]) {
@@ -1211,7 +1759,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         }
       },
     }),
-    [entries, cursor, goBack]
+    [entries, cursor, goBack, section, rootCategory]
   );
 
   const handleRepoSubmit = async (e: React.FormEvent) => {
@@ -1226,36 +1774,61 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
   };
 
   return (
-    <div className="w-full h-full relative overflow-hidden flex flex-col kp-screen-enter">
-      <ModernBackdrop theme={theme} />
-      <HeaderBar theme={theme} section={tr('OPÇÕES', language)} location={locationLabel} />
-
-      <div className="relative z-10 flex-1 min-h-0 px-4 @min-[540px]:px-6 pt-3 pb-3 flex flex-col w-full max-w-[780px] mx-auto">
-        {/* Clean Contextual Selection-First Header */}
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
+    <div
+      className="absolute inset-0 z-50 flex items-center justify-center p-3 @min-[540px]:p-5 kp-screen-enter"
+      style={{ backgroundColor: 'rgba(0, 0, 0, 0.58)', backdropFilter: 'blur(3px)' }}
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={sectionTitle}
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: `linear-gradient(180deg, ${rgbToRgba(theme.panel, 0.96)} 0%, ${rgbToRgba(theme.bg, 0.98)} 100%)`,
+          border: `1px solid ${rgbToRgba(theme.accent, 0.36)}`,
+          boxShadow: `0 20px 55px rgba(0,0,0,0.72), 0 0 0 1px ${themeHairline(theme)}`,
+        }}
+        className={`relative w-full rounded-2xl overflow-hidden flex flex-col ${
+          section === 'update' ? 'max-w-[530px] max-h-[90%]' : 'max-w-[490px] max-h-[82%]'
+        }`}
+      >
+        {/* Compact Popup Header */}
+        <div
+          className="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2 shrink-0"
+          style={{ borderBottom: `1px solid ${themeHairline(theme)}` }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
             {section !== entrySection && (
               <button
                 type="button"
                 onClick={goBack}
                 style={{
-                  backgroundColor: rgbToRgba(theme.elevated, 0.9),
+                  backgroundColor: rgbToRgba(theme.elevated, 0.92),
                   border: `1px solid ${themeHairline(theme)}`,
                   color: theme.text,
                 }}
-                className="h-[32px] px-3 rounded-lg text-[12px] font-bold cursor-pointer shrink-0"
+                className="h-[26px] px-2 rounded-md text-[11px] font-bold cursor-pointer shrink-0"
               >
-                ← Voltar
+                ←
               </button>
             )}
             <div className="min-w-0">
-              <h2
-                style={{ color: theme.text }}
-                className="text-[20px] @min-[540px]:text-[23px] font-extrabold leading-tight truncate"
-              >
-                {sectionTitle}
-              </h2>
-              <p style={{ color: theme.muted }} className="text-[11.5px] truncate">
+              <div className="flex items-center gap-2">
+                <h2
+                  style={{ color: theme.text }}
+                  className="text-[16px] @min-[540px]:text-[18px] font-extrabold leading-tight truncate"
+                >
+                  {sectionTitle}
+                </h2>
+                <span
+                  style={{ color: theme.accent }}
+                  className="text-[10px] font-bold tabular-nums shrink-0"
+                >
+                  v{updateStatus?.currentVersion ?? '3.2.6'}
+                </span>
+              </div>
+              <p style={{ color: theme.muted }} className="text-[10.5px] truncate">
                 {sectionSubtitle}
               </p>
             </div>
@@ -1264,39 +1837,76 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           <button
             type="button"
             onClick={onClose}
+            aria-label="Fechar opções"
             style={{
-              ...modernCardStyle(theme, false, 8),
-              height: 32,
+              backgroundColor: rgbToRgba(theme.elevated, 0.9),
+              border: `1px solid ${themeHairline(theme)}`,
               color: theme.muted,
             }}
-            className="px-3 text-[11.5px] font-bold cursor-pointer shrink-0"
+            className="h-[28px] px-2.5 rounded-lg text-[11px] font-bold cursor-pointer shrink-0 hover:brightness-110"
           >
-            SELECT · Fechar
+            ✕
           </button>
         </div>
 
+        {/* Category Tabs for Root Popup with L1/R1 button icons */}
+        {section === 'root' && (
+          <div className="px-3.5 pt-2.5 pb-1 flex items-center gap-1.5 shrink-0">
+            <R36SButtonIcon btn="L1" theme={theme} size={15} />
+            <div className="flex-1 grid grid-cols-4 gap-1.5 min-w-0">
+              {ROOT_CATEGORIES.map((cat) => {
+                const active = cat.id === rootCategory;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setRootCategory(cat.id);
+                      setCursor(0);
+                    }}
+                    style={{
+                      backgroundColor: active
+                        ? rgbToRgba(theme.accent, 0.2)
+                        : rgbToRgba(theme.elevated, 0.72),
+                      border: `1px solid ${
+                        active ? rgbToRgba(theme.accent, 0.8) : themeHairline(theme)
+                      }`,
+                      color: active ? theme.accent : theme.muted,
+                    }}
+                    className="h-[26px] rounded-lg text-[11px] font-bold cursor-pointer transition-colors truncate"
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+            <R36SButtonIcon btn="R1" theme={theme} size={15} />
+          </div>
+        )}
+
+        <div className="flex-1 min-h-0 px-3.5 py-2 flex flex-col">
         {/* Dedicated Auto-Update Info Panel when 'update' is selected */}
         {section === 'update' && (
           <div
-            style={{ ...modernPanelStyle(theme, 12) }}
-            className="mt-2.5 p-3 space-y-2 shrink-0"
+            style={{ ...modernPanelStyle(theme, 11) }}
+            className="mb-2 p-2.5 space-y-1.5 shrink-0"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div style={{ color: theme.accent }} className="text-[12.5px] font-extrabold">
+                <div style={{ color: theme.accent }} className="text-[12px] font-extrabold">
                   {updateStatus?.updateAvailable
                     ? `Nova versão disponível: v${updateStatus.latestVersion}`
-                    : `Versão instalada: v${updateStatus?.currentVersion ?? '3.2.5'} (mesma versão mais recente)`}
+                    : `Versão instalada: v${updateStatus?.currentVersion ?? '3.2.6'} (atualizada)`}
                 </div>
-                <div style={{ color: theme.muted }} className="text-[11.5px] mt-0.5">
+                <div style={{ color: theme.muted }} className="text-[10.5px] mt-0.5">
                   {updateStatus?.updateAvailable
                     ? 'Pronta para baixar da pasta updates/ do GitHub e reiniciar automaticamente.'
-                    : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.2.5'} e próximas versões na pasta updates/.`}
+                    : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.2.6'} e próximas versões.`}
                 </div>
               </div>
               <span
                 style={{ color: updateStatus?.updateAvailable ? theme.accent : theme.muted }}
-                className="text-[11.5px] font-bold tabular-nums shrink-0"
+                className="text-[10.5px] font-bold tabular-nums shrink-0"
               >
                 {updateStatus?.source === 'github'
                   ? 'GitHub Online'
@@ -1319,11 +1929,11 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                   }`,
                   color: '#fde68a',
                 }}
-                className="px-2.5 py-2 rounded-lg text-[11px] leading-snug font-semibold"
+                className="px-2 py-1.5 rounded-lg text-[10.5px] leading-snug font-semibold"
               >
                 {reinstallArmed
-                  ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.2.5'}. Pressione B novamente em "CONFIRMAR" para baixar e reinstalar a mesma versão (favoritos, histórico e listas serão preservados).`
-                  : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.2.5'}). Atualizar novamente irá reinstalar esta mesma versão preservando seus dados.`}
+                  ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.2.6'}. Pressione B novamente para reinstalar preservando dados.`
+                  : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.2.6'}). Atualizar reinstala preservando seus dados.`}
               </div>
             )}
 
@@ -1459,96 +2069,184 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           </div>
         )}
 
-        {/* Pure Vertical Select-First Menu List */}
-        <div key={section} className="mt-2.5 flex-1 min-h-0 overflow-y-auto kp-scroll pr-1 space-y-2 kp-screen-enter">
+        {/* Compact Vertical Select-First Menu List with Category Headers in 'Todas' */}
+        <div key={`${section}-${rootCategory}`} className="flex-1 min-h-0 overflow-y-auto kp-scroll pr-1 space-y-1.5">
           {entries.map((entry, idx) => {
             const focused = idx === cursor;
+            const prevGroup = idx > 0 ? entries[idx - 1].group : undefined;
+            const showGroupHeader =
+              section === 'root' && rootCategory === 'all' && entry.group && entry.group !== prevGroup;
+            const groupLabel =
+              entry.group === 'controls'
+                ? 'COMANDOS & INTERFACE'
+                : entry.group === 'audio'
+                ? 'ÁUDIO & REPRODUÇÃO'
+                : 'REDE & SISTEMA';
             return (
-              <div key={entry.id} className="flex items-stretch gap-1">
-              {entry.onStep && <button type="button" className="px-2" aria-label={tr('Cor anterior', language)} onClick={() => { setCursor(idx); entry.onStep?.(-1); }}>‹</button>}
-              <button
-                type="button"
-                onMouseEnter={() => setCursor(idx)}
-                onClick={entry.onSelect}
-                style={{
-                  ...modernCardStyle(theme, focused, 11, theme.panel),
-                  minHeight: 46,
-                }}
-                className={`min-w-0 flex-1 px-4 py-2.5 flex items-center justify-between gap-3 text-left cursor-pointer kp-tile-anim active:scale-[0.985] ${
-                  focused ? 'translate-x-[2px]' : ''
-                }`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {entry.leadingTag && (
-                    <span
-                      style={{
-                        backgroundColor: rgbToRgba(theme.accent, focused ? 0.25 : 0.14),
-                        color: theme.accent,
-                        border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
-                      }}
-                      className="w-6 h-6 rounded-md text-[13px] font-extrabold flex items-center justify-center shrink-0"
-                    >
-                      {entry.leadingTag}
-                    </span>
-                  )}
-                  {entry.accentDot && (
-                    <span
-                      style={{ backgroundColor: entry.accentDot }}
-                      className="w-3.5 h-3.5 rounded-full shrink-0 border border-white/25"
-                    />
-                  )}
-                  <span
-                    style={{ color: focused || entry.selected ? theme.accent : theme.text }}
-                    className="text-[15px] @min-[520px]:text-[16px] font-bold truncate"
+              <React.Fragment key={entry.id}>
+                {showGroupHeader && (
+                  <div
+                    style={{ color: theme.dim }}
+                    className={`text-[9.5px] font-extrabold tracking-wider px-1 ${idx > 0 ? 'pt-2' : 'pt-0.5'}`}
                   >
-                    {entry.label}
-                  </span>
-                  {entry.badge && (
-                    <span
-                      style={{
-                        backgroundColor: theme.accent,
-                        color: theme.bg,
+                    {groupLabel}
+                  </div>
+                )}
+                <div className="flex items-stretch gap-1">
+                  {entry.onStep && (
+                    <button
+                      type="button"
+                      className="px-1.5 rounded-lg text-[13px] font-bold cursor-pointer"
+                      style={{ color: theme.muted }}
+                      aria-label={tr('Anterior', language)}
+                      onClick={() => {
+                        setCursor(idx);
+                        entry.onStep?.(-1);
                       }}
-                      className="px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0"
                     >
-                      {entry.badge}
-                    </span>
+                      ‹
+                    </button>
                   )}
-                </div>
+                  <button
+                    type="button"
+                    onMouseEnter={() => setCursor(idx)}
+                    onClick={entry.onSelect}
+                    style={{
+                      ...(entry.danger && focused
+                        ? {
+                            backgroundColor: 'rgba(190, 56, 72, 0.25)',
+                            border: '1px solid rgba(244, 102, 118, 0.85)',
+                            borderRadius: 9,
+                          }
+                        : modernCardStyle(theme, focused, 9, theme.elevated)),
+                      minHeight: 35,
+                    }}
+                    className={`min-w-0 flex-1 px-3 py-1.5 flex items-center justify-between gap-2.5 text-left cursor-pointer kp-tile-anim active:scale-[0.99] ${
+                      focused ? 'translate-x-[1px]' : ''
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {entry.leadingTag && (
+                        <span
+                          style={{
+                            backgroundColor: rgbToRgba(theme.accent, focused ? 0.25 : 0.14),
+                            color: theme.accent,
+                            border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
+                          }}
+                          className="w-5 h-5 rounded text-[11px] font-extrabold flex items-center justify-center shrink-0"
+                        >
+                          {entry.leadingTag}
+                        </span>
+                      )}
+                      {entry.accentDot && (
+                        <span
+                          style={{ backgroundColor: entry.accentDot }}
+                          className="w-3 h-3 rounded-full shrink-0 border border-white/25"
+                        />
+                      )}
+                      <span
+                        style={{
+                          color: entry.danger
+                            ? focused
+                              ? '#fda4af'
+                              : '#f87171'
+                            : focused || entry.selected
+                            ? theme.accent
+                            : theme.text,
+                        }}
+                        className="text-[13px] @min-[520px]:text-[13.5px] font-bold truncate"
+                      >
+                        {entry.label}
+                      </span>
+                      {entry.badge && (
+                        <span
+                          style={{
+                            backgroundColor: theme.accent,
+                            color: theme.bg,
+                          }}
+                          className="px-1.5 py-0.5 rounded text-[9px] font-extrabold shrink-0"
+                        >
+                          {entry.badge}
+                        </span>
+                      )}
+                    </div>
 
-                <div className="flex items-center gap-2 shrink-0 max-w-[46%]">
-                  {entry.value && (
-                    <span
-                      style={{ color: entry.selected ? theme.accent : theme.muted }}
-                      className="text-[13px] @min-[520px]:text-[14px] font-medium truncate text-right"
+                    <div className="flex items-center gap-1.5 shrink-0 max-w-[44%]">
+                      {entry.value && (
+                        <span
+                          style={{ color: entry.selected ? theme.accent : theme.muted }}
+                          className="text-[11px] @min-[520px]:text-[11.5px] font-medium truncate text-right"
+                        >
+                          {entry.value}
+                        </span>
+                      )}
+                      {!entry.hideChevron && (
+                        <span
+                          style={{ color: focused ? theme.accent : theme.dim }}
+                          className="text-[13px] font-bold shrink-0"
+                        >
+                          {entry.selected ? '✓' : '›'}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                  {entry.onStep && (
+                    <button
+                      type="button"
+                      className="px-1.5 rounded-lg text-[13px] font-bold cursor-pointer"
+                      style={{ color: theme.muted }}
+                      aria-label={tr('Próximo', language)}
+                      onClick={() => {
+                        setCursor(idx);
+                        entry.onStep?.(1);
+                      }}
                     >
-                      {entry.value}
-                    </span>
-                  )}
-                  {!entry.hideChevron && (
-                    <span style={{ color: focused ? theme.accent : theme.dim }} className="text-[15px] font-bold shrink-0">
-                      {entry.selected ? '✓' : '›'}
-                    </span>
+                      ›
+                    </button>
                   )}
                 </div>
-              </button>
-              {entry.onStep && <button type="button" className="px-2" aria-label={tr('Próxima cor', language)} onClick={() => { setCursor(idx); entry.onStep?.(1); }}>›</button>}
-              </div>
+              </React.Fragment>
             );
           })}
         </div>
-      </div>
+        </div>
 
-      <FooterBar
-        theme={theme}
-        toast={toast}
-        hints={[
-          { key: 'DIR', label: 'Navegar' },
-          { key: 'B', label: 'Confirmar' },
-          { key: 'A', label: 'Voltar' },
-          { key: 'SELECT', label: 'Fechar' },
-        ]}
-      />
+        {/* Inline Popup Command Bar with R36S Button Icons */}
+        <div
+          className="px-3 py-2 flex items-center justify-center shrink-0"
+          style={{
+            borderTop: `1px solid ${themeHairline(theme)}`,
+            color: theme.muted,
+          }}
+        >
+          {toast ? (
+            <span style={{ color: theme.accent }} className="text-[10.5px] font-semibold truncate">
+              {toast}
+            </span>
+          ) : (
+            <CommandHintStrip
+              theme={theme}
+              swapAb={swapAb}
+              hints={
+                section === 'root'
+                  ? [
+                      { key: 'DIR', label: 'Navegar' },
+                      { key: 'L1/R1', label: 'Categoria' },
+                      { key: 'B', label: 'OK' },
+                      { key: 'A', label: 'Voltar' },
+                      { key: 'SELECT', label: 'Fechar' },
+                    ]
+                  : [
+                      { key: 'DIR', label: 'Navegar' },
+                      { key: 'B', label: 'OK' },
+                      { key: 'A', label: 'Voltar' },
+                      { key: 'SELECT', label: 'Fechar' },
+                    ]
+              }
+            />
+          )}
+        </div>
+      </div>
     </div>
   );
 });

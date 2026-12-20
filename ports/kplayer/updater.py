@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-CURRENT_FALLBACK = "3.2.5"
+CURRENT_FALLBACK = "3.2.6"
 UA = f"KPlayer-Updater/{CURRENT_FALLBACK}"
 ALLOWED_HOSTS = {
     "raw.githubusercontent.com",
@@ -58,6 +58,8 @@ PRESERVE_PREFIXES = (
     "kplayer/log.txt",
     "kplayer/.system-inject-state.json",
     "kplayer/system-audio.json",
+    "kplayer/bg-state.ini",
+    "kplayer/bg_audio.cfg",
     "kplayer/tuya_user.txt",
     "kplayer/tuya_session.json",
     "kplayer/tuya_cache.tsv",

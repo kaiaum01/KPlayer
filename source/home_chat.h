@@ -142,7 +142,8 @@ static void draw_chat(void) {
   rect(0,0,640,480,bg);
   label("K IA",16,12,21,accent,75);
   label(chat_trial ? "Pesquisa online · Teste" : "Nemotron · Pesquisa online",90,17,14,muted,300);
-  label("SELECT  Fechar",491,17,13,textc,145);
+  media_ui_button_pill("SELECT",510,13,44);
+  label("Fechar",559,17,13,textc,70);
   rounded(14,46,612,177,12,panel);
   if (chat_pairing) {
     label("Parear este R36S",30,65,20,textc,550);
@@ -150,8 +151,10 @@ static void draw_chat(void) {
   } else if (chat_turns) {
     label(chat_prompt[chat_turns-1],28,56,15,accent,475);
     char page[32];
-    snprintf(page,sizeof(page),"L/R  %d/%d",chat_page+1,chat_pages());
-    label(page,510,56,13,muted,105);
+    media_ui_button_pill("L1",492,53,24);
+    media_ui_button_pill("R1",519,53,24);
+    snprintf(page,sizeof(page),"%d/%d",chat_page+1,chat_pages());
+    label(page,548,56,13,muted,68);
     char copy[10000], *save=NULL;
     memcpy(copy,chat_reply[chat_turns-1],sizeof(copy));
     int i=0;
@@ -167,8 +170,19 @@ static void draw_chat(void) {
   if (chat_pairing) memset(mask,'*',len<20?len:20);
   label(len ? (chat_pairing ? mask : chat_draft+(len>50?len-50:0)) :
         (chat_pairing ? "Código de acesso" : "Escreva sua pergunta..."),26,245,15,len?textc:muted,468);
-  label(chat_pairing ? "Y  Parear" : "Y  Enviar",517,245,15,accent,103);
-  centered(chat_status ? chat_status : chat_trial && !chat_turns && !len ? (chat_pairing ? "START  Voltar ao teste" : "X  Símbolos      START  Parear Nemotron") : "X  Símbolos      START  Limpar",10,283,620,13,muted);
+  media_ui_button_circle("Y",529,254);
+  label(chat_pairing ? "Parear" : "Enviar",544,245,15,accent,76);
+  if (chat_status) {
+    centered(chat_status,10,283,620,13,muted);
+  } else if (chat_trial && !chat_turns && !len && chat_pairing) {
+    media_ui_button_pill("START",232,281,44);
+    label("Voltar ao teste",282,283,13,muted,150);
+  } else {
+    media_ui_button_circle("X",178,290);
+    label("Símbolos",192,283,13,muted,90);
+    media_ui_button_pill("START",302,281,44);
+    label(chat_trial && !chat_turns && !len ? "Parear Nemotron" : "Limpar",352,283,13,muted,150);
+  }
   for (int row=0;row<4;row++) for (int col=0;col<10;col++) {
     int x=16+61*col, y=306+36*row;
     bool focus=row==chat_row && col==chat_col;

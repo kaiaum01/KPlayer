@@ -25,7 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { HeaderBar } from './HeaderBar';
-import { FooterBar, rgbToRgba, themeHairline } from './R36SIcons';
+import { FooterBar, R36SButtonIcon, rgbToRgba, themeHairline } from './R36SIcons';
 import type { R36SButton } from './R36SControls';
 import { tr } from '../i18n';
 import type { KpTheme } from '../themes';
@@ -2209,8 +2209,9 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
             >
               <div className="min-w-0">
                 <h2 className="text-sm font-bold tracking-tight">{tr('Opções do YouTube', language)}</h2>
-                <p className="text-[11px] tabular-nums mt-0.5" style={{ color: theme.muted }}>
-                  SELECT {tr('para abrir ou fechar', language)} · {favorites.length} {tr('fav', language)} · {subs.length} {tr('canais', language)}
+                <p className="text-[11px] tabular-nums mt-0.5 flex items-center gap-1" style={{ color: theme.muted }}>
+                  <R36SButtonIcon btn="SELECT" theme={theme} size={14} />
+                  <span>{tr('para abrir ou fechar', language)} · {favorites.length} {tr('fav', language)} · {subs.length} {tr('canais', language)}</span>
                 </p>
               </div>
               <button
