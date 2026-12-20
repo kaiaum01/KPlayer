@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.2.7",
-  "nextVersion": "3.2.8",
+  "version": "3.3.0",
+  "nextVersion": "3.3.1",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.2.7",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.7",
-  "releasedAt": "2026-12-20T05:58:18Z",
+  "releaseTag": "v3.3.0",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.3.0",
+  "releasedAt": "2026-12-20T12:03:19Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,24 +27,24 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "Minimizar agora permite salvar a fila sem abrir um jogo.",
-    "O launcher reutiliza o serviço instalado e aguarda a confirmação de reprodução ou de pausa.",
-    "A transferência preserva posição, volume, reprodução aleatória e repetição.",
-    "A barra superior indica a saída detectada. O diagnóstico mostra também a presença do canal de controle.",
-    "O miniplayer tenta recuperar a reprodução ao desconectar o Bluetooth e reduz as consultas ao fone P2.",
-    "O atualizador grava uma cópia de recuperação. Se uma instalação iniciada pela 3.2.7 for interrompida, abra o K Player novamente para restaurar os arquivos."
+    "O miniplayer mantém a música atual mesmo quando a fila ultrapassa seu limite de faixas.",
+    "A transferência para segundo plano usa o volume de reprodução e preserva a pausa.",
+    "A abertura ficou mais curta e a biblioteca evita cópias desnecessárias durante a busca.",
+    "O diagnóstico diferencia serviço ativo, reprodução, pausa e falha de áudio.",
+    "O atualizador verifica espaço e backup e evita regravar arquivos idênticos nas próximas instalações.",
+    "A fila, a retomada, as opções e a integração com o sistema agora ficam em módulos separados."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.2.7-R36S.zip",
-    "path": "updates/v3.2.7/KPlayer-v3.2.7-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.7/KPlayer-v3.2.7-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.7/KPlayer-v3.2.7-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.7/KPlayer-v3.2.7-R36S.zip.sha256",
-    "sha256": "629bcdf53a2f9ddc324c52d5ea25c21a0d4854a345bf697ca7eb651a79273b95",
-    "sizeBytes": 70295506
+    "filename": "KPlayer-v3.3.0-R36S.zip",
+    "path": "updates/v3.3.0/KPlayer-v3.3.0-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.3.0/KPlayer-v3.3.0-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.3.0/KPlayer-v3.3.0-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.3.0/KPlayer-v3.3.0-R36S.zip.sha256",
+    "sha256": "164a4c0f3242c4c1c38cd6ca5f786f837048ceb2601f26e69111a73fdd250e3c",
+    "sizeBytes": 70298595
   },
   "web": {
-    "version": "3.2.7",
+    "version": "3.3.0",
     "reloadRequired": true
   }
 }
