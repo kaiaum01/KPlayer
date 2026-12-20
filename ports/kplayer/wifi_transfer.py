@@ -343,7 +343,9 @@ class TransferState:
         self.pin = pin
         self.ip = detect_lan_ip()
         self.url = f"http://{self.ip}:{self.port}"
+        self.remote_url = f"{self.url}/remote?p={self.pin}"
         self.qr = encode_qr_matrix(f"{self.url}/?p={self.pin}")
+        self.qr_remote = encode_qr_matrix(self.remote_url)
         self.dirs = resolve_category_dirs(self.gamedir)
         self.roots = storage_roots(self.gamedir)
         self.lock = threading.Lock()
@@ -376,11 +378,13 @@ class TransferState:
             "ip": self.ip,
             "port": self.port,
             "url": self.url,
+            "remote_url": self.remote_url,
             "pin": self.pin,
             "count": len(self.uploaded),
             "last_file": self.uploaded[0]["name"] if self.uploaded else "",
             "uploaded": self.uploaded[:8],
             "qr": self.qr,
+            "qr_remote": self.qr_remote,
         }
         tmp = self.status_path.with_suffix(".tmp")
         try:
@@ -511,6 +515,30 @@ def _make_handler(state: TransferState):
                     {"ok": True, "app": "KPlayer", "ip": state.ip, "port": state.port},
                 )
                 return
+            if parsed.path == "/api/peer/scan":
+                peers: list[dict[str, Any]] = []
+                arp = Path("/proc/net/arp")
+                if arp.is_file():
+                    try:
+                        import urllib.request
+                        for line in arp.read_text(encoding="utf-8", errors="ignore").splitlines()[1:40]:
+                            parts = line.split()
+                            if len(parts) < 4 or parts[2] == "0x0":
+                                continue
+                            cand_ip = parts[0]
+                            if cand_ip == state.ip or cand_ip.startswith("127."):
+                                continue
+                            try:
+                                with urllib.request.urlopen(f"http://{cand_ip}:{state.port}/api/peer/info", timeout=0.35) as resp:
+                                    info = json.loads(resp.read(512).decode("utf-8", "ignore"))
+                                    if isinstance(info, dict) and info.get("app") == "KPlayer":
+                                        peers.append({"ip": cand_ip, "port": int(info.get("port") or state.port)})
+                            except Exception:
+                                pass
+                    except OSError:
+                        pass
+                self._send_json(HTTPStatus.OK, {"ok": True, "peers": peers})
+                return
             if parsed.path == "/remote":
                 remote_html = (
                     "<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'>"
@@ -540,7 +568,9 @@ def _make_handler(state: TransferState):
                     "</div><div id='msg'></div></div>"
                     "<script>"
                     "const pin=document.getElementById('pin'),msg=document.getElementById('msg');"
-                    "pin.value=localStorage.getItem('kp_rem_pin')||'';"
+                    "const qp=new URLSearchParams(location.search).get('p');"
+                    "pin.value=qp||localStorage.getItem('kp_rem_pin')||'';"
+                    "if(qp)localStorage.setItem('kp_rem_pin',qp);"
                     "async function send(cmd){const p=pin.value.trim();if(!p){msg.textContent='Informe o PIN.';return;}"
                     "localStorage.setItem('kp_rem_pin',p);"
                     "try{const r=await fetch('/api/remote/cmd',{method:'POST',headers:{'Content-Type':'application/json','X-KPlayer-Pin':p},body:JSON.stringify({cmd})});"

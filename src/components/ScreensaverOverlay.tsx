@@ -15,16 +15,16 @@ export function formatScreensaverTimeout(sec: number): string {
 
 export const SCREENSAVER_VIZ_LABELS = [
   'Auto (Alternar)',
-  'Barras e Ondas',
-  'Alquimia',
-  'Bateria / Pulso',
-  'Plenitude',
-  'Ambience / Cosmos',
-  'Túnel Neon',
-  'Chuva Matrix',
-  'Chama / Fogo',
-  'Prisma 3D',
-  'Galáxia Espiral',
+  'MilkDrop Plasma',
+  'Alquimia Fractal',
+  'Túnel Hiperespaço',
+  'Nebulosa Líquida',
+  'Espirógrafo Áureo',
+  'Vórtice Caleidoscópio',
+  'Supernova 3D',
+  'Ondas de Seda',
+  'Rede Sináptica',
+  'Corona Solar',
 ] as const;
 
 // Cache Web Audio analyser per HTMLAudioElement so reopening never fails
@@ -139,18 +139,36 @@ export const ScreensaverOverlay: React.FC<ScreensaverOverlayProps> = ({
 
   const effectiveViz = vizStyle === 0 ? autoCycleIdx : vizStyle;
 
-  // 60fps Windows Media Player-inspired audio-reactive canvas renderer
+  // 60fps Winamp MilkDrop / Windows Media Player Alchemy-inspired renderer with feedback warp trails
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
 
+    const fbCanvas = document.createElement('canvas');
+    const fbCtx = fbCanvas.getContext('2d');
+
     const analyserBundle = getOrAttachAnalyser(audioElement);
+    const waveBytes = analyserBundle
+      ? new Uint8Array(new ArrayBuffer(analyserBundle.analyser.fftSize))
+      : null;
     const bands = new Float32Array(32);
     const peaks = new Float32Array(32);
+    const wave = new Float32Array(96);
     let raf = 0;
     const startTs = performance.now();
+    let lastBeatPulse = 0;
+    let prevBass = 0;
+
+    // Persistent particles for Nebulosa / Rede Sináptica / Túnel
+    const nodes = Array.from({ length: 34 }, (_, i) => ({
+      x: Math.sin(i * 12.9898) * 0.5 + 0.5,
+      y: Math.cos(i * 78.233) * 0.5 + 0.5,
+      vx: Math.sin(i * 4.7) * 0.032,
+      vy: Math.cos(i * 6.3) * 0.032,
+      phase: i * 0.71,
+    }));
 
     const seedTitle = activeRadio?.name || activeTrack?.title || 'kplayer';
     let seed = 37;
@@ -159,20 +177,63 @@ export const ScreensaverOverlay: React.FC<ScreensaverOverlayProps> = ({
     }
     const bpmHz = 1.75 + (seed % 55) * 0.014;
 
+    const feedbackWarp = (
+      w: number,
+      h: number,
+      scale: number,
+      rot: number,
+      fadeAlpha: number,
+      shiftX = 0,
+      shiftY = 0
+    ) => {
+      if (!fbCtx) {
+        ctx.fillStyle = `rgba(3, 4, 12, ${fadeAlpha})`;
+        ctx.fillRect(0, 0, w, h);
+        return;
+      }
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#03040a';
+      ctx.fillRect(0, 0, w, h);
+      ctx.translate(w / 2 + shiftX, h / 2 + shiftY);
+      ctx.rotate(rot);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = 1 - fadeAlpha;
+      ctx.drawImage(fbCanvas, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    };
+
+    const snapshotFeedback = (w: number, h: number) => {
+      if (!fbCtx) return;
+      fbCtx.save();
+      fbCtx.globalCompositeOperation = 'source-over';
+      fbCtx.clearRect(0, 0, w, h);
+      fbCtx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, w, h);
+      fbCtx.restore();
+    };
+
     const draw = (ts: number) => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const w = Math.max(320, Math.round(rect.width));
       const h = Math.max(240, Math.round(rect.height));
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
+      const cw = Math.round(w * dpr);
+      const ch = Math.round(h * dpr);
+      if (canvas.width !== cw || canvas.height !== ch) {
+        canvas.width = cw;
+        canvas.height = ch;
+        fbCanvas.width = w;
+        fbCanvas.height = h;
+        if (fbCtx) {
+          fbCtx.fillStyle = '#03040a';
+          fbCtx.fillRect(0, 0, w, h);
+        }
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const t = (ts - startTs) / 1000;
 
-      // Read real Web Audio FFT if signal is present; otherwise synthesize musical spectrum
+      // Read real Web Audio FFT + waveform if signal is present; otherwise synthesize rich spectrum
       let realSignal = false;
       if (analyserBundle && isPlaying) {
         analyserBundle.analyser.getByteFrequencyData(analyserBundle.data);
@@ -181,30 +242,47 @@ export const ScreensaverOverlay: React.FC<ScreensaverOverlayProps> = ({
         if (sum > 24) {
           realSignal = true;
           for (let i = 0; i < 32; i++) {
-            const v = Math.min(1, analyserBundle.data[i] / 230);
-            bands[i] = bands[i] * 0.55 + v * 0.45;
-            peaks[i] = bands[i] > peaks[i] ? bands[i] : Math.max(bands[i], peaks[i] - 0.014);
+            const v = Math.min(1, analyserBundle.data[i] / 225);
+            bands[i] = bands[i] * 0.52 + v * 0.48;
+            peaks[i] = bands[i] > peaks[i] ? bands[i] : Math.max(bands[i], peaks[i] - 0.015);
+          }
+          if (waveBytes) {
+            analyserBundle.analyser.getByteTimeDomainData(waveBytes);
+            for (let i = 0; i < wave.length; i++) {
+              const idx = Math.floor((i / wave.length) * waveBytes.length);
+              wave[i] = wave[i] * 0.4 + ((waveBytes[idx] - 128) / 128) * 0.6;
+            }
           }
         }
       }
 
       if (!realSignal) {
-        const energyScale = isPlaying ? 1.0 : 0.14;
+        const energyScale = isPlaying ? 1.0 : 0.22;
         const beatPhase = (t * bpmHz) % 1;
-        const kick = Math.pow(Math.max(0, 1 - beatPhase * 2.8), 2.2);
-        const snare = Math.pow(Math.max(0, 1 - Math.abs(beatPhase - 0.5) * 5.0), 2.0);
+        const kick = Math.pow(Math.max(0, 1 - beatPhase * 2.9), 2.1);
+        const snare = Math.pow(Math.max(0, 1 - Math.abs(beatPhase - 0.5) * 5.2), 2.0);
         for (let i = 0; i < 32; i++) {
           const norm = i / 31;
-          const w1 = 0.5 + 0.5 * Math.sin(t * (2.6 + norm * 4.4) + i * 0.55);
-          const w2 = 0.5 + 0.5 * Math.cos(t * (4.1 - norm * 1.9) + i * 1.15 + (seed % 17));
-          const w3 = 0.5 + 0.5 * Math.sin(t * 7.3 + i * 0.37);
-          let target = 0.16 + 0.36 * w1 * w2 + 0.18 * w3;
-          if (i < 8) target += kick * (0.58 - norm * 0.8);
-          else if (i < 20) target += snare * 0.34 + kick * 0.16;
-          else target += 0.28 * w3 * w1;
-          target = Math.max(0.03, Math.min(1, target * energyScale));
-          bands[i] = bands[i] * 0.62 + target * 0.38;
-          peaks[i] = bands[i] > peaks[i] ? bands[i] : Math.max(bands[i], peaks[i] - 0.014);
+          const w1 = 0.5 + 0.5 * Math.sin(t * (2.5 + norm * 4.2) + i * 0.55);
+          const w2 = 0.5 + 0.5 * Math.cos(t * (3.9 - norm * 1.8) + i * 1.15 + (seed % 17));
+          const w3 = 0.5 + 0.5 * Math.sin(t * 7.1 + i * 0.37);
+          let target = 0.16 + 0.38 * w1 * w2 + 0.18 * w3;
+          if (i < 8) target += kick * (0.62 - norm * 0.75);
+          else if (i < 20) target += snare * 0.36 + kick * 0.18;
+          else target += 0.30 * w3 * w1;
+          target = Math.max(0.04, Math.min(1, target * energyScale));
+          bands[i] = bands[i] * 0.60 + target * 0.40;
+          peaks[i] = bands[i] > peaks[i] ? bands[i] : Math.max(bands[i], peaks[i] - 0.015);
+        }
+        for (let i = 0; i < wave.length; i++) {
+          const u = i / (wave.length - 1);
+          const env = Math.sin(u * Math.PI);
+          wave[i] =
+            env *
+            energyScale *
+            (0.45 * Math.sin(u * 18 + t * 6.5) +
+              0.30 * Math.cos(u * 31 - t * 9.2) * (0.5 + kick) +
+              0.22 * Math.sin(u * 47 + t * 13.0));
         }
       }
 
@@ -218,497 +296,518 @@ export const ScreensaverOverlay: React.FC<ScreensaverOverlayProps> = ({
       mid /= 12;
       high /= 12;
 
+      if (bass - prevBass > 0.075 && bass > 0.45) {
+        lastBeatPulse = 1.0;
+      } else {
+        lastBeatPulse *= 0.89;
+      }
+      prevBass = bass;
+
       const cx = w / 2;
       const cy = h / 2;
+      const minDim = Math.min(w, h);
+      const hueBase = (t * 24 + (seed % 360)) % 360;
 
       if (effectiveViz === 1) {
-        // 1. WMP Barras e Ondas (Ocean Mist Spectrum + Mirrored Floor + Dual Oscilloscope)
-        const grad = ctx.createLinearGradient(0, 0, 0, h);
-        grad.addColorStop(0, `rgb(${Math.round(6 + bass * 10)}, ${Math.round(16 + mid * 24)}, ${Math.round(36 + mid * 28)})`);
-        grad.addColorStop(0.65, '#070b16');
-        grad.addColorStop(1, '#04060c');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
+        // 1. MilkDrop Plasma: Warp feedback + Lissajous chromatic ribbon + shockwave bloom
+        feedbackWarp(
+          w,
+          h,
+          1.018 + bass * 0.022 + lastBeatPulse * 0.015,
+          Math.sin(t * 0.42) * 0.014,
+          0.095,
+          Math.cos(t * 0.7) * 1.4,
+          Math.sin(t * 0.55) * 1.1
+        );
 
-        // Ambient glow behind oscilloscope
-        const orb = ctx.createRadialGradient(cx, cy * 0.96, 8, cx, cy * 0.96, 130 + bass * 85);
-        orb.addColorStop(0, `hsla(${190 + Math.sin(t * 0.4) * 35}, 90%, 60%, 0.32)`);
-        orb.addColorStop(1, 'transparent');
-        ctx.fillStyle = orb;
-        ctx.fillRect(0, 0, w, h);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
 
-        // Dual WMP Oscilloscope waves
-        for (let waveIdx = 0; waveIdx < 2; waveIdx++) {
+        // Chromatic core plasma halo
+        const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 70 + bass * 110);
+        cg.addColorStop(0, `hsla(${(hueBase + 160) % 360}, 100%, 72%, ${0.22 + lastBeatPulse * 0.25})`);
+        cg.addColorStop(0.5, `hsla(${hueBase}, 95%, 56%, 0.14)`);
+        cg.addColorStop(1, 'transparent');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 70 + bass * 110, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3 interlaced phase-shifted MilkDrop waveform rings
+        for (let ring = 0; ring < 3; ring++) {
+          ctx.beginPath();
+          const steps = 108;
+          const rBase = minDim * (0.14 + ring * 0.085) + bass * 38;
+          const phase = t * (1.2 + ring * 0.45) * (ring % 2 === 0 ? 1 : -1);
+          for (let i = 0; i <= steps; i++) {
+            const u = i / steps;
+            const ang = u * Math.PI * 2 + phase;
+            const bi = Math.floor(u * 31);
+            const wi = wave[Math.floor(u * (wave.length - 1))];
+            const harm =
+              Math.sin(ang * (3 + ring * 2) + t * 3.1) * (12 + mid * 28) +
+              wi * (28 + bass * 42) +
+              bands[bi] * 26;
+            const rad = rBase + harm;
+            const px = cx + Math.cos(ang) * rad * 1.15;
+            const py = cy + Math.sin(ang) * rad * 0.88;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = `hsla(${(hueBase + ring * 95) % 360}, 100%, 64%, 0.85)`;
+          ctx.lineWidth = ring === 0 ? 2.8 : 2.0;
+          ctx.stroke();
+        }
+
+        // Lissajous electric ribbon in the center
+        ctx.beginPath();
+        const aFreq = 3 + Math.sin(t * 0.25) * 0.5;
+        const bFreq = 4 + Math.cos(t * 0.2) * 0.5;
+        for (let i = 0; i <= 120; i++) {
+          const u = (i / 120) * Math.PI * 2;
+          const rx = minDim * 0.26 * (0.8 + bass * 0.45);
+          const ry = minDim * 0.22 * (0.8 + mid * 0.45);
+          const px = cx + Math.sin(u * aFreq + t * 1.8) * rx;
+          const py = cy + Math.sin(u * bFreq - t * 1.3) * ry;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = `hsla(${(hueBase + 180) % 360}, 100%, 74%, 0.65)`;
+        ctx.lineWidth = 1.9;
+        ctx.stroke();
+        ctx.restore();
+      } else if (effectiveViz === 2) {
+        // 2. Alquimia Fractal: 12-fold mirrored kaleidoscope ribbons + golden counter-rotating mandala
+        feedbackWarp(w, h, 1.012 + bass * 0.014, 0.008 * Math.sin(t * 0.5), 0.14);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const folds = 12;
+        ctx.translate(cx, cy);
+        for (let f = 0; f < folds; f++) {
+          ctx.save();
+          ctx.rotate((f / folds) * Math.PI * 2 + t * 0.22);
+          if (f % 2 === 1) ctx.scale(1, -1);
+
+          const hue = (hueBase + f * 30) % 360;
+          ctx.beginPath();
+          const r1 = minDim * (0.09 + bass * 0.12);
+          const r2 = minDim * (0.28 + mid * 0.19);
+          const r3 = minDim * (0.44 + high * 0.14);
+          ctx.moveTo(r1 * 0.5, 0);
+          ctx.bezierCurveTo(
+            r1,
+            Math.sin(t * 2.4 + f * 0.3) * (35 + mid * 55),
+            r2,
+            Math.cos(t * 1.9 - f * 0.2) * (50 + bass * 65),
+            r3,
+            Math.sin(t * 3.1) * 28
+          );
+          ctx.strokeStyle = `hsla(${hue}, 100%, 62%, 0.72)`;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+
+          // Luminous jewel nodes along the petal
+          const bx = r2 * 0.85 + Math.sin(t * 2.8) * 18;
+          const by = Math.cos(t * 2.1 + f * 0.4) * (22 + bass * 26);
+          ctx.fillStyle = `hsla(${(hue + 55) % 360}, 100%, 78%, 0.82)`;
+          ctx.beginPath();
+          ctx.arc(bx, by, 2.2 + bands[f % 32] * 5.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Inner breathing lotus ring
+        ctx.beginPath();
+        for (let i = 0; i <= 72; i++) {
+          const a = (i / 72) * Math.PI * 2 - t * 0.85;
+          const r = minDim * 0.16 + Math.sin(a * 6 + t * 3.2) * (18 + mid * 30) + bass * 22;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = `hsla(${(hueBase + 150) % 360}, 100%, 72%, 0.85)`;
+        ctx.lineWidth = 2.3;
+        ctx.stroke();
+        ctx.restore();
+      } else if (effectiveViz === 3) {
+        // 3. Túnel Hiperespaço: Twisting curved wormhole + volumetric neon ribs + warp star streaks
+        feedbackWarp(w, h, 1.032 + bass * 0.025, 0.012 * Math.cos(t * 0.45), 0.18);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const layers = 20;
+        const sides = 12;
+        const speed = 0.55 + bass * 0.48;
+        for (let k = 0; k < layers; k++) {
+          const z = ((k / layers + t * speed) % 1 + 1) % 1;
+          const p = z * z;
+          const rad = p * (Math.hypot(w, h) * 0.56 + bass * 60);
+          if (rad < 5) continue;
+          const vx = cx + Math.sin(t * 1.1 + z * 3.6) * (1 - p) * w * 0.20;
+          const vy = cy + Math.cos(t * 0.85 + z * 2.9) * (1 - p) * h * 0.18;
+          const twist = t * 0.75 + z * 2.4 * Math.sin(t * 0.35);
+
+          ctx.beginPath();
+          for (let s = 0; s <= sides; s++) {
+            const ang = twist + (s / sides) * Math.PI * 2;
+            const bi = (s * 2 + k) % 32;
+            const ribMod = 1 + bands[bi] * 0.22 + (s % 2 === 0 ? 0.08 : -0.06);
+            const px = vx + Math.cos(ang) * rad * ribMod * 1.12;
+            const py = vy + Math.sin(ang) * rad * ribMod * 0.86;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = `hsla(${(hueBase + z * 220 + k * 8) % 360}, 100%, 62%, ${Math.min(1, p * 1.3)})`;
+          ctx.lineWidth = 1.0 + p * 3.2;
+          ctx.stroke();
+        }
+
+        // High-speed starlight streaks
+        for (let s = 0; s < 36; s++) {
+          const ang = s * 2.39996 + t * 0.3;
+          const z = ((t * (0.9 + (s % 5) * 0.18 + high * 0.6) + s * 0.19) % 1 + 1) % 1;
+          const r0 = z * z * Math.hypot(w, h) * 0.52;
+          const r1 = r0 + 14 + z * 42 + bass * 24;
+          ctx.strokeStyle = `hsla(${(hueBase + 160 + s * 9) % 360}, 100%, 82%, ${z * 0.8})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+          ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (effectiveViz === 4) {
+        // 4. Nebulosa Líquida: Flowing aurora curtains + orbiting plasma gravity wells + stardust streams
+        feedbackWarp(w, h, 1.008, Math.sin(t * 0.3) * 0.005, 0.09);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 6; i++) {
+          const a = t * (0.45 + i * 0.11) + i * 1.047;
+          const ox = cx + Math.cos(a * 1.2) * w * (0.16 + 0.12 * Math.sin(t * 0.5 + i));
+          const oy = cy + Math.sin(a * 0.9) * h * (0.16 + 0.11 * Math.cos(t * 0.4 + i));
+          const r = 60 + bands[(i * 5) % 32] * 95 + bass * 58;
+          const g = ctx.createRadialGradient(ox, oy, 2, ox, oy, r);
+          const hCol = (hueBase + i * 54) % 360;
+          g.addColorStop(0, `hsla(${hCol}, 100%, 68%, 0.28)`);
+          g.addColorStop(0.45, `hsla(${(hCol + 42) % 360}, 95%, 52%, 0.12)`);
+          g.addColorStop(1, 'transparent');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(ox, oy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Liquid silk aurora streams
+        for (let s = 0; s < 5; s++) {
           ctx.beginPath();
           for (let x = 0; x <= w; x += 6) {
             const nx = x / w;
             const bi = Math.min(31, Math.floor(nx * 31));
-            const env = Math.sin(nx * Math.PI);
-            const amp = (24 + bands[bi] * h * 0.19) * env;
             const y =
-              h * 0.47 +
-              (waveIdx === 0
-                ? Math.sin(nx * 14 - t * 5.2) * amp
-                : Math.cos(nx * 10 + t * 4.1) * amp * 0.72);
+              cy +
+              Math.sin(nx * (4.5 + s * 1.1) + t * (1.4 + s * 0.35)) * (h * 0.16 + mid * 48) +
+              Math.cos(nx * 9.5 - t * 2.1 + s * 1.4) * (18 + bands[bi] * 60) +
+              (s - 2) * 26;
             if (x === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
           }
-          ctx.strokeStyle =
-            waveIdx === 0
-              ? `hsla(${(185 + t * 22) % 360}, 95%, 65%, 0.85)`
-              : `hsla(${(285 - t * 18 + 360) % 360}, 90%, 68%, 0.58)`;
-          ctx.lineWidth = waveIdx === 0 ? 2.6 : 1.8;
-          ctx.stroke();
-        }
-
-        // 32 Glossy Spectrum Bars + Mirrored Reflection
-        const baseY = h * 0.78;
-        const padX = w * 0.05;
-        const availW = w - padX * 2;
-        const step = availW / 32;
-        const barW = Math.max(5, step * 0.72);
-        const maxBarH = h * 0.36;
-
-        for (let i = 0; i < 32; i++) {
-          const bx = padX + i * step + (step - barW) / 2;
-          const bh = 6 + bands[i] * maxBarH;
-          const hue = (155 + i * 5.4 + Math.sin(t * 0.5) * 24) % 360;
-
-          const bGrad = ctx.createLinearGradient(bx, baseY - bh, bx, baseY);
-          bGrad.addColorStop(0, `hsla(${hue}, 95%, 68%, 0.96)`);
-          bGrad.addColorStop(1, `hsla(${(hue + 28) % 360}, 85%, 44%, 0.85)`);
-          ctx.fillStyle = bGrad;
-          ctx.beginPath();
-          ctx.roundRect(bx, baseY - bh, barW, bh, [3, 3, 0, 0]);
-          ctx.fill();
-
-          // Glossy highlight strip
-          ctx.fillStyle = 'rgba(255,255,255,0.22)';
-          ctx.fillRect(bx + 1.5, baseY - bh + 2, Math.max(1.5, barW * 0.24), Math.max(2, bh - 4));
-
-          // Falling peak cap
-          const py = baseY - (6 + peaks[i] * maxBarH) - 5;
-          ctx.fillStyle = 'rgba(255,255,255,0.92)';
-          ctx.fillRect(bx, py, barW, 2.5);
-
-          // Mirrored floor reflection
-          const rh = Math.min(h * 0.13, bh * 0.34);
-          const rGrad = ctx.createLinearGradient(bx, baseY + 2, bx, baseY + 2 + rh);
-          rGrad.addColorStop(0, `hsla(${hue}, 88%, 55%, 0.30)`);
-          rGrad.addColorStop(1, 'transparent');
-          ctx.fillStyle = rGrad;
-          ctx.fillRect(bx, baseY + 2, barW, rh);
-        }
-        ctx.fillStyle = 'rgba(255,255,255,0.16)';
-        ctx.fillRect(padX, baseY + 1, availW, 1);
-      } else if (effectiveViz === 2) {
-        // 2. WMP Alquimia (Kaleidoscopic Swirling Energy Ribbons & Rotating Orbs)
-        ctx.fillStyle = '#05040e';
-        ctx.fillRect(0, 0, w, h);
-
-        const baseHue = (t * 28) % 360;
-        const core = ctx.createRadialGradient(cx, cy, 4, cx, cy, 80 + bass * 110);
-        core.addColorStop(0, `hsla(${(baseHue + 140) % 360}, 95%, 70%, 0.45)`);
-        core.addColorStop(0.5, `hsla(${baseHue}, 90%, 55%, 0.22)`);
-        core.addColorStop(1, 'transparent');
-        ctx.fillStyle = core;
-        ctx.fillRect(0, 0, w, h);
-
-        for (let arm = 0; arm < 6; arm++) {
-          const armAng = arm * ((Math.PI * 2) / 6) + t * 0.65;
-          const armHue = (baseHue + arm * 52) % 360;
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          for (let s = 1; s <= 22; s++) {
-            const fs = s / 22;
-            const bi = (s * 3 + arm * 5) % 32;
-            const r =
-              fs * (Math.min(w, h) * 0.42 + bass * 58) +
-              Math.sin(t * 3.2 + fs * 7.0) * (12 + bands[bi] * 24);
-            const twist = armAng + fs * (2.6 + Math.sin(t * 0.9) * 1.1);
-            const nx = cx + Math.cos(twist) * r * 1.2;
-            const ny = cy + Math.sin(twist) * r * 0.88;
-            ctx.lineTo(nx, ny);
-            if (s % 5 === 0) {
-              ctx.save();
-              ctx.fillStyle = `hsla(${(armHue + 40) % 360}, 95%, 72%, 0.82)`;
-              ctx.beginPath();
-              ctx.arc(nx, ny, 2.5 + bands[bi] * 7.5, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
-            }
-          }
-          ctx.strokeStyle = `hsla(${armHue}, 92%, 64%, 0.78)`;
+          ctx.strokeStyle = `hsla(${(hueBase + 110 + s * 38) % 360}, 100%, 66%, 0.48)`;
           ctx.lineWidth = 2.4;
           ctx.stroke();
         }
-
-        // Outer harmonic polygon
-        ctx.beginPath();
-        for (let i = 0; i <= 32; i++) {
-          const bi = i % 32;
-          const ang = i * ((Math.PI * 2) / 32) - t * 0.45;
-          const rad = Math.min(w, h) * 0.24 + bands[bi] * 85 + high * 22;
-          const x = cx + Math.cos(ang) * rad * 1.22;
-          const y = cy + Math.sin(ang) * rad * 0.86;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = `hsla(${(baseHue + 180) % 360}, 95%, 68%, 0.65)`;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      } else if (effectiveViz === 3) {
-        // 3. WMP Bateria / Pulso (Radiating Star Spokes + Beat Shockwaves + Sparks)
-        ctx.fillStyle = '#04080d';
-        ctx.fillRect(0, 0, w, h);
-
-        const hue0 = (t * 22 + 120) % 360;
-        for (let ring = 0; ring < 4; ring++) {
-          const phase = (t * 0.75 + ring * 0.25) % 1;
-          const rad = 26 + phase * (Math.min(w, h) * 0.48 + bass * 42);
-          ctx.beginPath();
-          ctx.ellipse(cx, cy, rad * 1.15, rad * 0.85, 0, 0, Math.PI * 2);
-          ctx.strokeStyle = `hsla(${(hue0 + ring * 45) % 360}, 92%, 65%, ${(1 - phase) * 0.65})`;
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        }
-
-        for (let i = 0; i < 32; i++) {
-          const ang = i * ((Math.PI * 2) / 32) + Math.sin(t * 0.4) * 0.6;
-          const rIn = 30 + bass * 18;
-          const rOut = rIn + 32 + bands[i] * Math.min(w, h) * 0.36;
-          const x1 = cx + Math.cos(ang) * rIn;
-          const y1 = cy + Math.sin(ang) * rIn * 0.88;
-          const x2 = cx + Math.cos(ang) * rOut * 1.15;
-          const y2 = cy + Math.sin(ang) * rOut * 0.88;
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
-          ctx.strokeStyle = `hsla(${(hue0 + i * 9) % 360}, 95%, 64%, 0.88)`;
-          ctx.lineWidth = 2.6;
-          ctx.stroke();
-
-          ctx.fillStyle = 'rgba(255,255,255,0.9)';
-          ctx.beginPath();
-          ctx.arc(x2, y2, 2.2 + bands[i] * 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        const coreGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 40 + bass * 34);
-        coreGrad.addColorStop(0, '#ffffff');
-        coreGrad.addColorStop(0.4, `hsla(${hue0}, 92%, 62%, 0.9)`);
-        coreGrad.addColorStop(1, 'transparent');
-        ctx.fillStyle = coreGrad;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 40 + bass * 34, 0, Math.PI * 2);
-        ctx.fill();
-
-        for (let p = 0; p < 16; p++) {
-          const ang = t * (1.1 + (p % 4) * 0.35) + p * 0.45;
-          const rr = 95 + (p % 3) * 52 + high * 38;
-          const sx = cx + Math.cos(ang) * rr * 1.25;
-          const sy = cy + Math.sin(ang * 1.3) * rr * 0.75;
-          ctx.fillStyle = `hsla(${(hue0 + p * 24) % 360}, 95%, 72%, 0.82)`;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 2 + (p % 3), 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (effectiveViz === 4) {
-        // 4. WMP Plenitude (Flowing Layered Aurora Ribbons)
-        const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-        bgGrad.addColorStop(0, '#07081a');
-        bgGrad.addColorStop(0.5, '#0b1024');
-        bgGrad.addColorStop(1, '#090614');
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, w, h);
-
-        const baseHue = (t * 20 + 210) % 360;
-        for (let ribbon = 0; ribbon < 6; ribbon++) {
-          const rf = ribbon / 5;
-          const yMid = h * (0.24 + rf * 0.5);
-          const hue = (baseHue + ribbon * 38) % 360;
-          ctx.beginPath();
-          for (let x = 0; x <= w; x += 8) {
-            const nx = x / w;
-            const bi = Math.min(31, Math.floor(nx * 31));
-            const wave =
-              Math.sin(nx * (6 + rf * 5) + t * (1.8 + rf * 0.9) + ribbon * 0.9) *
-                (22 + bands[bi] * 58 + bass * 22) +
-              Math.cos(nx * 11 - t * 2.4 + ribbon) * (9 + mid * 22);
-            const y = yMid + wave;
-            if (x === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.strokeStyle = `hsla(${hue}, 92%, 65%, 0.84)`;
-          ctx.lineWidth = 3;
-          ctx.stroke();
-
-          ctx.strokeStyle = `hsla(${(hue + 24) % 360}, 90%, 70%, 0.24)`;
-          ctx.lineWidth = 10;
-          ctx.stroke();
-        }
+        ctx.restore();
       } else if (effectiveViz === 5) {
-        // 5. WMP Ambience / Cosmos (Pulsing Nebula Blooms & Starlight Field)
-        ctx.fillStyle = '#04050d';
-        ctx.fillRect(0, 0, w, h);
+        // 5. Espirógrafo Áureo: Persistent glowing hypotrochoid & harmonic rose curves
+        feedbackWarp(w, h, 1.006, 0.004, 0.055);
 
-        const hue0 = (t * 16 + 260) % 360;
-        for (let i = 0; i < 5; i++) {
-          const a = t * (0.35 + i * 0.08) + i * 1.25;
-          const nx = cx + Math.cos(a) * (w * 0.18 + i * 26);
-          const ny = cy + Math.sin(a * 0.8) * (h * 0.15 + i * 18);
-          const rad = 65 + bands[(i * 6) % 32] * 78 + bass * 42;
-          const ng = ctx.createRadialGradient(nx, ny, 4, nx, ny, rad);
-          ng.addColorStop(0, `hsla(${(hue0 + i * 48) % 360}, 92%, 62%, 0.34)`);
-          ng.addColorStop(1, 'transparent');
-          ctx.fillStyle = ng;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(cx, cy);
+        const R = minDim * (0.28 + bass * 0.09);
+        const r = R * (0.27 + 0.14 * Math.sin(t * 0.31));
+        const d = R * (0.58 + 0.30 * Math.cos(t * 0.23) + mid * 0.22);
+
+        for (let layer = 0; layer < 2; layer++) {
+          const mul = layer === 0 ? 1 : -1;
           ctx.beginPath();
-          ctx.arc(nx, ny, rad, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        for (let s = 0; s < 56; s++) {
-          const speed = 0.08 + (s % 5) * 0.045;
-          const fx = (((s * 97) % 640) / 640 * w + t * speed * 120) % w;
-          const fy = (((s * 61 + (s % 7) * 23) % 480) / 480) * h + Math.sin(t * 1.4 + s) * 8;
-          const r = s % 4 === 0 ? 1.8 + high * 2.8 : 1.1;
-          const alpha = 0.45 + 0.3 * Math.sin(t * 3.5 + s * 1.7) + high * 0.25;
-          ctx.fillStyle = `hsla(${(hue0 + s * 9) % 360}, 55%, 88%, ${Math.min(1, alpha)})`;
-          ctx.beginPath();
-          ctx.arc(fx, fy, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.beginPath();
-        for (let x = 0; x <= w; x += 8) {
-          const nx = x / w;
-          const bi = Math.min(31, Math.floor(nx * 31));
-          const y = h * 0.67 + Math.sin(nx * 12 + t * 2.8) * (16 + bands[bi] * 52 + mid * 20);
-          if (x === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = `hsla(${(hue0 + 90) % 360}, 92%, 68%, 0.72)`;
-        ctx.lineWidth = 2.4;
-        ctx.stroke();
-      } else if (effectiveViz === 6) {
-        // 6. NEW v2.1.0: Túnel Neon (3D Hyperspace Octagon Tunnel + Laser Rays)
-        ctx.fillStyle = '#05040e';
-        ctx.fillRect(0, 0, w, h);
-        const vx = cx + Math.sin(t * 0.9) * w * 0.07;
-        const vy = cy + Math.cos(t * 0.7) * h * 0.06;
-        const hue0 = (t * 32) % 360;
-
-        for (let r = 0; r < 16; r++) {
-          const ang = (r / 16) * Math.PI * 2 + t * 0.35;
-          ctx.strokeStyle = `hsla(${(hue0 + r * 22) % 360}, 95%, 60%, ${0.16 + high * 0.22})`;
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(vx, vy);
-          ctx.lineTo(vx + Math.cos(ang) * w * 0.85, vy + Math.sin(ang) * h * 0.85);
-          ctx.stroke();
-        }
-
-        const rings = 14;
-        const sides = 8;
-        for (let k = 0; k < rings; k++) {
-          const depth = ((k / rings + t * (0.4 + bass * 0.34)) % 1 + 1) % 1;
-          const sc = depth * depth * (Math.min(w, h) * 0.78 + bass * 55);
-          if (sc < 6) continue;
-          const rot = t * 0.6 + depth * 1.8 * Math.sin(t * 0.5);
-          const ox = vx + Math.sin(depth * 3.2 + t) * (1 - depth) * 32;
-          const oy = vy + Math.cos(depth * 2.6 - t) * (1 - depth) * 22;
-          ctx.beginPath();
-          for (let s = 0; s <= sides; s++) {
-            const ang = rot + (s / sides) * Math.PI * 2;
-            const bi = (k * 2 + s) % 32;
-            const wob = 1 + bands[bi] * 0.14;
-            const px = ox + Math.cos(ang) * sc * 1.18 * wob;
-            const py = oy + Math.sin(ang) * sc * 0.86 * wob;
-            if (s === 0) ctx.moveTo(px, py);
+          const steps = 180;
+          const kVal = 3.0 + (layer === 0 ? Math.sin(t * 0.18) * 1.5 : Math.cos(t * 0.14) * 2.0);
+          for (let i = 0; i <= steps; i++) {
+            const th = (i / steps) * Math.PI * 2 * 4 + t * 0.4 * mul;
+            const px =
+              ((R - r) * Math.cos(th) + d * Math.cos(th * kVal + t * 1.1 * mul)) * 0.72;
+            const py =
+              ((R - r) * Math.sin(th) - d * Math.sin(th * kVal - t * 0.9 * mul)) * 0.62;
+            if (i === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
-          ctx.strokeStyle = `hsla(${(hue0 + depth * 180) % 360}, 95%, 62%, ${Math.min(1, depth * 1.1)})`;
-          ctx.lineWidth = 1.4 + depth * 2.6;
+          ctx.strokeStyle = `hsla(${(hueBase + layer * 165) % 360}, 100%, 66%, 0.44)`;
+          ctx.lineWidth = layer === 0 ? 1.9 : 1.4;
           ctx.stroke();
         }
+        ctx.restore();
+      } else if (effectiveViz === 6) {
+        // 6. Vórtice Caleidoscópio: Exploding 8-sector fractal starburst with rotational echo
+        feedbackWarp(w, h, 1.024 + lastBeatPulse * 0.02, 0.024, 0.10);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(cx, cy);
+        const sectors = 8;
+        for (let s = 0; s < sectors; s++) {
+          ctx.save();
+          ctx.rotate((s / sectors) * Math.PI * 2 + t * 0.36);
+          if (s % 2 === 1) ctx.scale(1, -1);
+
+          for (let j = 0; j < 4; j++) {
+            const bi = (s * 4 + j) % 32;
+            const ang = t * (0.9 + j * 0.25) + j * 0.55;
+            const dist = minDim * (0.12 + j * 0.095) + bands[bi] * 55 + bass * 28;
+            const x = Math.cos(ang * 0.6) * dist;
+            const y = Math.sin(ang * 1.1) * dist * 0.52;
+            const sz = 10 + bands[bi] * 26 + high * 12;
+
+            ctx.strokeStyle = `hsla(${(hueBase + s * 28 + j * 45) % 360}, 100%, 64%, 0.72)`;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(x * 0.4, y * 0.4);
+            ctx.lineTo(x + sz, y - sz * 0.4);
+            ctx.lineTo(x, y + sz * 0.8);
+            ctx.closePath();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
       } else if (effectiveViz === 7) {
-        // 7. NEW v2.1.0: Chuva Matrix (Luminous Cascading Neon Digital Rain)
-        ctx.fillStyle = '#030a08';
-        ctx.fillRect(0, 0, w, h);
-        const hue0 = (132 + Math.sin(t * 0.25) * 34 + 360) % 360;
-        const cols = 32;
-        const colW = w / cols;
-        const glyphs = '01KPLAYER<>#@*+=79';
+        // 7. Supernova 3D: Rotating geodesic energy sphere + latitude/longitude aurora + flare beams
+        feedbackWarp(w, h, 1.015 + bass * 0.016, 0.004, 0.16);
 
-        ctx.font = `bold ${Math.max(10, Math.floor(colW * 0.68))}px monospace`;
-        ctx.textAlign = 'center';
-        for (let c = 0; c < cols; c++) {
-          const speed = 0.26 + ((c * 37) % 11) * 0.045 + bands[c] * 0.26;
-          const headY = (((t * speed + ((c * 73) % 100) * 0.01) % 1.35) * h) - 48;
-          const tail = 9 + (c % 6) * 2 + Math.floor(bands[c] * 10);
-          const x = c * colW + colW * 0.5;
-          for (let step = 0; step < tail; step++) {
-            const y = headY - step * 15;
-            if (y < -14 || y > h + 14) continue;
-            const fade = 1 - step / tail;
-            const ch = glyphs[(c * 13 + step * 7 + Math.floor(t * 8)) % glyphs.length];
-            if (step === 0) {
-              ctx.fillStyle = 'rgba(235, 255, 242, 0.96)';
-            } else {
-              ctx.fillStyle = `hsla(${(hue0 + step * 3) % 360}, 92%, 58%, ${fade * fade * (0.72 + mid * 0.28)})`;
-            }
-            ctx.fillText(ch, x, y);
-          }
-        }
-        const hg = ctx.createLinearGradient(0, h - 90, 0, h);
-        hg.addColorStop(0, 'transparent');
-        hg.addColorStop(1, `hsla(${hue0}, 90%, 45%, ${0.22 + bass * 0.28})`);
-        ctx.fillStyle = hg;
-        ctx.fillRect(0, h - 90, w, 90);
-      } else if (effectiveViz === 8) {
-        // 8. NEW v2.1.0: Chama / Fogo (Layered Plasma Flames + Soaring Embers)
-        ctx.fillStyle = '#0e0504';
-        ctx.fillRect(0, 0, w, h);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
 
-        for (let layer = 0; layer < 5; layer++) {
-          const hue = 4 + layer * 11;
-          const baseH = h * (0.42 - layer * 0.06);
-          ctx.beginPath();
-          ctx.moveTo(0, h);
-          for (let x = 0; x <= w; x += 8) {
-            const nx = x / w;
-            const bi = Math.min(31, Math.floor(nx * 31));
-            const flick =
-              Math.sin(nx * (11 + layer * 3) + t * (4.2 + layer * 1.1)) +
-              0.6 * Math.cos(nx * 23 - t * (6.5 + layer * 1.4));
-            const fh = Math.max(
-              14,
-              baseH * (0.45 + bands[bi] * 0.95 + bass * 0.45) + flick * (16 + mid * 22)
-            );
-            ctx.lineTo(x, h - Math.min(h - 24, fh));
-          }
-          ctx.lineTo(w, h);
-          ctx.closePath();
-          const fg = ctx.createLinearGradient(0, h - baseH * 1.6, 0, h);
-          fg.addColorStop(0, `hsla(${hue + 22}, 100%, 62%, ${0.24 + layer * 0.12})`);
-          fg.addColorStop(1, `hsla(${hue}, 96%, 45%, ${0.38 + layer * 0.12})`);
-          ctx.fillStyle = fg;
-          ctx.fill();
-        }
-
-        for (let i = 0; i < 42; i++) {
-          const speed = 0.22 + (i % 6) * 0.065 + bass * 0.2;
-          const p = ((t * speed + i * 0.29) % 1 + 1) % 1;
-          const ex = ((((i * 67) % 640) / 640) * w + Math.sin(t * 2.5 + i) * 34 + w) % w;
-          const ey = h - p * (h + 24);
-          ctx.fillStyle = `hsla(${28 + (i % 5) * 8}, 98%, 68%, ${(1 - p) * (0.72 + high * 0.28)})`;
-          ctx.beginPath();
-          ctx.arc(ex, ey, i % 3 === 0 ? 2.8 : 1.7, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      } else if (effectiveViz === 9) {
-        // 9. NEW v2.1.0: Prisma 3D (Real-time Projected 3D Neon Wireframe Cube + Holo Rings)
-        ctx.fillStyle = '#060712';
-        ctx.fillRect(0, 0, w, h);
-        const hue0 = (t * 26 + 190) % 360;
-
-        for (let r = 0; r < 3; r++) {
-          const tilt = 0.35 + r * 0.25;
-          const rad = Math.min(w, h) * (0.24 + r * 0.075) + bass * 34;
-          const rot = t * (0.65 + r * 0.3) * (r % 2 === 0 ? 1 : -1);
-          ctx.beginPath();
-          for (let s = 0; s <= 40; s++) {
-            const a = (s / 40) * Math.PI * 2;
-            const x3 = Math.cos(a) * rad;
-            const y3 = Math.sin(a) * rad * tilt;
-            const sx = cx + x3 * Math.cos(rot) - y3 * Math.sin(rot);
-            const sy = cy + x3 * Math.sin(rot) + y3 * Math.cos(rot);
-            if (s === 0) ctx.moveTo(sx, sy);
-            else ctx.lineTo(sx, sy);
-          }
-          ctx.strokeStyle = `hsla(${(hue0 + r * 75) % 360}, 92%, 65%, 0.45)`;
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        }
-
-        const verts: Array<[number, number, number]> = [
-          [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
-          [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1],
-        ];
-        const edges: Array<[number, number]> = [
-          [0, 1], [1, 2], [2, 3], [3, 0],
-          [4, 5], [5, 6], [6, 7], [7, 4],
-          [0, 4], [1, 5], [2, 6], [3, 7],
-        ];
-        const ax = t * 0.95;
-        const ay = t * 1.25;
-        const az = t * 0.55;
+        const ax = t * 0.52;
+        const ay = t * 0.78;
         const ca = Math.cos(ax), sa = Math.sin(ax);
         const cb = Math.cos(ay), sb = Math.sin(ay);
-        const cc = Math.cos(az), sc = Math.sin(az);
-        const scale = Math.min(w, h) * 0.17 + bass * 42 + mid * 18;
-        const pts = verts.map(([x, y, z]) => {
+        const radius = minDim * 0.28 + bass * 38 + lastBeatPulse * 24;
+
+        const proj = (x: number, y: number, z: number) => {
           const y1 = y * ca - z * sa;
           const z1 = y * sa + z * ca;
           const x2 = x * cb + z1 * sb;
           const z2 = -x * sb + z1 * cb;
-          const x3 = x2 * cc - y1 * sc;
-          const y3 = x2 * sc + y1 * cc;
-          const persp = 3.6 / (3.6 - z2 * 0.85);
-          return [cx + x3 * scale * persp, cy + y3 * scale * persp] as const;
-        });
+          const persp = 3.2 / (3.2 - z2 * 0.9);
+          return { x: cx + x2 * radius * persp, y: cy + y1 * radius * persp, z: z2 };
+        };
 
-        edges.forEach(([a, b], idx) => {
-          ctx.strokeStyle = `hsla(${(hue0 + idx * 28) % 360}, 95%, 66%, 0.92)`;
-          ctx.lineWidth = 2.6;
+        // Latitude aurora rings
+        for (let lat = -3; lat <= 3; lat++) {
+          const phi = (lat / 4) * (Math.PI * 0.48);
+          const cr = Math.cos(phi);
+          const sy = Math.sin(phi);
           ctx.beginPath();
-          ctx.moveTo(pts[a][0], pts[a][1]);
-          ctx.lineTo(pts[b][0], pts[b][1]);
+          for (let i = 0; i <= 36; i++) {
+            const th = (i / 36) * Math.PI * 2;
+            const bi = (Math.abs(lat) * 4 + i) % 32;
+            const disp = 1 + bands[bi] * 0.24 * Math.sin(th * 4 + t * 3.5);
+            const pt = proj(Math.cos(th) * cr * disp, sy * disp, Math.sin(th) * cr * disp);
+            if (i === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          }
+          ctx.strokeStyle = `hsla(${(hueBase + (lat + 3) * 32) % 360}, 100%, 64%, 0.65)`;
+          ctx.lineWidth = lat === 0 ? 2.6 : 1.7;
           ctx.stroke();
-        });
-        pts.forEach(([px, py], idx) => {
-          ctx.fillStyle = `hsla(${(hue0 + idx * 42) % 360}, 95%, 80%, 0.95)`;
-          ctx.beginPath();
-          ctx.arc(px, py, 4.2, 0, Math.PI * 2);
-          ctx.fill();
-        });
-      } else {
-        // 10. NEW v2.1.0: Galáxia Espiral (4-Arm Cosmic Spiral + Star Clusters)
-        ctx.fillStyle = '#04040e';
-        ctx.fillRect(0, 0, w, h);
-        const hue0 = (t * 16 + 220) % 360;
+        }
 
-        const cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 90 + bass * 65);
-        cg.addColorStop(0, `hsla(${(hue0 + 35) % 360}, 90%, 80%, 0.72)`);
-        cg.addColorStop(0.45, `hsla(${hue0}, 88%, 55%, 0.25)`);
-        cg.addColorStop(1, 'transparent');
-        ctx.fillStyle = cg;
+        // Longitude meridian arcs
+        for (let lon = 0; lon < 8; lon++) {
+          const th = (lon / 8) * Math.PI * 2;
+          ctx.beginPath();
+          for (let i = 0; i <= 28; i++) {
+            const phi = (i / 28) * Math.PI - Math.PI / 2;
+            const bi = (lon * 3 + i) % 32;
+            const disp = 1 + bands[bi] * 0.18;
+            const pt = proj(
+              Math.cos(phi) * Math.cos(th) * disp,
+              Math.sin(phi) * disp,
+              Math.cos(phi) * Math.sin(th) * disp
+            );
+            if (i === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          }
+          ctx.strokeStyle = `hsla(${(hueBase + 180 + lon * 22) % 360}, 100%, 68%, 0.55)`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // Incandescent core
+        const sg = ctx.createRadialGradient(cx, cy, 4, cx, cy, 55 + bass * 42);
+        sg.addColorStop(0, '#ffffff');
+        sg.addColorStop(0.35, `hsla(${(hueBase + 40) % 360}, 100%, 68%, 0.65)`);
+        sg.addColorStop(1, 'transparent');
+        ctx.fillStyle = sg;
         ctx.beginPath();
-        ctx.arc(cx, cy, 90 + bass * 65, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 55 + bass * 42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (effectiveViz === 8) {
+        // 8. Ondas de Seda: 3D perspective undulating silk terrain grid + glowing neon horizon sun
+        ctx.fillStyle = '#040412';
+        ctx.fillRect(0, 0, w, h);
+
+        // Glowing synthwave horizon sun
+        const sunY = h * 0.36;
+        const sunR = minDim * 0.22 + bass * 18;
+        const sunG = ctx.createLinearGradient(cx, sunY - sunR, cx, sunY + sunR);
+        sunG.addColorStop(0, `hsla(${(hueBase + 25) % 360}, 100%, 68%, 0.85)`);
+        sunG.addColorStop(1, `hsla(${(hueBase + 315) % 360}, 95%, 52%, 0.15)`);
+        ctx.fillStyle = sunG;
+        ctx.beginPath();
+        ctx.arc(cx, sunY, sunR, 0, Math.PI * 2);
         ctx.fill();
 
-        const arms = 4;
-        const starsPerArm = 34;
-        for (let arm = 0; arm < arms; arm++) {
-          const armOff = (arm / arms) * Math.PI * 2;
-          for (let s = 1; s <= starsPerArm; s++) {
-            const u = s / starsPerArm;
-            const bi = (s + arm * 5) % 32;
-            const ang = armOff + u * 4.4 - t * (0.65 + (1 - u) * 0.55);
-            const rad = u * (Math.min(w, h) * 0.52 + bass * 40) + bands[bi] * 24;
-            const scatter = Math.sin(s * 17 + arm * 31) * (10 + u * 22);
-            const sx = cx + Math.cos(ang) * (rad + scatter) * 1.18;
-            const sy = cy + Math.sin(ang) * (rad + scatter) * 0.78;
-            const alpha = Math.min(1, (1.15 - u * 0.65) * (0.68 + high * 0.32));
-            const sr = s % 5 === 0 ? 3.5 : u < 0.4 ? 2.5 : 1.7;
-            ctx.fillStyle = `hsla(${(hue0 + u * 130 + arm * 24) % 360}, 88%, 72%, ${alpha})`;
-            ctx.beginPath();
-            ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-            ctx.fill();
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const rows = 20;
+        const cols = 30;
+        const horizon = h * 0.38;
+        for (let r = rows - 1; r >= 0; r--) {
+          const z = (r + 1) / rows;
+          const persp = Math.pow(z, 1.55);
+          const rowY = horizon + persp * (h * 0.64);
+          const spreadW = w * (0.28 + persp * 1.18);
+          ctx.beginPath();
+          for (let c = 0; c <= cols; c++) {
+            const nx = c / cols - 0.5;
+            const bi = Math.floor((Math.abs(nx * 2) * 0.65 + (r / rows) * 0.35) * 31) % 32;
+            const waveH =
+              (Math.sin(nx * 10 + t * 2.4 + r * 0.45) * 0.5 +
+                Math.cos(r * 0.55 - t * 3.8 + nx * 6) * 0.5) *
+              (28 + bands[bi] * 92 + bass * 38) *
+              (0.25 + persp * 0.85);
+            const px = cx + nx * spreadW;
+            const py = rowY - waveH;
+            if (c === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
           }
+          ctx.strokeStyle = `hsla(${(hueBase + r * 11) % 360}, 100%, ${48 + persp * 24}%, ${0.22 + persp * 0.78})`;
+          ctx.lineWidth = 1.0 + persp * 1.8;
+          ctx.stroke();
         }
+        ctx.restore();
+      } else if (effectiveViz === 9) {
+        // 9. Rede Sináptica: Animated neural constellation graph + bass-triggered electric arcs
+        feedbackWarp(w, h, 1.005, 0, 0.14);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const speedMul = 0.35 + mid * 0.9 + lastBeatPulse * 0.8;
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          n.x = (n.x + n.vx * 0.016 * speedMul + 1) % 1;
+          n.y = (n.y + n.vy * 0.016 * speedMul + 1) % 1;
+        }
+
+        const maxDist = minDim * (0.28 + bass * 0.11);
+        for (let i = 0; i < nodes.length; i++) {
+          const ax = nodes[i].x * w;
+          const ay = nodes[i].y * h;
+          for (let j = i + 1; j < nodes.length; j++) {
+            const bx = nodes[j].x * w;
+            const by = nodes[j].y * h;
+            const dx = bx - ax;
+            const dy = by - ay;
+            const dist = Math.hypot(dx, dy);
+            if (dist < maxDist) {
+              const strength = 1 - dist / maxDist;
+              ctx.strokeStyle = `hsla(${(hueBase + (i + j) * 7) % 360}, 100%, 66%, ${strength * (0.55 + high * 0.45)})`;
+              ctx.lineWidth = 0.8 + strength * 2.1;
+              ctx.beginPath();
+              ctx.moveTo(ax, ay);
+              if (strength > 0.45 && lastBeatPulse > 0.25) {
+                const mx = (ax + bx) / 2 + Math.sin(t * 25 + i) * 14 * lastBeatPulse;
+                const my = (ay + by) / 2 + Math.cos(t * 22 + j) * 14 * lastBeatPulse;
+                ctx.lineTo(mx, my);
+              }
+              ctx.lineTo(bx, by);
+              ctx.stroke();
+            }
+          }
+          const nr = 2.6 + bands[i % 32] * 7.5;
+          const ng = ctx.createRadialGradient(ax, ay, 0, ax, ay, nr * 2.4);
+          ng.addColorStop(0, '#ffffff');
+          ng.addColorStop(0.4, `hsla(${(hueBase + i * 11) % 360}, 100%, 66%, 0.8)`);
+          ng.addColorStop(1, 'transparent');
+          ctx.fillStyle = ng;
+          ctx.beginPath();
+          ctx.arc(ax, ay, nr * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else {
+        // 10. Corona Solar: Incandescent star sphere + magnetic plasma loops + swirling solar wind
+        feedbackWarp(w, h, 1.016 + bass * 0.014, 0.006, 0.14);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const sunR = minDim * 0.17 + bass * 24 + lastBeatPulse * 14;
+
+        // Magnetic coronal loops arcing out of the star
+        for (let l = 0; l < 12; l++) {
+          const baseAng = (l / 12) * Math.PI * 2 + t * 0.28;
+          const span = 0.28 + 0.12 * Math.sin(t * 1.4 + l);
+          const loopH = sunR * (1.45 + bands[(l * 2) % 32] * 1.15 + mid * 0.45);
+          const x0 = cx + Math.cos(baseAng - span) * sunR;
+          const y0 = cy + Math.sin(baseAng - span) * sunR;
+          const x1 = cx + Math.cos(baseAng + span) * sunR;
+          const y1 = cy + Math.sin(baseAng + span) * sunR;
+          const cx0 = cx + Math.cos(baseAng - span * 0.4) * loopH;
+          const cy0 = cy + Math.sin(baseAng - span * 0.4) * loopH;
+          const cx1 = cx + Math.cos(baseAng + span * 0.4) * loopH;
+          const cy1 = cy + Math.sin(baseAng + span * 0.4) * loopH;
+
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.bezierCurveTo(cx0, cy0, cx1, cy1, x1, y1);
+          ctx.strokeStyle = `hsla(${(14 + l * 4 + Math.sin(t) * 16) % 360}, 100%, 60%, 0.72)`;
+          ctx.lineWidth = 2.0 + bands[(l * 2) % 32] * 3.0;
+          ctx.stroke();
+        }
+
+        // Swirling plasma dust rings
+        for (let i = 0; i < 42; i++) {
+          const u = i / 42;
+          const ang = u * Math.PI * 2 * 2 + t * (0.7 + (i % 4) * 0.18);
+          const rr = sunR * (1.4 + (i % 5) * 0.34) + Math.sin(t * 3 + i) * 18;
+          const px = cx + Math.cos(ang) * rr * 1.24;
+          const py = cy + Math.sin(ang) * rr * 0.78;
+          ctx.fillStyle = `hsla(${36 + (i % 5) * 9}, 100%, 72%, ${0.5 + high * 0.45})`;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.8 + (i % 3) * 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Blazing star photosphere
+        const core = ctx.createRadialGradient(cx, cy, 4, cx, cy, sunR * 1.45);
+        core.addColorStop(0, '#fffbe6');
+        core.addColorStop(0.45, 'rgba(255, 165, 30, 0.92)');
+        core.addColorStop(0.75, 'rgba(255, 65, 12, 0.45)');
+        core.addColorStop(1, 'transparent');
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(cx, cy, sunR * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
 
+      snapshotFeedback(w, h);
       raf = window.requestAnimationFrame(draw);
     };
 

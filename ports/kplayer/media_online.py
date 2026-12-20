@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import signal
+import struct
 import sys
 import tempfile
 import time
@@ -226,6 +227,204 @@ def download(url, title):
     write_rows(listing, [(title, target, feed_key(url)), *rows][:120])
 
 
+def _syncsafe_encode(val: int) -> bytes:
+    return bytes([
+        (val >> 21) & 0x7F,
+        (val >> 14) & 0x7F,
+        (val >> 7) & 0x7F,
+        val & 0x7F,
+    ])
+
+
+def _syncsafe_decode(raw: bytes) -> int:
+    return ((raw[0] & 0x7F) << 21) | ((raw[1] & 0x7F) << 14) | ((raw[2] & 0x7F) << 7) | (raw[3] & 0x7F)
+
+
+def _id3_frame(frame_id: bytes, payload: bytes) -> bytes:
+    return frame_id + struct.pack(">I", len(payload)) + b"\x00\x00" + payload
+
+
+def _build_apic_frame(image_bytes: bytes, mime: str) -> bytes:
+    payload = b"\x00" + mime.encode("ascii", "ignore") + b"\x00\x03\x00" + image_bytes
+    return _id3_frame(b"APIC", payload)
+
+
+def _build_uslt_frame(lyrics_text: str) -> bytes:
+    enc_text = lyrics_text.encode("utf-16")
+    # ID3v2.3 USLT: encoding=1 (UTF-16 w/ BOM), lang='por', empty descriptor (UTF-16 NUL), text
+    payload = b"\x01por\xff\xfe\x00\x00" + enc_text
+    return _id3_frame(b"USLT", payload)
+
+
+def _embed_mp3_tags(path: Path, *, image_bytes: bytes | None = None,
+                    image_ext: str = ".jpg", lyrics_text: str | None = None) -> bool:
+    if path.suffix.lower() != ".mp3" or (not image_bytes and not lyrics_text):
+        return False
+    if not path.is_file() or path.stat().st_size > 150 * 1024 * 1024:
+        return False
+    raw = path.read_bytes()
+    has_id3 = len(raw) >= 10 and raw[:3] == b"ID3" and raw[3] in (2, 3, 4)
+    old_frames = b""
+    audio_data = raw
+    if has_id3:
+        tag_size = _syncsafe_decode(raw[6:10])
+        if 10 + tag_size <= len(raw):
+            flags = raw[5]
+            ver = raw[3]
+            body = raw[10:10 + tag_size]
+            audio_data = raw[10 + tag_size:]
+            if ver == 3 and not (flags & 0xC0):
+                # Keep existing ID3v2.3 frames except any old APIC/USLT we are replacing
+                pos = 0
+                kept = bytearray()
+                while pos + 10 <= len(body):
+                    fid = body[pos:pos + 4]
+                    if fid == b"\x00\x00\x00\x00" or not all(65 <= b <= 90 or 48 <= b <= 57 for b in fid):
+                        break
+                    fsize = struct.unpack(">I", body[pos + 4:pos + 8])[0]
+                    end = pos + 10 + fsize
+                    if end > len(body):
+                        break
+                    if not ((image_bytes and fid == b"APIC") or (lyrics_text and fid == b"USLT")):
+                        kept.extend(body[pos:end])
+                    pos = end
+                old_frames = bytes(kept)
+            elif ver == 4 and not (flags & 0xC0):
+                # Upgrade-free preservation: skip re-writing v2.4 header safely if unknown
+                pos = 0
+                kept = bytearray()
+                while pos + 10 <= len(body):
+                    fid = body[pos:pos + 4]
+                    if fid == b"\x00\x00\x00\x00" or not all(65 <= b <= 90 or 48 <= b <= 57 for b in fid):
+                        break
+                    fsize = _syncsafe_decode(body[pos + 4:pos + 8])
+                    end = pos + 10 + fsize
+                    if end > len(body):
+                        break
+                    if fid in (b"TIT2", b"TPE1", b"TALB", b"TRCK", b"TDRC", b"TCON"):
+                        txt = body[pos + 10:end]
+                        kept.extend(_id3_frame(fid, txt))
+                    pos = end
+                old_frames = bytes(kept)
+    new_frames = bytearray(old_frames)
+    if image_bytes:
+        mime = "image/png" if image_ext == ".png" else "image/jpeg"
+        new_frames.extend(_build_apic_frame(image_bytes, mime))
+    if lyrics_text:
+        new_frames.extend(_build_uslt_frame(lyrics_text))
+    padding = b"\x00" * 512
+    tag_body = bytes(new_frames) + padding
+    header = b"ID3\x03\x00\x00" + _syncsafe_encode(len(tag_body))
+    tmp = path.with_name(f".{path.name}.tag.tmp")
+    try:
+        tmp.write_bytes(header + tag_body + audio_data)
+        tmp.replace(path)
+        return True
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        return False
+
+
+def _embed_flac_tags(path: Path, *, image_bytes: bytes | None = None,
+                     image_ext: str = ".jpg", lyrics_text: str | None = None) -> bool:
+    if path.suffix.lower() != ".flac" or (not image_bytes and not lyrics_text):
+        return False
+    if not path.is_file() or path.stat().st_size > 250 * 1024 * 1024:
+        return False
+    raw = path.read_bytes()
+    if len(raw) < 42 or raw[:4] != b"fLaC":
+        return False
+    blocks: list[tuple[int, bytes]] = []
+    pos = 4
+    while pos + 4 <= len(raw):
+        hdr = raw[pos]
+        is_last = bool(hdr & 0x80)
+        btype = hdr & 0x7F
+        blen = int.from_bytes(raw[pos + 1:pos + 4], "big")
+        pos += 4
+        if pos + blen > len(raw):
+            return False
+        blocks.append((btype, raw[pos:pos + blen]))
+        pos += blen
+        if is_last:
+            break
+    audio_data = raw[pos:]
+    if not blocks:
+        return False
+    updated: list[tuple[int, bytes]] = []
+    saw_vorbis = False
+    for btype, bdata in blocks:
+        if image_bytes and btype == 6:
+            continue  # Replace front cover PICTURE block
+        if lyrics_text and btype == 4 and len(bdata) >= 8:
+            saw_vorbis = True
+            vlen = int.from_bytes(bdata[:4], "little")
+            vpos = 4 + vlen
+            if vpos + 4 <= len(bdata):
+                vendor = bdata[:vpos]
+                cnt = int.from_bytes(bdata[vpos:vpos + 4], "little")
+                vpos += 4
+                comments: list[bytes] = []
+                for _ in range(cnt):
+                    if vpos + 4 > len(bdata):
+                        break
+                    clen = int.from_bytes(bdata[vpos:vpos + 4], "little")
+                    vpos += 4
+                    entry = bdata[vpos:vpos + clen]
+                    vpos += clen
+                    if not entry.upper().startswith((b"LYRICS=", b"UNSYNCEDLYRICS=")):
+                        comments.append(entry)
+                comments.append(("LYRICS=" + lyrics_text).encode("utf-8"))
+                out_vc = bytearray(vendor)
+                out_vc.extend(len(comments).to_bytes(4, "little"))
+                for c in comments:
+                    out_vc.extend(len(c).to_bytes(4, "little"))
+                    out_vc.extend(c)
+                updated.append((4, bytes(out_vc)))
+                continue
+        updated.append((btype, bdata))
+    if lyrics_text and not saw_vorbis:
+        vendor = b"KPlayer"
+        entry = ("LYRICS=" + lyrics_text).encode("utf-8")
+        vc = len(vendor).to_bytes(4, "little") + vendor + (1).to_bytes(4, "little") + len(entry).to_bytes(4, "little") + entry
+        updated.append((4, vc))
+    if image_bytes:
+        mime = (b"image/png" if image_ext == ".png" else b"image/jpeg")
+        pic = (
+            (3).to_bytes(4, "big")  # Cover (front)
+            + len(mime).to_bytes(4, "big") + mime
+            + (0).to_bytes(4, "big")  # description len
+            + (0).to_bytes(4, "big") * 4  # w, h, depth, colors
+            + len(image_bytes).to_bytes(4, "big") + image_bytes
+        )
+        updated.append((6, pic))
+    out = bytearray(b"fLaC")
+    for idx, (btype, bdata) in enumerate(updated):
+        flag = 0x80 if idx == len(updated) - 1 else 0x00
+        out.append(flag | (btype & 0x7F))
+        out.extend(len(bdata).to_bytes(3, "big"))
+        out.extend(bdata)
+    out.extend(audio_data)
+    tmp = path.with_name(f".{path.name}.tag.tmp")
+    try:
+        tmp.write_bytes(bytes(out))
+        tmp.replace(path)
+        return True
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        return False
+
+
+def _embed_media_metadata(path: Path, *, image_bytes: bytes | None = None,
+                          image_ext: str = ".jpg", lyrics_text: str | None = None) -> bool:
+    ext = path.suffix.lower()
+    if ext == ".mp3":
+        return _embed_mp3_tags(path, image_bytes=image_bytes, image_ext=image_ext, lyrics_text=lyrics_text)
+    if ext == ".flac":
+        return _embed_flac_tags(path, image_bytes=image_bytes, image_ext=image_ext, lyrics_text=lyrics_text)
+    return False
+
+
 def lyrics(track, title, artist, album, duration):
     path = Path(track)
     if path.suffix.lower() not in {".mp3", ".flac"}:
@@ -233,21 +432,54 @@ def lyrics(track, title, artist, album, duration):
     dest = path.with_suffix(".lrc")
     if dest.exists() or path.with_suffix(".LRC").exists():
         return
-    if not title or not artist or int(duration) <= 0:
-        raise ValueError("A faixa precisa de título, artista e duração")
-    query = urlencode({"track_name": title, "artist_name": artist, "album_name": album,
-                       "duration": duration})
+    if not title or not artist:
+        raise ValueError("A faixa precisa de título e artista")
+    chosen = None
+    dur_int = 0
     try:
-        data, _ = read_http("https://lrclib.net/api/get?" + query)
-    except HTTPError as error:
-        if error.code == 404:
-            raise ValueError("Letra sincronizada não encontrada") from error
-        raise
-    synced = json.loads(data).get("syncedLyrics")
-    if not isinstance(synced, str) or not re.search(r"(?m)^\[\d+:\d+", synced):
-        raise ValueError("Letra sincronizada não encontrada")
+        dur_int = max(0, int(duration))
+    except (TypeError, ValueError):
+        dur_int = 0
+    if dur_int > 0:
+        query = urlencode({"track_name": title, "artist_name": artist, "album_name": album,
+                           "duration": dur_int})
+        try:
+            data, _ = read_http("https://lrclib.net/api/get?" + query)
+            payload = json.loads(data)
+            synced = payload.get("syncedLyrics")
+            plain = payload.get("plainLyrics")
+            if isinstance(synced, str) and re.search(r"(?m)^\[\d+:\d+", synced):
+                chosen = synced.rstrip() + "\n"
+            elif isinstance(plain, str) and plain.strip():
+                chosen = plain.strip() + "\n"
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+    if not chosen:
+        squery = urlencode({"track_name": title, "artist_name": artist})
+        try:
+            sdata, _ = read_http("https://lrclib.net/api/search?" + squery)
+            items = json.loads(sdata)
+            if isinstance(items, list):
+                for item in items:
+                    synced = item.get("syncedLyrics") if isinstance(item, dict) else None
+                    if isinstance(synced, str) and re.search(r"(?m)^\[\d+:\d+", synced):
+                        chosen = synced.rstrip() + "\n"
+                        break
+                if not chosen:
+                    for item in items:
+                        plain = item.get("plainLyrics") if isinstance(item, dict) else None
+                        if isinstance(plain, str) and plain.strip():
+                            chosen = plain.strip() + "\n"
+                            break
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+    if not chosen:
+        raise ValueError("Letra não encontrada")
     if not dest.exists() and not path.with_suffix(".LRC").exists():
-        atomic_write(dest, (synced.rstrip() + "\n").encode("utf-8"))
+        atomic_write(dest, chosen.encode("utf-8"))
+    _embed_media_metadata(path, lyrics_text=chosen)
 
 
 def stop_recording(_sig, _frame):
@@ -255,15 +487,56 @@ def stop_recording(_sig, _frame):
     stopping = True
 
 
-def cover_art(track, artist, album):
+def _fetch_itunes_cover(artist: str, title: str, album: str) -> bytes | None:
+    term = " ".join(part for part in (artist, title or album) if part).strip()
+    if not term:
+        return None
+    query = urlencode({"term": term, "entity": "song", "limit": 5})
+    data, _ = read_http("https://itunes.apple.com/search?" + query)
+    results = json.loads(data).get("results", [])
+    if not isinstance(results, list):
+        return None
+    for row in results:
+        if not isinstance(row, dict):
+            continue
+        art = row.get("artworkUrl100") or row.get("artworkUrl60")
+        if not isinstance(art, str) or not art.startswith("https://"):
+            continue
+        hd_url = re.sub(r"\d+x\d+bb\.(jpg|png)", r"600x600bb.\1", art)
+        try:
+            image, _ = read_http(hd_url, limit=2 * 1024 * 1024)
+            if detect_image_ext(image) in (".jpg", ".png"):
+                return image
+        except (OSError, HTTPException, ValueError):
+            continue
+    return None
+
+
+def cover_art(track, artist, album, title=""):
     path = Path(track)
     candidates = [path.with_suffix(".jpg"), path.with_suffix(".png")]
     candidates.extend(path.parent / name for name in
                       ("cover.jpg", "cover.png", "folder.jpg", "folder.png", "front.jpg", "front.png"))
     if any(candidate.exists() for candidate in candidates):
         return
+    if not artist and not title and not album:
+        raise ValueError("A faixa precisa de artista, título ou álbum para buscar a capa")
+
+    # 1) Fast iTunes Search API (works even when album tag is missing)
+    try:
+        image = _fetch_itunes_cover(artist, title, album)
+        if image:
+            extension = detect_image_ext(image)
+            if extension in (".jpg", ".png"):
+                atomic_write(path.with_suffix(extension), image)
+                _embed_media_metadata(path, image_bytes=image, image_ext=extension)
+                return
+    except (OSError, HTTPException, ValueError):
+        pass
+
+    # 2) MusicBrainz + Cover Art Archive fallback
     if not artist or not album:
-        raise ValueError("A faixa precisa de artista e álbum para buscar a capa")
+        raise ValueError("Capa do álbum não encontrada")
 
     def quoted(value):
         return '"' + re.sub(r'([\\"])', r'\\\1', value) + '"'
@@ -294,6 +567,7 @@ def cover_art(track, artist, album):
         if extension in (".jpg", ".png"):
             if not any(candidate.exists() for candidate in candidates):
                 atomic_write(path.with_suffix(extension), image)
+                _embed_media_metadata(path, image_bytes=image, image_ext=extension)
             return
     raise ValueError("Capa do álbum não encontrada")
 
@@ -302,7 +576,7 @@ def music_metadata(track, title, artist, album, duration, need_lyrics, need_cove
     completed = False
     for needed, fetch, args in (
         (need_lyrics, lyrics, (track, title, artist, album, duration)),
-        (need_cover, cover_art, (track, artist, album)),
+        (need_cover, cover_art, (track, artist, album, title)),
     ):
         if needed != "1":
             continue

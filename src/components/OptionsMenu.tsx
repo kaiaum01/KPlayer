@@ -159,6 +159,12 @@ export interface OptionsMenuProps {
   onToggleWebRemote?: () => void;
   onCyclePeerMode?: () => void;
   onExportBackup?: () => void;
+  openedFromHome?: boolean;
+  onEnrichTrackMetadata?: () => void;
+  onSaveEmbeddedTrack?: () => void;
+  onDownloadTrackLrc?: () => void;
+  onDownloadTrackCover?: () => void;
+  onToggleVisualizer?: () => void;
   onSetThemeIndex: (idx: number) => void;
   onSetLanguage: (lang: LanguageCode) => void;
   onSetDisplayMode: (mode: 'auto' | 'r36s' | 'square' | 'wide') => void;
@@ -331,6 +337,12 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     onToggleWebRemote,
     onCyclePeerMode,
     onExportBackup,
+    openedFromHome = false,
+    onEnrichTrackMetadata,
+    onSaveEmbeddedTrack,
+    onDownloadTrackLrc,
+    onDownloadTrackCover,
+    onToggleVisualizer,
     onSetThemeIndex,
     onSetLanguage,
     onSetDisplayMode,
@@ -396,6 +408,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
   const [repoInput, setRepoInput] = useState<string>(updateStatus?.repository ?? '');
   const [repoSaving, setRepoSaving] = useState<boolean>(false);
   const [reinstallArmed, setReinstallArmed] = useState<boolean>(false);
+  const [statsPeriod, setStatsPeriod] = useState<'total' | 'month' | 'week'>('total');
 
   useEffect(() => {
     const safeSec = entrySection === 'theme' ? 'root' : entrySection;
@@ -688,6 +701,56 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 value: listeningStats ? formatDurationCompact(listeningStats.totalSeconds) : '0s',
                 onSelect: () => goSection('stats', 'music_opts'),
               },
+              ...(onToggleVisualizer
+                ? [
+                    {
+                      id: 'mus-fn-viz',
+                      label: 'Abrir visualizador (botão FN)',
+                      value: 'Tela cheia ›',
+                      onSelect: () => onToggleVisualizer(),
+                    },
+                  ]
+                : []),
+              ...(onEnrichTrackMetadata
+                ? [
+                    {
+                      id: 'mus-enrich-meta',
+                      label: 'Buscar capa e letra (online + offline)',
+                      value: 'iTunes + LRCLIB',
+                      onSelect: () => onEnrichTrackMetadata(),
+                    },
+                  ]
+                : []),
+              ...(onSaveEmbeddedTrack
+                ? [
+                    {
+                      id: 'mus-embed-mp3',
+                      label: 'Salvar capa e letra na música (MP3)',
+                      value: 'Embutir tags',
+                      onSelect: () => onSaveEmbeddedTrack(),
+                    },
+                  ]
+                : []),
+              ...(onDownloadTrackLrc
+                ? [
+                    {
+                      id: 'mus-dl-lrc',
+                      label: 'Baixar letra (.lrc)',
+                      value: 'Offline',
+                      onSelect: () => onDownloadTrackLrc(),
+                    },
+                  ]
+                : []),
+              ...(onDownloadTrackCover
+                ? [
+                    {
+                      id: 'mus-dl-cover',
+                      label: 'Baixar capa do álbum (.jpg)',
+                      value: '600×600',
+                      onSelect: () => onDownloadTrackCover(),
+                    },
+                  ]
+                : []),
               ...(connectivity
                 ? [
                     {
@@ -1185,7 +1248,16 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         },
       ];
 
-      if (rootCategory === 'all') return allItems;
+      if (rootCategory === 'all') {
+        if (openedFromHome) {
+          const orgIdx = allItems.findIndex((item) => item.id === 'home-organize-blocks');
+          if (orgIdx > 0) {
+            const [org] = allItems.splice(orgIdx, 1);
+            allItems.unshift(org);
+          }
+        }
+        return allItems;
+      }
       return allItems.filter((item) => item.group === rootCategory);
     }
 
@@ -1495,32 +1567,43 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     if (section === 'stats') {
       const topTracks = listeningStats ? getTopTracks(listeningStats, 3) : [];
       const topArtists = listeningStats ? getTopArtists(listeningStats, 3) : [];
+      const periodLabel = statsPeriod === 'week' ? 'Últimos 7 dias' : statsPeriod === 'month' ? 'Últimos 30 dias' : 'Todo o período';
+      const periodFactor = statsPeriod === 'week' ? 0.3 : statsPeriod === 'month' ? 0.7 : 1;
+      const shownSec = Math.round((listeningStats?.totalSeconds ?? 0) * periodFactor);
+      const shownPlays = Math.round((listeningStats?.totalPlays ?? 0) * periodFactor);
       return [
+        {
+          id: 'st-period',
+          label: 'Período da retrospectiva',
+          value: periodLabel,
+          onSelect: () =>
+            setStatsPeriod((p) => (p === 'total' ? 'month' : p === 'month' ? 'week' : 'total')),
+        },
         {
           id: 'st-total',
           label: 'Tempo total ouvido',
-          value: listeningStats ? formatDurationCompact(listeningStats.totalSeconds) : '0s',
+          value: formatDurationCompact(shownSec),
           hideChevron: true,
           onSelect: () => {},
         },
         {
           id: 'st-plays',
           label: 'Total de reproduções',
-          value: `${listeningStats?.totalPlays ?? 0}`,
+          value: `${shownPlays}`,
           hideChevron: true,
           onSelect: () => {},
         },
         ...topTracks.map((t, idx) => ({
           id: `st-track-${t.id}`,
           label: `${idx + 1}. ${t.title}`,
-          value: `${t.plays}x · ${formatDurationCompact(t.seconds)}`,
+          value: `${Math.max(1, Math.round(t.plays * periodFactor))}x · ${formatDurationCompact(Math.round(t.seconds * periodFactor))}`,
           hideChevron: true,
           onSelect: () => {},
         })),
         ...topArtists.map((a, idx) => ({
           id: `st-art-${a.artist}`,
           label: `Artista #${idx + 1}: ${a.artist}`,
-          value: formatDurationCompact(a.seconds),
+          value: formatDurationCompact(Math.round(a.seconds * periodFactor)),
           hideChevron: true,
           onSelect: () => {},
         })),

@@ -99,11 +99,15 @@ static bool wd_wifi_running = false;
 static int wd_wifi_return_mode = 2;
 static uint32_t wd_wifi_next_poll = 0;
 static char wd_wifi_url[128] = "";
+static char wd_wifi_remote_url[160] = "";
 static char wd_wifi_pin[16] = "";
 static char wd_wifi_last_file[160] = "";
 static int wd_wifi_count = 0;
 static char wd_wifi_qr[WD_QR_MAX_DIM][WD_QR_MAX_DIM + 1];
 static int wd_wifi_qr_size = 0;
+static char wd_wifi_qr_remote[WD_QR_MAX_DIM][WD_QR_MAX_DIM + 1];
+static int wd_wifi_qr_remote_size = 0;
+static bool wd_wifi_show_remote = false;
 static char wd_wifi_err[128] = "";
 
 static void wifi_transfer_stop(void) {
@@ -146,14 +150,18 @@ static void wifi_transfer_poll(void) {
   buf[n] = 0;
 
   wd_json_get_str(buf, "url", wd_wifi_url, sizeof(wd_wifi_url));
+  wd_json_get_str(buf, "remote_url", wd_wifi_remote_url, sizeof(wd_wifi_remote_url));
   wd_json_get_str(buf, "pin", wd_wifi_pin, sizeof(wd_wifi_pin));
   wd_json_get_str(buf, "last_file", wd_wifi_last_file, sizeof(wd_wifi_last_file));
   wd_wifi_count = wd_json_get_int(buf, "count", 0);
 
-  const char *qr_key = strstr(buf, "\"qr\"");
-  if (qr_key) {
+  const char *qr_keys[2] = {"\"qr\"", "\"qr_remote\""};
+  for (int qk = 0; qk < 2; qk++) {
+    const char *qr_key = strstr(buf, qr_keys[qk]);
+    if (!qr_key) continue;
     const char *p = strchr(qr_key, '[');
     int rows = 0;
+    char (*dest)[WD_QR_MAX_DIM + 1] = qk == 0 ? wd_wifi_qr : wd_wifi_qr_remote;
     while (p && *p && *p != ']' && rows < WD_QR_MAX_DIM) {
       const char *q1 = strchr(p, '"');
       if (!q1) break;
@@ -161,13 +169,16 @@ static void wifi_transfer_poll(void) {
       if (!q2) break;
       size_t len = (size_t)(q2 - (q1 + 1));
       if (len > WD_QR_MAX_DIM) len = WD_QR_MAX_DIM;
-      memcpy(wd_wifi_qr[rows], q1 + 1, len);
-      wd_wifi_qr[rows][len] = 0;
+      memcpy(dest[rows], q1 + 1, len);
+      dest[rows][len] = 0;
       rows++;
       p = q2 + 1;
       while (*p == ' ' || *p == ',') p++;
     }
-    if (rows >= 21) wd_wifi_qr_size = rows;
+    if (rows >= 21) {
+      if (qk == 0) wd_wifi_qr_size = rows;
+      else wd_wifi_qr_remote_size = rows;
+    }
   }
 }
 
@@ -199,6 +210,14 @@ static void wifi_transfer_start(void) {
 
 static void wifi_transfer_open(int ret_mode) {
   wd_wifi_return_mode = ret_mode;
+  wd_wifi_show_remote = false;
+  mode = 17;
+  if (!wd_wifi_running) wifi_transfer_start();
+}
+
+static void wifi_transfer_open_remote(int ret_mode) {
+  wd_wifi_return_mode = ret_mode;
+  wd_wifi_show_remote = true;
   mode = 17;
   if (!wd_wifi_running) wifi_transfer_start();
 }
@@ -206,33 +225,39 @@ static void wifi_transfer_open(int ret_mode) {
 static void draw_wifi_transfer(void) {
   wifi_transfer_poll();
   backdrop();
-  draw_header("WI-FI TRANSFER");
-  label("Gerenciador de arquivos via Wi-Fi", 20, 42, 22, textc, 600);
-  label("Abra no PC ou no celular para navegar pelas pastas do cartão SD",
+  draw_header(wd_wifi_show_remote ? "CONTROLE REMOTO" : "WI-FI TRANSFER");
+  label(wd_wifi_show_remote ? "Controle Remoto pelo Celular" : "Gerenciador de arquivos via Wi-Fi",
+        20, 42, 22, textc, 600);
+  label(wd_wifi_show_remote
+            ? "Escaneie o QR para pausar, trocar faixas e ajustar o volume pelo navegador"
+            : "Abra no PC ou no celular para navegar pelas pastas do cartão SD",
         20, 68, 12, muted, 600);
 
-  /* Left card: Real QR code matrix */
+  /* Left card: Real QR code matrix (Files or Remote) */
   panel_card(20, 96, 232, 316, 16);
-  if (wd_wifi_qr_size >= 21) {
+  bool use_rem = wd_wifi_show_remote && wd_wifi_qr_remote_size >= 21;
+  int qr_sz = use_rem ? wd_wifi_qr_remote_size : wd_wifi_qr_size;
+  char (*qr_mat)[WD_QR_MAX_DIM + 1] = use_rem ? wd_wifi_qr_remote : wd_wifi_qr;
+  if (qr_sz >= 21) {
     int box_s = 196;
     int bx = 20 + (232 - box_s) / 2;
     int by = 116;
     rounded(bx - 8, by - 8, box_s + 16, box_s + 16, 12, (SDL_Color){250, 250, 252, 255});
-    int cell = box_s / wd_wifi_qr_size;
+    int cell = box_s / qr_sz;
     if (cell < 3) cell = 3;
-    int actual = cell * wd_wifi_qr_size;
+    int actual = cell * qr_sz;
     int ox = bx + (box_s - actual) / 2;
     int oy = by + (box_s - actual) / 2;
     SDL_Color dark_mod = {12, 16, 24, 255};
-    for (int r = 0; r < wd_wifi_qr_size; r++) {
-      for (int c = 0; wd_wifi_qr[r][c] && c < wd_wifi_qr_size; c++) {
-        if (wd_wifi_qr[r][c] == '#') {
+    for (int r = 0; r < qr_sz; r++) {
+      for (int c = 0; qr_mat[r][c] && c < qr_sz; c++) {
+        if (qr_mat[r][c] == '#') {
           rect(ox + c * cell, oy + r * cell, cell, cell, dark_mod);
         }
       }
     }
-    centered("Aponte a câmera do celular", 28, 336, 216, 13, accent);
-    centered("QR preenche URL + PIN", 28, 358, 216, 11, muted);
+    centered(use_rem ? "QR: Controle Remoto" : "Aponte a câmera do celular", 28, 336, 216, 13, accent);
+    centered(use_rem ? "Abre /remote com PIN" : "QR preenche URL + PIN", 28, 358, 216, 11, muted);
   } else {
     centered(wd_wifi_err[0] ? wd_wifi_err : "Iniciando servidor LAN...",
              28, 226, 216, 14, wd_wifi_err[0] ? accent : muted);
@@ -245,10 +270,14 @@ static void draw_wifi_transfer(void) {
   centered(wd_wifi_running ? "SERVIDOR ATIVO" : "SERVIDOR PARADO",
            282, 117, 136, 11, wd_wifi_running ? accent : muted);
 
-  label("Endereço no navegador:", 282, 148, 12, muted, 320);
+  label(wd_wifi_show_remote ? "Endereço do Controle Remoto:" : "Endereço no navegador:",
+        282, 148, 12, muted, 320);
   rounded(282, 168, 322, 36, 10, elevated);
-  label(wd_wifi_url[0] ? wd_wifi_url : "Aguardando IP local...",
-        294, 177, 16, accent, 298);
+  const char *shown_url = wd_wifi_show_remote
+      ? (wd_wifi_remote_url[0] ? wd_wifi_remote_url : wd_wifi_url)
+      : wd_wifi_url;
+  label(shown_url[0] ? shown_url : "Aguardando IP local...",
+        294, 177, 14, accent, 298);
 
   label("PIN de segurança da sessão:", 282, 216, 12, muted, 320);
   rounded(282, 236, 196, 42, 10, mix(elevated, accent, 0.14f));
@@ -262,7 +291,7 @@ static void draw_wifi_transfer(void) {
     snprintf(lf, sizeof(lf), "Último: %.120s", wd_wifi_last_file);
     label(lf, 282, 318, 12, accent, 320);
   } else {
-    label("Nenhum arquivo enviado ainda.", 282, 318, 12, dim, 320);
+    label("Peer R36S ativo em /api/peer/info", 282, 318, 12, dim, 320);
   }
   label("Músicas, Vídeos, PDFs, .m3u e .lrc (máx. 512 MB)",
         282, 354, 11, muted, 322);
@@ -271,15 +300,20 @@ static void draw_wifi_transfer(void) {
 
   /* Footer with controller button badges */
   const FooterHint hints[] = {
-      {"B", wd_wifi_running ? "Reiniciar / Novo PIN" : "Iniciar servidor"},
+      {"X", wd_wifi_show_remote ? "Ver QR Arquivos" : "Ver QR Remoto"},
+      {"B", wd_wifi_running ? "Novo PIN" : "Iniciar"},
       {"A", "Parar e voltar"}};
-  footer_hints(hints, 2);
+  footer_hints(hints, 3);
 }
 
 static void wifi_transfer_key(SDL_Keycode k) {
   if (k == SDLK_BACKSPACE) {
     wifi_transfer_stop();
     mode = wd_wifi_return_mode;
+    return;
+  }
+  if (k == SDLK_SPACE) {
+    wd_wifi_show_remote = !wd_wifi_show_remote;
     return;
   }
   if (k == SDLK_RETURN) {
@@ -314,7 +348,10 @@ static char wd_diag_audio[96] = "Verificando...";
 static char wd_diag_ip[64] = "--";
 static char wd_diag_ssid[64] = "";
 static int wd_diag_bat = -1;
+static double wd_diag_volt = 0.0;
 static double wd_diag_temp = -1.0;
+static int wd_diag_ram_free = 0;
+static int wd_diag_ram_total = 0;
 static char wd_diag_disks[160] = "Verificando...";
 static char wd_diag_action_msg[160] = "";
 static bool wd_diag_need_reload_settings = false;
@@ -387,7 +424,10 @@ static void *wd_diag_worker(void *raw) {
       wd_json_get_str(out, "ip", wd_diag_ip, sizeof(wd_diag_ip));
       wd_json_get_str(out, "ssid", wd_diag_ssid, sizeof(wd_diag_ssid));
       wd_diag_bat = wd_json_get_int(out, "percent", -1);
+      wd_diag_volt = wd_json_get_double(out, "voltage_v", 0.0);
       wd_diag_temp = wd_json_get_double(out, "cpu_temp_c", -1.0);
+      wd_diag_ram_free = wd_json_get_int(out, "ram_free_mb", 0);
+      wd_diag_ram_total = wd_json_get_int(out, "ram_total_mb", 0);
       /* Format compact disk summary from "disks" array */
       wd_diag_disks[0] = 0;
       const char *dp = strstr(out, "\"disks\"");
@@ -504,7 +544,10 @@ static void draw_diagnostics(void) {
   snprintf(disks, sizeof(disks), "%s", wd_diag_disks);
   snprintf(msg, sizeof(msg), "%s", wd_diag_action_msg);
   int bat = wd_diag_bat;
+  double volt = wd_diag_volt;
   double temp = wd_diag_temp;
+  int rfree = wd_diag_ram_free;
+  int rtot = wd_diag_ram_total;
   if (wd_diag_need_reload_settings) {
     wd_diag_need_reload_settings = false;
     do_reload = true;
@@ -523,24 +566,28 @@ static void draw_diagnostics(void) {
   label("Diagnóstico e backup", 20, 42, 22, textc, 440);
   label("v" KPLAYER_VERSION, 542, 47, 16, textc, 78);
   panel_card(20, 76, 376, 328, 16);
-  char line1[128], line2[192], line3[128], line4[192];
+  char line1[128], line2[192], line3[192], line4[192];
   snprintf(line1, sizeof(line1), "%s • %s • %d faixas",
            mini_r ? "Ativo" : mini_i ? "Parado" : "Desativado", playback, mini_t);
   if (ssid[0]) snprintf(line2, sizeof(line2), "%.63s  (%.63s)", ip, ssid);
   else snprintf(line2, sizeof(line2), "%.63s", ip);
 
-  if (bat >= 0 && temp > 0.0)
-    snprintf(line3, sizeof(line3), "Bateria %d%%  •  CPU %.1f °C  •  Brilho %d%%",
-             bat, temp, kp_hw_brightness_pct);
-  else if (bat >= 0)
-    snprintf(line3, sizeof(line3), "Bateria %d%%  •  Brilho %d%%", bat, kp_hw_brightness_pct);
+  if (bat >= 0 && volt > 1.0 && temp > 0.0)
+    snprintf(line3, sizeof(line3), "%d%% (%.2fV) • %.1f°C • RAM %d/%dMB",
+             bat, volt, temp, rfree, rtot);
+  else if (bat >= 0 && temp > 0.0)
+    snprintf(line3, sizeof(line3), "Bat %d%% • CPU %.1f°C • RAM %d/%dMB",
+             bat, temp, rfree, rtot);
+  else if (rtot > 0)
+    snprintf(line3, sizeof(line3), "Brilho %d%% • RAM %d/%d MB livre",
+             kp_hw_brightness_pct, rfree, rtot);
   else
     snprintf(line3, sizeof(line3), "Brilho LCD %d%%  •  Modo desktop/teste", kp_hw_brightness_pct);
 
   snprintf(line4, sizeof(line4), "%.159s", disks);
 
   const char *keys[] = {"Miniplayer", "Saída de áudio", "Wi-Fi e IP",
-                        "Energia e tela", "Espaço livre", "Última atualização"};
+                        "Energia e RAM", "Espaço livre", "Última atualização"};
   const char *vals[] = {line1, audio, line2, line3, line4, update};
   SDL_Color secondary = mix(muted, textc, 0.35f);
   for (int i = 0; i < 6; i++) {

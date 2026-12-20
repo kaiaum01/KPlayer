@@ -689,6 +689,38 @@ static void radio_record_toggle(void) {
   if (online_spawn(&radio_record_job, args)) notify("Gravando trecho • Y encerra");
 }
 
+static char metadata_auto_last_path[PATH_MAX];
+static uint32_t metadata_auto_ready_at = 0;
+
+static void music_metadata_auto_tick(uint32_t now_ticks) {
+  if (!auto_fetch_lrc || preview_mode || online_job) return;
+  if (!active || !playing_audio || playing_radio || playing_podcast || playing_youtube) return;
+  if (!current_path[0]) return;
+  if (strcmp(metadata_auto_last_path, current_path) != 0) {
+    snprintf(metadata_auto_last_path, sizeof(metadata_auto_last_path), "%s", current_path);
+    metadata_auto_ready_at = now_ticks + 1500u;
+    return;
+  }
+  if (!metadata_auto_ready_at || (int32_t)(now_ticks - metadata_auto_ready_at) < 0) return;
+  metadata_auto_ready_at = 0;
+  if (!title[0] && !artist[0]) return;
+  const char *extension = strrchr(current_path, '.');
+  if (!extension || (strcasecmp(extension, ".mp3") && strcasecmp(extension, ".flac"))) return;
+  bool want_cover = !cover_texture;
+  bool want_lyrics = (lyric_count == 0 && plain_count == 0);
+  if (!want_cover && !want_lyrics) return;
+  char seconds[24];
+  snprintf(seconds, sizeof(seconds), "%lld", (duration_ms() + 500) / 1000);
+  char *args[] = {"python3", "media_online.py", "metadata", current_path,
+                  title, artist, album, seconds, want_lyrics ? "1" : "0",
+                  want_cover ? "1" : "0", NULL};
+  if (online_start(ONLINE_METADATA, args)) {
+    snprintf(metadata_track, sizeof(metadata_track), "%s", current_path);
+    metadata_want_lyrics = want_lyrics;
+    metadata_want_cover = want_cover;
+  }
+}
+
 static void online_poll(void) {
   bool ok;
   if (online_finished(&online_job, &ok)) {
@@ -698,12 +730,14 @@ static void online_poll(void) {
       if (ok && active && !strcmp(current_path, metadata_track)) {
         if (metadata_want_cover && !cover_texture) load_cover(current_path);
         if (metadata_want_lyrics) load_lyrics(current_path);
-        bool got_lyrics = metadata_want_lyrics && lyric_count > 0;
+        bool got_lyrics = metadata_want_lyrics && (lyric_count > 0 || plain_count > 0);
         bool got_cover = metadata_want_cover && cover_texture;
         if (metadata_want_lyrics && !got_lyrics) apply_local_metadata(current_path);
-        notify(got_lyrics && got_cover ? "Letra e capa salvas no cartão" :
-               got_lyrics ? "Letra sincronizada salva no cartão" :
-               got_cover ? "Capa salva no cartão" : "Dados da faixa conferidos");
+        notify(got_lyrics && got_cover ? "Capa e letra salvas na música (offline)" :
+               got_lyrics ? "Letra salva na música e .lrc (offline)" :
+               got_cover ? "Capa salva na música (offline)" : "Dados da faixa conferidos");
+      } else if (!ok && active && !strcmp(current_path, metadata_track)) {
+        /* Silent on background misses unless user triggered manually */
       } else {
         notify(ok ? "Dados da faixa anterior salvos" : "Não foi possível obter letra ou capa");
       }

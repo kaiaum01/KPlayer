@@ -1165,10 +1165,18 @@ static int battery_profile = 1; /* 0=Desempenho, 1=Equilibrado, 2=Economia */
 static bool auto_eco_below20 = true;
 static int game_genre_idx = 0; /* 0=RPG, 1=Corrida, 2=Ação, 3=Luta */
 /* Stage 3 Connectivity state (v3.2.6+) */
-static int lyric_offset_ms = 0; /* -5000..+5000 */
 static bool auto_fetch_lrc = true;
 static bool web_remote_enabled = true;
 static int r36s_peer_mode = 0; /* 0=off, 1=send, 2=receive */
+/* Stage 4 Customization state (restored & expanded in v3.3.1+) */
+static int remap_x = 0;  /* 0=Padrão, 1=Loop A-B, 2=Visualizador, 3=Favorito, 4=Sem som */
+static int remap_y = 0;
+static int remap_l2 = 0; /* 0=Padrão (Loop A-B), 1=Vol -10%, 2=Visualizador, 3=Retrospectiva, 4=Brilho -10% */
+static int remap_r2 = 0; /* 0=Padrão, 1=Vol +10%, 2=Visualizador, 3=Favorito, 4=Brilho +10% */
+static int mini_combo_mode = 0; /* 0=L2+R2, 1=FN+START, 2=SELECT+START */
+static uint32_t home_hidden_mask = 0;
+static bool auto_eco_triggered = false;
+static uint32_t auto_eco_next_check_ms = 0;
 
 static void video_show_toast(const char *msg) {
   if (!msg || !msg[0]) return;
@@ -1616,6 +1624,8 @@ static void open_options(void) {
   options_from_video = (return_mode == 1) || active;
   if (return_mode == 1)
     opt_entry_section = OPT_SEC_VIDEO;
+  else if (return_mode == 3)
+    opt_entry_section = OPT_SEC_HOME;
   else if (return_mode == 4)
     opt_entry_section = OPT_SEC_MUSIC;
   else if (return_mode == 8)
@@ -1753,6 +1763,17 @@ static void key(SDL_Keycode k, bool repeat) {
       video_show_toast("Controles destravados");
     }
     return;
+  }
+  if (k == SDLK_F12 && !repeat) {
+    if (mode == 4) {
+      ss_open(4);
+      return;
+    }
+    if (mode == 13) {
+      mode = ss_return_mode;
+      menu_dirty = true;
+      return;
+    }
   }
   if (k == SDLK_F1 && !repeat) {
     if (mode == YOUTUBE_MODE) {
@@ -2342,6 +2363,55 @@ static void key(SDL_Keycode k, bool repeat) {
       if (audio_panel == 1 && queue_count > 1) {
         if (kp_queue_move_at(queue_selected, k == SDLK_PAGEUP ? -1 : 1))
           notify("Ordem da fila atualizada");
+      } else if (k == SDLK_PAGEUP) {
+        /* Quick L2 action in Music: custom remap or A-B Loop mark/clear */
+        if (remap_l2 == 2) {
+          ss_open(4);
+        } else if (remap_l2 == 3) {
+          char smsg[96];
+          snprintf(smsg, sizeof(smsg), "Retrospectiva: %lu min • %lu reproduções",
+                   (unsigned long)(audio_stats_sec / 60ULL), audio_stats_plays);
+          notify(smsg);
+        } else if (remap_l2 == 4) {
+          int pct = kp_hw_step_brightness(-10);
+          save_settings();
+          char bmsg[48];
+          snprintf(bmsg, sizeof(bmsg), "Brilho: %d%%", pct);
+          notify(bmsg);
+        } else if (active && !playing_radio) {
+          long long pos = now_ms();
+          if (audio_ab_a < 0) {
+            audio_ab_a = pos;
+            audio_ab_b = -1;
+            char amsg[64];
+            snprintf(amsg, sizeof(amsg), "Loop A marcado em %llds (L2 p/ B)", pos / 1000);
+            notify(amsg);
+          } else if (audio_ab_b < 0 && pos > audio_ab_a + 500) {
+            audio_ab_b = pos;
+            char bmsg[64];
+            snprintf(bmsg, sizeof(bmsg), "Loop A-B ativo: %llds → %llds", audio_ab_a / 1000, audio_ab_b / 1000);
+            notify(bmsg);
+          } else {
+            audio_ab_a = audio_ab_b = -1;
+            notify("Loop A-B limpo");
+          }
+        }
+      } else if (k == SDLK_PAGEDOWN) {
+        if (remap_r2 == 2) {
+          ss_open(4);
+        } else if (remap_r2 == 3 && active) {
+          toggle_favorite();
+          notify(is_favorite() ? "Adicionada às favoritas" : "Removida das favoritas");
+        } else if (remap_r2 == 4) {
+          int pct = kp_hw_step_brightness(10);
+          save_settings();
+          char bmsg[48];
+          snprintf(bmsg, sizeof(bmsg), "Brilho: %d%%", pct);
+          notify(bmsg);
+        } else {
+          seek_media(30000);
+          notify("+30s");
+        }
       }
     } else if ((k == SDLK_q || k == SDLK_e) && !repeat) {
       next_media(k == SDLK_q ? -1 : 1);
@@ -2784,6 +2854,23 @@ int main(int argc, char **argv) {
     } else {
       audio_stats_last_ms = 0;
     }
+    /* Stage 2: automatic battery-saver profile below 20% */
+    if (!preview_mode && auto_eco_below20 &&
+        (auto_eco_next_check_ms == 0 || (int32_t)(frame - auto_eco_next_check_ms) >= 0)) {
+      auto_eco_next_check_ms = frame + 30000u;
+      int bpct = kp_hw_battery_pct(frame);
+      if (bpct >= 0 && bpct < 20 && !auto_eco_triggered) {
+        auto_eco_triggered = true;
+        if (battery_profile != 2) {
+          battery_profile = 2;
+          if (kp_hw_brightness_pct > 45) kp_hw_set_brightness_pct(45);
+          save_settings();
+          notify("Bateria <20%: Economia automática ativada (brilho ≤45%)");
+        }
+      } else if (bpct >= 25) {
+        auto_eco_triggered = false;
+      }
+    }
     if (sleep_choice && sleep_fade_out && active && player && p_libvlc_audio_set_volume) {
       int32_t left_ms = (int32_t)(sleep_end - frame);
       if (left_ms > 0 && left_ms <= 30000) {
@@ -2868,6 +2955,7 @@ int main(int argc, char **argv) {
     }
     radio_poll_play();
     online_poll();
+    music_metadata_auto_tick(frame);
     youtube_poll();
     if (chat_open) {
       if (mode != 3) { chat_clear(); chat_open = false; }
@@ -3050,7 +3138,8 @@ int main(int argc, char **argv) {
               KPLAYER_VERSION, (long long)(kp_ov_now_ms() - start_ms), usage.ru_maxrss);
     }
     uint32_t elapsed = SDL_GetTicks() - frame;
-    /* Smooth ~35 FPS during animations, transitions, focus glides, playback, and visualizers; 20 FPS calm idle. */
+    /* Smooth ~30 FPS during animations, transitions, focus glides, playback, and visualizers;
+     * calm ~12.5 FPS idle to preserve R36S battery and reduce CPU redraws. */
     bool fast_anim = (mode == 5 || mode == 13 ||
                       ui_trans_tick != 0 ||
                       (int32_t)(ui_anim_active_until - frame) > 0 ||
@@ -3059,7 +3148,7 @@ int main(int argc, char **argv) {
                       (mode == 16 && fm_is_job_busy()) ||
                       (mode == 2 && opt_section == OPT_SEC_UPDATE &&
                        (kp_upd_checking || kp_upd_applying)));
-    uint32_t frame_ms = fast_anim ? 28 : 50;
+    uint32_t frame_ms = fast_anim ? 33 : (battery_profile == 2 ? 100 : 80);
     if (elapsed < frame_ms)
       SDL_Delay(frame_ms - elapsed);
   }

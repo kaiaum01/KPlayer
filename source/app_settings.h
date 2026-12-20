@@ -36,6 +36,8 @@ static void save_settings(void) {
           hold_combo_mode, battery_profile, auto_eco_below20 ? 1 : 0);
   fprintf(f, "lrc_off %d\nauto_lrc %d\nweb_rem %d\npeer_mode %d\n",
           lyric_offset_ms, auto_fetch_lrc ? 1 : 0, web_remote_enabled ? 1 : 0, r36s_peer_mode);
+  fprintf(f, "remap_x %d\nremap_y %d\nremap_l2 %d\nremap_r2 %d\nmini_combo %d\nhome_mask %u\n",
+          remap_x, remap_y, remap_l2, remap_r2, mini_combo_mode, (unsigned)home_hidden_mask);
   if (fclose(f) == 0)
     rename("settings.tmp", "settings.cfg");
 }
@@ -131,6 +133,12 @@ static void load_settings(void) {
       else if (sscanf(line, "auto_lrc %d", &iv) == 1) auto_fetch_lrc = iv != 0;
       else if (sscanf(line, "web_rem %d", &iv) == 1) web_remote_enabled = iv != 0;
       else if (sscanf(line, "peer_mode %d", &iv) == 1 && iv >= 0 && iv < 3) r36s_peer_mode = iv;
+      else if (sscanf(line, "remap_x %d", &iv) == 1 && iv >= 0 && iv < 5) remap_x = iv;
+      else if (sscanf(line, "remap_y %d", &iv) == 1 && iv >= 0 && iv < 5) remap_y = iv;
+      else if (sscanf(line, "remap_l2 %d", &iv) == 1 && iv >= 0 && iv < 5) remap_l2 = iv;
+      else if (sscanf(line, "remap_r2 %d", &iv) == 1 && iv >= 0 && iv < 5) remap_r2 = iv;
+      else if (sscanf(line, "mini_combo %d", &iv) == 1 && iv >= 0 && iv < 3) mini_combo_mode = iv;
+      else if (sscanf(line, "home_mask %lu", &lv) == 1) home_hidden_mask = (uint32_t)lv;
     }
     if (saved_seen[0] && strcmp(saved_seen, "-") != 0)
       snprintf(seen_version, sizeof(seen_version), "%.31s", saved_seen);

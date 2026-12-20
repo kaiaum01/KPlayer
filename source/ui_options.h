@@ -131,7 +131,8 @@ enum {
   OPT_SEC_IPTV = 5,
   OPT_SEC_RADIO = 6,
   OPT_SEC_SCREENSAVER = 7,
-  OPT_SEC_THEME = 8
+  OPT_SEC_THEME = 8,
+  OPT_SEC_HOME = 9
 };
 
 static int opt_section = OPT_SEC_ROOT;
@@ -170,15 +171,23 @@ enum {
   OPT_AUTO_LRC = 110,
   OPT_WEB_REMOTE = 111,
   OPT_PEER_R36S = 112,
-  OPT_BACKUP_NOW = 113
+  OPT_BACKUP_NOW = 113,
+  OPT_REMAP_X = 114,
+  OPT_REMAP_Y = 115,
+  OPT_REMAP_L2 = 116,
+  OPT_REMAP_R2 = 117,
+  OPT_MINI_COMBO = 118,
+  OPT_HOME_HIDE = 119
 };
 enum { OPT_CAT_ALL = 0, OPT_CAT_CONTROLS = 1, OPT_CAT_AUDIO = 2, OPT_CAT_SYSTEM = 3, OPT_CAT_COUNT = 4 };
 static int opt_root_cat = OPT_CAT_ALL;
 static bool kp_minimize_on_exit = false;
 static bool kp_options_has_underlay = false;
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
+static const int opt_home_ids[] = {OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 24, OPT_SWAP_AB, OPT_WEB_REMOTE, 84, -98, 19, 8};
+#define OPT_HOME_COUNT ((int)(sizeof(opt_home_ids) / sizeof(opt_home_ids[0])))
+static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
-static const int opt_cat_controls_ids[] = {OPT_SWAP_AB, OPT_HOLD_LOCK, OPT_HOLD_COMBO, 20, 26, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 25, 5};
+static const int opt_cat_controls_ids[] = {OPT_SWAP_AB, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_HOLD_LOCK, OPT_HOLD_COMBO, 20, 26, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 25, 5};
 static const int opt_cat_audio_ids[] = {OPT_MINIMIZE, 27, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, 80, 81, OPT_YOUTUBE};
 static const int opt_cat_system_ids[] = {OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, 84, 83, 82, 22, 18, 6, 19, 8};
 
@@ -219,8 +228,9 @@ static const CommandRow opt_commands[] = {
     {"X", "Clima (Início), trocar abas ou ocultar OSD"},
     {"Y", "Atualizar listas, trocar cidade ou opções"},
     {"L1 / R1", "Pesquisar (TV/Séries/Vídeos) ou trocar faixa"},
+    {"L2 / FN", "Loop A-B rápido / Visualizador (em Músicas)"},
     {"START", "Pausar / retomar reprodução rapidamente"},
-    {"SELECT", "Abrir opções da tela atual e atualizações"},
+    {"SELECT", "Mover blocos (Início) ou opções da tela"},
 };
 #define OPT_COMMANDS_COUNT ((int)(sizeof(opt_commands) / sizeof(opt_commands[0])))
 
@@ -394,6 +404,9 @@ static int opt_current_list(const int **out_ids) {
   case OPT_SEC_SCREENSAVER:
     *out_ids = opt_screensaver_ids;
     return OPT_SCREENSAVER_COUNT;
+  case OPT_SEC_HOME:
+    *out_ids = opt_home_ids;
+    return OPT_HOME_COUNT;
   case OPT_SEC_THEME:
   default:
     if (opt_section == OPT_SEC_ROOT) {
@@ -481,9 +494,15 @@ static const char *opt_label_for(int id) {
   case OPT_AUTO_ECO: return tr("Economia automática (<20%)");
   case OPT_LYRIC_OFFSET: return tr("Ajuste de tempo da letra (.lrc)");
   case OPT_AUTO_LRC: return tr("Sincronizar letras (.lrc) auto");
-  case OPT_WEB_REMOTE: return tr("Controle remoto pelo celular");
+  case OPT_WEB_REMOTE: return tr("Controle remoto pelo celular (QR)");
   case OPT_PEER_R36S: return tr("Transferir entre R36S (LAN)");
-  case OPT_BACKUP_NOW: return tr("Salvar backup agora");
+  case OPT_BACKUP_NOW: return tr("Salvar backup completo (.zip)");
+  case OPT_REMAP_X: return tr("Remapear botão X");
+  case OPT_REMAP_Y: return tr("Remapear botão Y");
+  case OPT_REMAP_L2: return tr("Remapear gatilho L2");
+  case OPT_REMAP_R2: return tr("Remapear gatilho R2");
+  case OPT_MINI_COMBO: return tr("Combo do Mini-Player");
+  case OPT_HOME_HIDE: return tr("Ocultar bloco focado da Home");
   case 26: return tr("Sons das teclas");
   case 27: return tr("Mini-Player no Sistema Inteiro");
   case 28: return tr("Seção +18");
@@ -713,7 +732,7 @@ static void opt_value_for(int id, char *value, size_t cap) {
     snprintf(value, cap, "%s", tr(auto_fetch_lrc ? "Ativada" : "Desativada"));
     break;
   case OPT_WEB_REMOTE:
-    snprintf(value, cap, "%s", tr(web_remote_enabled ? "Wi-Fi :8088/remote" : "Desativado"));
+    snprintf(value, cap, "%s", tr(web_remote_enabled ? "Abrir QR :8088/remote ›" : "Desativado"));
     break;
   case OPT_PEER_R36S: {
     static const char *const pm[] = {"Desativado", "Enviando", "Recebendo"};
@@ -721,8 +740,39 @@ static void opt_value_for(int id, char *value, size_t cap) {
     break;
   }
   case OPT_BACKUP_NOW:
-    snprintf(value, cap, "%s", "kplayer-backup.cfg");
+    snprintf(value, cap, "%s", "backups/*.zip");
     break;
+  case OPT_REMAP_X: {
+    static const char *const rx[] = {"Padrão", "Loop A-B", "Visualizador", "Favorito", "Sem som"};
+    snprintf(value, cap, "%s", tr(rx[remap_x % 5]));
+    break;
+  }
+  case OPT_REMAP_Y: {
+    static const char *const ry[] = {"Padrão", "Loop A-B", "Visualizador", "Favorito", "Sem som"};
+    snprintf(value, cap, "%s", tr(ry[remap_y % 5]));
+    break;
+  }
+  case OPT_REMAP_L2: {
+    static const char *const rl[] = {"Loop A-B", "Vol -10%", "Visualizador", "Retrospectiva", "Brilho -10%"};
+    snprintf(value, cap, "%s", tr(rl[remap_l2 % 5]));
+    break;
+  }
+  case OPT_REMAP_R2: {
+    static const char *const rr[] = {"+30s", "Vol +10%", "Visualizador", "Favorito", "Brilho +10%"};
+    snprintf(value, cap, "%s", tr(rr[remap_r2 % 5]));
+    break;
+  }
+  case OPT_MINI_COMBO: {
+    static const char *const mc[] = {"L2+R2", "FN+START", "SELECT+START"};
+    snprintf(value, cap, "%s", mc[mini_combo_mode % 3]);
+    break;
+  }
+  case OPT_HOME_HIDE: {
+    int item = (ui_style == KP_STYLE_BLADE) ? blade_hub_item(dash_focus % HOME_BLADE_COUNT) : (dash_focus % HOME_HUB_COUNT);
+    bool hid = (item >= 0 && item < 32 && (home_hidden_mask & (1u << item)));
+    snprintf(value, cap, "%s", tr(hid ? "Oculto (mostrar)" : "Visível (ocultar)"));
+    break;
+  }
   case 26:
     snprintf(value, cap, "%s", tr(ui_sfx_enabled ? "Ativada" : "Desativada"));
     break;
@@ -889,6 +939,9 @@ static void draw_options(void) {
   } else if (opt_section == OPT_SEC_SCREENSAVER) {
     sec_title = tr("Protetor de Tela");
     sec_sub = tr("Visualizadores WMP, relógio e letras (.LRC)");
+  } else if (opt_section == OPT_SEC_HOME) {
+    sec_title = tr("Menu Principal");
+    sec_sub = tr("Organize os blocos, atalhos ou abra todas as opções");
   } else if (opt_section == OPT_SEC_THEME) {
     sec_title = tr("Tema");
     sec_sub = ab_hint(tr("← → Cor • B aplicar • A voltar"));
@@ -1312,34 +1365,62 @@ static void change_option(int dir) {
     notify(tr(auto_fetch_lrc ? "Busca automática de .lrc ativada" : "Busca automática de .lrc desativada"));
     break;
   case OPT_WEB_REMOTE:
-    web_remote_enabled = !web_remote_enabled;
+    web_remote_enabled = true;
     save_settings();
-    notify(tr(web_remote_enabled ? "Controle remoto Web ativo (:8088/remote)" : "Controle remoto Web desativado"));
+    wifi_transfer_open_remote(2);
     break;
   case OPT_PEER_R36S: {
     static const char *const pm[] = {"Desativado", "Enviando", "Recebendo"};
     r36s_peer_mode = (r36s_peer_mode + (dir < 0 ? 2 : 1)) % 3;
     save_settings();
-    char msg[64];
-    snprintf(msg, sizeof(msg), "R36S ↔ R36S: %s", pm[r36s_peer_mode]);
+    char msg[80];
+    snprintf(msg, sizeof(msg), "R36S ↔ R36S: %s (/api/peer/info)", pm[r36s_peer_mode]);
     notify(msg);
+    if (r36s_peer_mode != 0) wifi_transfer_open(2);
     break;
   }
   case OPT_BACKUP_NOW: {
     save_settings();
-    FILE *src = fopen("settings.cfg", "rb");
-    FILE *dst = src ? fopen("kplayer-backup.cfg", "wb") : NULL;
-    if (src && dst) {
-      char buf[1024];
-      size_t n;
-      while ((n = fread(buf, 1, sizeof(buf), src)) > 0) fwrite(buf, 1, n, dst);
-      fclose(dst);
-      fclose(src);
-      notify(tr("Backup salvo: kplayer-backup.cfg"));
-    } else {
-      if (src) fclose(src);
-      if (dst) fclose(dst);
-      notify(tr("Falha ao criar backup"));
+    diag_open(2, 2);
+    wd_diag_start_job(1);
+    notify(tr("Gerando backup completo .zip em backups/..."));
+    break;
+  }
+  case OPT_REMAP_X:
+    remap_x = (remap_x + (dir < 0 ? 4 : 1)) % 5;
+    save_settings();
+    notify("Botão X remapeado");
+    break;
+  case OPT_REMAP_Y:
+    remap_y = (remap_y + (dir < 0 ? 4 : 1)) % 5;
+    save_settings();
+    notify("Botão Y remapeado");
+    break;
+  case OPT_REMAP_L2:
+    remap_l2 = (remap_l2 + (dir < 0 ? 4 : 1)) % 5;
+    save_settings();
+    notify("Gatilho L2 remapeado");
+    break;
+  case OPT_REMAP_R2:
+    remap_r2 = (remap_r2 + (dir < 0 ? 4 : 1)) % 5;
+    save_settings();
+    notify("Gatilho R2 remapeado");
+    break;
+  case OPT_MINI_COMBO:
+    mini_combo_mode = (mini_combo_mode + (dir < 0 ? 2 : 1)) % 3;
+    save_settings();
+    notify(mini_combo_mode == 0 ? "Combo Mini-Player: L2+R2"
+           : mini_combo_mode == 1 ? "Combo Mini-Player: FN+START"
+           : "Combo Mini-Player: SELECT+START");
+    break;
+  case OPT_HOME_HIDE: {
+    int item = (ui_style == KP_STYLE_BLADE) ? blade_hub_item(dash_focus % HOME_BLADE_COUNT) : (dash_focus % HOME_HUB_COUNT);
+    if (item == 9) {
+      notify(tr("Opções não pode ser ocultado"));
+    } else if (item >= 0 && item < 32) {
+      home_hidden_mask ^= (1u << item);
+      save_settings();
+      notify((home_hidden_mask & (1u << item)) ? tr("Bloco oculto da Home") : tr("Bloco visível na Home"));
     }
     break;
   }

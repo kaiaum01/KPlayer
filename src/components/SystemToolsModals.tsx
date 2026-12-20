@@ -422,6 +422,11 @@ export function DiagnosticsScreen({
   trackCount,
   favCount,
   playlistCount,
+  version = '3.2.7',
+  audioOutput = 'Alto-falante / P2 (auto)',
+  audioCodec = 'MP3 / FLAC / AAC / Opus',
+  batteryProfileLabel = 'Equilibrado',
+  miniCombo = 'L3+R3',
   onExportBackup,
   onImportBackup,
   onSoundTest,
@@ -435,18 +440,33 @@ export function DiagnosticsScreen({
   trackCount: number;
   favCount: number;
   playlistCount: number;
+  version?: string;
+  audioOutput?: string;
+  audioCodec?: string;
+  batteryProfileLabel?: string;
+  miniCombo?: string;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
   onSoundTest: () => void;
   onBack: () => void;
 }) {
   const importRef = useRef<HTMLInputElement | null>(null);
+  const nav = typeof navigator !== 'undefined' ? navigator : null;
+  const hwThreads = nav?.hardwareConcurrency ? `${nav.hardwareConcurrency} núcleos` : 'R36S RK3326 (4 núcleos)';
+  const devMem =
+    nav && 'deviceMemory' in nav
+      ? `${(nav as Navigator & { deviceMemory?: number }).deviceMemory} GB`
+      : '1 GB DDR3 (R36S)';
   const rows = [
-    { label: 'Mini-Player (L3 + R3)', value: systemMiniPlayerActive ? 'Injetado no sistema' : 'Modo port sob demanda' },
+    { label: 'Versão instalada', value: `KPlayer v${version}` },
+    { label: 'Saída de áudio ativa', value: audioOutput },
+    { label: 'Codec / Motor', value: audioCodec },
     { label: 'Backend de áudio', value: 'Web Audio / PipeWire · ALSA dmix' },
-    { label: 'Brilho atual da tela', value: `${brightnessPct}%` },
+    { label: `Mini-Player (${miniCombo})`, value: systemMiniPlayerActive ? 'Injetado no sistema' : 'Modo port sob demanda' },
+    { label: 'Perfil de bateria', value: `${batteryProfileLabel} · Brilho ${brightnessPct}%` },
+    { label: 'CPU / Memória RAM', value: `${hwThreads} · ${devMem}` },
+    { label: 'Temperatura / SD', value: 'Monitorado via sysfs no R36S' },
     { label: 'Biblioteca indexada', value: `${trackCount} mídias · ${favCount} favoritos · ${playlistCount} playlists` },
-    { label: 'Versão instalada', value: 'KPlayer v2.2.1' },
   ];
 
   return (
@@ -459,13 +479,13 @@ export function DiagnosticsScreen({
           <div className="flex items-center gap-2">
             <Activity className="w-4 h-4" style={{ color: theme.accent }} />
             <h2 style={{ color: theme.text }} className="text-[16px] font-extrabold">
-              Diagnóstico do Sistema & Backup
+              Diagnóstico de Áudio, Bateria & Backup
             </h2>
           </div>
 
           <div className="divide-y" style={{ borderColor: themeHairline(theme) }}>
             {rows.map((r) => (
-              <div key={r.label} className="py-2 flex items-center justify-between gap-3 text-[12px]">
+              <div key={r.label} className="py-1.5 flex items-center justify-between gap-3 text-[12px]">
                 <span style={{ color: theme.muted }}>{r.label}</span>
                 <span style={{ color: theme.text }} className="font-semibold text-right tabular-nums">
                   {r.value}

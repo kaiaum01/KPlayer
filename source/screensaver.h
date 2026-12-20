@@ -2,10 +2,10 @@
  * Activates automatically after configurable idle timeout (30s / 60s / 2m / 5m)
  * while playing Music or Radio, or on-demand from Options -> Protetor de tela.
  *
- * Features (v2.1.0):
- * - 10 rich audio-reactive visualizers (WMP classics + 5 new neon/3D effects) + Auto cycle:
- *   1) Barras e Ondas   2) Alquimia        3) Bateria / Pulso  4) Plenitude        5) Ambience / Cosmos
- *   6) Túnel Neon       7) Chuva Matrix    8) Chama / Fogo     9) Prisma 3D       10) Galáxia Espiral
+ * Features (v3.3.1):
+ * - 10 hypnotic MilkDrop / Winamp / WMP Alchemy-inspired audio-reactive visualizers + Auto cycle:
+ *   1) MilkDrop Plasma    2) Alquimia Fractal     3) Túnel Hiperespaço   4) Nebulosa Líquida   5) Espirógrafo Áureo
+ *   6) Vórtice Caleid.    7) Supernova 3D         8) Ondas de Seda       9) Rede Sináptica    10) Corona Solar
  * - Optional Clock (time + formatted date) & live Open-Meteo Weather badge
  * - Optional synchronized Music Lyrics (.LRC / plain) over the live visualizer background
  * - Live in-screensaver controls: L1/R1 switch visualizer, X toggle lyrics, Y toggle clock/weather
@@ -19,16 +19,16 @@ static const char *ss_timeout_labels[] = {
 
 static const char *ss_viz_labels[] = {
     "Auto (Alternar)",
-    "Barras e Ondas",
-    "Alquimia",
-    "Bateria / Pulso",
-    "Plenitude",
-    "Ambience / Cosmos",
-    "Túnel Neon",
-    "Chuva Matrix",
-    "Chama / Fogo",
-    "Prisma 3D",
-    "Galáxia Espiral"
+    "MilkDrop Plasma",
+    "Alquimia Fractal",
+    "Túnel Hiperespaço",
+    "Nebulosa Líquida",
+    "Espirógrafo Áureo",
+    "Vórtice Caleid.",
+    "Supernova 3D",
+    "Ondas de Seda",
+    "Rede Sináptica",
+    "Corona Solar"
 };
 #define SS_VIZ_COUNT 11
 
@@ -148,470 +148,398 @@ static void ss_clear_deep_bg(Uint8 r, Uint8 g, Uint8 b) {
   begin_ui_pass();
 }
 
-/* 1. WMP "Barras e Ondas" (Upgraded v2.1.0: mirrored neon bars + peaks + dual oscilloscope + floating beat sparks) */
-static void ss_viz_bars_waves(float t, float bass, float mid) {
-  ss_clear_deep_bg(6, 9, 18);
+/* 1. "MilkDrop Plasma" — Lissajous chromatic ribbon + 3 interlaced breathing harmonic rings */
+static void ss_viz_milkdrop_plasma(float t, float bass, float mid, float high) {
+  ss_clear_deep_bg(4, 3, 12);
+  int cx = W / 2, cy = H / 2;
   float hue0 = fmodf(t * 24.0f, 360.0f);
 
-  /* Ambient beat aura behind spectrum */
-  glow_circle(W / 2, H / 2, 76 + (int)(bass * 95.0f),
-              ss_hsv_color(hue0 + 40.0f, 0.85f, 0.9f, (Uint8)(32 + bass * 42)), 20);
-  if (bass > 0.56f) {
-    ring(W / 2, H / 2, 110 + (int)(bass * 120.0f), 107 + (int)(bass * 120.0f),
-         ss_hsv_color(hue0 + 180.0f, 0.9f, 1.0f, (Uint8)((bass - 0.55f) * 260.0f)));
-  }
+  glow_circle(cx, cy, 62 + (int)(bass * 90.0f),
+              ss_hsv_color(hue0 + 160.0f, 0.95f, 1.0f, (Uint8)(46 + bass * 45)), 22);
+  glow_circle(cx + (int)(cosf(t * 0.8f) * 68.0f), cy + (int)(sinf(t * 0.6f) * 42.0f),
+              48 + (int)(mid * 64.0f), ss_hsv_color(hue0, 0.92f, 0.95f, 40), 16);
 
-  /* Mirrored neon spectrum bars with bright floating peak caps */
-  int bar_w = 13, gap = 5, total_w = 32 * (bar_w + gap) - gap;
-  int start_x = (W - total_w) / 2;
-  int base_y = 334;
-  for (int i = 0; i < 32; i++) {
-    float v = ss_bands[i];
-    int h = 10 + (int)(v * 184.0f);
-    int x = start_x + i * (bar_w + gap);
-    SDL_Color col = ss_hsv_color(hue0 + (float)i * 7.8f, 0.92f, 0.96f, 232);
-    SDL_Color refl = ss_hsv_color(hue0 + (float)i * 7.8f, 0.85f, 0.65f, 76);
-    rounded(x, base_y - h, bar_w, h, 3, col);
-    rect(x, base_y - h, bar_w, 3, alpha(textc, 195));
-    int rh = h / 3;
-    if (rh > 4) rounded(x, base_y + 4, bar_w, rh, 2, refl);
-    int py = base_y - (10 + (int)(ss_peaks[i] * 184.0f)) - 6;
-    rounded(x, py, bar_w, 4, 2, (SDL_Color){255, 255, 255, 225});
-  }
-
-  /* Rising audio sparks above peak caps */
-  for (int i = 0; i < 24; i++) {
-    float fi = (float)i;
-    float cycle = fmodf(t * (0.55f + (i % 5) * 0.14f) + fi * 0.37f, 1.0f);
-    int sx = (int)(fmodf(fi * 83.0f + sinf(t + fi) * 22.0f, (float)W));
-    if (sx < 0) sx += W;
-    int sy = base_y - (int)(cycle * (170.0f + bass * 130.0f));
-    Uint8 sa = (Uint8)((1.0f - cycle) * (130.0f + mid * 110.0f));
-    fill_circle(sx, sy, 2, ss_hsv_color(hue0 + fi * 14.0f, 0.9f, 1.0f, sa));
-  }
-
-  /* Dual neon WMP oscilloscope ribbons */
-  int prev_x = 0, prev_y1 = 232, prev_y2 = 248;
-  for (int x = 0; x <= W; x += 8) {
-    float nx = (float)x / (float)W;
-    int bi = (int)(nx * 31.0f);
-    float amp1 = (24.0f + bass * 76.0f + ss_bands[bi] * 38.0f);
-    float amp2 = (16.0f + mid * 64.0f + ss_bands[31 - bi] * 32.0f);
-    int y1 = 228 + (int)(sinf(nx * 14.5f + t * 4.4f) * amp1 * sinf(nx * 3.14159f));
-    int y2 = 248 + (int)(cosf(nx * 19.0f - t * 5.2f) * amp2 * sinf(nx * 3.14159f));
-    if (x > 0) {
-      ss_draw_thick_line(prev_x, prev_y1, x, y1, ss_hsv_color(hue0 + 145.0f + nx * 95.0f, 0.95f, 1.0f, 238));
-      ss_draw_thick_line(prev_x, prev_y2, x, y2, ss_hsv_color(hue0 + 275.0f + nx * 80.0f, 0.9f, 1.0f, 185));
+  /* 3 interlaced phase-shifted MilkDrop rings */
+  for (int layer = 0; layer < 3; layer++) {
+    float r_base = 52.0f + (float)layer * 38.0f + bass * 30.0f;
+    float phase = t * (1.25f + (float)layer * 0.4f) * (layer % 2 == 0 ? 1.0f : -1.0f);
+    SDL_Color col = ss_hsv_color(hue0 + (float)layer * 95.0f, 0.96f, 1.0f, (Uint8)(230 - layer * 28));
+    int px = 0, py = 0;
+    const int steps = 72;
+    for (int i = 0; i <= steps; i++) {
+      float u = (float)i / (float)steps;
+      float ang = u * 6.283185f + phase;
+      int bi = (int)(u * 31.0f) % 32;
+      float harm = sinf(ang * (3.0f + layer * 2.0f) + t * 3.0f) * (14.0f + mid * 28.0f)
+                 + ss_bands[bi] * 30.0f;
+      float rad = r_base + harm;
+      int x = cx + (int)(cosf(ang) * rad * 1.18f);
+      int y = cy + (int)(sinf(ang) * rad * 0.86f);
+      if (i > 0) ss_draw_thick_line(px, py, x, y, col);
+      px = x;
+      py = y;
     }
-    prev_x = x;
-    prev_y1 = y1;
-    prev_y2 = y2;
+  }
+
+  /* Center Lissajous chromatic electric ribbon */
+  float a_freq = 3.0f + sinf(t * 0.25f) * 0.5f;
+  float b_freq = 4.0f + cosf(t * 0.2f) * 0.5f;
+  int lx0 = 0, ly0 = 0;
+  for (int i = 0; i <= 96; i++) {
+    float u = (float)i / 96.0f * 6.283185f;
+    float rx = (118.0f + bass * 46.0f);
+    float ry = (90.0f + mid * 38.0f + high * 18.0f);
+    int lx = cx + (int)(sinf(u * a_freq + t * 1.8f) * rx);
+    int ly = cy + (int)(sinf(u * b_freq - t * 1.3f) * ry);
+    if (i > 0) ss_draw_thick_line(lx0, ly0, lx, ly, ss_hsv_color(hue0 + 180.0f + i * 2.2f, 0.95f, 1.0f, 195));
+    lx0 = lx;
+    ly0 = ly;
   }
 }
 
-/* 2. WMP "Alquimia" (Upgraded v2.1.0: counter-rotating neon kaleidoscope + inner mandala star) */
-static void ss_viz_alchemy(float t, float bass, float mid, float high) {
-  ss_clear_deep_bg(8, 5, 16);
+/* 2. "Alquimia Fractal" — 12-fold kaleidoscope mirrored petal arcs + inner breathing lotus */
+static void ss_viz_alchemy_fractal(float t, float bass, float mid, float high) {
+  ss_clear_deep_bg(6, 3, 14);
   int cx = W / 2, cy = H / 2;
   float hue0 = fmodf(t * 28.0f, 360.0f);
+  glow_circle(cx, cy, 42 + (int)(bass * 58.0f), ss_hsv_color(hue0, 0.95f, 1.0f, 92), 18);
 
-  glow_circle(cx, cy, 46 + (int)(bass * 62.0f), ss_hsv_color(hue0, 0.9f, 1.0f, 118), 16);
-
-  /* Counter-rotating inner starburst mandala */
-  for (int i = 0; i < 12; i++) {
-    float a = -t * 1.15f + (float)i * (6.283185f / 12.0f);
-    float r_in = 22.0f + bass * 24.0f;
-    float r_out = 72.0f + ss_bands[(i * 2) % 32] * 92.0f;
-    int x0 = cx + (int)(cosf(a) * r_in);
-    int y0 = cy + (int)(sinf(a) * r_in);
-    int x1 = cx + (int)(cosf(a + 0.14f) * r_out);
-    int y1 = cy + (int)(sinf(a + 0.14f) * r_out);
-    ss_draw_thick_line(x0, y0, x1, y1, ss_hsv_color(hue0 + 180.0f + i * 24.0f, 0.95f, 1.0f, 175));
-  }
-
-  for (int layer = 0; layer < 4; layer++) {
-    float lf = (float)layer;
-    float dir = (layer % 2 == 0) ? 1.0f : -1.0f;
-    int petals = 6 + layer * 2;
-    float base_r = 56.0f + lf * 46.0f + bass * (34.0f + lf * 11.0f);
-    float rot = t * (0.58f + lf * 0.24f) * dir;
-    SDL_Color col = ss_hsv_color(hue0 + lf * 68.0f, 0.92f, 1.0f, (Uint8)(220 - layer * 30));
-
+  const int folds = 12;
+  for (int f = 0; f < folds; f++) {
+    float base_a = (float)f * (6.283185f / (float)folds) + t * 0.24f;
+    float sign = (f % 2 == 0) ? 1.0f : -1.0f;
+    SDL_Color fc = ss_hsv_color(hue0 + (float)f * 30.0f, 0.96f, 1.0f, 200);
     int px = 0, py = 0;
-    const int steps = 48;
-    for (int s = 0; s <= steps; s++) {
-      float ang = (float)s / (float)steps * 6.283185f;
-      int bi = (s * 32 / steps) % 32;
-      float wave = sinf(ang * (float)petals + t * 2.8f * dir) * (18.0f + mid * 38.0f + ss_bands[bi] * 26.0f);
-      float r = base_r + wave;
-      int x = cx + (int)(cosf(ang + rot) * r * 1.18f);
-      int y = cy + (int)(sinf(ang + rot) * r * 0.86f);
-      if (s > 0) ss_draw_thick_line(px, py, x, y, col);
+    for (int s = 0; s <= 12; s++) {
+      float u = (float)s / 12.0f;
+      float r = 24.0f + u * (190.0f + bass * 44.0f + mid * 28.0f);
+      float twist = sinf(u * 4.2f + t * 2.3f) * (0.28f + ss_bands[(f + s) % 32] * 0.35f) * sign;
+      int x = cx + (int)(cosf(base_a + twist) * r * 1.15f);
+      int y = cy + (int)(sinf(base_a + twist) * r * 0.85f);
+      if (s > 0) ss_draw_thick_line(px, py, x, y, fc);
+      if (s == 8) fill_circle(x, y, 3 + (int)(high * 3.0f), ss_hsv_color(hue0 + f * 30.0f + 60.0f, 0.85f, 1.0f, 225));
       px = x;
       py = y;
     }
   }
 
-  for (int i = 0; i < 20; i++) {
-    float a = t * (1.25f + (i % 3) * 0.35f) + (float)i * 0.314f;
-    float rad = 70.0f + ss_bands[i] * 145.0f + sinf(t * 2.2f + (float)i) * 26.0f;
-    int ox = cx + (int)(cosf(a) * rad * 1.18f);
-    int oy = cy + (int)(sinf(a) * rad * 0.84f);
-    SDL_Color oc = ss_hsv_color(hue0 + (float)i * 18.0f, 0.95f, 1.0f, (Uint8)(145 + high * 110));
-    glow_circle(ox, oy, 3, oc, 3);
-    fill_circle(ox, oy, 3, oc);
-  }
-}
-
-/* 3. WMP "Bateria / Pulso" (Upgraded v2.1.0: radial sunburst + concentric beat shockwaves + orbiting comets) */
-static void ss_viz_battery(float t, float bass, float mid, float high) {
-  ss_clear_deep_bg(5, 10, 14);
-  int cx = W / 2, cy = H / 2;
-  float hue0 = fmodf(t * 20.0f, 360.0f);
-
-  for (int k = 0; k < 5; k++) {
-    float phase = fmodf(t * 0.65f + (float)k * 0.20f, 1.0f);
-    int r = 34 + (int)(phase * 240.0f + bass * 22.0f);
-    Uint8 a = (Uint8)((1.0f - phase) * (1.0f - phase) * (135.0f + bass * 115.0f));
-    if (a > 4)
-      ring(cx, cy, r, r - 3, ss_hsv_color(hue0 + (float)k * 48.0f, 0.92f, 1.0f, a));
-  }
-
-  for (int i = 0; i < 32; i++) {
-    float ang = (float)i / 32.0f * 6.283185f + t * 0.42f;
-    float inner_r = 46.0f + bass * 26.0f;
-    float outer_r = inner_r + 22.0f + ss_bands[i] * 150.0f;
-    int x0 = cx + (int)(cosf(ang) * inner_r);
-    int y0 = cy + (int)(sinf(ang) * inner_r);
-    int x1 = cx + (int)(cosf(ang) * outer_r);
-    int y1 = cy + (int)(sinf(ang) * outer_r);
-    SDL_Color rc = ss_hsv_color(hue0 + (float)i * 11.25f, 0.95f, 1.0f, 232);
-    ss_draw_thick_line(x0, y0, x1, y1, rc);
-    fill_circle(x1, y1, 3 + (int)(ss_bands[i] * 3.0f), (SDL_Color){255, 255, 255, 215});
-  }
-
-  /* Orbiting plasma comets */
-  for (int c = 0; c < 3; c++) {
-    float a = -t * (1.6f + c * 0.4f) + c * 2.094f;
-    float rad = 118.0f + c * 32.0f + mid * 28.0f;
-    for (int tail = 0; tail < 6; tail++) {
-      float ta = a + (float)tail * 0.085f;
-      int tx = cx + (int)(cosf(ta) * rad * 1.15f);
-      int ty = cy + (int)(sinf(ta) * rad * 0.85f);
-      fill_circle(tx, ty, 5 - tail / 2, ss_hsv_color(hue0 + c * 110.0f, 0.9f, 1.0f, (Uint8)(210 - tail * 32)));
-    }
-  }
-
-  int core_r = 34 + (int)(bass * 26.0f);
-  glow_circle(cx, cy, core_r, ss_hsv_color(hue0 + 180.0f, 0.9f, 1.0f, 195), 14);
-  fill_circle(cx, cy, core_r, (SDL_Color){14, 20, 32, 240});
-  ring(cx, cy, core_r, core_r - 4, ss_hsv_color(hue0 + 140.0f, 0.9f, 1.0f, (Uint8)(185 + high * 70)));
-  fill_circle(cx, cy, 10 + (int)(mid * 12.0f), ss_hsv_color(hue0 + 40.0f, 0.8f, 1.0f, 240));
-}
-
-/* 4. WMP "Plenitude" (Upgraded v2.1.0: layered aurora curtains + shimmering starlight dust) */
-static void ss_viz_plenitude(float t, float bass, float mid) {
-  ss_clear_deep_bg(4, 10, 18);
-  float hue0 = fmodf(135.0f + t * 18.0f, 360.0f);
-
-  /* Shimmering background stars */
-  for (int i = 0; i < 36; i++) {
-    int sx = (i * 97 + 19) % W;
-    int sy = (i * 53 + 11) % (H - 80);
-    float tw = 0.45f + 0.55f * sinf(t * (2.2f + (i % 4)) + (float)i * 1.9f);
-    fill_circle(sx, sy, (i % 5 == 0) ? 2 : 1, (SDL_Color){220, 240, 255, (Uint8)(60 + tw * 155)});
-  }
-
-  for (int r = 0; r < 6; r++) {
-    float rf = (float)r;
-    int base_y = 112 + r * 48;
-    SDL_Color col = ss_hsv_color(hue0 + rf * 34.0f, 0.88f, 0.96f, (Uint8)(140 + r * 14));
-    SDL_Color fill_col = ss_hsv_color(hue0 + rf * 34.0f, 0.85f, 0.8f, 30);
-    int px = 0, py = base_y;
-    for (int x = 0; x <= W; x += 10) {
-      float nx = (float)x / (float)W;
-      int bi = (int)(nx * 31.0f);
-      float amp = 24.0f + bass * 44.0f + ss_bands[bi] * 50.0f + mid * 20.0f;
-      int y = base_y
-              + (int)(sinf(nx * (6.0f + rf * 1.4f) + t * (1.25f + rf * 0.25f)) * amp)
-              + (int)(cosf(nx * 11.0f - t * (1.8f + rf * 0.2f)) * (12.0f + mid * 22.0f));
-      if (y < 24) y = 24;
-      if (y > H - 24) y = H - 24;
-      rect(x, y, 10, H - y, fill_col);
-      if (x > 0) ss_draw_thick_line(px, py, x, y, col);
-      px = x;
-      py = y;
-    }
-  }
-}
-
-/* 5. WMP "Ambience / Cosmos" (Upgraded v2.1.0: warp starfield + orbiting cosmic rings + horizon wave) */
-static void ss_viz_ambience(float t, float bass, float mid, float high) {
-  ss_clear_deep_bg(4, 6, 14);
-  int cx = W / 2, cy = H / 2;
-  float hue0 = fmodf(t * 22.0f, 360.0f);
-
-  glow_circle(cx, cy, 84 + (int)(bass * 75.0f), ss_hsv_color(hue0, 0.82f, 0.95f, 52), 20);
-  glow_circle(cx - 120, cy + 50, 56 + (int)(mid * 48.0f), ss_hsv_color(hue0 + 130.0f, 0.8f, 0.9f, 40), 14);
-  glow_circle(cx + 135, cy - 45, 52 + (int)(high * 45.0f), ss_hsv_color(hue0 + 230.0f, 0.8f, 0.9f, 40), 14);
-
-  /* Warp starfield */
-  for (int i = 0; i < 64; i++) {
-    float fi = (float)i;
-    float ang = fi * 2.39996f + t * 0.09f;
-    float speed = 0.26f + (i % 7) * 0.06f + bass * 0.32f;
-    float z = fmodf(fi * 0.137f + t * speed, 1.0f);
-    float prev_z = z - 0.055f;
-    if (prev_z < 0.02f) prev_z = 0.02f;
-    float r = z * z * 340.0f;
-    float pr = prev_z * prev_z * 340.0f;
-    int sx = cx + (int)(cosf(ang) * r * 1.15f);
-    int sy = cy + (int)(sinf(ang) * r * 0.86f);
-    int px = cx + (int)(cosf(ang) * pr * 1.15f);
-    int py = cy + (int)(sinf(ang) * pr * 0.86f);
-    Uint8 a = (Uint8)(z * (185.0f + high * 70.0f));
-    SDL_Color sc = ss_hsv_color(hue0 + fi * 9.0f, 0.65f, 1.0f, a);
-    color(sc);
-    SDL_RenderDrawLine(renderer, px, py, sx, sy);
-    fill_circle(sx, sy, z > 0.68f ? 3 : 2, sc);
-  }
-
-  /* Harmonic horizon wave */
-  int px = 0, py = 320;
-  for (int x = 0; x <= W; x += 8) {
-    float nx = (float)x / (float)W;
-    int bi = (int)(nx * 31.0f);
-    int y = 322 + (int)(sinf(nx * 12.0f + t * 2.8f) * (18.0f + ss_bands[bi] * 56.0f + mid * 22.0f));
-    if (x > 0)
-      ss_draw_thick_line(px, py, x, y, ss_hsv_color(hue0 + 90.0f + nx * 120.0f, 0.88f, 1.0f, 185));
+  /* Breathing lotus core */
+  int px = 0, py = 0;
+  for (int i = 0; i <= 54; i++) {
+    float a = (float)i / 54.0f * 6.283185f - t * 0.85f;
+    float r = 56.0f + sinf(a * 6.0f + t * 3.2f) * (18.0f + mid * 28.0f) + bass * 20.0f;
+    int x = cx + (int)(cosf(a) * r);
+    int y = cy + (int)(sinf(a) * r);
+    if (i > 0) ss_draw_thick_line(px, py, x, y, ss_hsv_color(hue0 + 155.0f, 0.96f, 1.0f, 232));
     px = x;
     py = y;
   }
 }
 
-/* 6. NEW (v2.1.0): "Túnel Neon" — 3D perspective hyperspace tunnel + laser rays */
-static void ss_viz_tunnel(float t, float bass, float mid, float high) {
-  ss_clear_deep_bg(5, 4, 14);
-  int cx = W / 2 + (int)(sinf(t * 0.9f) * 38.0f);
-  int cy = H / 2 + (int)(cosf(t * 0.7f) * 24.0f);
+/* 3. "Túnel Hiperespaço" — curved twisting wormhole + volumetric neon ribs + warp star streaks */
+static void ss_viz_hyperspace(float t, float bass, float mid, float high) {
+  ss_clear_deep_bg(4, 3, 12);
+  int cx = W / 2, cy = H / 2;
   float hue0 = fmodf(t * 32.0f, 360.0f);
+  const int rings_n = 18;
+  const int sides = 10;
+  float speed = 0.52f + bass * 0.45f;
 
-  /* Radial laser rays shooting out from tunnel vanishing point */
-  for (int r = 0; r < 16; r++) {
-    float ang = (float)r / 16.0f * 6.283185f + t * 0.35f;
-    int x1 = cx + (int)(cosf(ang) * 420.0f);
-    int y1 = cy + (int)(sinf(ang) * 320.0f);
-    color(ss_hsv_color(hue0 + r * 22.0f, 0.9f, 0.9f, (Uint8)(42 + high * 55)));
-    SDL_RenderDrawLine(renderer, cx, cy, x1, y1);
-  }
-
-  /* Zooming polygonal neon tunnel rings (octagons) */
-  const int rings_n = 12;
-  const int sides = 8;
   for (int k = 0; k < rings_n; k++) {
-    float depth = fmodf((float)k / (float)rings_n + t * (0.42f + bass * 0.35f), 1.0f);
-    float scale = depth * depth * (340.0f + bass * 48.0f);
-    if (scale < 8.0f) continue;
-    float rot = t * 0.6f + depth * 1.8f * sinf(t * 0.5f);
-    Uint8 a = (Uint8)fminf(255.0f, depth * 265.0f);
-    SDL_Color rc = ss_hsv_color(hue0 + depth * 180.0f, 0.95f, 1.0f, a);
-    int ox = cx + (int)(sinf(depth * 3.2f + t) * (1.0f - depth) * 30.0f);
-    int oy = cy + (int)(cosf(depth * 2.6f - t) * (1.0f - depth) * 20.0f);
-
+    float z = fmodf((float)k / (float)rings_n + t * speed, 1.0f);
+    float p = z * z;
+    float rad = p * (360.0f + bass * 56.0f);
+    if (rad < 6.0f) continue;
+    int vx = cx + (int)(sinf(t * 1.1f + z * 3.5f) * (1.0f - p) * 110.0f);
+    int vy = cy + (int)(cosf(t * 0.85f + z * 2.8f) * (1.0f - p) * 72.0f);
+    float twist = t * 0.72f + z * 2.2f * sinf(t * 0.35f);
+    Uint8 a = (Uint8)fminf(255.0f, p * 280.0f);
+    SDL_Color rc = ss_hsv_color(hue0 + z * 210.0f + k * 7.0f, 0.96f, 1.0f, a);
     int px = 0, py = 0;
     for (int s = 0; s <= sides; s++) {
-      float ang = rot + (float)s / (float)sides * 6.283185f;
-      int bi = (k * 2 + s) % 32;
-      float wobble = 1.0f + ss_bands[bi] * 0.14f;
-      int x = ox + (int)(cosf(ang) * scale * 1.18f * wobble);
-      int y = oy + (int)(sinf(ang) * scale * 0.86f * wobble);
+      float ang = twist + (float)s / (float)sides * 6.283185f;
+      int bi = (s * 3 + k) % 32;
+      float wob = 1.0f + ss_bands[bi] * 0.22f + (s % 2 == 0 ? 0.08f : -0.05f);
+      int x = vx + (int)(cosf(ang) * rad * wob * 1.14f);
+      int y = vy + (int)(sinf(ang) * rad * wob * 0.86f);
       if (s > 0) ss_draw_thick_line(px, py, x, y, rc);
       px = x;
       py = y;
     }
   }
-  glow_circle(cx, cy, 18 + (int)(mid * 24.0f), ss_hsv_color(hue0 + 160.0f, 0.85f, 1.0f, 165), 10);
+
+  for (int s = 0; s < 28; s++) {
+    float ang = (float)s * 2.39996f + t * 0.28f;
+    float z = fmodf(t * (0.85f + (s % 5) * 0.16f + high * 0.5f) + (float)s * 0.19f, 1.0f);
+    float r0 = z * z * 310.0f;
+    float r1 = r0 + 16.0f + z * 38.0f + bass * 20.0f;
+    color(ss_hsv_color(hue0 + 160.0f + s * 9.0f, 0.85f, 1.0f, (Uint8)(z * 210.0f)));
+    SDL_RenderDrawLine(renderer, cx + (int)(cosf(ang) * r0), cy + (int)(sinf(ang) * r0),
+                       cx + (int)(cosf(ang) * r1), cy + (int)(sinf(ang) * r1));
+  }
+  glow_circle(cx, cy, 18 + (int)(mid * 22.0f), ss_hsv_color(hue0 + 170.0f, 0.9f, 1.0f, 145), 10);
 }
 
-/* 7. NEW (v2.1.0): "Chuva Matrix" — cascading luminous digital neon rain columns */
-static void ss_viz_matrix(float t, float bass, float mid, float high) {
-  ss_clear_deep_bg(3, 10, 8);
-  float hue0 = fmodf(130.0f + sinf(t * 0.25f) * 35.0f, 360.0f);
-  const int cols = 32;
-  int col_w = W / cols;
-
-  for (int c = 0; c < cols; c++) {
-    float speed = 0.28f + ((c * 37) % 11) * 0.045f + ss_bands[c] * 0.28f;
-    float head_y = fmodf(t * speed + ((c * 73) % 100) * 0.01f, 1.35f) * (float)H - 60.0f;
-    int tail_len = 8 + (c % 6) * 2 + (int)(ss_bands[c] * 10.0f);
-    int cx = c * col_w + 4;
-
-    for (int step = 0; step < tail_len; step++) {
-      int gy = (int)head_y - step * 14;
-      if (gy < -12 || gy > H) continue;
-      float fade = 1.0f - (float)step / (float)tail_len;
-      Uint8 a = (Uint8)(fade * fade * (185.0f + mid * 70.0f));
-      if (step == 0) {
-        glow_circle(cx + 5, gy + 5, 5, ss_hsv_color(hue0, 0.6f, 1.0f, 165), 3);
-        rounded(cx, gy, 11, 10, 3, (SDL_Color){235, 255, 240, 245});
-      } else {
-        /* Stylized digital glyph bar variation */
-        int glyph_seed = ((c * 13 + step * 7 + (int)(t * 8.0f)) & 7);
-        int gw = (glyph_seed & 1) ? 10 : 7;
-        int gx = cx + ((glyph_seed & 2) ? 2 : 0);
-        SDL_Color gc = ss_hsv_color(hue0 + (float)(step * 3), 0.92f, 0.92f, a);
-        rounded(gx, gy, gw, 9, 2, gc);
-        if (glyph_seed == 0 && step < 4)
-          rect(gx + 2, gy + 3, gw > 4 ? gw - 4 : 2, 3, alpha((SDL_Color){4, 14, 10, 255}, a));
-      }
-    }
-  }
-
-  /* Bottom bass energy horizon glow */
-  int horizon_h = 28 + (int)(bass * 52.0f + high * 18.0f);
-  rect(0, H - horizon_h, W, horizon_h, ss_hsv_color(hue0, 0.9f, 0.8f, 34));
-}
-
-/* 8. NEW (v2.1.0): "Chama / Fogo" — layered plasma flame waves + soaring embers */
-static void ss_viz_fire(float t, float bass, float mid, float high) {
-  ss_clear_deep_bg(14, 5, 4);
-
-  /* Layered plasma flame curtains rising from bottom */
-  for (int layer = 0; layer < 5; layer++) {
-    float lf = (float)layer;
-    float hue = 4.0f + lf * 11.0f; /* deep crimson -> orange -> bright gold */
-    Uint8 a = (Uint8)(72 + layer * 30);
-    SDL_Color col = ss_hsv_color(hue, 0.98f, 0.92f + lf * 0.02f, a);
-    int base_h = 185 - layer * 28;
-
-    for (int x = 0; x < W; x += 8) {
-      float nx = (float)x / (float)W;
-      int bi = (int)(nx * 31.0f);
-      float flicker = sinf(nx * (11.0f + lf * 3.0f) + t * (4.2f + lf * 1.1f))
-                    + 0.6f * cosf(nx * 23.0f - t * (6.5f + lf * 1.4f));
-      int fh = (int)((float)base_h * (0.45f + ss_bands[bi] * 0.95f + bass * 0.45f) + flicker * (18.0f + mid * 22.0f));
-      if (fh < 14) fh = 14;
-      if (fh > H - 24) fh = H - 24;
-      rounded(x, H - fh, 9, fh + 8, 4, col);
-    }
-  }
-
-  /* Glowing rising embers */
-  for (int i = 0; i < 36; i++) {
-    float fi = (float)i;
-    float speed = 0.24f + (i % 6) * 0.07f + bass * 0.2f;
-    float p = fmodf(t * speed + fi * 0.29f, 1.0f);
-    int ex = (int)(fmodf(fi * 67.0f + sinf(t * 2.5f + fi) * 34.0f, (float)W));
-    if (ex < 0) ex += W;
-    int ey = H - (int)(p * (float)(H + 20));
-    Uint8 ea = (Uint8)((1.0f - p) * (180.0f + high * 75.0f));
-    SDL_Color ec = ss_hsv_color(28.0f + (i % 5) * 8.0f, 0.95f, 1.0f, ea);
-    glow_circle(ex, ey, 3, ec, 3);
-    fill_circle(ex, ey, (i % 3 == 0) ? 3 : 2, ec);
-  }
-}
-
-/* 9. NEW (v2.1.0): "Prisma 3D" — real-time 3D rotating neon wireframe cube + holographic rings */
-static void ss_viz_prism3d(float t, float bass, float mid, float high) {
-  ss_clear_deep_bg(6, 7, 18);
+/* 4. "Nebulosa Líquida" — orbiting plasma wells + flowing liquid aurora curtains */
+static void ss_viz_liquid_nebula(float t, float bass, float mid, float high) {
+  ss_clear_deep_bg(4, 5, 16);
   int cx = W / 2, cy = H / 2;
-  float hue0 = fmodf(t * 26.0f + 190.0f, 360.0f);
+  float hue0 = fmodf(t * 20.0f + 160.0f, 360.0f);
 
-  /* Holographic orbiting tilt rings */
-  for (int r = 0; r < 3; r++) {
-    float tilt = 0.35f + (float)r * 0.25f;
-    float rad = 115.0f + (float)r * 36.0f + bass * 34.0f;
-    float rot = t * (0.65f + r * 0.3f) * (r % 2 == 0 ? 1.0f : -1.0f);
-    SDL_Color rc = ss_hsv_color(hue0 + r * 75.0f, 0.92f, 1.0f, 130);
+  for (int i = 0; i < 6; i++) {
+    float a = t * (0.45f + (float)i * 0.11f) + (float)i * 1.047f;
+    int ox = cx + (int)(cosf(a * 1.2f) * (105.0f + 72.0f * sinf(t * 0.5f + i)));
+    int oy = cy + (int)(sinf(a * 0.9f) * (76.0f + 48.0f * cosf(t * 0.4f + i)));
+    int r = 46 + (int)(ss_bands[(i * 5) % 32] * 78.0f + bass * 42.0f);
+    glow_circle(ox, oy, r, ss_hsv_color(hue0 + i * 54.0f, 0.95f, 1.0f, 68), 18);
+  }
+
+  for (int s = 0; s < 5; s++) {
+    SDL_Color sc = ss_hsv_color(hue0 + 110.0f + s * 38.0f, 0.96f, 1.0f, (Uint8)(165 + high * 65));
+    int px = 0, py = cy;
+    for (int x = 0; x <= W; x += 10) {
+      float nx = (float)x / (float)W;
+      int bi = (int)(nx * 31.0f) % 32;
+      int y = cy + (s - 2) * 26
+            + (int)(sinf(nx * (4.5f + s * 1.1f) + t * (1.4f + s * 0.35f)) * (56.0f + mid * 42.0f))
+            + (int)(cosf(nx * 9.5f - t * 2.1f + s * 1.4f) * (18.0f + ss_bands[bi] * 52.0f));
+      if (x > 0) ss_draw_thick_line(px, py, x, y, sc);
+      px = x;
+      py = y;
+    }
+  }
+}
+
+/* 5. "Espirógrafo Áureo" — morphing dual hypotrochoid harmonic rose curves */
+static void ss_viz_spirograph(float t, float bass, float mid, float high) {
+  ss_clear_deep_bg(5, 3, 12);
+  int cx = W / 2, cy = H / 2;
+  float hue0 = fmodf(t * 22.0f + 40.0f, 360.0f);
+  float R = 148.0f + bass * 40.0f;
+  float r = R * (0.27f + 0.14f * sinf(t * 0.31f));
+  float d = R * (0.58f + 0.28f * cosf(t * 0.23f) + mid * 0.20f);
+
+  glow_circle(cx, cy, 42 + (int)(bass * 48.0f), ss_hsv_color(hue0 + 180.0f, 0.9f, 1.0f, 52), 16);
+
+  for (int layer = 0; layer < 2; layer++) {
+    float mul = (layer == 0) ? 1.0f : -1.0f;
+    float k_val = 3.0f + (layer == 0 ? sinf(t * 0.18f) * 1.5f : cosf(t * 0.14f) * 2.0f);
+    SDL_Color lc = ss_hsv_color(hue0 + layer * 165.0f, 0.95f, 1.0f, (Uint8)(195 + high * 50));
     int px = 0, py = 0;
-    for (int s = 0; s <= 36; s++) {
-      float a = (float)s / 36.0f * 6.283185f;
-      float x3 = cosf(a) * rad;
-      float y3 = sinf(a) * rad * tilt;
-      int sx = cx + (int)(x3 * cosf(rot) - y3 * sinf(rot));
-      int sy = cy + (int)(x3 * sinf(rot) + y3 * cosf(rot));
-      if (s > 0) ss_draw_thick_line(px, py, sx, sy, rc);
+    const int steps = 140;
+    for (int i = 0; i <= steps; i++) {
+      float th = (float)i / (float)steps * 6.283185f * 4.0f + t * 0.4f * mul;
+      int x = cx + (int)(((R - r) * cosf(th) + d * cosf(th * k_val + t * 1.1f * mul)) * 0.92f);
+      int y = cy + (int)(((R - r) * sinf(th) - d * sinf(th * k_val - t * 0.9f * mul)) * 0.72f);
+      if (i > 0) ss_draw_thick_line(px, py, x, y, lc);
+      px = x;
+      py = y;
+    }
+  }
+}
+
+/* 6. "Vórtice Caleid." — 8-sector symmetrical exploding fractal starburst */
+static void ss_viz_kaleidoscope(float t, float bass, float mid, float high) {
+  ss_clear_deep_bg(5, 4, 14);
+  int cx = W / 2, cy = H / 2;
+  float hue0 = fmodf(t * 30.0f, 360.0f);
+  const int sectors = 8;
+
+  for (int s = 0; s < sectors; s++) {
+    float base_a = (float)s / (float)sectors * 6.283185f + t * 0.36f;
+    float flip = (s % 2 == 0) ? 1.0f : -1.0f;
+    float ca = cosf(base_a), sa = sinf(base_a);
+    for (int j = 0; j < 4; j++) {
+      int bi = (s * 4 + j) % 32;
+      float ang = t * (0.9f + j * 0.25f) + j * 0.55f;
+      float dist = 58.0f + j * 42.0f + ss_bands[bi] * 48.0f + bass * 26.0f;
+      float lx = cosf(ang * 0.6f) * dist;
+      float ly = sinf(ang * 1.1f) * dist * 0.52f * flip;
+      float sz = 12.0f + ss_bands[bi] * 22.0f + high * 10.0f;
+      int x0 = cx + (int)((lx * 0.4f) * ca - (ly * 0.4f) * sa);
+      int y0 = cy + (int)((lx * 0.4f) * sa + (ly * 0.4f) * ca);
+      int x1 = cx + (int)((lx + sz) * ca - (ly - sz * 0.4f) * sa);
+      int y1 = cy + (int)((lx + sz) * sa + (ly - sz * 0.4f) * ca);
+      int x2 = cx + (int)(lx * ca - (ly + sz * 0.8f) * sa);
+      int y2 = cy + (int)(lx * sa + (ly + sz * 0.8f) * ca);
+      SDL_Color tc = ss_hsv_color(hue0 + s * 28.0f + j * 45.0f, 0.96f, 1.0f, (Uint8)(175 + mid * 70));
+      ss_draw_thick_line(x0, y0, x1, y1, tc);
+      ss_draw_thick_line(x1, y1, x2, y2, tc);
+      ss_draw_thick_line(x2, y2, x0, y0, tc);
+    }
+  }
+}
+
+/* 7. "Supernova 3D" — rotating 3D geodesic sphere + latitude/longitude aurora arcs */
+static void ss_viz_supernova3d(float t, float bass, float mid, float high) {
+  ss_clear_deep_bg(4, 5, 16);
+  int cx = W / 2, cy = H / 2;
+  float hue0 = fmodf(t * 24.0f + 190.0f, 360.0f);
+  float ax = t * 0.52f, ay = t * 0.78f;
+  float ca = cosf(ax), sa = sinf(ax), cb = cosf(ay), sb = sinf(ay);
+  float rad = 128.0f + bass * 38.0f + mid * 18.0f;
+
+  glow_circle(cx, cy, 42 + (int)(bass * 40.0f + high * 18.0f),
+              ss_hsv_color(hue0 + 40.0f, 0.92f, 1.0f, 145), 14);
+
+  /* Latitude rings */
+  for (int lat = -3; lat <= 3; lat++) {
+    float phi = (float)lat / 4.0f * 1.50f;
+    float cr = cosf(phi), sy = sinf(phi);
+    SDL_Color lc = ss_hsv_color(hue0 + (lat + 3) * 32.0f, 0.95f, 1.0f, lat == 0 ? 245 : 185);
+    int px = 0, py = 0;
+    for (int i = 0; i <= 28; i++) {
+      float th = (float)i / 28.0f * 6.283185f;
+      int bi = (abs(lat) * 4 + i) % 32;
+      float disp = 1.0f + ss_bands[bi] * 0.22f * sinf(th * 4.0f + t * 3.5f);
+      float x = cosf(th) * cr * disp, y = sy * disp, z = sinf(th) * cr * disp;
+      float y1 = y * ca - z * sa, z1 = y * sa + z * ca;
+      float x2 = x * cb + z1 * sb, z2 = -x * sb + z1 * cb;
+      float persp = 3.2f / (3.2f - z2 * 0.9f);
+      int sx = cx + (int)(x2 * rad * persp);
+      int sy2 = cy + (int)(y1 * rad * persp);
+      if (i > 0) ss_draw_thick_line(px, py, sx, sy2, lc);
+      px = sx;
+      py = sy2;
+    }
+  }
+
+  /* Longitude arcs */
+  for (int lon = 0; lon < 6; lon++) {
+    float th = (float)lon / 6.0f * 6.283185f;
+    SDL_Color lc = ss_hsv_color(hue0 + 180.0f + lon * 28.0f, 0.92f, 1.0f, 155);
+    int px = 0, py = 0;
+    for (int i = 0; i <= 20; i++) {
+      float phi = (float)i / 20.0f * 3.14159f - 1.5708f;
+      int bi = (lon * 3 + i) % 32;
+      float disp = 1.0f + ss_bands[bi] * 0.16f;
+      float x = cosf(phi) * cosf(th) * disp, y = sinf(phi) * disp, z = cosf(phi) * sinf(th) * disp;
+      float y1 = y * ca - z * sa, z1 = y * sa + z * ca;
+      float x2 = x * cb + z1 * sb, z2 = -x * sb + z1 * cb;
+      float persp = 3.2f / (3.2f - z2 * 0.9f);
+      int sx = cx + (int)(x2 * rad * persp);
+      int sy2 = cy + (int)(y1 * rad * persp);
+      if (i > 0) SDL_RenderDrawLine(renderer, px, py, sx, sy2);
+      px = sx;
+      py = sy2;
+    }
+  }
+}
+
+/* 8. "Ondas de Seda" — 3D perspective undulating silk terrain grid + glowing horizon sun */
+static void ss_viz_silk_waves(float t, float bass, float mid, float high) {
+  ss_clear_deep_bg(5, 4, 18);
+  int cx = W / 2;
+  float hue0 = fmodf(t * 20.0f + 260.0f, 360.0f);
+
+  glow_circle(cx, 172, 74 + (int)(bass * 26.0f + high * 12.0f),
+              ss_hsv_color(hue0 + 35.0f, 0.95f, 1.0f, 140), 18);
+  fill_circle(cx, 172, 62 + (int)(bass * 18.0f), ss_hsv_color(hue0 + 18.0f, 0.9f, 1.0f, 195));
+
+  const int rows = 16;
+  const int cols = 26;
+  const float horizon = 178.0f;
+  for (int r = rows - 1; r >= 0; r--) {
+    float z = (float)(r + 1) / (float)rows;
+    float persp = powf(z, 1.5f);
+    float row_y = horizon + persp * 305.0f;
+    float spread = (float)W * (0.28f + persp * 1.15f);
+    SDL_Color rc = ss_hsv_color(hue0 + (float)r * 13.0f, 0.95f, 0.68f + persp * 0.32f,
+                                (Uint8)(70 + persp * 180.0f));
+    int px = 0, py = (int)row_y;
+    for (int c = 0; c <= cols; c++) {
+      float nx = (float)c / (float)cols - 0.5f;
+      int bi = ((int)((fabsf(nx * 2.0f) * 0.65f + z * 0.35f) * 31.0f)) % 32;
+      float wave_h = (sinf(nx * 10.0f + t * 2.4f + r * 0.45f) * 0.5f
+                    + cosf(r * 0.55f - t * 3.8f + nx * 6.0f) * 0.5f)
+                    * (22.0f + ss_bands[bi] * 78.0f + bass * 32.0f + mid * 14.0f)
+                    * (0.25f + persp * 0.85f);
+      int sx = cx + (int)(nx * spread);
+      int sy = (int)(row_y - wave_h);
+      if (c > 0) ss_draw_thick_line(px, py, sx, sy, rc);
       px = sx;
       py = sy;
     }
   }
-
-  /* 3D projected rotating cube + inner octahedron */
-  static const float verts[8][3] = {
-      {-1,-1,-1}, {1,-1,-1}, {1,1,-1}, {-1,1,-1},
-      {-1,-1, 1}, {1,-1, 1}, {1,1, 1}, {-1,1, 1}
-  };
-  static const int edges[12][2] = {
-      {0,1},{1,2},{2,3},{3,0},
-      {4,5},{5,6},{6,7},{7,4},
-      {0,4},{1,5},{2,6},{3,7}
-  };
-  float ax = t * 0.95f, ay = t * 1.25f, az = t * 0.55f;
-  float ca = cosf(ax), sa = sinf(ax);
-  float cb = cosf(ay), sb = sinf(ay);
-  float cc = cosf(az), sc = sinf(az);
-  float scale = 78.0f + bass * 44.0f + mid * 18.0f;
-  int px[8], py[8];
-
-  for (int i = 0; i < 8; i++) {
-    float x = verts[i][0], y = verts[i][1], z = verts[i][2];
-    /* Rotate X */
-    float y1 = y * ca - z * sa, z1 = y * sa + z * ca;
-    /* Rotate Y */
-    float x2 = x * cb + z1 * sb, z2 = -x * sb + z1 * cb;
-    /* Rotate Z */
-    float x3 = x2 * cc - y1 * sc, y3 = x2 * sc + y1 * cc;
-    float persp = 3.6f / (3.6f - z2 * 0.85f);
-    px[i] = cx + (int)(x3 * scale * persp);
-    py[i] = cy + (int)(y3 * scale * persp);
-  }
-
-  for (int e = 0; e < 12; e++) {
-    SDL_Color ec = ss_hsv_color(hue0 + (float)e * 28.0f, 0.95f, 1.0f, 240);
-    ss_draw_thick_line(px[edges[e][0]], py[edges[e][0]], px[edges[e][1]], py[edges[e][1]], ec);
-  }
-  for (int i = 0; i < 8; i++) {
-    SDL_Color vc = ss_hsv_color(hue0 + i * 42.0f, 0.7f, 1.0f, 255);
-    glow_circle(px[i], py[i], 4, vc, 4);
-    fill_circle(px[i], py[i], 4, (SDL_Color){255, 255, 255, 245});
-  }
-
-  /* Pulsing inner energy diamond */
-  int ir = 18 + (int)(high * 28.0f + bass * 22.0f);
-  glow_circle(cx, cy, ir, ss_hsv_color(hue0 + 180.0f, 0.95f, 1.0f, 155), 8);
 }
 
-/* 10. NEW (v2.1.0): "Galáxia Espiral" — 4-arm cosmic logarithmic spiral with star clusters */
-static void ss_viz_galaxy(float t, float bass, float mid, float high) {
-  ss_clear_deep_bg(4, 4, 14);
+/* 9. "Rede Sináptica" — drifting neural constellation graph + electric beat arcs */
+static void ss_viz_synaptic(float t, float bass, float mid, float high) {
+  ss_clear_deep_bg(3, 4, 14);
+  float hue0 = fmodf(t * 22.0f + 170.0f, 360.0f);
+  const int n = 24;
+  int nx[24], ny[24];
+  for (int i = 0; i < n; i++) {
+    float fi = (float)i;
+    float fx = fmodf(0.1f + fi * 0.371f + sinf(t * (0.35f + (i % 5) * 0.08f) + fi) * 0.24f + 2.0f, 1.0f);
+    float fy = fmodf(0.1f + fi * 0.619f + cosf(t * (0.29f + (i % 4) * 0.09f) + fi * 1.4f) * 0.24f + 2.0f, 1.0f);
+    nx[i] = (int)(fx * (float)W);
+    ny[i] = (int)(fy * (float)H);
+  }
+  float max_d = 126.0f + bass * 58.0f;
+  for (int i = 0; i < n; i++) {
+    for (int j = i + 1; j < n; j++) {
+      float dx = (float)(nx[j] - nx[i]);
+      float dy = (float)(ny[j] - ny[i]);
+      float d = sqrtf(dx * dx + dy * dy);
+      if (d < max_d) {
+        float st = 1.0f - d / max_d;
+        Uint8 a = (Uint8)(st * (145.0f + high * 105.0f));
+        color(ss_hsv_color(hue0 + (i + j) * 8.0f, 0.96f, 1.0f, a));
+        SDL_RenderDrawLine(renderer, nx[i], ny[i], nx[j], ny[j]);
+        if (st > 0.62f && bass > 0.55f) {
+          int mx = (nx[i] + nx[j]) / 2 + (int)(sinf(t * 24.0f + i) * 10.0f);
+          int my = (ny[i] + ny[j]) / 2 + (int)(cosf(t * 20.0f + j) * 10.0f);
+          SDL_RenderDrawLine(renderer, nx[i], ny[i], mx, my);
+          SDL_RenderDrawLine(renderer, mx, my, nx[j], ny[j]);
+        }
+      }
+    }
+    int r = 3 + (int)(ss_bands[i % 32] * 6.0f + mid * 2.0f);
+    SDL_Color nc = ss_hsv_color(hue0 + i * 14.0f, 0.95f, 1.0f, 230);
+    glow_circle(nx[i], ny[i], r + 3, nc, 4);
+    fill_circle(nx[i], ny[i], r, (SDL_Color){255, 255, 255, 240});
+  }
+}
+
+/* 10. "Corona Solar" — blazing star sphere + magnetic plasma loops + swirling dust */
+static void ss_viz_solar_corona(float t, float bass, float mid, float high) {
+  ss_clear_deep_bg(10, 4, 4);
   int cx = W / 2, cy = H / 2;
-  float hue0 = fmodf(t * 16.0f + 220.0f, 360.0f);
+  float sun_r = 68.0f + bass * 24.0f;
 
-  glow_circle(cx, cy, 42 + (int)(bass * 48.0f), ss_hsv_color(hue0 + 35.0f, 0.75f, 1.0f, 135), 18);
-
-  const int arms = 4;
-  const int stars_per_arm = 28;
-  for (int arm = 0; arm < arms; arm++) {
-    float arm_off = (float)arm * (6.283185f / (float)arms);
-    for (int s = 1; s <= stars_per_arm; s++) {
-      float u = (float)s / (float)stars_per_arm;
-      int bi = (s + arm * 5) % 32;
-      float spiral_ang = arm_off + u * 4.4f - t * (0.65f + (1.0f - u) * 0.55f);
-      float rad = u * (245.0f + bass * 42.0f) + ss_bands[bi] * 24.0f;
-      float scatter = sinf((float)(s * 17 + arm * 31)) * (10.0f + u * 22.0f);
-      int sx = cx + (int)(cosf(spiral_ang) * (rad + scatter) * 1.18f);
-      int sy = cy + (int)(sinf(spiral_ang) * (rad + scatter) * 0.78f);
-      if (sx < 0 || sx >= W || sy < 0 || sy >= H) continue;
-      Uint8 a = (Uint8)fminf(255.0f, (1.15f - u * 0.65f) * (175.0f + high * 80.0f));
-      SDL_Color sc = ss_hsv_color(hue0 + u * 130.0f + arm * 24.0f, 0.85f, 1.0f, a);
-      int sr = (s % 5 == 0) ? 4 : (u < 0.4f ? 3 : 2);
-      if (sr >= 3) glow_circle(sx, sy, sr, sc, 3);
-      fill_circle(sx, sy, sr, sc);
+  /* Magnetic plasma coronal loops */
+  for (int l = 0; l < 12; l++) {
+    float ba = (float)l / 12.0f * 6.283185f + t * 0.28f;
+    float span = 0.28f + 0.10f * sinf(t * 1.4f + l);
+    float lh = sun_r * (1.42f + ss_bands[(l * 2) % 32] * 1.05f + mid * 0.35f);
+    SDL_Color lc = ss_hsv_color(12.0f + (float)l * 4.0f, 0.98f, 1.0f, 210);
+    int px = 0, py = 0;
+    for (int s = 0; s <= 16; s++) {
+      float u = (float)s / 16.0f;
+      float ang = (ba - span) + u * (span * 2.0f);
+      float rr = sun_r + sinf(u * 3.14159f) * (lh - sun_r);
+      int x = cx + (int)(cosf(ang) * rr);
+      int y = cy + (int)(sinf(ang) * rr);
+      if (s > 0) ss_draw_thick_line(px, py, x, y, lc);
+      px = x;
+      py = y;
     }
   }
 
-  /* Bright galactic core */
-  fill_circle(cx, cy, 12 + (int)(mid * 10.0f + bass * 10.0f), (SDL_Color){255, 250, 240, 235});
+  /* Swirling solar wind dust */
+  for (int i = 0; i < 36; i++) {
+    float u = (float)i / 36.0f;
+    float ang = u * 12.56637f + t * (0.7f + (i % 4) * 0.18f);
+    float rr = sun_r * (1.45f + (i % 5) * 0.34f) + sinf(t * 3.0f + i) * 16.0f;
+    int px = cx + (int)(cosf(ang) * rr * 1.24f);
+    int py = cy + (int)(sinf(ang) * rr * 0.78f);
+    fill_circle(px, py, (i % 3 == 0) ? 3 : 2, ss_hsv_color(34.0f + (i % 5) * 8.0f, 0.95f, 1.0f, (Uint8)(140 + high * 105)));
+  }
+
+  glow_circle(cx, cy, (int)(sun_r * 1.35f), ss_hsv_color(24.0f, 0.98f, 1.0f, 165), 22);
+  fill_circle(cx, cy, (int)sun_r, (SDL_Color){255, 195, 72, 245});
+  fill_circle(cx, cy, (int)(sun_r * 0.62f), (SDL_Color){255, 248, 215, 250});
 }
 
 static void ss_format_date_pt(char *out, size_t cap) {
@@ -732,16 +660,16 @@ static void draw_screensaver(void) {
   }
 
   switch (active_viz) {
-  case 1: ss_viz_bars_waves(t, bass, mid); break;
-  case 2: ss_viz_alchemy(t, bass, mid, high); break;
-  case 3: ss_viz_battery(t, bass, mid, high); break;
-  case 4: ss_viz_plenitude(t, bass, mid); break;
-  case 5: ss_viz_ambience(t, bass, mid, high); break;
-  case 6: ss_viz_tunnel(t, bass, mid, high); break;
-  case 7: ss_viz_matrix(t, bass, mid, high); break;
-  case 8: ss_viz_fire(t, bass, mid, high); break;
-  case 9: ss_viz_prism3d(t, bass, mid, high); break;
-  default: ss_viz_galaxy(t, bass, mid, high); break;
+  case 1: ss_viz_milkdrop_plasma(t, bass, mid, high); break;
+  case 2: ss_viz_alchemy_fractal(t, bass, mid, high); break;
+  case 3: ss_viz_hyperspace(t, bass, mid, high); break;
+  case 4: ss_viz_liquid_nebula(t, bass, mid, high); break;
+  case 5: ss_viz_spirograph(t, bass, mid, high); break;
+  case 6: ss_viz_kaleidoscope(t, bass, mid, high); break;
+  case 7: ss_viz_supernova3d(t, bass, mid, high); break;
+  case 8: ss_viz_silk_waves(t, bass, mid, high); break;
+  case 9: ss_viz_synaptic(t, bass, mid, high); break;
+  default: ss_viz_solar_corona(t, bass, mid, high); break;
   }
 
   if (ss_show_clock)

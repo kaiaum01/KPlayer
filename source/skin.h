@@ -660,14 +660,17 @@ static void draw_home_redesigned(void) {
         if (foc) rounded_outline(tx + 1, ty + 1, gw - 2, gh - 2, r - 1, accent);
       }
     }
-    SDL_Color fg = (grabbed || (foc && !editing)) ? accent_fg : textc;
-    SDL_Color sfg = (grabbed || (foc && !editing)) ? alpha(accent_fg, 200) : muted;
-    SDL_Color ic = (grabbed || (foc && !editing)) ? accent_fg : accent;
+    bool is_hid = (i >= 0 && i < 32 && (home_hidden_mask & (1u << i)));
+    SDL_Color fg = (grabbed || (foc && !editing)) ? accent_fg : (is_hid ? dim : textc);
+    SDL_Color sfg = (grabbed || (foc && !editing)) ? alpha(accent_fg, 200) : (is_hid ? dim : muted);
+    SDL_Color ic = (grabbed || (foc && !editing)) ? accent_fg : (is_hid ? dim : accent);
     int ix = tx + 12;
     int iy = ty + 12;
     home_app_icon(i, ix, iy, ic);
     if (editing) {
-      label(grabbed ? "MOVER" : "< >", tx + gw - 48, ty + 12, 9, grabbed ? accent_fg : accent, 38);
+      label(grabbed ? "MOVER" : (is_hid ? "OCULTO" : "< >"), tx + gw - 52, ty + 12, 9, grabbed ? accent_fg : accent, 44);
+    } else if (is_hid) {
+      label("OCULTO", tx + gw - 50, ty + 12, 9, dim, 42);
     }
     if (blade) {
       label(i == 8 ? "Wi-Fi" : hub_names[i], tx + 12, ty + gh - 47, 15, fg, gw - 24);
@@ -687,7 +690,7 @@ static void draw_home_redesigned(void) {
     footer_hints(edit_hints, 4);
   } else {
     const FooterHint home_hints[] = {
-        {"DIR", "Navegar"}, {"B", "Abrir"}, {"X", "Clima"}, {"SELECT", "Opções"}};
+        {"DIR", "Navegar"}, {"B", "Abrir"}, {"X", "Clima"}, {"SELECT", "Blocos / Opções"}};
     footer_hints(home_hints, 4);
   }
 }
@@ -1169,7 +1172,7 @@ static void draw_music_redesigned(void) {
     footer_hints(music_hints, 3);
   } else {
     const FooterHint music_hints[] = {
-        {"B", "Tocar"}, {"L1", "Anterior"}, {"R1", "Próxima"}, {"X", "Aba"}, {"Y", "Controles"}};
+        {"B", "Tocar"}, {"X", "Aba"}, {"L2", "Loop A-B"}, {"FN", "Visualiz."}, {"Y", "Controles"}};
     footer_hints(music_hints, 5);
   }
 }

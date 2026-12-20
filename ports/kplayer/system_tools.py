@@ -35,6 +35,7 @@ BACKUP_FILES = (
     "settings.cfg",
     "favorites.cfg",
     "resume.cfg",
+    "bg_audio.cfg",
     "watch_history.cfg",
     "iptv_favorites.cfg",
     "radio-favorites.tsv",
@@ -81,11 +82,37 @@ def read_battery_info() -> dict[str, Any]:
             if cap_file.is_file():
                 raw = _read_text(cap_file)
                 status = _read_text(cand / "status") or "Unknown"
+                volt_raw = _read_text(cand / "voltage_now")
+                voltage_v = None
+                if volt_raw:
+                    try:
+                        voltage_v = round(int(volt_raw) / 1_000_000.0, 2)
+                    except ValueError:
+                        voltage_v = None
                 try:
-                    return {"percent": max(0, min(100, int(raw))), "status": status}
+                    info: dict[str, Any] = {"percent": max(0, min(100, int(raw))), "status": status}
+                    if voltage_v is not None and 2.0 <= voltage_v <= 5.5:
+                        info["voltage_v"] = voltage_v
+                    return info
                 except ValueError:
                     pass
     return {"percent": -1, "status": "Indisponível"}
+
+
+def read_mem_info_mb() -> dict[str, int]:
+    mem_total = 0
+    mem_avail = 0
+    meminfo = Path("/proc/meminfo")
+    if meminfo.is_file():
+        for line in _read_text(meminfo).splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].isdigit():
+                kb = int(parts[1])
+                if parts[0] == "MemTotal:":
+                    mem_total = kb // 1024
+                elif parts[0] == "MemAvailable:":
+                    mem_avail = kb // 1024
+    return {"ram_free_mb": mem_avail, "ram_total_mb": mem_total}
 
 
 def read_cpu_temp_c() -> float | None:
@@ -189,6 +216,7 @@ def collect_diagnostics(gamedir: Path) -> dict[str, Any]:
             if info:
                 disks.append(info)
 
+    mem = read_mem_info_mb()
     return {
         "ok": True,
         "miniplayer_installed": bool(mini_status.get("installed")),
@@ -199,6 +227,8 @@ def collect_diagnostics(gamedir: Path) -> dict[str, Any]:
         "ssid": detect_wifi_ssid(),
         "battery": read_battery_info(),
         "cpu_temp_c": read_cpu_temp_c(),
+        "ram_free_mb": mem["ram_free_mb"],
+        "ram_total_mb": mem["ram_total_mb"],
         "disks": disks,
     }
 

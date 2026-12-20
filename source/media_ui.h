@@ -40,6 +40,7 @@ typedef struct {
 static Lyric lyrics[2048];
 static int lyric_count = 0;
 static long long lyric_offset = 0;
+static int lyric_offset_ms = 0; /* user offset -5000..+5000 ms */
 static uint64_t favorites[2048];
 static int favorite_count = 0;
 static long long preview_now = 35000, preview_duration = 195000;
@@ -192,7 +193,7 @@ static void load_embedded_lyrics(const char *text) {
     plain_count = 0;
 }
 static int current_lyric(void) {
-  long long t = now_ms() + lyric_offset;
+  long long t = now_ms() + lyric_offset + (long long)lyric_offset_ms;
   int idx = -1;
   for (int i = 0; i < lyric_count; i++) {
     if (lyrics[i].time > t)

@@ -3114,6 +3114,118 @@ async function createServer() {
     }
   });
 
+  app.get('/api/music/enrich', async (req, res) => {
+    const rawTitle = String(req.query.title ?? '').trim().slice(0, 160);
+    const rawArtist = String(req.query.artist ?? '').trim().slice(0, 160);
+    const rawAlbum = String(req.query.album ?? '').trim().slice(0, 160);
+    const durationSec = Math.max(0, Math.min(7200, Math.round(Number(req.query.duration ?? 0) || 0)));
+    if (!rawTitle && !rawArtist) {
+      return res.status(400).json({ ok: false, error: 'Informe título ou artista da música.' });
+    }
+
+    const ua = 'KPlayer/3.3.0 (kaiaum01/KPlayer)';
+    let coverUrl: string | null = null;
+    let coverDataUrl: string | null = null;
+    let albumFound: string | null = rawAlbum || null;
+    let syncedLyrics: string | null = null;
+    let plainLyrics: string | null = null;
+
+    // 1) Fetch Album Cover via iTunes Search API (fast, works even without album tag)
+    const fetchCover = async () => {
+      try {
+        const term = [rawArtist, rawTitle || rawAlbum].filter(Boolean).join(' ');
+        if (!term) return;
+        const iUrl = new URL('https://itunes.apple.com/search');
+        iUrl.search = new URLSearchParams({ term, entity: 'song', limit: '5' }).toString();
+        const r = await fetch(iUrl, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': ua, Accept: 'application/json' } });
+        if (!r.ok) return;
+        const data = (await r.json()) as { results?: Array<Record<string, unknown>> };
+        const rows = Array.isArray(data.results) ? data.results : [];
+        const pick = rows.find((row) => typeof row.artworkUrl100 === 'string' && isSafeExternalUrl(String(row.artworkUrl100)));
+        if (!pick) return;
+        if (!albumFound && typeof pick.collectionName === 'string' && pick.collectionName.trim()) {
+          albumFound = pick.collectionName.trim().slice(0, 160);
+        }
+        const hd = String(pick.artworkUrl100).replace(/\d+x\d+bb\.(jpg|png)/i, '600x600bb.$1');
+        if (!isSafeExternalUrl(hd)) return;
+        coverUrl = hd;
+        const imgRes = await fetch(hd, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': ua } });
+        if (!imgRes.ok) return;
+        const ctype = (imgRes.headers.get('content-type') || '').toLowerCase();
+        const mime = ctype.includes('png') ? 'image/png' : 'image/jpeg';
+        const ab = await imgRes.arrayBuffer();
+        if (ab.byteLength > 0 && ab.byteLength <= 1.5 * 1024 * 1024) {
+          coverDataUrl = `data:${mime};base64,${Buffer.from(ab).toString('base64')}`;
+        }
+      } catch {
+        // Non-fatal: cover fallback stays null
+      }
+    };
+
+    // 2) Fetch Synced/Plain Lyrics via LRCLIB (/get exact then /search fallback)
+    const fetchLyrics = async () => {
+      if (!rawTitle || !rawArtist) return;
+      try {
+        if (durationSec > 0) {
+          const gUrl = new URL('https://lrclib.net/api/get');
+          gUrl.search = new URLSearchParams({
+            track_name: rawTitle,
+            artist_name: rawArtist,
+            ...(rawAlbum ? { album_name: rawAlbum } : {}),
+            duration: String(durationSec),
+          }).toString();
+          const r = await fetch(gUrl, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': ua, Accept: 'application/json' } });
+          if (r.ok) {
+            const payload = (await r.json()) as { syncedLyrics?: unknown; plainLyrics?: unknown };
+            if (typeof payload.syncedLyrics === 'string' && /^\[\d+:\d+/m.test(payload.syncedLyrics)) {
+              syncedLyrics = payload.syncedLyrics.trim();
+            }
+            if (typeof payload.plainLyrics === 'string' && payload.plainLyrics.trim()) {
+              plainLyrics = payload.plainLyrics.trim();
+            }
+          }
+        }
+        if (!syncedLyrics) {
+          const sUrl = new URL('https://lrclib.net/api/search');
+          sUrl.search = new URLSearchParams({ track_name: rawTitle, artist_name: rawArtist }).toString();
+          const r = await fetch(sUrl, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': ua, Accept: 'application/json' } });
+          if (r.ok) {
+            const list = (await r.json()) as Array<{ syncedLyrics?: unknown; plainLyrics?: unknown }>;
+            if (Array.isArray(list)) {
+              const withSync = list.find((it) => typeof it?.syncedLyrics === 'string' && /^\[\d+:\d+/m.test(it.syncedLyrics));
+              if (withSync && typeof withSync.syncedLyrics === 'string') {
+                syncedLyrics = withSync.syncedLyrics.trim();
+              }
+              if (!plainLyrics) {
+                const withPlain = list.find((it) => typeof it?.plainLyrics === 'string' && it.plainLyrics.trim());
+                if (withPlain && typeof withPlain.plainLyrics === 'string') {
+                  plainLyrics = withPlain.plainLyrics.trim();
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-fatal: lyrics fallback stays null
+      }
+    };
+
+    await Promise.all([fetchCover(), fetchLyrics()]);
+
+    return res.json({
+      ok: Boolean(coverUrl || coverDataUrl || syncedLyrics || plainLyrics),
+      coverUrl,
+      coverDataUrl,
+      album: albumFound,
+      syncedLyrics,
+      plainLyrics,
+      sources: [
+        ...(coverUrl || coverDataUrl ? ['iTunes'] : []),
+        ...(syncedLyrics || plainLyrics ? ['LRCLIB'] : []),
+      ],
+    });
+  });
+
   app.get('/api/podcasts', async (req, res) => {
     const id = String(req.query.id ?? '');
     const term = String(req.query.q ?? '').trim();

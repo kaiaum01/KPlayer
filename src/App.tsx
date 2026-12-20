@@ -59,6 +59,14 @@ import {
   saveConnectivitySettings,
   type ConnectivitySettings,
 } from './utils/connectivity';
+import {
+  dataUrlToBytes,
+  embedId3MetadataInMp3,
+  enrichTrackMetadata,
+  getCachedTrackMetadata,
+  safeFileStem,
+  triggerDownload,
+} from './utils/musicMetadataApi';
 import { HeaderBar, UpdateBannerContext } from './components/HeaderBar';
 import { OptionsMenu, type OptionsMenuHandle, type OptionSectionId } from './components/OptionsMenu';
 import {
@@ -3008,6 +3016,15 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === 'F12') {
+        e.preventDefault();
+        if (screensaverActive) {
+          setScreensaverActive(false);
+        } else if (screen === 'music') {
+          setScreensaverActive(true);
+        }
+        return;
+      }
       if (e.key === 'Escape' && trainerDemoActive && !trainerDemoOpen) {
         e.preventDefault();
         setTrainerDemoActive(false);
@@ -3050,7 +3067,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleButton, trainerDemoActive, trainerDemoOpen]);
+  }, [handleButton, trainerDemoActive, trainerDemoOpen, screensaverActive, screen]);
 
   // Current synced lyric index (with fine manual offset adjustment)
   const activeLyricIndex = useMemo(() => {
@@ -3070,6 +3087,188 @@ export default function App() {
     const i = audioTracks.findIndex((t) => t.id === activeTrack.id);
     return audioTracks[(i + 1) % audioTracks.length] ?? null;
   }, [activeTrack, audioTracks]);
+
+  // Apply cached/offline cover & lyrics immediately and enrich online when enabled
+  const enrichedAttemptedRef = useRef<Set<string>>(new Set());
+  const applyEnrichedToTrack = useCallback(
+    (trackId: string, meta: { coverDataUrl?: string | null; coverUrl?: string | null; album?: string | null; syncedLyrics?: string | null; plainLyrics?: string | null }) => {
+      setTracks((prev) =>
+        prev.map((t) => {
+          if (t.id !== trackId) return t;
+          const nextCover = t.coverUrl || meta.coverDataUrl || meta.coverUrl || undefined;
+          const nextLyrics =
+            t.lyrics && t.lyrics.length > 0
+              ? t.lyrics
+              : meta.syncedLyrics
+              ? parseLrc(meta.syncedLyrics)
+              : undefined;
+          const nextAlbum = t.album || meta.album || '';
+          return { ...t, coverUrl: nextCover, lyrics: nextLyrics, album: nextAlbum };
+        })
+      );
+    },
+    []
+  );
+
+  const handleEnrichActiveTrack = useCallback(
+    async (force = false) => {
+      if (!activeTrack || activeTrack.kind !== 'audio') {
+        notify('Abra uma música para buscar capa e letra.');
+        return;
+      }
+      if (force) notify('Buscando capa e letra (iTunes + LRCLIB)...');
+      try {
+        const meta = await enrichTrackMetadata({
+          trackId: activeTrack.id,
+          title: activeTrack.title,
+          artist: activeTrack.artist || '',
+          album: activeTrack.album || '',
+          durationSec: activeTrack.durationMs ? Math.round(activeTrack.durationMs / 1000) : 0,
+          force,
+        });
+        if (meta && (meta.coverDataUrl || meta.coverUrl || meta.syncedLyrics || meta.plainLyrics)) {
+          applyEnrichedToTrack(activeTrack.id, meta);
+          if (force) {
+            const parts: string[] = [];
+            if (meta.coverDataUrl || meta.coverUrl) parts.push('capa');
+            if (meta.syncedLyrics || meta.plainLyrics) parts.push('letra');
+            notify(`Salvo para uso online e offline: ${parts.join(' e ')}.`);
+          }
+        } else if (force) {
+          notify('Capa ou letra não encontrada para esta faixa.');
+        }
+      } catch {
+        if (force) notify('Sem conexão para buscar capa e letra.');
+      }
+    },
+    [activeTrack, applyEnrichedToTrack, notify]
+  );
+
+  useEffect(() => {
+    if (!activeTrack || activeTrack.kind !== 'audio') return;
+    const cached = getCachedTrackMetadata(activeTrack.id);
+    if (cached && (!activeTrack.coverUrl || !activeTrack.lyrics?.length)) {
+      applyEnrichedToTrack(activeTrack.id, cached);
+    }
+    if (!connectivity.autoFetchLyrics) return;
+    if (activeTrack.coverUrl && activeTrack.lyrics?.length) return;
+    if (enrichedAttemptedRef.current.has(activeTrack.id)) return;
+    enrichedAttemptedRef.current.add(activeTrack.id);
+    void handleEnrichActiveTrack(false);
+  }, [activeTrack, connectivity.autoFetchLyrics, applyEnrichedToTrack, handleEnrichActiveTrack]);
+
+  const handleSaveEmbeddedActiveTrack = useCallback(async () => {
+    if (!activeTrack || activeTrack.kind !== 'audio') {
+      notify('Abra uma música MP3 para embutir capa e letra.');
+      return;
+    }
+    notify('Preparando MP3 com capa e letra salvas...');
+    try {
+      const meta =
+        getCachedTrackMetadata(activeTrack.id) ??
+        (await enrichTrackMetadata({
+          trackId: activeTrack.id,
+          title: activeTrack.title,
+          artist: activeTrack.artist || '',
+          album: activeTrack.album || '',
+          durationSec: activeTrack.durationMs ? Math.round(activeTrack.durationMs / 1000) : 0,
+        }));
+      if (!activeTrack.url) {
+        notify('Esta faixa é demonstrativa ou não tem arquivo MP3 local.');
+        return;
+      }
+      const res = await fetch(activeTrack.url);
+      if (!res.ok) throw new Error('audio_fetch_failed');
+      const rawBytes = new Uint8Array(await res.arrayBuffer());
+      const coverParsed = meta?.coverDataUrl ? dataUrlToBytes(meta.coverDataUrl) : null;
+      const tagged = embedId3MetadataInMp3(rawBytes, {
+        title: activeTrack.title,
+        artist: activeTrack.artist || undefined,
+        album: meta?.album || activeTrack.album || undefined,
+        coverBytes: coverParsed?.bytes ?? null,
+        coverMime: coverParsed?.mime ?? 'image/jpeg',
+        lyrics: meta?.syncedLyrics || meta?.plainLyrics || null,
+      });
+      const outBytes = new Uint8Array(tagged.byteLength);
+      outBytes.set(tagged);
+      triggerDownload(new Blob([outBytes], { type: 'audio/mpeg' }), `${safeFileStem(activeTrack.title)}.mp3`);
+      notify('MP3 baixado com capa e letra embutidas!');
+    } catch {
+      notify('Não foi possível embutir nesta faixa (verifique se é MP3 local).');
+    }
+  }, [activeTrack, notify]);
+
+  const handleDownloadActiveLrc = useCallback(async () => {
+    if (!activeTrack || activeTrack.kind !== 'audio') return;
+    const cached = getCachedTrackMetadata(activeTrack.id);
+    let text = cached?.syncedLyrics || cached?.plainLyrics || '';
+    if (!text && activeTrack.lyrics?.length) {
+      text = activeTrack.lyrics
+        .map((l) => {
+          const mm = String(Math.floor(l.timeMs / 60000)).padStart(2, '0');
+          const ss = String(Math.floor((l.timeMs % 60000) / 1000)).padStart(2, '0');
+          const ms = String(Math.floor((l.timeMs % 1000) / 10)).padStart(2, '0');
+          return `[${mm}:${ss}.${ms}]${l.text}`;
+        })
+        .join('\n');
+    }
+    if (!text) {
+      const meta = await enrichTrackMetadata({
+        trackId: activeTrack.id,
+        title: activeTrack.title,
+        artist: activeTrack.artist || '',
+        album: activeTrack.album || '',
+        durationSec: activeTrack.durationMs ? Math.round(activeTrack.durationMs / 1000) : 0,
+        force: true,
+      });
+      text = meta?.syncedLyrics || meta?.plainLyrics || '';
+      if (meta) applyEnrichedToTrack(activeTrack.id, meta);
+    }
+    if (!text) {
+      notify('Letra não disponível para download.');
+      return;
+    }
+    triggerDownload(new Blob([text + '\n'], { type: 'text/plain;charset=utf-8' }), `${safeFileStem(activeTrack.title)}.lrc`);
+    notify('Letra (.lrc) salva para uso offline!');
+  }, [activeTrack, applyEnrichedToTrack, notify]);
+
+  const handleDownloadActiveCover = useCallback(async () => {
+    if (!activeTrack || activeTrack.kind !== 'audio') return;
+    const cached = getCachedTrackMetadata(activeTrack.id);
+    const dataUrl = cached?.coverDataUrl || '';
+    if (dataUrl) {
+      const parsed = dataUrlToBytes(dataUrl);
+      if (parsed) {
+        const ext = parsed.mime.includes('png') ? 'png' : 'jpg';
+        const outBytes = new Uint8Array(parsed.bytes.byteLength);
+        outBytes.set(parsed.bytes);
+        triggerDownload(new Blob([outBytes], { type: parsed.mime }), `${safeFileStem(activeTrack.title)}.${ext}`);
+        notify('Capa do álbum baixada!');
+        return;
+      }
+    }
+    const meta = await enrichTrackMetadata({
+      trackId: activeTrack.id,
+      title: activeTrack.title,
+      artist: activeTrack.artist || '',
+      album: activeTrack.album || '',
+      durationSec: activeTrack.durationMs ? Math.round(activeTrack.durationMs / 1000) : 0,
+      force: true,
+    });
+    if (meta?.coverDataUrl) {
+      applyEnrichedToTrack(activeTrack.id, meta);
+      const parsed = dataUrlToBytes(meta.coverDataUrl);
+      if (parsed) {
+        const ext = parsed.mime.includes('png') ? 'png' : 'jpg';
+        const outBytes = new Uint8Array(parsed.bytes.byteLength);
+        outBytes.set(parsed.bytes);
+        triggerDownload(new Blob([outBytes], { type: parsed.mime }), `${safeFileStem(activeTrack.title)}.${ext}`);
+        notify('Capa do álbum baixada!');
+        return;
+      }
+    }
+    notify('Capa não disponível para esta faixa.');
+  }, [activeTrack, applyEnrichedToTrack, notify]);
 
   const updateBannerValue = useMemo(
     () => ({
@@ -6595,6 +6794,23 @@ export default function App() {
                   });
                 }}
                 onExportBackup={exportSettingsBackup}
+                openedFromHome={prevScreen === 'home'}
+                onToggleVisualizer={() => {
+                  setScreen('music');
+                  setScreensaverActive(true);
+                }}
+                onEnrichTrackMetadata={() => {
+                  void handleEnrichActiveTrack(true);
+                }}
+                onSaveEmbeddedTrack={() => {
+                  void handleSaveEmbeddedActiveTrack();
+                }}
+                onDownloadTrackLrc={() => {
+                  void handleDownloadActiveLrc();
+                }}
+                onDownloadTrackCover={() => {
+                  void handleDownloadActiveCover();
+                }}
                 onSetThemeIndex={setThemeIndex}
                 onSetLanguage={setLanguage}
                 onSetDisplayMode={setR36sDisplayMode}
