@@ -1,0 +1,48 @@
+name: Capturas nativas para a documentação
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/docs-screenshots.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  previews:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compilar a interface nativa
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libsdl2-2.0-0 imagemagick
+          gcc -O1 -std=gnu11 -I source/include source/kplayer.c -o /tmp/kp-preview -ldl -lpthread -lm
+      - name: Capturar telas em 640 × 480
+        working-directory: ports/kplayer
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          mkdir -p /tmp/shots /tmp/demo
+          touch /tmp/demo/Noite.mp3
+          cp sprites/banner-music.jpg /tmp/demo/cover.jpg
+          capture() {
+            local name="$1"
+            shift
+            /tmp/kp-preview "--preview-$name" /tmp/frame.bmp 0 "$@"
+            convert /tmp/frame.bmp -alpha off -strip "/tmp/shots/$name.png"
+          }
+          capture audio /tmp/demo/Noite.mp3 0 214000
+          capture options 14
+          for screen in home welcome radio iptv tutorial weather library splash football; do
+            capture "$screen"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kplayer-screens
+          path: /tmp/shots/*.png
+          retention-days: 7
