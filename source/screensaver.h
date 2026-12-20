@@ -408,6 +408,7 @@ static void ss_viz_supernova3d(float t, float bass, float mid, float high) {
   for (int lon = 0; lon < 6; lon++) {
     float th = (float)lon / 6.0f * 6.283185f;
     SDL_Color lc = ss_hsv_color(hue0 + 180.0f + lon * 28.0f, 0.92f, 1.0f, 155);
+    color(lc);
     int px = 0, py = 0;
     for (int i = 0; i <= 20; i++) {
       float phi = (float)i / 20.0f * 3.14159f - 1.5708f;
