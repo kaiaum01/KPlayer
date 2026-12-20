@@ -49,6 +49,7 @@
 #include <unistd.h>
 
 #include "kp_overlay_shared.h"
+#include "bg_audio_hw.h"
 
 #define BG_MP_MAX_TRACKS 128
 #define BG_MP_MAX_RADIOS 64
@@ -128,6 +129,15 @@ typedef struct {
   bool tuya_busy;
   int tuya_req_idx;
   char tuya_status[64];
+
+  /* DavMP3-inspired daemon state (v3.2.5) */
+  bool mute;
+  bool route_is_hp;
+  bool bt_active;
+  bool quit_requested;
+  bool sleep_fading;
+  int64_t sleep_end_ms;
+  float sleep_fade_gain;
 } BgMpState;
 
 typedef enum {
@@ -154,7 +164,9 @@ typedef enum {
   BG_RES_TUYA_TOGGLE = 1 << 6,
   BG_RES_TUYA_SCAN = 1 << 7,
   BG_RES_RADIO_REFRESH = 1 << 8,
-  BG_RES_TUYA_VIS_CHANGED = 1 << 9
+  BG_RES_TUYA_VIS_CHANGED = 1 << 9,
+  BG_RES_SEEK_REL = 1 << 10,
+  BG_RES_QUIT = 1 << 11
 } BgMpResultFlags;
 
 typedef struct {
@@ -1343,6 +1355,186 @@ static unsigned int bg_mp_handle_action(BgMpState *st, BgMpAction act) {
       break;
   }
   return res;
+}
+
+/* Pure, unit-testable IPC command handler (tab-separated protocol matching DavMP3). */
+static unsigned int bg_mp_handle_ipc_line(BgMpState *st, const char *line, int64_t now_ms,
+                                          long long *seek_delta_out, char *reply, size_t reply_cap) {
+  if (!st || !line || !line[0] || !reply || reply_cap == 0) return BG_RES_NONE;
+  reply[0] = 0;
+  if (seek_delta_out) *seek_delta_out = 0;
+
+  char buf[512];
+  snprintf(buf, sizeof(buf), "%s", line);
+  char *cmd = buf;
+  char *arg1 = strchr(cmd, '\t');
+  if (arg1) { *arg1++ = 0; }
+  for (char *p = cmd; *p; p++) *p = (char)toupper((unsigned char)*p);
+
+  if (!strcmp(cmd, "PING")) {
+    snprintf(reply, reply_cap, "OK\tpong\n");
+    return BG_RES_NONE;
+  }
+  if (!strcmp(cmd, "STATUS")) {
+    const char *title = "";
+    bool is_radio = false;
+    int idx = 0, cnt = 0;
+    (void)bg_mp_current_media(st, NULL, &title, &is_radio, &idx, &cnt);
+    const char *state_s = (!st->started) ? "stopped" : (st->paused ? "paused" : "playing");
+    int sleep_sec = 0;
+    if (st->sleep_end_ms > now_ms) {
+      sleep_sec = (int)((st->sleep_end_ms - now_ms + 999LL) / 1000LL);
+    }
+    char safe_title[160];
+    snprintf(safe_title, sizeof(safe_title), "%.159s", title ? title : "");
+    for (char *p = safe_title; *p; p++) {
+      if (*p == '\t' || *p == '\r' || *p == '\n') *p = ' ';
+    }
+    snprintf(reply, reply_cap,
+             "OK\tstate=%s\tidx=%d\tcnt=%d\tpos=%u\tdur=%u\tvol=%d\tmute=%d\tshuffle=%d\trepeat=%d\tsleep=%d\troute=%s\tbt=%d\tradio=%d\ttitle=%s\n",
+             state_s, idx, cnt, st->pos_sec, st->dur_sec, st->volume_pct,
+             st->mute ? 1 : 0, st->shuffle ? 1 : 0, st->repeat_mode, sleep_sec,
+             st->route_is_hp ? "hp" : "spk", st->bt_active ? 1 : 0,
+             is_radio ? 1 : 0, safe_title);
+    return BG_RES_NONE;
+  }
+  if (!strcmp(cmd, "PLAY")) {
+    if (arg1 && arg1[0] && st->track_count > 0) {
+      int idx = atoi(arg1);
+      if (idx < 0 || idx >= st->track_count) {
+        snprintf(reply, reply_cap, "ERR\tbad_index\n");
+        return BG_RES_NONE;
+      }
+      st->playing_radio_menu = false;
+      st->current_index = idx;
+      st->started = true;
+      st->paused = false;
+      snprintf(reply, reply_cap, "OK\n");
+      return BG_RES_TRACK_CHANGED | BG_RES_REDRAW;
+    }
+    if (!st->started) {
+      st->started = true;
+      st->paused = false;
+      snprintf(reply, reply_cap, "OK\n");
+      return BG_RES_TRACK_CHANGED | BG_RES_REDRAW;
+    }
+    if (st->paused) {
+      st->paused = false;
+      snprintf(reply, reply_cap, "OK\n");
+      return BG_RES_PAUSE_TOGGLED | BG_RES_REDRAW;
+    }
+    snprintf(reply, reply_cap, "OK\n");
+    return BG_RES_NONE;
+  }
+  if (!strcmp(cmd, "PAUSE")) {
+    if (st->started && !st->paused) {
+      st->paused = true;
+      snprintf(reply, reply_cap, "OK\n");
+      return BG_RES_PAUSE_TOGGLED | BG_RES_REDRAW;
+    }
+    snprintf(reply, reply_cap, "OK\n");
+    return BG_RES_NONE;
+  }
+  if (!strcmp(cmd, "TOGGLE")) {
+    if (!st->started) {
+      st->started = true;
+      st->paused = false;
+      snprintf(reply, reply_cap, "OK\n");
+      return BG_RES_TRACK_CHANGED | BG_RES_REDRAW;
+    }
+    st->paused = !st->paused;
+    snprintf(reply, reply_cap, "OK\n");
+    return BG_RES_PAUSE_TOGGLED | BG_RES_REDRAW;
+  }
+  if (!strcmp(cmd, "STOP")) {
+    st->started = false;
+    st->paused = true;
+    snprintf(reply, reply_cap, "OK\n");
+    return BG_RES_PAUSE_TOGGLED | BG_RES_REDRAW;
+  }
+  if (!strcmp(cmd, "NEXT")) {
+    if (bg_mp_skip_media(st, 1, true)) {
+      snprintf(reply, reply_cap, "OK\n");
+      return BG_RES_TRACK_CHANGED | BG_RES_REDRAW;
+    }
+    snprintf(reply, reply_cap, "ERR\tno_media\n");
+    return BG_RES_NONE;
+  }
+  if (!strcmp(cmd, "PREV")) {
+    if (bg_mp_skip_media(st, -1, false)) {
+      snprintf(reply, reply_cap, "OK\n");
+      return BG_RES_TRACK_CHANGED | BG_RES_REDRAW;
+    }
+    snprintf(reply, reply_cap, "ERR\tno_media\n");
+    return BG_RES_NONE;
+  }
+  if (!strcmp(cmd, "SEEKREL") && arg1 && arg1[0]) {
+    long long delta = strtoll(arg1, NULL, 10);
+    if (seek_delta_out) *seek_delta_out = delta;
+    snprintf(reply, reply_cap, "OK\n");
+    return BG_RES_SEEK_REL | BG_RES_REDRAW;
+  }
+  if (!strcmp(cmd, "VOL") && arg1 && arg1[0]) {
+    int v = atoi(arg1);
+    if (v < 0) v = 0;
+    if (v > 100) v = 100;
+    st->volume_pct = v;
+    if (v > 0) st->mute = false;
+    snprintf(reply, reply_cap, "OK\tvol=%d\n", st->volume_pct);
+    return BG_RES_VOLUME_CHANGED | BG_RES_REDRAW;
+  }
+  if (!strcmp(cmd, "MUTE")) {
+    if (!arg1 || !arg1[0] || !strcasecmp(arg1, "toggle")) {
+      st->mute = !st->mute;
+    } else {
+      st->mute = bg_hw_parse_bool(arg1, st->mute);
+    }
+    snprintf(reply, reply_cap, "OK\tmute=%d\n", st->mute ? 1 : 0);
+    return BG_RES_VOLUME_CHANGED | BG_RES_REDRAW;
+  }
+  if (!strcmp(cmd, "SHUFFLE")) {
+    if (!arg1 || !arg1[0] || !strcasecmp(arg1, "toggle")) {
+      st->shuffle = !st->shuffle;
+    } else {
+      st->shuffle = bg_hw_parse_bool(arg1, st->shuffle);
+    }
+    snprintf(reply, reply_cap, "OK\tshuffle=%d\n", st->shuffle ? 1 : 0);
+    return BG_RES_REDRAW;
+  }
+  if (!strcmp(cmd, "REPEAT") && arg1 && arg1[0]) {
+    if (!strcasecmp(arg1, "off") || !strcmp(arg1, "0")) st->repeat_mode = 0;
+    else if (!strcasecmp(arg1, "one") || !strcmp(arg1, "1")) st->repeat_mode = 1;
+    else if (!strcasecmp(arg1, "all") || !strcmp(arg1, "2")) st->repeat_mode = 2;
+    else {
+      snprintf(reply, reply_cap, "ERR\tbad_repeat\n");
+      return BG_RES_NONE;
+    }
+    snprintf(reply, reply_cap, "OK\trepeat=%d\n", st->repeat_mode);
+    return BG_RES_REDRAW;
+  }
+  if (!strcmp(cmd, "SLEEP") && arg1 && arg1[0]) {
+    long mins = strtol(arg1, NULL, 10);
+    if (mins <= 0) {
+      st->sleep_end_ms = 0;
+      st->sleep_fading = false;
+      st->sleep_fade_gain = 1.0f;
+      snprintf(reply, reply_cap, "OK\tsleep=0\n");
+    } else {
+      if (mins > 1440) mins = 1440;
+      st->sleep_end_ms = now_ms + (int64_t)mins * 60000LL;
+      st->sleep_fading = false;
+      st->sleep_fade_gain = 1.0f;
+      snprintf(reply, reply_cap, "OK\tsleep=%ld\n", mins);
+    }
+    return BG_RES_REDRAW;
+  }
+  if (!strcmp(cmd, "QUIT")) {
+    st->quit_requested = true;
+    snprintf(reply, reply_cap, "OK\tquitting\n");
+    return BG_RES_QUIT;
+  }
+  snprintf(reply, reply_cap, "ERR\tunknown_cmd\n");
+  return BG_RES_NONE;
 }
 
 static void bg_mp_fill_shared(KpOverlayShared *dst, const BgMpState *st) {
@@ -2649,6 +2841,8 @@ static bool bg_mp_radio_poll(BgMpState *st, const char *gamedir) {
 
 #include "bg_decoder.h"
 
+static int bg_mp_effective_volume(const BgMpState *st);
+
 static void bg_mp_play_current(libvlc_instance_t *inst, libvlc_media_player_t *mp,
                                BgMpState *st, long long seek_ms) {
   const char *uri = NULL;
@@ -2666,7 +2860,7 @@ static void bg_mp_play_current(libvlc_instance_t *inst, libvlc_media_player_t *m
   if (kp_amem_active) {
     kp_amem_flush(NULL, 0);
     kp_amem_resume(NULL, 0);
-    bg_mp_apply_volume(mp, st->volume_pct);
+    bg_mp_apply_volume(mp, bg_mp_effective_volume(st));
     pthread_mutex_lock(&kp_amem_mutex);
     kp_amem_packets = 0;
     kp_amem_error[0] = 0;
@@ -2708,7 +2902,7 @@ static void bg_mp_play_current(libvlc_instance_t *inst, libvlc_media_player_t *m
   if (!is_radio && seek_ms > 0) {
     libvlc_media_player_set_time(mp, (libvlc_time_t)seek_ms);
   }
-  bg_mp_apply_volume(mp, st->volume_pct);
+  bg_mp_apply_volume(mp, bg_mp_effective_volume(st));
   bg_mp_log("bg_miniplayer: tocando %s [%d/%d] %s",
             is_radio ? "RADIO" : "MUSICA", idx + 1, cnt, title ? title : "");
 }
@@ -2830,6 +3024,56 @@ static void bg_read_buttons(const char *gamedir) {
   if (f) fclose(f);
 }
 
+typedef struct {
+  BgMpState *st;
+  unsigned int pending_flags;
+  long long pending_seek_ms;
+  int64_t now_ms;
+} BgMpIpcCtx;
+
+static void bg_mp_ipc_dispatch(const char *line, char *reply, size_t reply_cap, void *ctx_ptr) {
+  BgMpIpcCtx *ctx = (BgMpIpcCtx *)ctx_ptr;
+  if (!ctx || !ctx->st) return;
+  long long seek_ms = 0;
+  unsigned int flags = bg_mp_handle_ipc_line(ctx->st, line, ctx->now_ms, &seek_ms, reply, reply_cap);
+  ctx->pending_flags |= flags;
+  if (flags & BG_RES_SEEK_REL) {
+    ctx->pending_seek_ms += seek_ms;
+  }
+}
+
+static long long bg_mp_current_pos_ms(libvlc_media_player_t *mp, const BgMpState *st) {
+  if (!st || !st->started) return 0;
+  if (bg_local_active) return bg_local_pos_ms();
+  if (mp) {
+    libvlc_time_t pt = libvlc_media_player_get_time(mp);
+    if (pt > 0) return (long long)pt;
+  }
+  return (long long)st->pos_sec * 1000LL;
+}
+
+static void bg_mp_save_resume_now(const char *gamedir, libvlc_media_player_t *mp,
+                                  const BgMpState *st) {
+  if (!gamedir || !gamedir[0] || !st) return;
+  const char *uri = NULL;
+  bool is_radio = false;
+  if (!bg_mp_current_media(st, &uri, NULL, &is_radio, NULL, NULL)) uri = NULL;
+  long long pos_ms = is_radio ? 0 : bg_mp_current_pos_ms(mp, st);
+  (void)bg_state_save(gamedir, uri, is_radio, pos_ms, st->volume_pct, st->mute,
+                      st->shuffle, st->repeat_mode);
+}
+
+static int bg_mp_effective_volume(const BgMpState *st) {
+  if (!st || st->mute) return 0;
+  float gain = st->sleep_fading ? st->sleep_fade_gain : 1.0f;
+  if (gain < 0.0f) gain = 0.0f;
+  if (gain > 1.0f) gain = 1.0f;
+  int v = (int)((float)st->volume_pct * gain + 0.5f);
+  if (v < 0) v = 0;
+  if (v > 100) v = 100;
+  return v;
+}
+
 static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
   bg_mp_running = 1;
   signal(SIGINT, bg_mp_on_signal);
@@ -2849,9 +3093,33 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
     bg_mp_log_close();
     return 1;
   }
+  st->sleep_fade_gain = 1.0f;
 
   char gamedir[PATH_MAX];
   bg_mp_resolve_gamedir(json_path, gamedir, sizeof(gamedir));
+  BgHwConfig hw_cfg;
+  bg_hw_load_config(gamedir, &hw_cfg);
+  BgResumeState rstate;
+  bg_state_load(gamedir, &rstate);
+  if (rstate.valid) {
+    st->shuffle = rstate.shuffle;
+    st->repeat_mode = rstate.repeat_mode;
+    st->mute = rstate.mute;
+    if (st->initial_pos_ms == 0 && rstate.uri[0]) {
+      for (int i = 0; i < st->track_count; i++) {
+        if (!strcmp(st->tracks[i].uri, rstate.uri)) {
+          st->current_index = i;
+          if (!rstate.is_radio && rstate.pos_ms > 0) st->initial_pos_ms = rstate.pos_ms;
+          break;
+        }
+      }
+    }
+  }
+  struct stat json_st;
+  time_t last_json_mtime = 0;
+  if (json_path && stat(json_path, &json_st) == 0) {
+    last_json_mtime = json_st.st_mtime;
+  }
   bg_read_buttons(gamedir);
   bg_mp_load_radios_from_dir(st, gamedir);
   bg_mp_load_tuya_from_dir(st, gamedir);
@@ -2918,6 +3186,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
   int64_t last_err_retry_ms = 0;
   int64_t last_telemetry_ms = 0;
   int64_t last_bat_ms = 0;
+  int64_t last_state_save_ms = 0;
   int64_t playing_since_ms = 0;
   bool playing_vol_applied = false;
   bool aout_health_checked = false;
@@ -2925,6 +3194,20 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
   int aout_fail_stage = 0;
   int err_retry_count = 0;
   int vol_sync_ticks = 0;
+
+  BgIpcServer ipc;
+  bool ipc_ok = bg_ipc_open(&ipc, bg_ipc_sock_path());
+  BgJackWatcher jack;
+  bool jack_ok = bg_jack_open(&jack, "/dev/input");
+  st->route_is_hp = jack_ok ? jack.headphones_in : false;
+  if (jack_ok) {
+    const char *path_item = st->route_is_hp ? hw_cfg.route_headphones : hw_cfg.route_speaker;
+    (void)bg_hw_set_playback_path(path_item);
+  }
+  BgAvrcpWatcher avrcp;
+  bg_avrcp_init(&avrcp);
+  BgBtWatcher bt_watch;
+  bg_bt_start(&bt_watch, started_pulse, hw_cfg.bt_watch_enabled);
 
   st->battery_pct = bg_mp_read_battery_pct();
   bg_mp_update_clock(st);
@@ -2942,15 +3225,119 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
   }
 
   bg_mp_log(
-      "bg_miniplayer: pronto (%d faixa(s), %d radio(s), %d tuya, vol=%d%%, aout=%s, alsa_dev=%s, uid=%u, evdev=%d, shm=%d, game_pid=%ld, sys=%d, auto=%d)",
+      "bg_miniplayer: pronto (%d faixa(s), %d radio(s), %d tuya, vol=%d%%, aout=%s, alsa_dev=%s, uid=%u, evdev=%d, shm=%d, ipc=%d, jack=%d, route=%s, game_pid=%ld, sys=%d, auto=%d)",
       st->track_count, st->radio_count, st->tuya_count, st->volume_pct, init_aout, probed_alsa,
-      (unsigned)getuid(), ev.count, shm ? 1 : 0, (long)game_pid,
+      (unsigned)getuid(), ev.count, shm ? 1 : 0, ipc_ok ? 1 : 0, jack_ok ? 1 : 0,
+      st->route_is_hp ? "hp" : "spk", (long)game_pid,
       system_mode ? 1 : 0, st->auto_play ? 1 : 0);
 
   struct timespec ts = {0, 20000000L}; /* 20ms = 50Hz responsive polling */
-  while (bg_mp_running) {
+  while (bg_mp_running && !st->quit_requested) {
     if (!bg_mp_game_alive(game_pid)) break;
     int64_t loop_now = kp_ov_now_ms();
+
+    /* Poll DavMP3-inspired hardware watchers & Unix socket IPC */
+    unsigned int ext_flags = BG_RES_NONE;
+    long long ext_seek_ms = 0;
+    if (jack_ok && bg_jack_poll(&jack)) {
+      st->route_is_hp = jack.headphones_in;
+      const char *path_item = st->route_is_hp ? hw_cfg.route_headphones : hw_cfg.route_speaker;
+      (void)bg_hw_set_playback_path(path_item);
+      bg_mp_log("bg_miniplayer: saida trocada para %s (%s)",
+                st->route_is_hp ? "fone" : "alto-falante", path_item);
+      ext_flags |= BG_RES_REDRAW;
+    }
+    if (bt_watch.dirty) {
+      bt_watch.dirty = 0;
+      st->bt_active = (bt_watch.bt_active != 0);
+      bg_mp_log("bg_miniplayer: Bluetooth default sink=%d", st->bt_active ? 1 : 0);
+      ext_flags |= BG_RES_REDRAW;
+    } else {
+      st->bt_active = (bt_watch.bt_active != 0);
+    }
+    const char *avrcp_cmd = bg_avrcp_poll(&avrcp, hw_cfg.avrcp_enabled, loop_now, "/dev/input");
+    if (avrcp_cmd) {
+      char dummy_reply[256];
+      long long sd = 0;
+      unsigned int af = bg_mp_handle_ipc_line(st, avrcp_cmd, loop_now, &sd, dummy_reply, sizeof(dummy_reply));
+      ext_flags |= af;
+      if (af & BG_RES_SEEK_REL) ext_seek_ms += sd;
+      bg_mp_log("bg_miniplayer: AVRCP -> %s", avrcp_cmd);
+    }
+    if (ipc_ok) {
+      BgMpIpcCtx ictx = {st, BG_RES_NONE, 0, loop_now};
+      bg_ipc_poll(&ipc, bg_mp_ipc_dispatch, &ictx);
+      ext_flags |= ictx.pending_flags;
+      ext_seek_ms += ictx.pending_seek_ms;
+    }
+    if (ext_flags != BG_RES_NONE) {
+      if (ext_flags & BG_RES_QUIT) {
+        st->quit_requested = true;
+        break;
+      }
+      if (ext_flags & BG_RES_TRACK_CHANGED) {
+        err_retry_count = 0;
+        playing_since_ms = 0;
+        playing_vol_applied = false;
+        aout_health_checked = false;
+        st->sleep_fading = false;
+        st->sleep_fade_gain = 1.0f;
+        bg_mp_play_current(inst, mp, st, 0);
+        vol_sync_ticks = 30;
+        bg_mp_save_resume_now(gamedir, mp, st);
+      }
+      if (ext_flags & BG_RES_PAUSE_TOGGLED) {
+        if (bg_local_active) {
+          bg_local_set_soft_paused(st->paused);
+        } else if (st->started) {
+          libvlc_media_player_set_pause(mp, st->paused ? 1 : 0);
+          if (!st->paused) bg_mp_apply_volume(mp, bg_mp_effective_volume(st));
+        }
+        bg_mp_save_resume_now(gamedir, mp, st);
+      }
+      if (ext_flags & BG_RES_SEEK_REL && ext_seek_ms != 0 && st->started) {
+        if (bg_local_active) {
+          (void)bg_local_seek_rel(ext_seek_ms);
+        } else if (mp) {
+          libvlc_time_t pt = libvlc_media_player_get_time(mp);
+          libvlc_time_t nt = (pt > 0 ? pt : 0) + (libvlc_time_t)ext_seek_ms;
+          if (nt < 0) nt = 0;
+          libvlc_media_player_set_time(mp, nt);
+        }
+      }
+      if (ext_flags & BG_RES_VOLUME_CHANGED) {
+        bg_mp_apply_volume(mp, bg_mp_effective_volume(st));
+        bg_mp_save_resume_now(gamedir, mp, st);
+      }
+      if (shm) bg_mp_fill_shared(shm, st);
+    }
+
+    /* Sleep timer with smooth 5-second fade-out (keeps track position for resume) */
+    if (st->sleep_end_ms > 0) {
+      int64_t rem_ms = st->sleep_end_ms - loop_now;
+      if (rem_ms <= 0) {
+        st->sleep_end_ms = 0;
+        st->sleep_fading = false;
+        st->sleep_fade_gain = 1.0f;
+        if (st->started && !st->paused) {
+          st->paused = true;
+          if (bg_local_active) {
+            bg_local_set_fade_gain(1.0f);
+            bg_local_set_soft_paused(true);
+          } else {
+            libvlc_media_player_set_pause(mp, 1);
+            bg_mp_apply_volume(mp, bg_mp_effective_volume(st));
+          }
+          bg_mp_save_resume_now(gamedir, mp, st);
+          bg_mp_trigger_toast(st, "Timer de sono concluido", loop_now);
+        }
+      } else if (rem_ms <= 5000 && st->started && !st->paused) {
+        st->sleep_fading = true;
+        st->sleep_fade_gain = (float)rem_ms / 5000.0f;
+        if (bg_local_active) bg_local_set_fade_gain(st->sleep_fade_gain);
+        else bg_mp_apply_volume(mp, bg_mp_effective_volume(st));
+      }
+    }
 
     /* Poll non-blocking Tuya Smart & Radio Browser background jobs */
     bool async_dirty = false;
@@ -2989,6 +3376,10 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
            strcmp(prev_clock, st->clock_hhmm) != 0)) {
         bg_mp_fill_shared(shm, st);
       }
+      if (st->started && !st->paused && (loop_now - last_state_save_ms) >= 15000) {
+        last_state_save_ms = loop_now;
+        bg_mp_save_resume_now(gamedir, mp, st);
+      }
     }
 
     /* In system-wide mode, stop VLC completely while KPlayer UI or a port handoff owns the lock */
@@ -3008,8 +3399,10 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
             bg_mp_fill_shared(shm, st);
           }
         }
-        /* Stop unconditionally even if paused so ALSA/Pulse device is always released for KPlayer */
+        /* Save real playback position before yielding so resume continues accurately */
         if (st->started) {
+          bg_mp_save_resume_now(gamedir, mp, st);
+          st->initial_pos_ms = bg_mp_current_pos_ms(mp, st);
           libvlc_media_player_stop(mp);
           st->started = false;
           st->paused = false;
@@ -3024,15 +3417,25 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         nanosleep(&settle, NULL);
         if (bridge) kp_amem_active = true; /* callbacks remain registered */
         bg_read_buttons(gamedir);
-        /* Reload latest playlist/theme/radios/tuya devices saved by KPlayer on exit */
-        BgMpState *reloaded = (BgMpState *)calloc(1, sizeof(*reloaded));
-        if (reloaded && bg_mp_load_json_file(json_path, reloaded)) {
-          reloaded->overlay_open = false;
-          reloaded->battery_pct = st->battery_pct;
-          memcpy(reloaded->clock_hhmm, st->clock_hhmm, sizeof(reloaded->clock_hhmm));
-          *st = *reloaded;
+        /* Only replace active track/radio state if KPlayer wrote a newer payload JSON */
+        struct stat st_now;
+        bool json_changed = (json_path && stat(json_path, &st_now) == 0 && st_now.st_mtime != last_json_mtime);
+        if (json_changed) {
+          last_json_mtime = st_now.st_mtime;
+          BgMpState *reloaded = (BgMpState *)calloc(1, sizeof(*reloaded));
+          if (reloaded && bg_mp_load_json_file(json_path, reloaded)) {
+            reloaded->overlay_open = false;
+            reloaded->battery_pct = st->battery_pct;
+            reloaded->route_is_hp = st->route_is_hp;
+            reloaded->bt_active = st->bt_active;
+            reloaded->sleep_end_ms = st->sleep_end_ms;
+            reloaded->sleep_fade_gain = 1.0f;
+            reloaded->mute = st->mute;
+            memcpy(reloaded->clock_hhmm, st->clock_hhmm, sizeof(reloaded->clock_hhmm));
+            *st = *reloaded;
+          }
+          free(reloaded);
         }
-        free(reloaded);
         bg_mp_load_radios_from_dir(st, gamedir);
         bg_mp_load_tuya_from_dir(st, gamedir);
         if (shm) {
@@ -3047,12 +3450,16 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
           playing_vol_applied = false;
           aout_health_checked = false;
           bg_mp_play_current(inst, mp, st, st->initial_pos_ms);
-          if (st->started) bg_mp_trigger_toast(st, st->tracks[st->current_index].title, kp_ov_now_ms());
+          if (st->started && st->current_index >= 0 && st->current_index < st->track_count) {
+            const char *t = NULL;
+            (void)bg_mp_current_media(st, NULL, &t, NULL, NULL, NULL);
+            if (t) bg_mp_trigger_toast(st, t, kp_ov_now_ms());
+          }
           vol_sync_ticks = 30;
           if (shm) bg_mp_fill_shared(shm, st);
         }
-        fprintf(stderr, "bg_miniplayer: retomado no sistema (%d faixa(s), %d radio(s), %d tuya, auto=%d)\n",
-                st->track_count, st->radio_count, st->tuya_count, st->auto_play ? 1 : 0);
+        fprintf(stderr, "bg_miniplayer: retomado no sistema (%d faixa(s), %d radio(s), %d tuya, auto=%d, pos=%lldms)\n",
+                st->track_count, st->radio_count, st->tuya_count, st->auto_play ? 1 : 0, st->initial_pos_ms);
       }
       if (yielded_to_kplayer) {
         nanosleep(&ts, NULL);
@@ -3064,7 +3471,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
       vol_sync_ticks--;
       if (vol_sync_ticks == 28 || vol_sync_ticks == 20 ||
           vol_sync_ticks == 10 || vol_sync_ticks == 0) {
-        bg_mp_apply_volume(mp, st->volume_pct);
+        bg_mp_apply_volume(mp, bg_mp_effective_volume(st));
       }
     }
 
@@ -3116,6 +3523,9 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
     bool cur_is_radio = false;
     int cur_cnt = 0;
     bool has_media = bg_mp_current_media(st, NULL, &cur_title, &cur_is_radio, NULL, &cur_cnt);
+    if (st->started && st->paused && bg_local_active && bg_local_cur_gain > 0.0005f) {
+      (void)bg_local_pump();
+    }
     if (st->started && !st->paused && has_media) {
       libvlc_state_t vstate = bg_local_active ? bg_local_pump() : libvlc_media_player_get_state(mp);
       if (vstate == libvlc_Playing) {
@@ -3123,7 +3533,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         if (playing_since_ms == 0) playing_since_ms = loop_now;
         if (!playing_vol_applied) {
           playing_vol_applied = true;
-          bg_mp_apply_volume(mp, st->volume_pct);
+          bg_mp_apply_volume(mp, bg_mp_effective_volume(st));
         }
         int64_t check_delay = cur_is_radio ? 2600 : 1800;
         if (!bg_local_active && !aout_health_checked && (loop_now - playing_since_ms) >= check_delay) {
@@ -3331,8 +3741,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         }
         if (flags & BG_RES_PAUSE_TOGGLED) {
           if (bg_local_active) {
-            if (st->paused) kp_amem_pause(NULL, 0);
-            else kp_amem_resume(NULL, 0);
+            bg_local_set_soft_paused(st->paused);
           } else if (!st->paused) {
             libvlc_state_t cur_vs = libvlc_media_player_get_state(mp);
             if (cur_vs == libvlc_NothingSpecial || cur_vs == libvlc_Stopped ||
@@ -3345,14 +3754,17 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
               vol_sync_ticks = 30;
             } else {
               libvlc_media_player_set_pause(mp, 0);
-              bg_mp_apply_volume(mp, st->volume_pct);
+              bg_mp_apply_volume(mp, bg_mp_effective_volume(st));
             }
           } else {
             libvlc_media_player_set_pause(mp, 1);
           }
+          bg_mp_save_resume_now(gamedir, mp, st);
         }
         if (flags & BG_RES_VOLUME_CHANGED) {
-          bg_mp_apply_volume(mp, st->volume_pct);
+          st->mute = false;
+          bg_mp_apply_volume(mp, bg_mp_effective_volume(st));
+          bg_mp_save_resume_now(gamedir, mp, st);
         }
         if (flags & BG_RES_TUYA_TOGGLE) {
           if (st->tuya_req_idx >= 0 && st->tuya_req_idx < st->tuya_count) {
@@ -3399,7 +3811,12 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
     nanosleep(&ts, NULL);
   }
 
-  /* Guaranteed safe teardown: never leave game frozen, overlay stuck, or gamepad grabbed */
+  /* Guaranteed safe teardown: persist resume state, close IPC/hardware watchers, never freeze game */
+  bg_mp_save_resume_now(gamedir, mp, st);
+  bg_bt_stop(&bt_watch);
+  bg_avrcp_close(&avrcp);
+  bg_jack_close(&jack);
+  bg_ipc_close(&ipc);
   bg_mp_shm_close(shm);
   bg_fb_close(&fb);
   bg_evdev_close_all(&ev);

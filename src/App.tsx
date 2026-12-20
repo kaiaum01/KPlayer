@@ -64,9 +64,10 @@ import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScr
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
-import { BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_YOUTUBE_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import { BLADE_AI_INDEX, BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_YOUTUBE_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
 import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
 import { YouTubeScreen, type YouTubeScreenHandle } from './components/YouTubeScreen';
+import { AiConsoleScreen, type AiConsoleScreenHandle } from './components/AiConsoleScreen';
 import { useYouTubePlayer } from './youtube/useYouTubePlayer';
 import { fetchYtSponsorBlock } from './youtube/api';
 import { getYtResumeMs, loadYtPrefs, saveYtResumePosition } from './youtube/store';
@@ -89,7 +90,7 @@ import scraperMarqueeImg from './assets/images/kplayer_marquee_transparent_v208.
 import scraperFanartImg from './assets/images/kplayer_fanart_disc_v208_1795391408989.jpg';
 import latestRelease from '../updates/latest.json';
 
-const APP_VERSION = '3.2.4';
+const APP_VERSION = '3.2.5';
 const DEFAULT_CHANGELOG_NOTES = [
   'YouTube unificado com apenas uma barra de busca (sem abas ou botões duplicados de Buscar) no R36S e na prévia Web.',
   'Menu próprio "Opções do YouTube" ao apertar SELECT no R36S e na prévia Web (conta, preferências, SponsorBlock, filtros, QR Wi-Fi e acesso às opções gerais do K Player).',
@@ -390,6 +391,7 @@ export default function App() {
   const [editionView, setEditionView] = useState<'r36s' | 'android' | 'split'>('r36s');
   const [showR36sModal, setShowR36sModal] = useState<boolean>(false);
   const [showAndroidModal, setShowAndroidModal] = useState<boolean>(false);
+  const [showSitePreview, setShowSitePreview] = useState<boolean>(false);
   const [r36sInfo, setR36sInfo] = useState<{
     ready: boolean;
     version: string;
@@ -499,6 +501,7 @@ export default function App() {
   const weatherRef = useRef<WeatherScreenHandle | null>(null);
   const podcastRef = useRef<PodcastScreenHandle | null>(null);
   const youtubeRef = useRef<YouTubeScreenHandle | null>(null);
+  const aiRef = useRef<AiConsoleScreenHandle | null>(null);
   const openPodcastPlayerOnMountRef = useRef(false);
 
   useEffect(() => {
@@ -2021,6 +2024,10 @@ export default function App() {
         setScreen('youtube');
         return;
       }
+      if (blade && focus === BLADE_AI_INDEX) {
+        setScreen('ai');
+        return;
+      }
       const safe = blade && focus > BLADE_PODCAST_INDEX ? focus - 1 : focus;
       if (safe === 0) {
         setLibFavoritesOnly(false);
@@ -2691,6 +2698,10 @@ export default function App() {
         youtubeRef.current?.handleButton(btn);
         return;
       }
+      if (screen === 'ai') {
+        aiRef.current?.handleButton(btn);
+        return;
+      }
 
       if (screen === 'podcast') {
         podcastRef.current?.handleButton(btn);
@@ -2974,6 +2985,35 @@ export default function App() {
             className="px-2.5 py-1 rounded-md text-xs font-bold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
           >
             ⬇ Pacote R36S (.zip)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEditionView('r36s');
+              setShowSitePreview(false);
+              setScreen('ai');
+            }}
+            style={
+              screen === 'ai'
+                ? { backgroundColor: theme.accent, color: theme.bg }
+                : {
+                    backgroundColor: rgbToRgba(theme.accent, 0.14),
+                    border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
+                    color: theme.accent,
+                  }
+            }
+            className="px-2.5 py-1 rounded-md text-xs font-bold hover:brightness-110 transition-all cursor-pointer whitespace-nowrap"
+            title="Abrir Console IA (NVIDIA Nemotron 3 Ultra)"
+          >
+            Console IA
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowSitePreview(true)}
+            className="px-2.5 py-1 rounded-md text-xs font-medium bg-[#1e222c] text-zinc-100 hover:bg-[#282e3b] border border-white/10 transition-colors cursor-pointer whitespace-nowrap"
+            title="Visualizar o site completo de download (/site/)"
+          >
+            Ver Site
           </button>
           <button
             type="button"
@@ -5452,6 +5492,17 @@ export default function App() {
               />
             )}
 
+            {screen === 'ai' && (
+              <AiConsoleScreen
+                ref={aiRef}
+                theme={theme}
+                language={language}
+                locationLabel={locationLabel}
+                toast={toast}
+                onBack={() => setScreen('home')}
+              />
+            )}
+
             {screen === 'podcast' && (
               <PodcastScreen
                 ref={podcastRef}
@@ -6775,6 +6826,35 @@ export default function App() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {showSitePreview && (
+        <div className="fixed inset-0 z-[70] flex flex-col bg-[#080a0d]">
+          <div className="h-10 px-3 bg-[#101318] border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setShowSitePreview(false)}
+                className="px-2.5 py-1 rounded-md text-xs font-semibold bg-white/10 hover:bg-white/15 text-zinc-100 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                ← Voltar ao Player R36S
+              </button>
+              <span className="text-xs text-zinc-400 truncate">
+                Visualizando /site/ (pronto para GitHub Pages)
+              </span>
+            </div>
+            <a
+              href="/site/"
+              className="text-xs font-medium text-[#20d37a] hover:underline whitespace-nowrap shrink-0"
+            >
+              Abrir /site/ direto
+            </a>
+          </div>
+          <iframe
+            src="/site/"
+            title="Site de download do K Player"
+            className="flex-1 w-full border-0 bg-[#080a0d]"
+          />
         </div>
       )}
     </div>

@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>K Player — Central de mídia nativa para R36S</title>
+  <meta name="description" content="Baixe o K Player para R36S (dArkOS e Arch R). YouTube com login por QR, músicas com letras .lrc, podcasts offline, rádio online, IPTV com EPG, gerenciador Wi-Fi e atualização automática com SHA-256.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="K Player — Central de mídia nativa para R36S">
+  <meta property="og:description" content="Player nativo em C, SDL2 e libVLC para R36S. Baixe a release estável mais recente com verificação SHA-256.">
+  <meta property="og:image" content="./assets/kplayer-fanart.jpg">
+  <meta name="theme-color" content="#080a0d">
+  <link rel="icon" type="image/png" href="./assets/kplayer-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#conteudo" data-i18n="skip">Ir para o conteúdo principal</a>
+
+  <!-- Top Bar Contract: [Wordmark] — [4 single-line links] — [1 primary action] -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-wordmark" href="#topo" aria-label="K Player">
+        <img class="brand-mark" src="./assets/kplayer-icon.png" alt="Logo K Player" referrerpolicy="no-referrer">
+        <span>K Player</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Navegação principal">
+        <a class="nav-link" href="#recursos" data-i18n="nav.features">Recursos</a>
+        <a class="nav-link" href="#instalacao" data-i18n="nav.install">Instalação</a>
+        <a class="nav-link" href="#controles" data-i18n="nav.controls">Controles</a>
+        <a class="nav-link" href="#novidades" data-i18n="nav.releases">Novidades</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="btn btn-primary btn-sm" href="#baixar" data-i18n="nav.cta">Baixar R36S</a>
+        <button
+          class="menu-toggle"
+          id="menuToggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="mobileDrawer"
+          aria-label="Abrir menu"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7"/>
+            <line x1="4" y1="12" x2="20" y2="12"/>
+            <line x1="4" y1="17" x2="20" y2="17"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+    <nav class="mobile-nav-list" aria-label="Menu móvel">
+      <a class="mobile-nav-link" href="#recursos" data-i18n="nav.features">Recursos</a>
+      <a class="mobile-nav-link" href="#instalacao" data-i18n="nav.install">Instalação</a>
+      <a class="mobile-nav-link" href="#controles" data-i18n="nav.controls">Controles</a>
+      <a class="mobile-nav-link" href="#novidades" data-i18n="nav.releases">Novidades</a>
+    </nav>
+    <a class="btn btn-primary" style="width: 100%;" href="#baixar" data-i18n="nav.cta">Baixar R36S</a>
+  </div>
+
+  <main id="conteudo">
+    <!-- Hero -->
+    <section class="hero" id="topo">
+      <div class="container">
+        <div class="hero-top">
+          <p class="hero-kicker" data-i18n="hero.kicker">Central de mídia nativa para R36S</p>
+          <h1 class="hero-title" data-i18n="hero.title">Música, vídeo, rádio, IPTV e YouTube no seu portátil</h1>
+          <p class="hero-subtitle" data-i18n="hero.subtitle">
+            Desenvolvido em C, SDL2 e libVLC para ARM64. Roda direto no dArkOS e no Arch R com interface Console Blade, controle completo pelos botões físicos e atualização automática verificada por SHA-256.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" id="heroDownloadBtn" href="https://github.com/kaiaum01/KPlayer/releases/download/v3.2.2/KPlayer-v3.2.2-R36S.zip" rel="noopener noreferrer">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12"/>
+                <path d="m7 10 5 5 5-5"/>
+                <path d="M5 21h14"/>
+              </svg>
+              <span id="heroDownloadLabel">Baixar K Player v3.2.2</span>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="https://github.com/kaiaum01/KPlayer" rel="noopener noreferrer" data-i18n="hero.secondary">
+              Ver código no GitHub
+            </a>
+          </div>
+
+          <div class="hero-meta">
+            <span data-i18n="hero.meta1">dArkOS e Arch R</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span>ARM64</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span id="heroSizeMeta">67,0 MB</span>
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span>GPL-2.0</span>
+          </div>
+        </div>
+
+        <!-- Authentic K Player Artwork + Live 4:3 R36S Console Blade Showcase -->
+        <div class="hero-showcase">
+          <img
+            class="hero-showcase-bg"
+            src="./assets/kplayer-fanart.jpg"
+            alt=""
+            aria-hidden="true"
+            referrerpolicy="no-referrer"
+          >
+          <div class="hero-showcase-scrim" aria-hidden="true"></div>
+
+          <div class="hero-showcase-grid">
+            <div class="hero-brand-col">
+              <img
+                class="hero-marquee"
+                src="./assets/kplayer-marquee.png"
+                alt="Logotipo oficial K Player"
+                referrerpolicy="no-referrer"
+              >
+              <div class="hero-port-cover">
+                <img
+                  src="./assets/kplayer-thumb.jpg"
+                  alt="Capa oficial K Player R36S Edition"
+                  referrerpolicy="no-referrer"
+                >
+              </div>
+              <p class="hero-showcase-caption" data-i18n="hero.artCaption">
+                Artes oficiais e prévia fiel da interface Console Blade 640×480 que roda no seu R36S.
+              </p>
+            </div>
+
+            <div class="console-column">
+              <div class="screen-tabs" role="tablist" aria-label="Telas do K Player no R36S">
+                <button class="screen-tab is-active" type="button" role="tab" aria-selected="true" data-hero-screen="home" data-i18n="screen.home">Início</button>
+                <button class="screen-tab" type="button" role="tab" aria-selected="false" data-hero-screen="youtube">YouTube</button>
+                <button class="screen-tab" type="button" role="tab" aria-selected="false" data-hero-screen="music" data-i18n="screen.music">Música</button>
+                <button class="screen-tab" type="button" role="tab" aria-selected="false" data-hero-screen="wifi">Wi-Fi QR</button>
+              </div>
+
+              <div class="r36s-bezel">
+                <div class="kp-screen" id="heroConsoleScreen" aria-live="polite"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-stage-bar">
+          <span id="heroReleaseLine">Release estável publicada: v3.2.2 (14 dez 2026) · Pacote pronto para extrair em ports/</span>
+          <div class="lang-switch" role="group" aria-label="Idioma">
+            <button class="lang-btn is-active" type="button" data-lang="pt">Português</button>
+            <button class="lang-btn" type="button" data-lang="en">English</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Asymmetric Bento Features with Authentic K Player UI Previews -->
+    <section class="section" id="recursos">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-i18n="features.title">Tudo o que o R36S precisa fora dos jogos</h2>
+          <p class="section-lead" data-i18n="features.lead">
+            Uma única instalação reúne reprodutores locais, streaming, podcasts offline e ferramentas de gerenciamento direto no console.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-card--wide">
+            <div class="bento-ui-preview">
+              <div class="mini-ui-header">
+                <img class="yt-logo" src="./assets/kplayer-youtube-banner.png" alt="K Player YouTube" referrerpolicy="no-referrer">
+                <div class="mini-ui-search" data-i18n="mock.ytSearch">Buscar vídeos ou músicas...</div>
+              </div>
+              <div class="mini-yt-row">
+                <div class="mini-yt-item is-active">
+                  <div class="mini-yt-art">
+                    <img src="./assets/kplayer-fanart.jpg" alt="Miniatura K Player" referrerpolicy="no-referrer">
+                  </div>
+                  <div class="mini-item-t">Suas playlists</div>
+                  <div class="mini-item-s">QR · Somente leitura</div>
+                </div>
+                <div class="mini-yt-item">
+                  <div class="mini-yt-art">
+                    <img src="./assets/kplayer-thumb.jpg" alt="Capa R36S Edition" referrerpolicy="no-referrer">
+                  </div>
+                  <div class="mini-item-t">Curtidos e recentes</div>
+                  <div class="mini-item-s">H.264 480p · AAC</div>
+                </div>
+                <div class="mini-yt-item">
+                  <div class="mini-yt-art">
+                    <img src="./assets/weather-sunset.jpg" alt="Destaque em vídeo" referrerpolicy="no-referrer">
+                  </div>
+                  <div class="mini-item-t">Inscrições RSS</div>
+                  <div class="mini-item-s">SponsorBlock opcional</div>
+                </div>
+              </div>
+            </div>
+            <div class="bento-content">
+              <p class="bento-index">01.</p>
+              <h3 class="bento-title" data-i18n="bento.yt.title">YouTube nativo com login por QR Code</h3>
+              <p class="bento-desc" data-i18n="bento.yt.desc">
+                Reprodução na própria janela SDL2 com FFmpeg e yt-dlp ARM64 integrados, sem precisar do PilasTube. Leia o QR no celular para conectar sua conta e acessar playlists, curtidas e inscrições, ou assista vídeos públicos sem login.
+              </p>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-ui-preview">
+              <div class="mini-music-row">
+                <img src="./assets/kplayer-icon.png" alt="Disco K Player" referrerpolicy="no-referrer">
+                <div style="min-width: 0; flex: 1;">
+                  <div class="mini-item-t" style="font-size: 13px;">K Player Audio</div>
+                  <div class="mini-item-s" style="color: #20d37a;">FLAC · MP3 · WAV · .LRC</div>
+                  <div class="kp-progress" style="margin-top: 10px;"><span></span></div>
+                </div>
+              </div>
+              <div class="kp-lyrics" style="margin-top: 4px;">
+                <span>♪ Linha anterior sincronizada</span>
+                <span class="is-current">♪ Letra .lrc acompanhando o tempo</span>
+                <span>♪ Próxima linha da faixa</span>
+              </div>
+            </div>
+            <div class="bento-content">
+              <p class="bento-index">02.</p>
+              <h3 class="bento-title" data-i18n="bento.music.title">Músicas e vídeos locais</h3>
+              <p class="bento-desc" data-i18n="bento.music.desc">
+                Toque MP3, FLAC, WAV e vídeos com letras sincronizadas .lrc, fila organizada, visualizador e retomada pelo miniplayer.
+              </p>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-ui-preview">
+              <div class="mini-list">
+                <div class="mini-list-row is-active">
+                  <span>18 podcasts em destaque</span>
+                  <span class="sub">RSS</span>
+                </div>
+                <div class="mini-list-row">
+                  <span>Episódios offline no SD</span>
+                  <span class="sub">±10s / ±30s</span>
+                </div>
+                <div class="mini-list-row">
+                  <span>Rádio online e gravação HTTP</span>
+                  <span class="sub">radios_usuario/</span>
+                </div>
+              </div>
+            </div>
+            <div class="bento-content">
+              <p class="bento-index">03.</p>
+              <h3 class="bento-title" data-i18n="bento.podcasts.title">Podcasts e rádio online</h3>
+              <p class="bento-desc" data-i18n="bento.podcasts.desc">
+                Explore 18 podcasts em destaque, adicione feeds RSS, baixe episódios para ouvir sem Wi-Fi e grave trechos de rádios ao vivo.
+              </p>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--wide">
+            <div class="bento-ui-preview">
+              <div class="mini-tabs">
+                <span class="mini-tab is-active">Saimo TV</span>
+                <span class="mini-tab">IPTV-Org</span>
+                <span class="mini-tab">iptv_usuario/</span>
+              </div>
+              <div class="mini-epg-grid">
+                <div class="mini-list-row is-active">
+                  <span>Canais separados por categoria</span>
+                  <span class="sub">EPG</span>
+                </div>
+                <div class="mini-list-row">
+                  <span>Suas listas M3U pessoais</span>
+                  <span class="sub">Preservadas</span>
+                </div>
+                <div class="mini-list-row">
+                  <span>Mini tela no Console Blade</span>
+                  <span class="sub">libVLC</span>
+                </div>
+                <div class="mini-list-row">
+                  <span>Navegação rápida por direcional</span>
+                  <span class="sub">← / →</span>
+                </div>
+              </div>
+            </div>
+            <div class="bento-content">
+              <p class="bento-index">04.</p>
+              <h3 class="bento-title" data-i18n="bento.iptv.title">IPTV com EPG e listas M3U próprias</h3>
+              <p class="bento-desc" data-i18n="bento.iptv.desc">
+                Abas separadas para Saimo TV e IPTV-Org, programação EPG quando disponível e suporte completo às suas próprias listas M3U preservadas em cada atualização.
+              </p>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-ui-preview">
+              <div class="mini-wifi-row">
+                <div class="mini-qr" aria-hidden="true">
+                  <svg viewBox="0 0 29 29" width="100%" height="100%" shape-rendering="crispEdges">
+                    <rect width="29" height="29" fill="#ffffff"/>
+                    <path d="M1 1h7v7H1zM2 2v5h5V2zM3 3h3v3H3zM21 1h7v7h-7zM22 2v5h5V2zM23 3h3v3h-3zM1 21h7v7H1zM2 22v5h5v-5zM3 23h3v3H3zM10 2h2v2h-2zM14 2h3v2h-3zM10 6h4v2h-4zM16 6h2v2h-2zM2 10h3v2H2zM7 10h2v4H7zM11 10h4v2h-4zM17 10h3v2h-3zM22 10h2v3h-2zM26 10h2v4h-2zM3 14h2v3H3zM10 14h3v4h-3zM15 14h4v2h-4zM20 15h3v3h-3zM12 20h2v3h-2zM16 19h2v4h-2zM20 20h3v2h-3zM25 19h3v3h-3zM10 25h4v3h-4zM16 25h3v2h-3zM21 24h3v4h-3zM26 25h2v3h-2z" fill="#080a0d"/>
+                  </svg>
+                </div>
+                <div style="min-width: 0;">
+                  <div class="mini-item-t" style="font-size: 13px;">Transferir via Wi-Fi</div>
+                  <div class="kp-wifi-url" style="margin-top: 4px;">http://r36s:8080</div>
+                  <div class="kp-wifi-pin" style="margin-top: 8px;">PIN 4829</div>
+                </div>
+              </div>
+            </div>
+            <div class="bento-content">
+              <p class="bento-index">05.</p>
+              <h3 class="bento-title" data-i18n="bento.files.title">Arquivos e Transferir via Wi-Fi</h3>
+              <p class="bento-desc" data-i18n="bento.files.desc">
+                Gerencie os cartões SD pelo navegador com QR Code e PIN, envie múltiplos arquivos, extraia compactados, edite texto e leia PDFs.
+              </p>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--wide">
+            <div class="bento-ui-preview">
+              <div class="mini-home-grid">
+                <div class="mini-weather-card">
+                  <img src="./assets/weather-sunset.jpg" alt="Banner dinâmico de clima do K Player" referrerpolicy="no-referrer">
+                  <div class="mini-weather-copy">
+                    <div class="kp-banner-title">Boa noite · K Player</div>
+                    <div class="kp-banner-sub">Banners reais por horário e previsão do clima</div>
+                  </div>
+                </div>
+                <div class="mini-score-card">
+                  <div class="mini-item-s" style="color: #20d37a; font-weight: 700;">Placar da Bola</div>
+                  <div class="mini-list-row">
+                    <span>Resultados e detalhes</span>
+                    <span class="sub">Ao vivo</span>
+                  </div>
+                  <div class="mini-list-row">
+                    <span>Manchetes do dia</span>
+                    <span class="sub">Notícias</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="bento-content">
+              <p class="bento-index">06.</p>
+              <h3 class="bento-title" data-i18n="bento.home.title">Console Blade, clima, notícias e Placar da Bola</h3>
+              <p class="bento-desc" data-i18n="bento.home.desc">
+                Tela inicial limpa com alto contraste para 640×480, banners dinâmicos conforme o clima e horário, resultados de futebol, manchetes e miniplayer integrado.
+              </p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Explorer with Authentic K Player Screen Frame -->
+    <section class="section" id="explorar">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-i18n="explorer.title">Explore cada tela antes de instalar</h2>
+          <p class="section-lead" data-i18n="explorer.lead">
+            Escolha um módulo abaixo para visualizar a tela do K Player, recursos offline e atalhos rápidos no R36S.
+          </p>
+        </div>
+
+        <div class="explorer-tabs" role="tablist" aria-label="Módulos do K Player">
+          <button class="explorer-tab is-active" type="button" role="tab" aria-selected="true" data-tab="youtube">YouTube</button>
+          <button class="explorer-tab" type="button" role="tab" aria-selected="false" data-tab="music" data-i18n="tab.music">Música e Vídeo</button>
+          <button class="explorer-tab" type="button" role="tab" aria-selected="false" data-tab="podcasts" data-i18n="tab.podcasts">Podcasts e Rádio</button>
+          <button class="explorer-tab" type="button" role="tab" aria-selected="false" data-tab="iptv">IPTV</button>
+          <button class="explorer-tab" type="button" role="tab" aria-selected="false" data-tab="wifi" data-i18n="tab.wifi">Wi-Fi e Arquivos</button>
+        </div>
+
+        <div class="explorer-panel" role="tabpanel" id="explorerPanel" aria-live="polite">
+          <div class="r36s-bezel">
+            <div class="kp-screen" id="explorerConsoleScreen"></div>
+          </div>
+          <div class="explorer-copy">
+            <h3 class="explorer-title" id="explorerTitle">YouTube integrado ao player do console</h3>
+            <p class="explorer-desc" id="explorerDesc">
+              Pesquise e assista diretamente no K Player com H.264 até 480p ou VP9 até 360p, áudio AAC/Opus e histórico local salvo no aparelho.
+            </p>
+            <ul class="explorer-list" id="explorerList">
+              <li>Login opcional via QR Code com acesso somente de leitura às suas playlists, curtidas e inscrições.</li>
+              <li>Preferências próprias com qualidade, avanço automático, retomada aos 95% e SponsorBlock opcional.</li>
+              <li>Diagnóstico exportável pelo Wi-Fi (KPlayer-YouTube.txt) caso algum vídeo falhe.</li>
+            </ul>
+            <p class="explorer-hint" id="explorerHint">Atalho: X alterna música e vídeo · Y busca · START abre ações do item</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download & Integrity -->
+    <section class="section" id="baixar">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-i18n="download.title">Baixar para R36S</h2>
+          <p class="section-lead" data-i18n="download.lead">
+            Esta página consulta automaticamente o manifesto oficial do repositório no GitHub para sempre apontar para a release estável mais recente.
+          </p>
+        </div>
+
+        <div class="download-grid">
+          <div class="download-card">
+            <div>
+              <p class="download-version-line" id="dlStatusLine">Release estável oficial · v3.2.2</p>
+              <h3 class="download-heading" id="dlFilename">KPlayer-v3.2.2-R36S.zip</h3>
+              <div class="download-meta-row">
+                <span id="dlDate">Publicado em 14 dez 2026</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span id="dlSize">67,0 MB (70.259.495 bytes)</span>
+                <span class="meta-sep" aria-hidden="true">·</span>
+                <span>ARM64</span>
+              </div>
+              <div class="download-cta-row">
+                <a class="btn btn-primary btn-lg" id="dlZipBtn" href="https://github.com/kaiaum01/KPlayer/releases/download/v3.2.2/KPlayer-v3.2.2-R36S.zip" rel="noopener noreferrer">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v12"/>
+                    <path d="m7 10 5 5 5-5"/>
+                    <path d="M5 21h14"/>
+                  </svg>
+                  <span data-i18n="download.btnZip">Baixar pacote ZIP</span>
+                </a>
+                <a class="btn btn-secondary btn-lg" id="dlShaBtn" href="https://github.com/kaiaum01/KPlayer/releases/download/v3.2.2/KPlayer-v3.2.2-R36S.zip.sha256" rel="noopener noreferrer" data-i18n="download.btnSha">
+                  Arquivo .sha256
+                </a>
+              </div>
+            </div>
+            <p class="download-note" data-i18n="download.note">
+              Baixe sempre o arquivo KPlayer-vX.Y.Z-R36S.zip. O ZIP de código-fonte gerado pelo GitHub serve apenas para compilação.
+            </p>
+          </div>
+
+          <aside class="integrity-card" aria-label="Verificação de integridade">
+            <div>
+              <h3 class="integrity-title" data-i18n="integrity.title">Verificação SHA-256</h3>
+              <p class="integrity-desc" data-i18n="integrity.desc">
+                O mesmo hash usado pelo atualizador interno do R36S para validar o pacote antes da instalação.
+              </p>
+            </div>
+
+            <div class="code-row">
+              <span class="code-label">SHA-256</span>
+              <div class="code-box">
+                <code id="shaValue">47d2f529cc41506c54e56ac2023246c88953431251331cacb8f91153ab5e025b</code>
+                <button class="copy-btn" type="button" id="copyShaBtn" data-copy-target="shaValue" data-i18n="btn.copy">Copiar</button>
+              </div>
+            </div>
+
+            <div class="code-row">
+              <span class="code-label" data-i18n="integrity.cmdLabel">Conferir no terminal</span>
+              <div class="code-box">
+                <code id="shaCmd">sha256sum -c KPlayer-v3.2.2-R36S.zip.sha256</code>
+                <button class="copy-btn" type="button" id="copyCmdBtn" data-copy-target="shaCmd" data-i18n="btn.copy">Copiar</button>
+              </div>
+            </div>
+
+            <p class="preserved-text" data-i18n="integrity.preserved">
+              Ao atualizar pelo console, o K Player preserva suas pastas iptv_usuario/, radios_usuario/, midias/, configurações, favoritos, histórico e retomadas.
+            </p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Installation & Firmware Paths -->
+    <section class="section" id="instalacao">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-i18n="install.title">Como instalar no R36S</h2>
+          <p class="section-lead" data-i18n="install.lead">
+            Três passos rápidos para colocar o K Player na lista de Ports do seu sistema, seja em dArkOS ou Arch R.
+          </p>
+        </div>
+
+        <div class="install-layout">
+          <ol class="steps-list">
+            <li class="step-item">
+              <span class="step-num">01</span>
+              <div>
+                <h3 class="step-title" data-i18n="step1.title">Baixe o ZIP estável para R36S</h3>
+                <p class="step-body" data-i18n="step1.body">
+                  Use o botão de download acima para obter o pacote ARM64 já compilado com o binário, scripts e bibliotecas necessárias.
+                </p>
+              </div>
+            </li>
+            <li class="step-item">
+              <span class="step-num">02</span>
+              <div>
+                <h3 class="step-title" data-i18n="step2.title">Extraia KPlayer.sh e kplayer/ lado a lado</h3>
+                <p class="step-body" data-i18n="step2.body">
+                  Copie ambos para o diretório ports/ correspondente ao seu firmware ou cartão SD. Mantenha o nome original do lançador KPlayer.sh.
+                </p>
+              </div>
+            </li>
+            <li class="step-item">
+              <span class="step-num">03</span>
+              <div>
+                <h3 class="step-title" data-i18n="step3.title">Abra em Ports → KPlayer</h3>
+                <p class="step-body" data-i18n="step3.body">
+                  Se necessário, atualize a lista de jogos no EmulationStation. Se o port retornar ao menu, consulte ports/kplayer/log.txt.
+                </p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="path-panel">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="table.fw">Firmware ou cartão</th>
+                    <th data-i18n="table.dir">Pasta de instalação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-i18n="fw.darkos1">dArkOS, cartão principal</td>
+                    <td><code>/roms/ports/</code></td>
+                  </tr>
+                  <tr>
+                    <td data-i18n="fw.darkos2">dArkOS, segundo cartão</td>
+                    <td><code>/roms2/ports/</code></td>
+                  </tr>
+                  <tr>
+                    <td>Arch R</td>
+                    <td><code>/storage/roms/ports/</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="ota-block">
+              <h3 data-i18n="ota.title">Atualização automática pelo console</h3>
+              <p data-i18n="ota.body">
+                Depois da primeira instalação, conecte o R36S ao Wi-Fi e acesse SELECT → Verificar atualizações → Baixar e atualizar. O processo valida o SHA-256 antes de substituir os arquivos e reinicia o aplicativo automaticamente.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls Reference -->
+    <section class="section" id="controles">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-i18n="controls.title">Controles no R36S</h2>
+          <p class="section-lead" data-i18n="controls.lead">
+            Mapeamento padrão dos botões físicos. Você pode inverter A e B em Início → Opções → Trocar A e B.
+          </p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th data-i18n="ctrl.colScreen">Tela</th>
+                <th data-i18n="ctrl.colKeys">Comandos principais</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td data-i18n="ctrl.home">Início</td>
+                <td data-i18n="ctrl.homeDesc"><span class="keycap">B</span> abre o atalho, avança o banner ou abre o player ativo. <span class="keycap">X</span> abre Clima.</td>
+              </tr>
+              <tr>
+                <td>YouTube</td>
+                <td data-i18n="ctrl.ytDesc"><span class="keycap">L1</span>/<span class="keycap">R1</span> trocam abas. <span class="keycap">X</span> alterna música e vídeo. <span class="keycap">Y</span> busca ou troca seção. <span class="keycap">START</span> abre ações e preferências.</td>
+              </tr>
+              <tr>
+                <td data-i18n="ctrl.music">Música</td>
+                <td data-i18n="ctrl.musicDesc"><span class="keycap">X</span> alterna painéis. <span class="keycap">B</span> toca ou pausa. <span class="keycap">←</span>/<span class="keycap">→</span> avançam 10s. <span class="keycap">L1</span>/<span class="keycap">R1</span> trocam faixa.</td>
+              </tr>
+              <tr>
+                <td data-i18n="ctrl.video">Vídeo</td>
+                <td data-i18n="ctrl.videoDesc"><span class="keycap">B</span> pausa ou retoma. <span class="keycap">←</span>/<span class="keycap">→</span> avançam 10s. <span class="keycap">SELECT</span> abre velocidade e proporção.</td>
+              </tr>
+              <tr>
+                <td data-i18n="ctrl.radio">Rádio e Podcasts</td>
+                <td data-i18n="ctrl.radioDesc"><span class="keycap">B</span> sintoniza ou reproduz. <span class="keycap">X</span> favorita ou baixa episódio. <span class="keycap">L2</span> abre Podcasts a partir do Rádio. <span class="keycap">Y</span> atualiza ou grava.</td>
+              </tr>
+              <tr>
+                <td>IPTV</td>
+                <td data-i18n="ctrl.iptvDesc"><span class="keycap">←</span>/<span class="keycap">→</span> alternam categorias. <span class="keycap">B</span> abre o canal. <span class="keycap">A</span> retorna um nível.</td>
+              </tr>
+              <tr>
+                <td data-i18n="ctrl.files">Arquivos</td>
+                <td data-i18n="ctrl.filesDesc"><span class="keycap">B</span> abre. <span class="keycap">X</span> mostra ações. <span class="keycap">Y</span> seleciona. No PDF, <span class="keycap">L1</span>/<span class="keycap">R1</span> mudam a página. No editor, <span class="keycap">START</span> salva.</td>
+              </tr>
+              <tr>
+                <td data-i18n="ctrl.system">Sistema</td>
+                <td data-i18n="ctrl.systemDesc"><span class="keycap">A</span> volta. <span class="keycap">SELECT</span> abre opções da tela e atualização. <span class="keycap">START</span> pausa ou retoma mídia ativa.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="controls-note" data-i18n="ctrl.note">
+          Use os botões físicos de volume do console. No modo de miniplayer sobre ports compatíveis, L3 + R3 mostra ou oculta o painel.
+        </p>
+      </div>
+    </section>
+
+    <!-- Releases / Changelog -->
+    <section class="section" id="novidades">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-i18n="releases.title">Últimas versões</h2>
+          <p class="section-lead" data-i18n="releases.lead">
+            Histórico das releases estáveis publicadas no GitHub para R36S.
+          </p>
+        </div>
+
+        <div class="releases-list" id="releasesList"></div>
+
+        <div class="releases-footer">
+          <a class="btn btn-secondary" href="https://github.com/kaiaum01/KPlayer/releases" rel="noopener noreferrer" data-i18n="releases.all">
+            Ver todas as releases no GitHub
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/kaiaum01/KPlayer/blob/main/CHANGELOG.md" rel="noopener noreferrer" data-i18n="releases.changelog">
+            Abrir CHANGELOG.md
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a class="brand-wordmark" href="#topo">
+            <img class="brand-mark" src="./assets/kplayer-icon.png" alt="Logo K Player" referrerpolicy="no-referrer">
+            <span>K Player</span>
+          </a>
+          <p data-i18n="footer.desc">
+            Central de mídia de código aberto para R36S (dArkOS e Arch R). Reproduz arquivos locais e transmissões de serviços externos, sujeitas à disponibilidade de cada fonte.
+          </p>
+        </div>
+
+        <nav class="footer-links" aria-label="Links do rodapé">
+          <a href="https://github.com/kaiaum01/KPlayer" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/kaiaum01/KPlayer/blob/main/docs/YOUTUBE.md" rel="noopener noreferrer" data-i18n="footer.ytDocs">Guia YouTube</a>
+          <a href="https://github.com/kaiaum01/KPlayer/blob/main/docs/MEDIA.md" rel="noopener noreferrer" data-i18n="footer.mediaDocs">Pastas e mídias</a>
+          <a href="https://github.com/kaiaum01/KPlayer/blob/main/THIRD_PARTY.md" rel="noopener noreferrer" data-i18n="footer.thirdParty">Terceiros</a>
+          <a href="https://github.com/kaiaum01/KPlayer/blob/main/LICENSE" rel="noopener noreferrer" data-i18n="footer.license">Licença GPL</a>
+        </nav>
+      </div>
+
+      <div class="footer-bottom">
+        <span data-i18n="footer.copy">K Player · Projeto aberto para R36S</span>
+        <div class="lang-switch" role="group" aria-label="Idioma no rodapé">
+          <button class="lang-btn is-active" type="button" data-lang="pt">Português</button>
+          <button class="lang-btn" type="button" data-lang="en">English</button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div class="sr-only" id="liveAnnouncer" aria-live="polite"></div>
+  <script src="./app.js" defer></script>
+</body>
+</html>

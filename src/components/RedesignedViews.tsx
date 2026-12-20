@@ -14,6 +14,7 @@ import {
   Trophy,
   Tv,
   SquarePlay,
+  Terminal,
   Wifi,
   Play,
   Pause,
@@ -39,7 +40,7 @@ export interface HubAppItem {
   id: string;
   name: string;
   sub: string;
-  icon: 'music' | 'video' | 'radio' | 'podcast' | 'football' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'options';
+  icon: 'music' | 'video' | 'radio' | 'podcast' | 'football' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'ai' | 'options';
 }
 
 export const HOME_HUB_COLUMNS = 5;
@@ -49,7 +50,8 @@ export const BLADE_PAGE_SIZE = 2 * BLADE_COLUMNS;
 export const BLADE_PODCAST_INDEX = 3;
 export const BLADE_FOOTBALL_INDEX = HOME_HUB_COUNT + 1;
 export const BLADE_YOUTUBE_INDEX = BLADE_FOOTBALL_INDEX + 1;
-export const BLADE_HUB_COUNT = BLADE_YOUTUBE_INDEX + 1;
+export const BLADE_AI_INDEX = BLADE_YOUTUBE_INDEX + 1;
+export const BLADE_HUB_COUNT = BLADE_AI_INDEX + 1;
 const POSTER_ROTATION_MS = 5 * 60_000;
 const POSTER_BACKGROUND = '/assets/previews/cinema_still.jpg';
 const BANNER_NEWS_FALLBACK = '/assets/banners/banner-news.jpg';
@@ -154,6 +156,7 @@ function HubIcon({
   if (kind === 'files') return <FolderOpen style={style} strokeWidth={2} />;
   if (kind === 'weather') return <CloudSun style={style} strokeWidth={2} />;
   if (kind === 'wifi') return <Wifi style={style} strokeWidth={2} />;
+  if (kind === 'ai') return <Terminal style={style} strokeWidth={2} />;
   return <Sliders style={style} strokeWidth={2} />;
 }
 
@@ -279,6 +282,7 @@ export function RedesignedHomeView({
     });
     baseApps.push({ id: 'football', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
     baseApps.push({ id: 'youtube', name: 'YouTube Music', sub: tr('Músicas · Vídeos', language), icon: 'youtube' });
+    baseApps.push({ id: 'ai', name: 'Console IA', sub: 'Nemotron 3 · Chat', icon: 'ai' });
   }
   const orderedSlots = React.useMemo(() => {
     const count = baseApps.length;

@@ -22,6 +22,7 @@ export type ScreenMode =
   | 'smarthome'
   | 'wifi'
   | 'diagnostics'
+  | 'ai'
   | 'options';
 
 export type OptionsContext = 'general' | 'video' | 'music' | 'iptv' | 'radio';

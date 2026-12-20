@@ -1,6 +1,6 @@
 #!/bin/bash
-# KPlayer v3.2.4 - dArkOS / Arch R / Debian 13 ARM64 / PortMaster
-KPLAYER_VERSION="3.2.4"
+# KPlayer v3.2.5 - dArkOS / Arch R / Debian 13 ARM64 / PortMaster
+KPLAYER_VERSION="3.2.5"
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 GAMEDIR="$script_dir/kplayer"
 cd "$GAMEDIR" || exit 1
@@ -207,6 +207,29 @@ if ! ./kplayer --check; then
     printf 'Falha na verificacao ./kplayer --check (consulte %s/log.txt)\n' "$GAMEDIR" >&3 2>/dev/null || true
     exit 1
 fi
+# Se houver daemon minimizado (codigo 44), pede encerramento limpo via IPC antes de assumir o audio
+./kplayer --bg-ctl QUIT >/dev/null 2>&1 || true
+ES_CFG="${HOME:-/home/ark}/.emulationstation/es_settings.cfg"
+[ -f "$ES_CFG" ] || ES_CFG="/home/ark/.emulationstation/es_settings.cfg"
+ES_BGM_ORIG="$GAMEDIR/.es_music.orig"
+kp_es_set_bgm() {
+    local target="$1"
+    [ -f "$ES_CFG" ] || return 0
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet emulationstation 2>/dev/null; then
+        $ESUDO systemctl stop emulationstation 2>/dev/null || true
+        sed -i '/audio\.bgmusic/d' "$ES_CFG" 2>/dev/null || true
+        if [ "$target" != "absent" ]; then
+            printf '<bool name="audio.bgmusic" value="%s" />\n' "$target" >> "$ES_CFG" 2>/dev/null || true
+        fi
+        $ESUDO systemctl start emulationstation 2>/dev/null || true
+    else
+        sed -i '/audio\.bgmusic/d' "$ES_CFG" 2>/dev/null || true
+        if [ "$target" != "absent" ]; then
+            printf '<bool name="audio.bgmusic" value="%s" />\n' "$target" >> "$ES_CFG" 2>/dev/null || true
+        fi
+    fi
+}
+minimized_bg=0
 start_mapper
 if declare -f pm_platform_helper >/dev/null 2>&1; then
     pm_platform_helper "$GAMEDIR/kplayer" || true
@@ -243,8 +266,41 @@ while true; do
         fi
         continue
     fi
+    if [ "$result" -eq 44 ] && [ -f "$GAMEDIR/.bg-minimize.json" ]; then
+        printf 'K PLAYER minimizado com musica em segundo plano (IPC ativo)...\n'
+        rm -f "$MAIN_LOCK" 2>/dev/null || true
+        stop_mapper
+        minimized_bg=1
+        if ! { command -v systemd-run >/dev/null 2>&1 && $ESUDO systemd-run --quiet --collect --unit=kplayer-bg \
+                --working-directory="$GAMEDIR" \
+                -E HOME="${HOME:-/home/ark}" \
+                -E LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" \
+                -E VLC_PLUGIN_PATH="${VLC_PLUGIN_PATH:-}" \
+                -E KPLAYER_GAMEDIR="$GAMEDIR" \
+                -E KPLAYER_BG_AOUT="$KPLAYER_AOUT" \
+                -E PULSE_SERVER="${PULSE_SERVER:-}" \
+                "$GAMEDIR/kplayer" --bg-audio "$GAMEDIR/.bg-minimize.json" 0 >/dev/null 2>&1; }; then
+            setsid "$GAMEDIR/kplayer" --bg-audio "$GAMEDIR/.bg-minimize.json" 0 >/dev/null 2>&1 < /dev/null &
+        fi
+        if [ -f "$ES_CFG" ] && [ ! -f "$ES_BGM_ORIG" ]; then
+            cur_bgm="$(grep -o 'audio.bgmusic" value="[a-z]*' "$ES_CFG" 2>/dev/null | sed 's/.*"//' | head -n1)"
+            printf '%s\n' "${cur_bgm:-absent}" > "$ES_BGM_ORIG" 2>/dev/null || true
+            if [ "${cur_bgm:-absent}" != "false" ]; then
+                kp_es_set_bgm "false"
+            fi
+        fi
+        result=0
+        break
+    fi
     break
 done
+if [ "$minimized_bg" -eq 0 ] && [ -f "$ES_BGM_ORIG" ] && [ ! -S /dev/shm/kplayer-bg.sock ]; then
+    orig_bgm="$(cat "$ES_BGM_ORIG" 2>/dev/null || true)"
+    rm -f "$ES_BGM_ORIG" 2>/dev/null || true
+    if [ -n "$orig_bgm" ] && [ "$orig_bgm" != "false" ]; then
+        kp_es_set_bgm "$orig_bgm"
+    fi
+fi
 printf 'K PLAYER finalizado: codigo %s\n' "$result"
 if [ "$result" -ne 0 ]; then
     tail -n 20 "$GAMEDIR/log.txt" >&3 2>/dev/null || true

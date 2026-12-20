@@ -11,6 +11,7 @@ import { gunzipSync, inflateSync } from 'node:zlib';
 import latestRelease from './updates/latest.json' with { type: 'json' };
 import podcastCatalog from './ports/kplayer/podcast_catalog.json' with { type: 'json' };
 import { registerYouTubeRoutes } from './server/youtubeMusic.ts';
+import { registerNvidiaAiRoutes } from './server/nvidiaAi.ts';
 import { aiChat, aiSearch } from './server/ai-search.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -2674,6 +2675,7 @@ async function createServer() {
 
   // Modular YouTube Music + Google OAuth 2.0 Device Flow (QR Code) routes
   registerYouTubeRoutes(app);
+  registerNvidiaAiRoutes(app);
 
   const r36sZipFilename = latestRelease.r36s.filename;
   const r36sZipPath = path.join(__dirname, latestRelease.r36s.path);

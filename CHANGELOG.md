@@ -1,5 +1,13 @@
 # Changelog
 
+## K Player 3.2.5 — Player em segundo plano estilo DavMP3 e Console IA restaurado
+
+- Novo **modo Minimizar (manter música)** em **Opções → Minimizar (manter música)** (código de saída `44`): fecha a tela do K Player e volta ao EmulationStation mantendo a música ativa via daemon desacoplado (`systemd-run --unit=kplayer-bg` ou `setsid`), silenciando e restaurando automaticamente o `audio.bgmusic` do ES.
+- Novo **servidor IPC via Unix socket** (`/dev/shm/kplayer-bg.sock`, `chmod 0600`) com comando CLI `./kplayer --bg-ctl <COMANDO>` (`PING`, `STATUS`, `PLAY`, `PAUSE`, `TOGGLE`, `STOP`, `NEXT`, `PREV`, `SEEKREL`, `VOL`, `MUTE`, `SHUFFLE`, `REPEAT`, `SLEEP`, `QUIT`).
+- **Recursos de hardware inspirados no DavMP3** em `source/bg_audio_hw.h`: detecção automática de fone (`SW_HEADPHONE_INSERT`) alternando `Playback Path` (`SPK_HP` / `HP`), suporte a botões de fone Bluetooth **AVRCP** (`Play/Pause`, `Próxima`, `Anterior`, `±10s`), monitoramento de saída Bluetooth via `pactl subscribe` e configuração opcional em `bg_audio.cfg`.
+- **Áudio mais limpo e retomada fiel**: rampa suave de ~30 ms no pause/resume e início/seek no decodificador local (`miniaudio`), timer de sono com **fade-out de 5 segundos** e salvamento atômico de estado (`bg-state.ini`) preservando faixa e posição real ao voltar ao K Player.
+- **Console IA reconectado**: registradas novamente as rotas `/api/ai/status` e `/api/ai/chat` em `server.ts` para o Console IA (NVIDIA Nemotron) funcionar em conjunto com o K IA.
+
 ## K Player 3.2.4 — K IA com pesquisa na internet
 
 - Abra **K IA** no menu Console Blade do R36S. Com Wi-Fi, pergunte sobre qualquer assunto no teste público sem código. Use **B** para digitar, **Y** para enviar e **L1/R1** para ler a resposta e as fontes.

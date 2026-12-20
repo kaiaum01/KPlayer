@@ -1885,8 +1885,9 @@ static int opt_scroll = 0;
  * 25=Protetor de tela, 20=Rever comandos, 26=Sons das teclas, 9=Tema,
  * 6=Termos de uso, 15=Timer de sono, 84=Transferir via Wi-Fi,
  * 19=[A] Verificar atualizações (penultimate), 8=Sair (last). */
-enum { OPT_SWAP_AB = 90, OPT_ORGANIZE_HOME = 91, OPT_RESET_HOME = 92, OPT_YOUTUBE = 93 };
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 27, 25, 20, 26, 6, 15, 84, OPT_YOUTUBE, OPT_SWAP_AB, 19, 8};
+enum { OPT_SWAP_AB = 90, OPT_ORGANIZE_HOME = 91, OPT_RESET_HOME = 92, OPT_YOUTUBE = 93, OPT_MINIMIZE = 94 };
+static bool kp_minimize_on_exit = false;
+static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 27, 25, 20, 26, 6, 15, 84, OPT_YOUTUBE, OPT_SWAP_AB, 19, OPT_MINIMIZE, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
 
 static const int opt_weather_ids[] = {30, 31, 32, 11, 33, -99};
@@ -2156,6 +2157,7 @@ static const char *opt_label_for(int id) {
   case OPT_RESET_HOME: return tr("Restaurar ordem dos blocos");
   case 25: return tr("Protetor de tela");
   case OPT_SWAP_AB: return tr("Trocar A e B");
+  case OPT_MINIMIZE: return tr("Minimizar (manter música)");
   case 26: return tr("Sons das teclas");
   case 27: return tr("Mini-Player no Sistema Inteiro");
   case 28: return tr("Seção +18");
@@ -2319,6 +2321,9 @@ static void opt_value_for(int id, char *value, size_t cap) {
     break;
   case OPT_SWAP_AB:
     snprintf(value, cap, "%s", tr(swap_ab ? "A confirma • B volta" : "B confirma • A volta"));
+    break;
+  case OPT_MINIMIZE:
+    snprintf(value, cap, "%s", tr("Segundo plano"));
     break;
   case 26:
     snprintf(value, cap, "%s", tr(ui_sfx_enabled ? "Ativada" : "Desativada"));
@@ -2664,6 +2669,10 @@ static void change_option(int dir) {
     swap_ab = !swap_ab;
     save_settings();
     notify(tr(swap_ab ? "A confirma • B volta" : "B confirma • A volta"));
+    break;
+  case OPT_MINIMIZE:
+    kp_minimize_on_exit = true;
+    running = false;
     break;
   case 0: {
     float newrate = rate + dir * .25f;
@@ -4215,6 +4224,9 @@ int main(int argc, char **argv) {
     pid_t gpid = (argc > 3) ? (pid_t)strtol(argv[3], NULL, 10) : 0;
     return bg_miniplayer_main(argv[2], gpid);
   }
+  if (argc > 1 && !strcmp(argv[1], "--bg-ctl")) {
+    return bg_ctl_main(argc, argv);
+  }
   if (!load_sdl())
     return 1;
   bool vlc_loaded = false;
@@ -4741,9 +4753,12 @@ int main(int argc, char **argv) {
   save_settings();
   save_resume();
   bool handoff_ready = false;
+  bool minimize_ready = false;
   if (fm_exec_target_path[0] && fm_exec_use_handoff) {
     handoff_ready = kp_export_audio_payload(".bg-launch.json", fm_exec_target_path,
                                             fm_exec_is_script, fm_exec_keep_bg_audio);
+  } else if (kp_minimize_on_exit && !kp_reboot_on_exit) {
+    minimize_ready = kp_export_audio_payload(".bg-minimize.json", "", false, true);
   } else if (!fm_exec_target_path[0] && system_miniplayer_installed && !kp_reboot_on_exit) {
     if (kp_export_audio_payload("system-audio.json", "", false, true)) {
       (void)kp_sys_inject_run("sync-audio", "system-audio.json");
@@ -4783,6 +4798,9 @@ int main(int argc, char **argv) {
   SDL_Quit();
   if (handoff_ready) {
     return 43;
+  }
+  if (minimize_ready) {
+    return 44;
   }
   if (fm_exec_target_path[0]) {
     if (!fm_exec_keep_bg_audio) {
