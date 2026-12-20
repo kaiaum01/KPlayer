@@ -1,7 +1,22 @@
 {
   "schemaVersion": 2,
-  "latest": "3.2.6",
+  "latest": "3.2.7",
   "releases": [
+    {
+      "version": "3.2.7",
+      "releaseTag": "v3.2.7",
+      "releasedAt": "2026-12-20T05:58:18Z",
+      "r36s": "updates/v3.2.7/KPlayer-v3.2.7-R36S.zip",
+      "sha256": "629bcdf53a2f9ddc324c52d5ea25c21a0d4854a345bf697ca7eb651a79273b95",
+      "notes": [
+        "Minimizar agora permite salvar a fila sem abrir um jogo.",
+        "O launcher reutiliza o serviço instalado e aguarda a confirmação de reprodução ou de pausa.",
+        "A transferência preserva posição, volume, reprodução aleatória e repetição.",
+        "A barra superior indica a saída detectada. O diagnóstico mostra também a presença do canal de controle.",
+        "O miniplayer tenta recuperar a reprodução ao desconectar o Bluetooth e reduz as consultas ao fone P2.",
+        "O atualizador grava uma cópia de recuperação. Se uma instalação iniciada pela 3.2.7 for interrompida, abra o K Player novamente para restaurar os arquivos."
+      ]
+    },
     {
       "version": "3.2.6",
       "releaseTag": "v3.2.6",
@@ -373,19 +388,6 @@
         "Nova barra com o ícone do K Player e indicadores de Wi-Fi, bateria e relógio.",
         "Mini-player na tela inicial para áudio em segundo plano e mini tela para vídeo e IPTV.",
         "Atalhos para Podcasts, Clima e Transferência Wi-Fi no menu inicial."
-      ]
-    },
-    {
-      "version": "2.2.2",
-      "releaseTag": "v2.2.2",
-      "releasedAt": "2026-12-10T04:43:53Z",
-      "r36s": "updates/v2.2.2/KPlayer-v2.2.2-R36S.zip",
-      "sha256": "49937faf3235852d7b37c3573e433965682d906759db93163b2d6183486c5680",
-      "notes": [
-        "Aba Podcasts em Rádio Online, acessível com L2, com busca por nome, reprodução por streaming e episódios baixados para ouvir sem Wi-Fi.",
-        "Busca opcional de letras sincronizadas no LRCLIB e de capas via MusicBrainz e Cover Art Archive para faixas MP3 e FLAC. Os arquivos ficam ao lado da música.",
-        "Crossfade de até três segundos na fila de músicas quando a saída de áudio permite dois players, e nivelamento por tags ReplayGain.",
-        "Gravação de trechos de rádios com fluxo de áudio HTTP direto em musicas/Gravacoes."
       ]
     }
   ]

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.2.6",
-  "nextVersion": "3.2.7",
+  "version": "3.2.7",
+  "nextVersion": "3.2.8",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.2.6",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.6",
-  "releasedAt": "2026-12-20T04:55:40Z",
+  "releaseTag": "v3.2.7",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.2.7",
+  "releasedAt": "2026-12-20T05:58:18Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,23 +27,24 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "Novo menu de Opções em popup compacto sobre o player (R36S e prévia Web), mantendo a mídia visível e escurecida ao fundo.",
-    "Categorias rápidas com L1/R1 (ou clique): Todas, Comandos (trocar A/B, comandos, sons, layout, protetor, idioma), Áudio (minimizar, mini-player do sistema, sono, brilho) e Sistema (Wi-Fi, clima, tela, diagnóstico, backup, termos, atualizações e sair).",
-    "Estabilidade reforçada no áudio em segundo plano: thread Bluetooth sem race condition e encerramento limpo sem pactl, fallback de botões de mídia para fones Bluetooth sem \"AVRCP\" no nome e reconexão automática do fone P2 após ENODEV.",
-    "Launcher KPlayer.sh com --uid/--gid no systemd-run e fallback no --bg-ctl QUIT para evitar erro de permissão no socket IPC, além de menos restarts desnecessários do EmulationStation ao minimizar.",
-    "Atualizador agora preserva bg-state.ini e bg_audio.cfg entre versões e corta notas longas apenas em fim de palavra."
+    "Minimizar agora permite salvar a fila sem abrir um jogo.",
+    "O launcher reutiliza o serviço instalado e aguarda a confirmação de reprodução ou de pausa.",
+    "A transferência preserva posição, volume, reprodução aleatória e repetição.",
+    "A barra superior indica a saída detectada. O diagnóstico mostra também a presença do canal de controle.",
+    "O miniplayer tenta recuperar a reprodução ao desconectar o Bluetooth e reduz as consultas ao fone P2.",
+    "O atualizador grava uma cópia de recuperação. Se uma instalação iniciada pela 3.2.7 for interrompida, abra o K Player novamente para restaurar os arquivos."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.2.6-R36S.zip",
-    "path": "updates/v3.2.6/KPlayer-v3.2.6-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.6/KPlayer-v3.2.6-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.6/KPlayer-v3.2.6-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.6/KPlayer-v3.2.6-R36S.zip.sha256",
-    "sha256": "3600f2e2323df7138ff505964566b01b9d6c4a5e5fc6a0589481084755f6ca04",
-    "sizeBytes": 70292254
+    "filename": "KPlayer-v3.2.7-R36S.zip",
+    "path": "updates/v3.2.7/KPlayer-v3.2.7-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.7/KPlayer-v3.2.7-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.7/KPlayer-v3.2.7-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.2.7/KPlayer-v3.2.7-R36S.zip.sha256",
+    "sha256": "629bcdf53a2f9ddc324c52d5ea25c21a0d4854a345bf697ca7eb651a79273b95",
+    "sizeBytes": 70295506
   },
   "web": {
-    "version": "3.2.6",
+    "version": "3.2.7",
     "reloadRequired": true
   }
 }
