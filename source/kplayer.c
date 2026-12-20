@@ -1887,7 +1887,7 @@ static int opt_scroll = 0;
  * 19=[A] Verificar atualizações (penultimate), 8=Sair (last). */
 enum { OPT_SWAP_AB = 90, OPT_ORGANIZE_HOME = 91, OPT_RESET_HOME = 92, OPT_YOUTUBE = 93, OPT_MINIMIZE = 94 };
 static bool kp_minimize_on_exit = false;
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 27, 25, 20, 26, 6, 15, 84, OPT_YOUTUBE, OPT_SWAP_AB, 19, OPT_MINIMIZE, 8};
+static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, 27, 25, 20, 26, 6, 15, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
 
 static const int opt_weather_ids[] = {30, 31, 32, 11, 33, -99};
