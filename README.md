@@ -46,6 +46,8 @@ Ouça músicas do cartão, assista a vídeos e baixe podcasts para ouvir offline
 
 ## Sobre o projeto
 
+[Como contribuir](CONTRIBUTING.md) · [Código de conduta](CODE_OF_CONDUCT.md) · [Relatar uma vulnerabilidade em privado](SECURITY.md)
+
 [Notas da 3.3.0](https://github.com/kaiaum01/KPlayer/releases/tag/v3.3.0) · [Histórico](CHANGELOG.md) · [Compilação e prévia web](docs/BUILD.md) · [Android](docs/ANDROID.md#português) · [Auto-update](updates/README.md)
 
 A disponibilidade das transmissões depende dos serviços de origem. Consulte os [termos de uso](TERMS.md), a [licença GPL](LICENSE) e os [avisos de terceiros](THIRD_PARTY.md).
