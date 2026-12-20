@@ -1,3 +1,12 @@
+## K Player v3.2.8 — Recuperação, desempenho e estabilidade
+
+- A animação de abertura ficou mais curta.
+- A biblioteca usa um índice de caminhos e evita cópias completas durante a varredura.
+- O atualizador preserva arquivos idênticos e verifica o espaço para restauração.
+- Antes de restaurar, o K Player confere se a cópia de segurança está completa. Se a instalação for interrompida, abra o aplicativo novamente.
+- O miniplayer reduz o processamento em pausa e tenta reconectar a mesma rádio com intervalos progressivos.
+- Os logs registram tempo de abertura, pico de memória e uso de CPU do miniplayer.
+
 ## K Player v3.2.7 — Áudio em segundo plano e recuperação de atualizações
 
 - Minimizar agora permite salvar a fila sem abrir um jogo.

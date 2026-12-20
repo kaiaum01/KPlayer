@@ -3088,6 +3088,11 @@ static int bg_mp_effective_volume(const BgMpState *st) {
   return v;
 }
 
+static int bg_retry_delay_ms(bool radio_stream, int failures) {
+  if (!radio_stream || failures <= 0) return 1500;
+  return failures >= 4 ? 24000 : 1500 << failures;
+}
+
 static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
   bg_mp_running = 1;
   signal(SIGINT, bg_mp_on_signal);
@@ -3256,9 +3261,24 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
       system_mode ? 1 : 0, st->auto_play ? 1 : 0);
 
   struct timespec ts = {0, 20000000L}; /* 20ms = 50Hz responsive polling */
+  const struct timespec idle_poll = {0, 60000000L};
+  int64_t sample_start = kp_ov_now_ms();
+  clock_t cpu_start = clock();
   while (bg_mp_running && !st->quit_requested) {
     if (!bg_mp_game_alive(game_pid)) break;
     int64_t loop_now = kp_ov_now_ms();
+
+    if (loop_now - sample_start >= 60000) {
+      struct rusage usage = {0};
+      clock_t cpu_now = clock();
+      getrusage(RUSAGE_SELF, &usage);
+      if (cpu_now >= cpu_start && cpu_start >= 0)
+        bg_mp_log("desempenho: CPU %.1f%% de um núcleo, pico RSS %ld KiB, estado=%s",
+                  (double)(cpu_now - cpu_start) * 100000.0 / CLOCKS_PER_SEC / (loop_now - sample_start),
+                  usage.ru_maxrss, yielded_to_kplayer ? "app" : st->paused || !st->started ? "ocioso" : "tocando");
+      sample_start = loop_now;
+      cpu_start = cpu_now;
+    }
 
     /* Poll DavMP3-inspired hardware watchers & Unix socket IPC */
     unsigned int ext_flags = BG_RES_NONE;
@@ -3640,7 +3660,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
                       cur_vol, dec_audio, played_abuf);
           }
         }
-      } else if (vstate == libvlc_Ended) {
+      } else if (vstate == libvlc_Ended && !cur_is_radio) {
         err_retry_count = 0;
         playing_since_ms = 0;
         playing_vol_applied = false;
@@ -3664,7 +3684,8 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
           bg_fb_render(&fb, st);
           fb_last_blit_ms = loop_now;
         }
-      } else if (vstate == libvlc_Error && (loop_now - last_err_retry_ms) >= 1500) {
+      } else if ((vstate == libvlc_Error || (cur_is_radio && vstate == libvlc_Ended)) &&
+                 loop_now - last_err_retry_ms >= bg_retry_delay_ms(cur_is_radio, err_retry_count)) {
         last_err_retry_ms = loop_now;
         playing_since_ms = 0;
         playing_vol_applied = false;
@@ -3680,7 +3701,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
           bg_mp_play_current(inst, mp, st, (long long)st->pos_sec * 1000);
           continue;
         }
-        if (!bg_local_active && aout_fail_stage < 5) {
+        if (!cur_is_radio && !bg_local_active && aout_fail_stage < 5) {
           const char *next_aout = "alsa";
           const char *next_dev = "default";
           if (bridge) next_aout = "amem";
@@ -3690,7 +3711,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
             err_retry_count = 0;
           }
         }
-        if (err_retry_count >= 2 && cur_cnt > 1) {
+        if (!cur_is_radio && err_retry_count >= 2 && cur_cnt > 1) {
           bg_mp_skip_media(st, +1, false);
           err_retry_count = 0;
         }
@@ -3853,7 +3874,9 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
       }
     }
 
-    nanosleep(&ts, NULL);
+    bool idle_player = (!st->started || st->paused) && !st->overlay_open &&
+                       !pending_ungrab && !fb_fallback_pending && !st->sleep_fading;
+    nanosleep(idle_player ? &idle_poll : &ts, NULL);
   }
 
   /* Guaranteed safe teardown: persist resume state, close IPC/hardware watchers, never freeze game */

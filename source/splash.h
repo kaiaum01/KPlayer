@@ -186,14 +186,14 @@ static void run_boot_splash(void) {
   mkdir("iptv_usuario", 0755);
   snprintf(folder, sizeof(folder), "%s", root);
   refresh_locations();
-  boot_animate_to(0.26f, "Iniciando K PLAYER", 340);
+  boot_animate_to(0.26f, "Iniciando K PLAYER", 80);
   if (!running) return;
 
   /* Phase 2: Start asynchronous lazy-loading indexer for /roms(2)/bgmusic and /roms(2)/videos
    * so startup never stalls on large SD cards and ALSA/libVLC audio stays completely unblocked. */
   media_library_start_async(false);
   scan();
-  boot_animate_to(0.64f, "Carregando biblioteca em segundo plano", 360);
+  boot_animate_to(0.64f, "Carregando biblioteca em segundo plano", 90);
   if (!running) return;
 
   /* Phase 3: Kick off background preloads for Radio, IPTV and Placar da Bola. */
@@ -203,19 +203,19 @@ static void run_boot_splash(void) {
   iptv_fetch_categories_start(false);
   football_read();
   football_refresh();
-  boot_animate_to(0.92f, "Preparando rádios, IPTV e Placar da Bola", 420);
+  boot_animate_to(0.92f, "Preparando rádios, IPTV e Placar da Bola", 100);
   if (!running) return;
 
   /* Phase 4: Ready pulse + smooth fade transition into the player. */
-  boot_animate_to(1.0f, "Tudo pronto!", 300);
+  boot_animate_to(1.0f, "Tudo pronto!", 60);
   if (!running) return;
   uint32_t fade_start = SDL_GetTicks();
   while (running) {
     boot_pump_events();
     uint32_t dt = SDL_GetTicks() - fade_start;
-    float fade = (float)dt / 210.0f;
+    float fade = (float)dt / 90.0f;
     draw_boot_splash_frame(1.0f, "Tudo pronto!", media_library_found_count(), fade);
-    if (dt >= 210) break;
+    if (dt >= 90) break;
     SDL_Delay(16);
   }
 }

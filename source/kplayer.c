@@ -29,6 +29,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/time.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -437,7 +438,7 @@ static Text *text_texture(const char *s, int size) {
   cache_tick++;
   int slot = 0;
   for (int i = 0; i < CACHE; i++) {
-    if (cache[i].s && cache[i].size == size && !strcmp(cache[i].s, s)) {
+    if (cache[i].texture && cache[i].s && cache[i].size == size && !strcmp(cache[i].s, s)) {
       cache[i].used = cache_tick;
       return &cache[i];
     }
@@ -456,7 +457,7 @@ static Text *text_texture(const char *s, int size) {
   t->h = font_px(size) + 8;
   size_t npix = (size_t)t->w * (size_t)t->h;
   unsigned char *alpha_buf = calloc(npix, 1);
-  unsigned char *pixels = calloc(npix, 4);
+  unsigned char *pixels = malloc(npix * 4);
   if (!alpha_buf || !pixels) {
     free(alpha_buf);
     free(pixels);
@@ -516,27 +517,33 @@ static Text *text_texture(const char *s, int size) {
   free(pixels);
   return t;
 }
+/* Single pass over glyphs. Reserve the ellipsis only when clipping is necessary. */
+static void clip_label(char *out, size_t cap, const char *s, int size, int limit) {
+  const unsigned char *start = (const unsigned char *)s, *p = start;
+  const stbtt_fontinfo *face = size >= 17 ? &boldfont : &font;
+  float scale = stbtt_ScaleForPixelHeight(face, (float)font_px(size));
+  float width = 0, dots = measure("…", size);
+  size_t fit = 0;
+  while (*p) {
+    int cp, advance, bearing;
+    p = decode(p, &cp);
+    stbtt_GetCodepointHMetrics(face, cp, &advance, &bearing);
+    width += advance * scale;
+    size_t bytes = (size_t)(p - start);
+    if (bytes >= cap || (limit > 0 && width > limit)) {
+      memcpy(out, s, fit);
+      if (fit + 4 <= cap && (limit <= 0 || dots <= limit)) memcpy(out + fit, "…", 4);
+      else out[fit] = 0;
+      return;
+    }
+    if (bytes + 4 <= cap && (limit <= 0 || width + dots <= limit)) fit = bytes;
+  }
+  memcpy(out, s, (size_t)(p - start) + 1);
+}
 static void label(const char *s, int x, int y, int size, SDL_Color c,
                   int limit) {
   char clipped[1024];
-  snprintf(clipped, sizeof(clipped), "%s", s);
-  if (limit > 0 && measure(clipped, size) > limit) {
-    size_t len = strlen(clipped);
-    while (len) {
-      do {
-        len--;
-      } while (len > 0 && ((unsigned char)clipped[len] & 0xc0) == 0x80);
-      clipped[len] = 0;
-      char trial[1028];
-      memcpy(trial, clipped, len);
-      memcpy(trial + len, "…", 4);
-      if (measure(trial, size) <= limit) {
-        if (len + 4 <= sizeof(clipped))
-          memcpy(clipped, trial, len + 4);
-        break;
-      }
-    }
-  }
+  clip_label(clipped, sizeof(clipped), s, size, limit);
   Text *t = text_texture(clipped, size);
   if (!t->texture)
     return;
@@ -552,7 +559,7 @@ static bool media_scan_thread_valid = false;
 static bool media_scan_running = false;
 static bool media_scan_pending_refresh = false;
 static int media_scan_found_count = 0;
-static Item cached_media[MAX_FILES];
+static Item *cached_media;
 static int cached_media_total = 0;
 static bool media_preloaded = false;
 static bool media_cache_capped = false;
@@ -562,6 +569,8 @@ static void clear_cached_media(void) {
     free(cached_media[i].name);
     free(cached_media[i].path);
   }
+  free(cached_media);
+  cached_media = NULL;
   cached_media_total = 0;
   media_preloaded = false;
   media_cache_capped = false;
@@ -775,13 +784,19 @@ static void scan(void) {
     notify(tr("Limite de 4096 itens: organize em subpastas"));
   menu_dirty = true;
 }
-static bool stage_has_path(const Item *list, int count, const char *path) {
-  for (int i = 0; i < count; i++)
-    if (list[i].path && !strcmp(list[i].path, path))
-      return true;
-  return false;
+/* Index holds item numbers plus one. Even at MAX_FILES at least half the slots are empty. */
+#define SCAN_SLOTS (2u * MAX_FILES)
+_Static_assert((SCAN_SLOTS & (SCAN_SLOTS - 1)) == 0 && MAX_FILES <= UINT16_MAX, "invalid scan index size");
+static unsigned scan_slot(const Item *list, const uint16_t *index, const char *path) {
+  uint32_t hash = 2166136261u;
+  for (const unsigned char *p = (const unsigned char *)path; *p; p++)
+    hash = (hash ^ *p) * 16777619u;
+  unsigned slot = hash & (SCAN_SLOTS - 1);
+  while (index[slot] && strcmp(list[index[slot] - 1].path, path))
+    slot = (slot + 1) & (SCAN_SLOTS - 1);
+  return slot;
 }
-static void boot_scan_tree_into(Item *dst, int *dst_total, const char *base,
+static void boot_scan_tree_into(Item *dst, int *dst_total, uint16_t *index, const char *base,
                                 int depth, int media_filter, bool *capped) {
   if (scan_cancelled || !running || depth > 8 || *dst_total >= MAX_FILES) {
     if (*dst_total >= MAX_FILES) *capped = true;
@@ -799,20 +814,22 @@ static void boot_scan_tree_into(Item *dst, int *dst_total, const char *base,
     if (snprintf(path, sizeof(path), "%s/%s", base, e->d_name) >=
         (int)sizeof(path))
       continue;
-    struct stat lst, st;
-    if (lstat(path, &lst) || S_ISLNK(lst.st_mode) || stat(path, &st))
+    struct stat st;
+    if (lstat(path, &st) || S_ISLNK(st.st_mode))
       continue;
     if (S_ISDIR(st.st_mode)) {
-      boot_scan_tree_into(dst, dst_total, path, depth + 1, media_filter, capped);
+      boot_scan_tree_into(dst, dst_total, index, path, depth + 1, media_filter, capped);
       continue;
     }
     if (!S_ISREG(st.st_mode) || st.st_size < 50 * 1024 ||
-        !supported(e->d_name) || stage_has_path(dst, *dst_total, path))
+        !supported(e->d_name))
       continue;
     if (media_filter == 1 && !audio_file(e->d_name))
       continue;
     if (media_filter == 2 && audio_file(e->d_name))
       continue;
+    unsigned slot = scan_slot(dst, index, path);
+    if (index[slot]) continue;
     char *name = strdup(e->d_name), *stored_path = strdup(path);
     if (!name || !stored_path) {
       free(name);
@@ -821,6 +838,7 @@ static void boot_scan_tree_into(Item *dst, int *dst_total, const char *base,
       break;
     }
     dst[(*dst_total)++] = (Item){name, stored_path, false, st.st_size};
+    index[slot] = (uint16_t)*dst_total;
     pthread_mutex_lock(&media_cache_mutex);
     media_scan_found_count = *dst_total;
     pthread_mutex_unlock(&media_cache_mutex);
@@ -834,6 +852,7 @@ static void *media_scan_worker(void *arg) {
   Item *stage = (Item *)calloc(MAX_FILES, sizeof(Item));
   int stage_total = 0;
   bool capped = false;
+  uint16_t index[SCAN_SLOTS] = {0};
   if (stage) {
     for (size_t i = 0;
          i < sizeof(automatic_roots) / sizeof(*automatic_roots) && !capped &&
@@ -841,52 +860,42 @@ static void *media_scan_worker(void *arg) {
          i++) {
       char resolved[PATH_MAX];
       if (realpath(automatic_roots[i].path, resolved))
-        boot_scan_tree_into(stage, &stage_total, resolved, 0,
+        boot_scan_tree_into(stage, &stage_total, index, resolved, 0,
                             automatic_roots[i].kind, &capped);
     }
     if (stage_total > 1)
       qsort(stage, (size_t)stage_total, sizeof(*stage), sort_items);
   }
 
-  Item *old_items = (Item *)calloc(MAX_FILES, sizeof(Item));
-  int old_total = 0;
-
+  /* Publish by ownership transfer. Readers copy strings while holding the mutex. */
+  bool complete = stage && !scan_cancelled && running;
+  if (stage && !stage_total) {
+    free(stage);
+    stage = NULL;
+  } else if (stage && stage_total < MAX_FILES) {
+    Item *compact = realloc(stage, sizeof(*stage) * (size_t)stage_total);
+    if (compact) stage = compact;
+  }
   pthread_mutex_lock(&media_cache_mutex);
-  if (!scan_cancelled && running && stage) {
-    if (old_items) {
-      old_total = cached_media_total;
-      if (old_total > 0)
-        memcpy(old_items, cached_media, (size_t)old_total * sizeof(Item));
-    } else {
-      for (int i = 0; i < cached_media_total; i++) {
-        free(cached_media[i].name);
-        free(cached_media[i].path);
-      }
-    }
+  if (complete && !scan_cancelled && running) {
+    Item *old_items = cached_media;
+    int old_total = cached_media_total;
+    cached_media = stage;
     cached_media_total = stage_total;
-    if (stage_total > 0)
-      memcpy(cached_media, stage, (size_t)stage_total * sizeof(Item));
     media_cache_capped = capped;
     media_preloaded = true;
     media_scan_found_count = stage_total;
     media_scan_pending_refresh = true;
-  } else if (stage) {
-    for (int i = 0; i < stage_total; i++) {
-      free(stage[i].name);
-      free(stage[i].path);
-    }
+    stage = old_items;
+    stage_total = old_total;
   }
   media_scan_running = false;
   pthread_mutex_unlock(&media_cache_mutex);
-
-  free(stage);
-  if (old_items) {
-    for (int i = 0; i < old_total; i++) {
-      free(old_items[i].name);
-      free(old_items[i].path);
-    }
-    free(old_items);
+  for (int i = 0; i < stage_total; i++) {
+    free(stage[i].name);
+    free(stage[i].path);
   }
+  free(stage);
   return NULL;
 }
 static int media_library_found_count(void) {
@@ -4702,6 +4711,7 @@ static bool screenshot(const char *path) {
   return ok;
 }
 int main(int argc, char **argv) {
+  int64_t start_ms = kp_ov_now_ms();
   srand((unsigned)time(NULL));
   bool preview = argc > 1 && !strncmp(argv[1], "--preview", 9),
        check = argc > 1 && !strcmp(argv[1], "--check");
@@ -5001,6 +5011,7 @@ int main(int argc, char **argv) {
   bg_bt_start(&ui_bt, !preview_mode && (getenv("PULSE_SERVER") ||
               (ui_backend && !strcmp(ui_backend, "pulse"))), ui_audio_cfg.bt_watch_enabled);
   int64_t route_check_ms = 0;
+  bool first_frame = true;
   ss_touch_activity();
   while (running) {
     int64_t route_now = kp_ov_now_ms();
@@ -5299,6 +5310,13 @@ int main(int argc, char **argv) {
     kp_pin_draw_modal();
     ui_trans_overlay();
     SDL_RenderPresent(renderer);
+    if (first_frame) {
+      first_frame = false;
+      struct rusage usage = {0};
+      getrusage(RUSAGE_SELF, &usage);
+      fprintf(stderr, "KPlayer %s: primeira tela interativa em %lld ms, pico RSS %ld KiB\n",
+              KPLAYER_VERSION, (long long)(kp_ov_now_ms() - start_ms), usage.ru_maxrss);
+    }
     uint32_t elapsed = SDL_GetTicks() - frame;
     /* Smooth ~35 FPS during animations, transitions, focus glides, playback, and visualizers; 20 FPS calm idle. */
     bool fast_anim = (mode == 5 || mode == 13 ||

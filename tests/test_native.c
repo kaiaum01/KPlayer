@@ -515,6 +515,27 @@ int main(void) {
   note_until = 0;
   assert(stbtt_FindGlyphIndex(&font, 0xe7));
   assert(measure("Vídeo", 20) > 0);
+  {
+    char clip[32];
+    clip_label(clip, sizeof(clip), "Rádio", 14, 400);
+    assert(!strcmp(clip, "Rádio"));
+    clip_label(clip, sizeof(clip), "Música brasileira", 14, (int)ceilf(measure("Mú…", 14)));
+    assert(!strcmp(clip, "Mú…"));
+    clip_label(clip, sizeof(clip), "Áudio", 14, 1);
+    assert(!clip[0]);
+    assert(bg_retry_delay_ms(false, 3) == 1500);
+    assert(bg_retry_delay_ms(true, 0) == 1500);
+    assert(bg_retry_delay_ms(true, 2) == 6000);
+    assert(bg_retry_delay_ms(true, 100) == 24000);
+    uint16_t slots[SCAN_SLOTS] = {0};
+    Item tracks[2] = {{.path = "a.mp3"}, {.path = "b.mp3"}};
+    unsigned slot = scan_slot(tracks, slots, "a.mp3");
+    slots[slot] = 2; /* collision */
+    unsigned second = scan_slot(tracks, slots, "a.mp3");
+    assert(second != slot && !slots[second]);
+    slots[second] = 1;
+    assert(scan_slot(tracks, slots, "a.mp3") == second);
+  }
   snprintf(folder, sizeof(folder), "midias");
   apply_theme(THEME_CONSOLE_BLADE);
   const int saved_weather_mode = weather_mode;

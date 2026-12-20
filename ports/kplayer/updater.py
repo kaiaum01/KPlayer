@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-CURRENT_FALLBACK = "3.2.7"
+CURRENT_FALLBACK = "3.2.8"
 UA = f"KPlayer-Updater/{CURRENT_FALLBACK}"
 ALLOWED_HOSTS = {
     "raw.githubusercontent.com",
@@ -521,6 +521,35 @@ def _target(root: Path, name: str) -> Path:
     return path
 
 
+def _sync_dir(path: Path) -> None:
+    if sys.platform.startswith("linux"):
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def _unchanged(zf: zipfile.ZipFile, member: zipfile.ZipInfo, target: Path) -> bool:
+    if not target.is_file() or target.stat().st_size != member.file_size:
+        return False
+    if (target.name in EXECUTABLE_NAMES or target.name == "KPlayer.sh") and not os.access(target, os.X_OK):
+        return False
+    with target.open("rb") as old, zf.open(member) as new:
+        while True:
+            chunk = new.read(65536)
+            if old.read(65536) != chunk:
+                return False
+            if not chunk:
+                return True
+
+
+def _required_space(targets: list[Path], new_size: int) -> int:
+    # FAT needs real backup copies. Leave room for the largest restore operation too.
+    old_sizes = [path.stat().st_size for path in set(targets) if path.is_file()]
+    return max(new_size, sum(old_sizes)) + max(old_sizes, default=0) + 2 * 1024 * 1024
+
+
 def _begin_update(gamedir: Path, targets: list[Path]) -> None:
     root = gamedir.parent
     backup = gamedir / ROLLBACK
@@ -544,6 +573,8 @@ def _begin_update(gamedir: Path, targets: list[Path]) -> None:
         f.flush()
         os.fsync(f.fileno())
     os.replace(backup / "pending", backup / "journal")
+    _sync_dir(backup)
+    _sync_dir(gamedir)
 
 
 def recover_update(gamedir: Path) -> None:
@@ -558,15 +589,26 @@ def recover_update(gamedir: Path) -> None:
     journal = backup / "journal"
     if journal.is_file():
         records = json.loads(journal.read_text(encoding="utf-8"))
-        for i in reversed(range(len(records))):
-            name, mode = records[i]
+        # Check the entire recovery plan before changing even the first live file.
+        if not isinstance(records, list) or not records:
+            raise ValueError("Plano de recuperação vazio")
+        plan = []
+        for i, record in enumerate(records):
+            if not isinstance(record, list) or len(record) != 2 or not isinstance(record[0], str):
+                raise ValueError("Registro de recuperação inválido")
+            name, mode = record
             dest = _target(gamedir.parent, name)
             saved = backup / str(i)
+            if mode is not None and (type(mode) is not int or not 0 <= mode <= 0o777 or not saved.is_file()):
+                raise ValueError("Backup de atualização incompleto")
+            plan.append((dest, saved, mode))
+        # A failed extraction can occupy the very space needed for a restore.
+        for scratch in ("incoming", "restoring", "version"):
+            (backup / scratch).unlink(missing_ok=True)
+        for dest, saved, mode in reversed(plan):
             if mode is None:
                 dest.unlink(missing_ok=True)
             elif not dest.exists() or not saved.samefile(dest):
-                if saved.is_symlink() or not saved.is_file():
-                    raise ValueError("Backup de atualização incompleto")
                 # Keep the backup until the whole restore succeeds, even after a second crash.
                 tmp = backup / "restoring"
                 tmp.unlink(missing_ok=True)
@@ -574,12 +616,18 @@ def recover_update(gamedir: Path) -> None:
                     os.link(saved, tmp)
                 except OSError:
                     shutil.copyfile(saved, tmp)
+                    with tmp.open("r+b") as f:
+                        os.fsync(f.fileno())
                     try:
                         tmp.chmod(mode & 0o777)
                     except OSError:
                         pass
                 os.replace(tmp, dest)
+        for folder in {dest.parent for dest, _, _ in plan}:
+            if folder.is_dir():
+                _sync_dir(folder)
         journal.unlink()
+        _sync_dir(backup)
     shutil.rmtree(backup)
 
 
@@ -649,9 +697,11 @@ def _install(gamedir: Path, ports_dir: Path, force: bool) -> int:
         (gamedir / "update-repo.txt").read_text(encoding="utf-8", errors="replace").strip()
     )
 
-    with tempfile.TemporaryDirectory(prefix="kplayer-upd-") as tmp:
-        tmp_dir = Path(tmp)
-        zip_path = tmp_dir / "update.zip"
+    # Keep the download on the card rather than filling a RAM-backed /tmp.
+    if expected_size and shutil.disk_usage(ports_dir).free < expected_size + 2 * 1024 * 1024:
+        write_progress(gamedir, 0, "Espaço insuficiente", "Sem espaço para baixar o pacote no cartão")
+        return 1
+    with tempfile.TemporaryFile(dir=gamedir) as out:
         downloaded = False
         actual_sha = ""
 
@@ -666,7 +716,9 @@ def _install(gamedir: Path, ports_dir: Path, force: bool) -> int:
                 f"Conectando ao espelho {idx + 1}/{len(candidates)}",
             )
             try:
-                with urlopen_with_retry(pkg_url, timeout=45, retries=2) as resp, zip_path.open("wb") as out:
+                out.seek(0)
+                out.truncate()
+                with urlopen_with_retry(pkg_url, timeout=45, retries=2) as resp:
                     clen_hdr = resp.headers.get("Content-Length") if hasattr(resp, "headers") else None
                     content_len = int(clen_hdr) if clen_hdr and str(clen_hdr).isdigit() else expected_size
                     while True:
@@ -717,7 +769,9 @@ def _install(gamedir: Path, ports_dir: Path, force: bool) -> int:
             return 1
 
         write_progress(gamedir, 84, "Verificando pacote ZIP...", "Testando integridade dos arquivos")
-        with zipfile.ZipFile(zip_path) as zf:
+        out.flush()
+        out.seek(0)
+        with zipfile.ZipFile(out) as zf:
             if zf.testzip() is not None:
                 write_progress(gamedir, 0, "Pacote corrompido", "ZIP inválido — dados preservados")
                 print("Arquivo ZIP corrompido; atualizacao cancelada.")
@@ -739,9 +793,7 @@ def _install(gamedir: Path, ports_dir: Path, force: bool) -> int:
                     continue
                 if norm == "kplayer/update-repo.txt" and has_user_repo:
                     continue
-                target = (ports_dir / norm).resolve()
-                if not str(target).startswith(str(ports_dir) + os.sep):
-                    continue
+                target = _target(ports_dir, norm)
                 uncompressed_total += max(0, int(member.file_size))
                 if uncompressed_total > MAX_EXTRACT_BYTES:
                     write_progress(gamedir, 0, "Limite de segurança", "Pacote extraído muito grande")
@@ -754,13 +806,18 @@ def _install(gamedir: Path, ports_dir: Path, force: bool) -> int:
                 print("Pacote sem arquivos validos para aplicar.")
                 return 1
 
-            # Check space on the card itself, independently of the ZIP in /tmp.
-            if shutil.disk_usage(ports_dir).free < uncompressed_total + 2 * 1024 * 1024:
-                write_progress(gamedir, 0, "Espaço insuficiente", "Libere espaço no cartão e tente novamente")
-                return 1
+            # Compare streams, avoiding writes of unchanged VLC, FFmpeg, fonts and artwork.
+            safe_members = [(m, name, path) for m, name, path in safe_members
+                            if not _unchanged(zf, m, path)]
             targets = [target for _, _, target in safe_members]
             targets.extend([ports_dir / "KPlayer.sh", gamedir / "installed-version.txt",
                             gamedir / "app-version.txt"])
+            needed = _required_space(targets, sum(m.file_size for m, _, _ in safe_members))
+            free = shutil.disk_usage(ports_dir).free
+            if free < needed:
+                missing = (needed - free + 1048575) // 1048576
+                write_progress(gamedir, 0, "Espaço insuficiente", f"Libere mais {missing} MiB no cartão")
+                return 1
             _begin_update(gamedir, targets)
             total_files = len(safe_members)
             for fidx, (member, _norm, target) in enumerate(safe_members, start=1):
@@ -800,7 +857,10 @@ def _install(gamedir: Path, ports_dir: Path, force: bool) -> int:
     write_progress(gamedir, 98, "Atualizando lançador KPlayer.sh...", new_ver)
     if not ensure_stable_launcher(ports_dir, gamedir, new_ver or CURRENT_FALLBACK):
         raise OSError("Falha ao instalar o lançador")
+    for folder in {target.parent for target in targets}:
+        _sync_dir(folder)
     (gamedir / ROLLBACK / "journal").unlink()
+    _sync_dir(gamedir / ROLLBACK)
     shutil.rmtree(gamedir / ROLLBACK, ignore_errors=True)
     # Sync updated libkp_overlay.so to /usr/local/lib and restart Mini-Player service if installed
     try:

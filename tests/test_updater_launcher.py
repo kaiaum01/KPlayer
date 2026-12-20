@@ -175,6 +175,12 @@ class UpdaterLauncherTest(unittest.TestCase):
                 self.assertEqual(rc_no_force, 0)
                 self.assertFalse((gamedir / "changelog.txt").exists())
 
+                # Fail before replacing anything when space for recovery is unavailable.
+                with mock.patch.object(updater.shutil, "disk_usage", return_value=mock.Mock(free=1024)), \
+                        mock.patch.object(updater, "urlopen_with_retry", return_value=_FakeResp(zip_bytes)):
+                    self.assertEqual(updater.apply_update(gamedir, force=True), 1)
+                self.assertFalse((gamedir / updater.ROLLBACK).exists())
+                self.assertFalse((gamedir / "changelog.txt").exists())
                 # With --force, same version reinstalls (returns 42) and preserves user files
                 with mock.patch.object(updater, "urlopen_with_retry", return_value=_FakeResp(zip_bytes)):
                     rc_force = updater.apply_update(gamedir, force=True)
@@ -210,6 +216,37 @@ class UpdaterLauncherTest(unittest.TestCase):
             self.assertFalse(new_file.exists())
             self.assertEqual(prefs.read_bytes(), b"my settings")
             self.assertFalse((gamedir / updater.ROLLBACK).exists())
+
+    def test_missing_backup_never_partially_restores(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            app = root / "kplayer"
+            app.mkdir()
+            files = [app / "kplayer", app / "updater.py"]
+            for path in files:
+                path.write_bytes(b"old")
+            updater._begin_update(app, files)
+            for path in files:
+                incoming = app / updater.ROLLBACK / "incoming"
+                incoming.write_bytes(b"new")
+                incoming.replace(path)
+            (app / updater.ROLLBACK / "0").unlink()
+            with self.assertRaises(ValueError):
+                updater.recover_update(app)
+            self.assertEqual([p.read_bytes() for p in files], [b"new", b"new"])
+            self.assertTrue((app / updater.ROLLBACK / "journal").exists())
+
+    def test_stream_comparison_checks_content_not_only_size(self):
+        import zipfile
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "cover.png"
+            with zipfile.ZipFile(Path(tmp) / "test.zip", "w") as z:
+                z.writestr("cover.png", b"A" * 65536 + b"B")
+                member = z.getinfo("cover.png")
+                target.write_bytes(b"A" * 65536 + b"B")
+                self.assertTrue(updater._unchanged(z, member, target))
+                target.write_bytes(b"A" * 65536 + b"C")
+                self.assertFalse(updater._unchanged(z, member, target))
 
     def test_recovery_excludes_other_ports_and_preferences(self):
         with tempfile.TemporaryDirectory() as tmp:

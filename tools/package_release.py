@@ -212,6 +212,8 @@ with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as out
     if notes_file.is_file():
         for raw in notes_file.read_text(encoding="utf-8", errors="ignore").splitlines():
             s = raw.strip()
+            if s.startswith("## ") and changelog_lines:
+                break
             if s.startswith("- "):
                 cleaned = re.sub(r"\*\*(.+?)\*\*", r"\1", s[2:].strip())
                 cleaned = cleaned.replace("`", "")
