@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-CURRENT_FALLBACK = "3.2.8"
+CURRENT_FALLBACK = "3.2.9"
 UA = f"KPlayer-Updater/{CURRENT_FALLBACK}"
 ALLOWED_HOSTS = {
     "raw.githubusercontent.com",
@@ -213,6 +213,8 @@ def parse_semver(raw: str) -> tuple[int, int, int]:
 
 def next_expected_version(ver: str) -> str:
     maj, min_, pat = parse_semver(ver)
+    if (maj, min_, pat) == (3, 2, 9):
+        return "3.3.0"
     if (maj, min_, pat) == (3, 0, 10):
         return "3.1.0"
     if (maj, min_, pat) == (2, 2, 3):
@@ -489,8 +491,25 @@ def write_check_tsv(info: dict[str, object], out_path: Path | None) -> None:
         print(content, end="")
 
 
+def _last_update(gamedir: Path, message: str) -> None:
+    # A failed status write must never interrupt installation or recovery.
+    try:
+        tmp = gamedir / ".last-update.tmp"
+        tmp.write_text(message, encoding="utf-8")
+        os.replace(tmp, gamedir / ".last-update")
+    except OSError:
+        pass
+
+
 def write_progress(gamedir: Path, pct: int, stage: str, detail: str = "") -> None:
     try:
+        if pct == 0:
+            if stage == "Espaço insuficiente":
+                _last_update(gamedir, "Libere espaço no cartão e tente de novo")
+            elif stage == "Falha no download":
+                _last_update(gamedir, "Confira o Wi-Fi e repita o download")
+            else:
+                _last_update(gamedir, stage + " • Baixe novamente")
         p = gamedir / "iptv" / ".cache" / "update-progress.tsv"
         p.parent.mkdir(parents=True, exist_ok=True)
         pct_clamped = max(0, min(100, int(pct)))
@@ -629,6 +648,7 @@ def recover_update(gamedir: Path) -> None:
         journal.unlink()
         _sync_dir(backup)
     shutil.rmtree(backup)
+    _last_update(gamedir, "Versão anterior restaurada • Tente de novo")
 
 
 def _apply_locked(gamedir: Path, force: bool) -> int:
@@ -637,10 +657,12 @@ def _apply_locked(gamedir: Path, force: bool) -> int:
         recover_update(gamedir)
         return _install(gamedir, ports_dir, force)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        _last_update(gamedir, "Falha • Confira o cartão e tente de novo")
         print(f"Atualização interrompida: {exc}")
         try:
             recover_update(gamedir)
         except (OSError, ValueError) as restore_error:
+            _last_update(gamedir, "Recuperação pendente • Reabra o K Player")
             print(f"Recuperação pendente: {restore_error}")
         return 1
 
@@ -889,6 +911,7 @@ def _install(gamedir: Path, ports_dir: Path, force: bool) -> int:
         "Atualização concluída!",
         f"Reiniciando KPlayer v{new_ver or CURRENT_FALLBACK}...",
     )
+    _last_update(gamedir, f"v{new_ver or CURRENT_FALLBACK} instalada com sucesso")
     print(f"Atualizado para v{new_ver} preservando dados e historico. Reiniciando...")
     return 42
 

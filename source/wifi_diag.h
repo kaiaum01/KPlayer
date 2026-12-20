@@ -298,6 +298,18 @@ static bool wd_diag_loaded = false;
 static bool wd_diag_mini_inst = false;
 static bool wd_diag_mini_run = false;
 static int wd_diag_mini_tracks = 0;
+static char wd_playback[64] = "Verificando...";
+static char wd_update[160] = "Sem registro de atualização";
+
+static const char *wd_playback_label(const char *reply, bool active) {
+  if (!strcmp(reply, "OK\tplaying\n")) return "Reproduzindo";
+  if (!strcmp(reply, "OK\tpaused\n")) return "Em pausa";
+  if (!strcmp(reply, "OK\tloading\n")) return "Carregando";
+  if (!strcmp(reply, "OK\tidle\n")) return "Em espera";
+  if (!strcmp(reply, "OK\toutput_error\n")) return "Falha na saída de áudio";
+  if (!strcmp(reply, "OK\tmedia_error\n")) return "Falha na reprodução";
+  return active ? "Sem resposta do player" : "Inativo";
+}
 static char wd_diag_audio[96] = "Verificando...";
 static char wd_diag_ip[64] = "--";
 static char wd_diag_ssid[64] = "";
@@ -355,11 +367,21 @@ static void *wd_diag_worker(void *raw) {
   if (job == 0) {
     char *argv[] = {"python3", "./system_tools.py", "diagnostics", "--gamedir", ".", NULL};
     bool ok = wd_run_python_capture(argv, out, sizeof(out));
+    char reply[64] = "", result[160] = "Sem registro de atualização";
+    bool live = bg_ctl_send_cmd(bg_ipc_sock_path(), "DIAG", reply, sizeof(reply)) == 0;
+    FILE *last = fopen(".last-update", "r");
+    if (last) {
+      if (fgets(result, sizeof(result), last)) result[strcspn(result, "\r\n")] = 0;
+      fclose(last);
+    }
     pthread_mutex_lock(&wd_diag_mutex);
+    snprintf(wd_update, sizeof(wd_update), "%s", result);
+    wd_diag_mini_run = live || (ok && wd_json_get_bool(out, "miniplayer_running", false));
+    snprintf(wd_playback, sizeof(wd_playback), "%s", wd_playback_label(reply, wd_diag_mini_run));
     if (ok && out[0]) {
+      wd_diag_action_msg[0] = 0;
       wd_diag_loaded = true;
       wd_diag_mini_inst = wd_json_get_bool(out, "miniplayer_installed", false);
-      wd_diag_mini_run = wd_json_get_bool(out, "miniplayer_running", false);
       wd_diag_mini_tracks = wd_json_get_int(out, "miniplayer_tracks", 0);
       wd_json_get_str(out, "audio", wd_diag_audio, sizeof(wd_diag_audio));
       wd_json_get_str(out, "ip", wd_diag_ip, sizeof(wd_diag_ip));
@@ -473,8 +495,10 @@ static void draw_diagnostics(void) {
   bool mini_r = wd_diag_mini_run;
   int mini_t = wd_diag_mini_tracks;
   char audio[96], ip[64], ssid[64], disks[160], msg[160];
-  snprintf(audio, sizeof(audio), "%.22s • %.14s • %s", wd_diag_audio, kp_output_route,
-           access(bg_ipc_sock_path(), F_OK) == 0 ? "IPC presente" : "Sem IPC");
+  char update[160], playback[64];
+  snprintf(update, sizeof(update), "%s", wd_update);
+  snprintf(playback, sizeof(playback), "%s", wd_playback);
+  snprintf(audio, sizeof(audio), "%.48s • %.32s", wd_diag_audio, kp_output_route);
   snprintf(ip, sizeof(ip), "%s", wd_diag_ip);
   snprintf(ssid, sizeof(ssid), "%s", wd_diag_ssid);
   snprintf(disks, sizeof(disks), "%s", wd_diag_disks);
@@ -496,18 +520,12 @@ static void draw_diagnostics(void) {
 
   backdrop();
   draw_header("DIAGNÓSTICO & BACKUP");
-  label("Diagnóstico do Sistema & Backup", 20, 42, 22, textc, 500);
-  label("Status do áudio, Mini-Player, armazenamento e cópia de segurança em .zip",
-        20, 68, 12, muted, 600);
-
-  /* Left telemetry card */
-  panel_card(20, 96, 372, 316, 16);
-  label("STATUS DO CONSOLE", 36, 110, 11, accent, 200);
-
+  label("Diagnóstico e backup", 20, 42, 22, textc, 440);
+  label("v" KPLAYER_VERSION, 542, 47, 16, textc, 78);
+  panel_card(20, 76, 376, 328, 16);
   char line1[128], line2[192], line3[128], line4[192];
-  snprintf(line1, sizeof(line1), "%s • %s (%d faixas)",
-           mini_i ? "Injetado" : "Desativado",
-           mini_r ? "Daemon ativo" : "Parado", mini_t);
+  snprintf(line1, sizeof(line1), "%s • %s • %d faixas",
+           mini_r ? "Ativo" : mini_i ? "Parado" : "Desativado", playback, mini_t);
   if (ssid[0]) snprintf(line2, sizeof(line2), "%.63s  (%.63s)", ip, ssid);
   else snprintf(line2, sizeof(line2), "%.63s", ip);
 
@@ -521,47 +539,33 @@ static void draw_diagnostics(void) {
 
   snprintf(line4, sizeof(line4), "%.159s", disks);
 
-  const char *keys[5] = {"Mini-Player (L3+R3)", "Backend de Áudio", "Rede Wi-Fi / IP",
-                         "Energia & Tela", "Espaço Livre"};
-  const char *vals[5] = {line1, audio, line2, line3, line4};
-  for (int i = 0; i < 5; i++) {
-    int ry = 134 + i * 52;
-    if (i > 0) rect(36, ry - 4, 340, 1, hairline());
-    label(keys[i], 36, ry + 2, 11, muted, 340);
-    label(vals[i], 36, ry + 20, 14, i == 0 && mini_r ? accent : textc, 340);
+  const char *keys[] = {"Miniplayer", "Saída de áudio", "Wi-Fi e IP",
+                        "Energia e tela", "Espaço livre", "Última atualização"};
+  const char *vals[] = {line1, audio, line2, line3, line4, update};
+  SDL_Color secondary = mix(muted, textc, 0.35f);
+  for (int i = 0; i < 6; i++) {
+    int ry = 86 + i * 52;
+    if (i) rect(34, ry - 5, 348, 1, hairline());
+    label(keys[i], 34, ry, 13, secondary, 348);
+    label(vals[i], 34, ry + 19, 16, textc, 348);
   }
 
-  /* Right interactive action panel */
-  panel_card(406, 96, 214, 316, 16);
-  label("AÇÕES RÁPIDAS", 422, 110, 11, accent, 180);
-  const char *btn_lbls[4] = {
-      "Teste de som rápido",
-      "Atualizar status",
-      "Criar backup (.zip)",
-      "Restaurar backup",
-  };
-  const char *btn_subs[4] = {
-      "Emite sinal sonoro",
-      "Releitura do hardware",
-      "Salva em backups/",
-      "Aplica último .zip",
-  };
+  panel_card(408, 76, 212, 328, 16);
+  const char *actions[] = {"Testar som", "Atualizar status", "Criar backup", "Restaurar backup"};
+  const char *details[] = {"Emitir sinal sonoro", "Consultar o console", "Salvar em backups/", "Usar último ZIP"};
   for (int i = 0; i < 4; i++) {
-    int by = 136 + i * 64;
-    bool focus = (wd_diag_btn == i);
-    card(420, by, 186, 54, 11, focus, elevated);
-    label(btn_lbls[i], 432, by + 9, 14, focus ? accent : textc, 164);
-    label(btn_subs[i], 432, by + 30, 11, muted, 164);
+    int by = 86 + i * 79;
+    bool focus = wd_diag_btn == i;
+    card(418, by, 192, 71, 11, focus, elevated);
+    if (focus) rounded(425, by + 16, 4, 39, 2, accent);
+    label(actions[i], 437, by + 12, 17, textc, 164);
+    label(details[i], 437, by + 39, 13, secondary, 164);
   }
-
-  /* Status message bar */
-  panel_card(20, 414, 600, 32, 10);
-  if (busy)
-    label("Executando operação do sistema...", 36, 423, 13, accent, 560);
-  else if (msg[0])
-    label(msg, 36, 423, 12, accent, 560);
-  else
-    label("Pronto para executar diagnóstico ou backup", 36, 423, 12, muted, 560);
+  panel_card(20, 412, 600, 34, 10);
+  const char *hint = busy ? "Consultando o sistema..." : msg[0] ? msg :
+      !strcmp(playback, "Falha na saída de áudio") ? "Teste o som e confira a saída de áudio nas opções." :
+      "Use Atualizar status para consultar o miniplayer novamente.";
+  label(hint, 34, 420, 14, textc, 572);
   const FooterHint hints[] = {{"DIR", "Selecionar"}, {"B", "Executar"}, {"A", "Voltar"}};
   footer_hints(hints, 3);
 }

@@ -93,7 +93,7 @@ typedef struct {
   int selected_row;
   int active_pane; /* KP_OV_PANE_PLAYER / RADIO / TUYA */
   bool auto_play;
-  bool output_ready;
+  bool output_ready, output_failed, playback_failed;
   bool paused;
   bool started;
   bool overlay_open;
@@ -1378,6 +1378,13 @@ static unsigned int bg_mp_handle_ipc_line(BgMpState *st, const char *line, int64
   if (arg1) { *arg1++ = 0; }
   for (char *p = cmd; *p; p++) *p = (char)toupper((unsigned char)*p);
 
+  if (!strcmp(cmd, "DIAG")) {
+    const char *state = st->output_failed ? "output_error" : st->playback_failed ? "media_error" :
+                        !st->started ? "idle" : st->paused ? "paused" :
+                        st->output_ready ? "playing" : "loading";
+    snprintf(reply, reply_cap, "OK\t%s\n", state);
+    return BG_RES_NONE;
+  }
   if (!strcmp(cmd, "READY")) {
     snprintf(reply, reply_cap, "OK\t%s\n",
              !st->auto_play && !st->started ? "idle" :
@@ -2867,7 +2874,7 @@ static void bg_mp_play_current(libvlc_instance_t *inst, libvlc_media_player_t *m
     return;
   }
   st->started = false;
-  st->output_ready = false;
+  st->output_ready = st->output_failed = st->playback_failed = false;
   st->paused = true;
   bg_local_close();
   libvlc_media_player_stop(mp);
@@ -3590,6 +3597,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
     }
     if (st->started && !st->paused && has_media) {
       libvlc_state_t vstate = bg_local_active ? bg_local_pump() : libvlc_media_player_get_state(mp);
+      if (vstate == libvlc_Error || vstate == libvlc_Ended) st->output_ready = false;
       if (vstate == libvlc_Playing) {
         err_retry_count = 0;
         if (bg_local_active && bg_local_frames > 0 && bg_local_queued() > 0) st->output_ready = true;
@@ -3630,6 +3638,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
           }
           st->output_ready = !silent_aout && (bridge || played_abuf > 0 || libvlc_media_player_get_time(mp) > 0);
           if (silent_aout && aout_fail_stage >= 5) {
+            st->output_failed = true;
             bg_mp_log("bg_miniplayer: saída indisponível, confirme para tentar novamente");
             libvlc_media_player_stop(mp);
             st->started = false;
@@ -3722,6 +3731,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
           st->started = false;
           st->paused = true;
           aout_fail_stage = 0;
+          st->playback_failed = true;
           bg_mp_log("bg_miniplayer: reprodução interrompida após falhas do VLC");
         }
         if (shm) bg_mp_fill_shared(shm, st);

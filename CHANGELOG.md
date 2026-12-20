@@ -1,5 +1,12 @@
 # Changelog
 
+## K Player v3.2.9 — Diagnóstico e interface
+
+- O diagnóstico consulta o miniplayer e diferencia serviço ativo, pausa, carregamento, reprodução e falhas de áudio.
+- Ações de teste e backup ganharam fontes maiores e uma marca lateral de seleção.
+- O atualizador registra a instalação, a recuperação ou a orientação para repetir uma tentativa com falha.
+- Use Atualizar status no diagnóstico para consultar novamente o console.
+
 ## K Player v3.2.8 — Recuperação, desempenho e estabilidade
 
 - A animação de abertura ficou mais curta.

@@ -118,6 +118,14 @@ class UpdaterLauncherTest(unittest.TestCase):
             self.assertEqual(gamelist.read_text(encoding="utf-8"), existing_xml)
             self.assertFalse((gamedir / "gamelist.xml").exists())
 
+    def test_release_sequence_and_last_result(self):
+        self.assertEqual(updater.next_expected_version("3.2.9"), "3.3.0")
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            updater.write_progress(app, 0, "Falha no download")
+            updater.write_progress(app, 100, "KPlayer atualizado")
+            self.assertIn("Wi-Fi", (app / ".last-update").read_text(encoding="utf-8"))
+
     def test_same_version_update_requires_force_and_preserves_user_data(self) -> None:
         import hashlib
         import io
@@ -185,6 +193,7 @@ class UpdaterLauncherTest(unittest.TestCase):
                 with mock.patch.object(updater, "urlopen_with_retry", return_value=_FakeResp(zip_bytes)):
                     rc_force = updater.apply_update(gamedir, force=True)
                 self.assertEqual(rc_force, 42)
+                self.assertIn("instalada", (gamedir / ".last-update").read_text(encoding="utf-8"))
                 self.assertEqual((gamedir / "changelog.txt").read_text(encoding="utf-8"), "KPlayer v2.1.7 test\n")
                 self.assertEqual((gamedir / "favorites.txt").read_text(encoding="utf-8"), "fav-track\n")
                 self.assertEqual((gamedir / "news.cfg").read_text(encoding="utf-8"), "api_key=local-test\n")
@@ -211,6 +220,7 @@ class UpdaterLauncherTest(unittest.TestCase):
                         updater.recover_update(gamedir)
                 updater.recover_update(gamedir)
                 updater.recover_update(gamedir)
+            self.assertIn("restaurada", (gamedir / ".last-update").read_text(encoding="utf-8"))
             self.assertEqual(launcher.read_bytes(), b"old launcher")
             self.assertEqual(binary.read_bytes(), b"old binary")
             self.assertFalse(new_file.exists())

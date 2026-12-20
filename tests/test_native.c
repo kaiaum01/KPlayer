@@ -1395,6 +1395,12 @@ int main(void) {
     mp_st.output_ready = true;
     bg_mp_handle_ipc_line(&mp_st, "READY", 0, &ready_seek, ready_reply, sizeof(ready_reply));
     assert(!strcmp(ready_reply, "OK\tplaying\n"));
+    bg_mp_handle_ipc_line(&mp_st, "DIAG", 0, &ready_seek, ready_reply, sizeof(ready_reply));
+    assert(!strcmp(ready_reply, "OK\tplaying\n"));
+    mp_st.output_failed = true;
+    bg_mp_handle_ipc_line(&mp_st, "DIAG", 0, &ready_seek, ready_reply, sizeof(ready_reply));
+    assert(!strcmp(ready_reply, "OK\toutput_error\n"));
+    mp_st.output_failed = false;
     shuffle_enabled = prior_shuffle;
     repeat_mode = prior_repeat;
     assert(fm_write_bg_launch_json_ext(
