@@ -1,76 +1,81 @@
-# Media, Visualizers & Metadata / Mídias, Visualizadores e Metadados — KPlayer R36S
+# Mídias, Capas, Letras e Visualizadores — K Player R36S
 
-## English
-
-### Media folders
-
-The **Music** and **Videos** tiles index dedicated folders by media type.
-
-- **Music (Audio only):** `/roms/bgmusic` (SD1) and `/roms2/bgmusic` (SD2)
-- **Videos (Video only):** `/roms/videos` (SD1) and `/roms2/videos` (SD2)
-
-On Arch R, use `/storage/roms/bgmusic` or `/storage/roms/music` for music and `/storage/roms/videos` or `/storage/roms/mplayer` for videos.
-
-For full console root (`/`) browsing, copy/move/delete/rename operations, and official **7-Zip** archive extraction (including password-protected ZIP/7Z/RAR), open the dedicated **Files (`Arquivos`)** tile on Home.
-
-### Formats, Tags, Artwork & Synced Lyrics
-- **Recognized extensions:** MP3, FLAC, OGG, WAV, M4A, AAC, OPUS (audio) and MP4, MKV, AVI, MOV, WEBM (video). Actual decoding depends on the device's installed VLC plugins.
-- **Local MP3 ID3 tags:** ID3v2.2/2.3/2.4 and ID3v1 title/artist/album; APIC/PIC JPEG or PNG artwork; USLT/ULT lyrics (UTF-8, Latin-1, UTF-16).
-- **External artwork:** `Song.jpg`/`.png`, or `cover.jpg`, `cover.png`, `folder.jpg`, `folder.png`, `front.jpg`, `front.png` in the same folder (up to 2048×2048). External covers take priority over embedded art.
-- **Synced lyrics (`.lrc`):** UTF-8 `Song.lrc` / `Song.LRC` alongside `Song.mp3` with `[mm:ss.xx]` timestamps and optional `[offset:ms]`. Lyrics are read locally and also render live over the **10-visualizer Screensaver**.
-- **Queue, Favorites & Playlists:** Queue snapshots the current folder's audio files; repeat (off / track / queue), shuffle, speed, sleep timer, and libVLC equalizer are configurable via `SELECT`; local `.m3u` / `.m3u8` playlists are supported.
-
-### High-Resolution Scraper Artwork (`kplayer/scraper/`)
-Every R36S release bundles vinyl-disc artwork inside `ports/kplayer/scraper/` without modifying your `gamelist.xml`:
-- `kplayer-image.png` — Transparent Cover (`1200×1200` RGBA)
-- `kplayer-marquee.png` — Transparent Marquee Logo (`1600×490` RGBA)
-- `kplayer-thumb.png` — Vertical Boxart (`900×1200`)
-- `kplayer-fanart.png` — Full HD Fanart (`1920×1080`)
-
----
+[English](#english) · [Voltar ao README](../README.md) · [Controles](CONTROLS.md#português)
 
 ## Português
 
 ### Pastas de mídia
 
-Os atalhos **Músicas** e **Vídeos** indexam pastas dedicadas por tipo de arquivo.
+Os atalhos **Músicas** e **Vídeos** indexam pastas dedicadas por tipo de arquivo:
 
 - **Músicas (somente áudio):** `/roms/bgmusic` (SD1) e `/roms2/bgmusic` (SD2)
 - **Vídeos (somente vídeo):** `/roms/videos` (SD1) e `/roms2/videos` (SD2)
 
-No Arch R, use `/storage/roms/bgmusic` ou `/storage/roms/music` para músicas e `/storage/roms/videos` ou `/storage/roms/mplayer` para vídeos.
+No **Arch R**, use `/storage/roms/bgmusic` ou `/storage/roms/music` para músicas e `/storage/roms/videos` ou `/storage/roms/mplayer` para vídeos.
 
-Para navegar a partir da **raiz do console (`/`)**, copiar, mover, apagar, renomear pastas/arquivos e abrir/descompactar arquivos ZIP/7Z/RAR (inclusive com senha via **7-Zip oficial**), use o card separado **Arquivos** na tela inicial.
+Para navegar a partir da **raiz do console (`/`)**, copiar, mover, apagar, renomear arquivos e extrair arquivos ZIP/7Z/RAR (inclusive com senha via **7-Zip oficial**), use o card **Arquivos** na tela inicial.
 
-### Formatos, Tags, Capas e Letras Sincronizadas
-- **Extensões reconhecidas:** MP3, FLAC, OGG, WAV, M4A, AAC e OPUS (áudio); MP4, MKV, AVI, MOV e WEBM (vídeo). A decodificação real depende dos plugins VLC instalados no firmware.
-- **Tags ID3 locais (MP3):** ID3v2.2/2.3/2.4 e ID3v1 para título, artista e álbum; APIC/PIC para capas JPEG/PNG; USLT/ULT para letras embutidas (UTF-8, Latin-1 e UTF-16).
-- **Capas externas:** mesmo nome da faixa com `.jpg`/`.png`, ou `cover`, `folder`, `front` (`.jpg`/`.png`) na mesma pasta (até 2048×2048). Têm prioridade sobre a capa embutida.
-- **Letras sincronizadas (`.lrc`):** arquivo `Musica.lrc` / `Musica.LRC` UTF-8 ao lado da música, com tempos `[mm:ss.xx]` e suporte a `[offset:ms]`. As letras são 100% locais e também podem ser exibidas sobre os **10 visualizadores do Protetor de Tela**.
-- **Fila, Favoritas e Playlists:** a fila preserva as faixas da pasta atual; repetição (desligada / faixa / fila), aleatório, velocidade, timer de sono e equalizador libVLC ficam em `SELECT`; playlists locais `.m3u` / `.m3u8` são suportadas.
+### Formatos, Tags, Capas e Letras (Online e Offline)
 
-### Podcasts, rádio e IPTV
+- **Extensões reconhecidas:** MP3, FLAC, OGG, WAV, M4A, AAC e OPUS (áudio); MP4, MKV, AVI, MOV e WEBM (vídeo). A decodificação real depende dos plugins VLC do firmware.
+- **Busca automática via API:** quando ativada (e com Wi-Fi), o K Player busca capas e letras usando **iTunes Search API** (capa 600×600), **Cover Art Archive** (fallback) e **LRCLIB** (letra sincronizada `.lrc` com fallback para texto simples).
+- **Persistência dupla (online e offline):**
+  - **Arquivos auxiliares** ao lado da música (`Musica.jpg`/`.png` e `Musica.lrc`).
+  - **Tags embutidas direto na música:** **ID3v2.3 (`APIC` + `USLT`)** em arquivos **MP3**, e **`PICTURE` + `VORBIS_COMMENT LYRICS`** em arquivos **FLAC**.
+- **Tags ID3 locais (MP3):** leitura de ID3v2.2/2.3/2.4 e ID3v1 para título, artista e álbum; `APIC`/`PIC` para capas; `USLT`/`ULT` para letras (UTF-8, Latin-1 e UTF-16).
+- **Capas externas:** mesmo nome da faixa (`.jpg`/`.png`) ou `cover`, `folder`, `front` (`.jpg`/`.png`) na mesma pasta (até 2048×2048). Têm prioridade sobre a capa embutida.
+- **Letras sincronizadas (`.lrc`):** arquivo UTF-8 `Musica.lrc` com tempos `[mm:ss.xx]`, suporte a `[offset:ms]` e ajuste fino de atraso (`lyric_offset_ms`). Também aparecem sobre os visualizadores.
+- **Fila, Favoritas e Playlists:** fila automática da pasta, repetição (desligada / faixa / fila), aleatório, **Loop A–B (`L2`)**, velocidade, timer de sono, equalizador libVLC e playlists `.m3u` / `.m3u8`.
 
-- Abra **Podcasts**, escolha um programa e selecione um episódio. Veja os [controles de reprodução e download](CONTROLS.md#podcasts).
-- Coloque suas listas de rádio `.pls`, `.m3u`, `.m3u8` ou `.asx` em `ports/kplayer/radios_usuario/`.
+### Visualizadores MilkDrop / WMP (10 efeitos)
+
+Pressione **FN** (`F12`) na tela de **Músicas** ou ative o protetor de tela automático. Todos os efeitos são reativos ao áudio e suportam relógio, clima e letra sobrepostos:
+
+1. `MilkDrop Plasma` · 2. `Alquimia Fractal` · 3. `Túnel Hiperespaço` · 4. `Nebulosa Líquida` · 5. `Espirógrafo Áureo`
+6. `Vórtice Caleid.` · 7. `Supernova 3D` · 8. `Ondas de Seda` · 9. `Rede Sináptica` · 10. `Corona Solar`
+
+### Podcasts, Rádio e IPTV
+
+- Abra **Podcasts**, escolha um programa e baixe episódios para ouvir offline ([veja os controles](CONTROLS.md#podcasts)).
+- Coloque listas de rádio `.pls`, `.m3u`, `.m3u8` ou `.asx` em `ports/kplayer/radios_usuario/`.
 - Para IPTV, coloque suas listas em `ports/kplayer/iptv_usuario/` ou adicione uma URL na aba **Usuário**.
 
-### Transferir arquivos via Wi-Fi
+### Transferência Wi-Fi e Controle Remoto
 
-1. No console, abra **Transferir via Wi-Fi**.
-2. No computador ou celular conectado à mesma rede, abra o endereço mostrado no R36S ou escaneie o QR Code.
-3. Informe o PIN do console e selecione o cartão e a pasta.
-
-O gerenciador permite enviar e baixar arquivos, criar pastas e renomear ou apagar arquivos e pastas vazias. O limite de envio é de 512 MiB por arquivo.
+1. Abra **Transferir via Wi-Fi** no início *(ou **Controle Remoto Web** nas Opções)*.
+2. Escaneie o QR Code com o celular/PC na mesma rede. Pressione **X** para alternar entre o **QR de Arquivos** e o **QR do Controle Remoto** (`:8088/remote?p=PIN`).
+3. O gerenciador permite enviar/baixar arquivos (até 512 MiB por arquivo), criar pastas, renomear/apagar e descobrir outros R36S na rede local (`/api/peer/scan`).
 
 ### Artes de Scraper em Alta Resolução (`kplayer/scraper/`)
-Cada pacote R36S inclui as artes fiéis ao disco de vinil K dentro de `ports/kplayer/scraper/`, sem alterar o seu `gamelist.xml`:
-- `kplayer-image.png` — Capa com fundo transparente (`1200×1200` RGBA)
-- `kplayer-marquee.png` — Marquee / Logo com fundo transparente (`1600×490` RGBA)
+
+Cada pacote R36S inclui artes prontas em `ports/kplayer/scraper/` (sem alterar seu `gamelist.xml`):
+- `kplayer-image.png` — Capa transparente (`1200×1200` RGBA)
+- `kplayer-marquee.png` — Marquee / Logo transparente (`1600×490` RGBA)
 - `kplayer-thumb.png` — Boxart vertical (`900×1200`)
 - `kplayer-fanart.png` — Fanart Full HD (`1920×1080`)
 
 ---
 
-## Transport Metadata / Metadados da Barra
-The format badge displays the uppercase file extension and reads the exact file size via `stat` (1024-byte KB / 1024²-byte MB), displaying `-- MB` when unavailable. Audio sample rate, channels, and bitrate are queried from libVLC tracks when playing.
+## English
+
+### Media folders & formats
+- **Music:** `/roms/bgmusic` (SD1), `/roms2/bgmusic` (SD2) on dArkOS; `/storage/roms/bgmusic` or `/storage/roms/music` on Arch R.
+- **Videos:** `/roms/videos` (SD1), `/roms2/videos` (SD2) on dArkOS; `/storage/roms/videos` or `/storage/roms/mplayer` on Arch R.
+- **Full filesystem & archives:** Open **Files** on Home to browse `/`, edit text, read PDFs, and extract ZIP/7Z/RAR (including password-protected archives via **7-Zip**).
+- **Supported extensions:** MP3, FLAC, OGG, WAV, M4A, AAC, OPUS (audio) and MP4, MKV, AVI, MOV, WEBM (video).
+
+### Online & Offline Covers, Lyrics and Tags
+- **Automatic enrichment:** Fetches album art via **iTunes Search API** (600×600) with **Cover Art Archive** fallback, and lyrics via **LRCLIB** (prefers synced `.lrc`, falls back to plain text).
+- **Dual offline saving:** Stores sidecar files (`.jpg`/`.png`, `.lrc`) **and embeds metadata directly** inside **MP3** (ID3v2.3 `APIC` + `USLT`) and **FLAC** (`PICTURE` + `VORBIS_COMMENT LYRICS`).
+- **Local priority:** External `Song.jpg`/`.png` or `cover`/`folder`/`front` take priority over embedded art. Synced `.lrc` supports `[offset:ms]` and live delay tuning (`lyric_offset_ms`).
+
+### 10 MilkDrop / WMP Visualizers
+Toggle inside **Music** with **FN** (`F12`): `MilkDrop Plasma`, `Alquimia Fractal`, `Túnel Hiperespaço`, `Nebulosa Líquida`, `Espirógrafo Áureo`, `Vórtice Caleid.`, `Supernova 3D`, `Ondas de Seda`, `Rede Sináptica`, and `Corona Solar`.
+
+### Wi-Fi Transfer & QR Web Remote
+Open **Transferir via Wi-Fi** and scan the QR code from your phone or PC. Press **X** to switch between **Files QR** (up to 512 MiB per upload) and **Web Remote QR** (`:8088/remote?p=PIN`), with LAN peer discovery via `/api/peer/scan`.
+
+---
+
+## Metadados da Barra / Transport Metadata
+The format badge displays the uppercase file extension and reads exact file size via `stat` (1024-byte KB / 1024²-byte MB). Audio sample rate, channels, and bitrate are queried from libVLC when playing.

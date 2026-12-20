@@ -42,9 +42,9 @@ Se o console exibir **Atualizado pelo sistema**, use o mecanismo de atualizaçã
 
 Se o console desligou durante a instalação, abra o K Player novamente. Quando há uma restauração pendente, o lançador tenta recuperar os arquivos antigos antes de abrir o app. Mantenha a pasta `.kplayer-rollback` no cartão até a recuperação terminar.
 
-Na 3.3.0, abra **Opções → Diagnóstico do sistema → Atualizar status**. Leia **Última atualização**. Se faltar espaço, libere espaço no cartão e repita a instalação. Se a falha for no download, confira a conexão Wi-Fi.
+Na 3.3.0+, abra **Opções → Diagnóstico do sistema → Atualizar status**. Você verá o estado do serviço, **RAM livre/total**, **voltagem da bateria** e **Última atualização**. Se faltar espaço, libere espaço no cartão e repita a instalação. Se a falha for no download, confira a conexão Wi-Fi.
 
-**Criar backup** no diagnóstico salva preferências e dados selecionados em `kplayer/backups/`. Para proteger sua coleção, copie também as pastas de mídia para o computador.
+**Criar backup** no diagnóstico gera um `.zip` completo em `kplayer/backups/` com preferências, listas e configurações (incluindo `bg_audio.cfg`). Para proteger sua coleção, copie também as pastas de mídia para o computador.
 
 ### Se a atualização não aparecer
 

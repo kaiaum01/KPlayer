@@ -1,0 +1,158 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="banner-title-en banner-desc-en">
+  <title id="banner-title-en">K Player for R36S — Portable Media Center</title>
+  <desc id="banner-desc-en">Native ARM64 media center for R36S running dArkOS or Arch R with music, video, podcasts, radio, IPTV, YouTube, MilkDrop/WMP visualizers, and offline covers &amp; lyrics.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#05080d"/>
+      <stop offset="48%" stop-color="#0c121b"/>
+      <stop offset="100%" stop-color="#070a12"/>
+    </linearGradient>
+    <radialGradient id="glowGreen" cx="17%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#1db954" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#1db954" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#1db954" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="88%" cy="22%" r="38%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowPurple" cx="72%" cy="92%" r="34%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1db954"/>
+      <stop offset="55%" stop-color="#2ee68a"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1db954" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#22d3ee" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="vinylGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1a222d"/>
+      <stop offset="35%" stop-color="#0a0e14"/>
+      <stop offset="65%" stop-color="#1b2430"/>
+      <stop offset="100%" stop-color="#080b10"/>
+    </linearGradient>
+    <linearGradient id="waveGrad1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1db954" stop-opacity="0"/>
+      <stop offset="28%" stop-color="#1db954" stop-opacity="0.45"/>
+      <stop offset="68%" stop-color="#22d3ee" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="waveGrad2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0"/>
+      <stop offset="40%" stop-color="#34e877" stop-opacity="0.28"/>
+      <stop offset="80%" stop-color="#8b5cf6" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="eqGrad" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#1db954" stop-opacity="0.18"/>
+      <stop offset="60%" stop-color="#2ee68a" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.88"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#ffffff" stroke-opacity="0.025" stroke-width="1"/>
+    </pattern>
+    <clipPath id="rounded">
+      <rect width="1280" height="400" rx="24"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#rounded)">
+    <rect width="1280" height="400" fill="url(#bg)"/>
+    <rect width="1280" height="400" fill="url(#grid)"/>
+    <rect width="1280" height="400" fill="url(#glowGreen)"/>
+    <rect width="1280" height="400" fill="url(#glowCyan)"/>
+    <rect width="1280" height="400" fill="url(#glowPurple)"/>
+
+    <path d="M0,290 C220,210 380,350 610,270 C840,190 1030,310 1280,220" fill="none" stroke="url(#waveGrad1)" stroke-width="2.5"/>
+    <path d="M0,315 C240,255 430,365 690,292 C920,230 1090,330 1280,260" fill="none" stroke="url(#waveGrad2)" stroke-width="1.8"/>
+    <path d="M0,92 C280,150 520,20 790,104 C1010,170 1160,72 1280,118" fill="none" stroke="url(#waveGrad2)" stroke-width="1.5"/>
+
+    <g fill="url(#eqGrad)" opacity="0.65">
+      <rect x="976" y="138" width="6" height="32" rx="3"/>
+      <rect x="988" y="114" width="6" height="56" rx="3"/>
+      <rect x="1000" y="96" width="6" height="74" rx="3"/>
+      <rect x="1012" y="122" width="6" height="48" rx="3"/>
+      <rect x="1024" y="84" width="6" height="86" rx="3"/>
+      <rect x="1036" y="70" width="6" height="100" rx="3"/>
+      <rect x="1048" y="102" width="6" height="68" rx="3"/>
+      <rect x="1060" y="124" width="6" height="46" rx="3"/>
+      <rect x="1072" y="88" width="6" height="82" rx="3"/>
+      <rect x="1084" y="110" width="6" height="60" rx="3"/>
+      <rect x="1096" y="76" width="6" height="94" rx="3"/>
+      <rect x="1108" y="98" width="6" height="72" rx="3"/>
+      <rect x="1120" y="128" width="6" height="42" rx="3"/>
+      <rect x="1132" y="106" width="6" height="64" rx="3"/>
+      <rect x="1144" y="82" width="6" height="88" rx="3"/>
+      <rect x="1156" y="116" width="6" height="54" rx="3"/>
+      <rect x="1168" y="134" width="6" height="36" rx="3"/>
+      <rect x="1180" y="108" width="6" height="62" rx="3"/>
+      <rect x="1192" y="126" width="6" height="44" rx="3"/>
+      <rect x="1204" y="144" width="6" height="26" rx="3"/>
+    </g>
+
+    <g transform="translate(178, 200)">
+      <circle r="134" fill="none" stroke="#1db954" stroke-opacity="0.12" stroke-width="1.5"/>
+      <circle r="116" fill="none" stroke="#22d3ee" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="10 8"/>
+      <circle r="98" fill="none" stroke="#1db954" stroke-opacity="0.34" stroke-width="2"/>
+      <circle r="86" fill="url(#vinylGrad)" stroke="url(#accent)" stroke-width="3"/>
+      <circle r="72" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1.2"/>
+      <circle r="60" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1.2"/>
+      <circle r="48" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1.2"/>
+      <path d="M -52,-52 A 74,74 0 0,1 52,-52" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="4" stroke-linecap="round"/>
+      <circle r="34" fill="url(#accent)"/>
+      <text x="0" y="10" text-anchor="middle" fill="#05080d" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="900">K</text>
+      <circle cx="0" cy="-24" r="3" fill="#05080d" opacity="0.55"/>
+      <circle cx="106" cy="-58" r="4.5" fill="#2ee68a"/>
+      <circle cx="-112" cy="48" r="3.5" fill="#22d3ee"/>
+      <circle cx="76" cy="96" r="3" fill="#8b5cf6"/>
+    </g>
+
+    <rect x="336" y="64" width="168" height="28" rx="14" fill="#10251a" stroke="#1db954" stroke-opacity="0.6" stroke-width="1.2"/>
+    <circle cx="354" cy="78" r="4" fill="#2ee68a"/>
+    <text x="366" y="83" fill="#7ff0aa" font-family="DejaVu Sans,Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="0.6">v3.3.0 • R36S</text>
+
+    <text x="334" y="160" fill="#ffffff" font-family="DejaVu Sans,Arial,sans-serif" font-size="76" font-weight="800" letter-spacing="1.5">K PLAYER</text>
+    <text x="336" y="199" fill="#d3dde6" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="500">Native portable media center for R36S · dArkOS · Arch R</text>
+
+    <g fill="#121a26" stroke="#2c3a4f" stroke-width="1.2">
+      <rect x="336" y="226" width="90" height="36" rx="9"/>
+      <rect x="434" y="226" width="84" height="36" rx="9"/>
+      <rect x="526" y="226" width="108" height="36" rx="9"/>
+      <rect x="642" y="226" width="128" height="36" rx="9"/>
+      <rect x="778" y="226" width="118" height="36" rx="9"/>
+      <rect x="904" y="226" width="136" height="36" rx="9"/>
+      <rect x="1048" y="226" width="144" height="36" rx="9"/>
+    </g>
+    <g fill="#f0f5fa" font-family="DejaVu Sans,Arial,sans-serif" font-size="15" font-weight="600" text-anchor="middle">
+      <text x="381" y="250">Music</text>
+      <text x="476" y="250">Video</text>
+      <text x="580" y="250">Podcasts</text>
+      <text x="706" y="250">Online Radio</text>
+      <text x="837" y="250">IPTV + EPG</text>
+      <text x="972" y="250">Wi-Fi Files</text>
+      <text x="1120" y="250">YouTube + AI</text>
+    </g>
+
+    <g fill="#0e1e18" stroke="#1db954" stroke-opacity="0.45" stroke-width="1.2">
+      <rect x="336" y="272" width="212" height="34" rx="9"/>
+      <rect x="556" y="272" width="234" height="34" rx="9"/>
+      <rect x="798" y="272" width="176" height="34" rx="9"/>
+      <rect x="982" y="272" width="210" height="34" rx="9"/>
+    </g>
+    <g fill="#9ef2be" font-family="DejaVu Sans,Arial,sans-serif" font-size="14" font-weight="600" text-anchor="middle">
+      <text x="442" y="294">10 MilkDrop Visualizers</text>
+      <text x="673" y="294">Online/Offline Covers &amp; Lyrics</text>
+      <text x="886" y="294">QR Web Remote</text>
+      <text x="1087" y="294">Weather • Scores • Backup</text>
+    </g>
+
+    <text x="336" y="344" fill="#8d9cb0" font-family="DejaVu Sans,Arial,sans-serif" font-size="16" font-weight="500">Console Blade UI · C + SDL2 + libVLC · ARM64 · SHA-256 Auto-Update</text>
+    <rect x="1.5" y="1.5" width="1277" height="397" rx="23" fill="none" stroke="url(#borderGrad)" stroke-width="2"/>
+  </g>
+</svg>

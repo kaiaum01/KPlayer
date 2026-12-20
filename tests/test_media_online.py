@@ -31,9 +31,9 @@ class MediaOnlineTests(unittest.TestCase):
                          **{"artist-credit": [{"name": "Another artist"}]})
             response = json.dumps({"release-groups": [other, group]}).encode()
             image = b"\xff\xd8\xff" + b"image bytes"
-            with patch.object(media_online.time, "sleep"), patch.object(
-                media_online, "read_http", side_effect=[(response, ""), (image, "")]
-            ) as fetch:
+            with patch.object(media_online.time, "sleep"), \
+                 patch.object(media_online, "_fetch_itunes_cover", return_value=None), \
+                 patch.object(media_online, "read_http", side_effect=[(response, ""), (image, "")]) as fetch:
                 media_online.cover_art(str(track), "Artist", "Album")
                 media_online.cover_art(str(track), "Artist", "Album")
             self.assertEqual(fetch.call_count, 2)
@@ -45,7 +45,7 @@ class MediaOnlineTests(unittest.TestCase):
              patch.object(media_online, "cover_art") as cover, patch("sys.stderr"):
             result = media_online.music_metadata("Song.flac", "Song", "Artist", "Album", "120", "1", "1")
         self.assertEqual(result, 0)
-        cover.assert_called_once_with("Song.flac", "Artist", "Album")
+        cover.assert_called_once_with("Song.flac", "Artist", "Album", "Song")
 
     def test_rss_selects_unique_audio_enclosures_and_resolves_relative_links(self):
         feed = b"""<rss><channel><title>Test feed</title>

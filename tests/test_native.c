@@ -962,9 +962,13 @@ int main(void) {
   assert(opt_section == OPT_SEC_RADIO && option == 60);
   key(SDLK_BACKSPACE, false);
   assert(mode == 7);
-  /* General Options from Home (mode 3) opens OPT_SEC_ROOT */
+  /* Contextual Options: Home (mode 3) opens OPT_SEC_HOME with Organizar blocos first */
   mode = 3;
   open_options();
+  assert(opt_section == OPT_SEC_HOME && option == OPT_ORGANIZE_HOME);
+  draw_options();
+  /* General Options opened from OPT_SEC_HOME enters OPT_SEC_ROOT */
+  opt_enter_section(OPT_SEC_ROOT);
   assert(opt_section == OPT_SEC_ROOT && option == 80);
   /* Helper lookup for alphabetical General Options (strictly A-Z, penultimate=19, last=8) */
   int idx_layout = -1, idx_sys_mp = -1, idx_ss = -1, idx_cmd = -1;
@@ -984,8 +988,11 @@ int main(void) {
   key(SDLK_RIGHT, true);
   assert(swap_ab);
   key(SDLK_RETURN, false);
+  assert(mode == 2 && opt_section == OPT_SEC_HOME);
+  key(SDLK_RETURN, false);
   assert(mode == 3);
   open_options();
+  opt_enter_section(OPT_SEC_ROOT);
   for (int i = 0; i < OPT_ROOT_COUNT; i++)
     if (opt_root_ids[i] == OPT_SWAP_AB) opt_cursor = i;
   opt_sync_option_id();
