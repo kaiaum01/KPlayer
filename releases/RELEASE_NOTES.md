@@ -1,3 +1,12 @@
+## K Player v3.2.7 — Áudio em segundo plano e recuperação de atualizações
+
+- Minimizar agora permite salvar a fila sem abrir um jogo.
+- O launcher reutiliza o serviço instalado e aguarda a confirmação de reprodução ou de pausa.
+- A transferência preserva posição, volume, reprodução aleatória e repetição.
+- A barra superior indica a saída detectada. O diagnóstico mostra também a presença do canal de controle.
+- O miniplayer tenta recuperar a reprodução ao desconectar o Bluetooth e reduz as consultas ao fone P2.
+- O atualizador grava uma cópia de recuperação. Se uma instalação iniciada pela 3.2.7 for interrompida, abra o K Player novamente para restaurar os arquivos.
+
 ## K Player v3.2.6 — Popup de Opções categorizado e estabilidade no 2º plano
 
 - Novo menu de Opções em popup compacto sobre o player (R36S e prévia Web), mantendo a mídia visível e escurecida ao fundo.

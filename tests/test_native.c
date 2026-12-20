@@ -1350,10 +1350,35 @@ int main(void) {
         {"/roms/bgmusic/track2.mp3", "Faixa Dois", false},
         {"https://stream.example.org/radio.mp3", "Radio Ilha", true},
     };
+    BgJackWatcher jack_test;
+    bg_jack_init(&jack_test);
+    assert(!bg_jack_poll_with_reopen(&jack_test, 100, "/nonexistent/kplayer-input"));
+    assert(jack_test.next_reopen_ms == 5100);
+    assert(!bg_jack_poll_with_reopen(&jack_test, 120, "/nonexistent/kplayer-input"));
+    assert(jack_test.next_reopen_ms == 5100);
+    BgMpState mp_st;
+    bool prior_shuffle = shuffle_enabled;
+    int prior_repeat = repeat_mode;
+    shuffle_enabled = true;
+    repeat_mode = 2;
+    assert(fm_write_bg_launch_json_ext(f_bg, "", false, true, true, "radio",
+        mp_tracks[2].uri, 0, 0, mp_tracks[2].title, "#22d3ee", mp_tracks, 3, 2));
+    assert(bg_mp_load_json_file(f_bg, &mp_st));
+    assert(mp_st.volume_pct == 0 && mp_st.current_index == 2 && mp_st.auto_play);
+    assert(mp_st.shuffle && mp_st.repeat_mode == 2);
+    char ready_reply[64];
+    long long ready_seek = 0;
+    mp_st.started = true;
+    bg_mp_handle_ipc_line(&mp_st, "READY", 0, &ready_seek, ready_reply, sizeof(ready_reply));
+    assert(!strcmp(ready_reply, "OK\twaiting\n"));
+    mp_st.output_ready = true;
+    bg_mp_handle_ipc_line(&mp_st, "READY", 0, &ready_seek, ready_reply, sizeof(ready_reply));
+    assert(!strcmp(ready_reply, "OK\tplaying\n"));
+    shuffle_enabled = prior_shuffle;
+    repeat_mode = prior_repeat;
     assert(fm_write_bg_launch_json_ext(
         f_bg, f_elf, true, true, true, "music", mp_tracks[1].uri, 12000, 55,
         mp_tracks[1].title, "#22d3ee", mp_tracks, 3, 1));
-    BgMpState mp_st;
     assert(bg_mp_load_json_file(f_bg, &mp_st));
     assert(mp_st.track_count == 3 && mp_st.current_index == 1);
     assert(mp_st.volume_pct == 55 && mp_st.auto_play && !mp_st.overlay_open);

@@ -858,7 +858,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         : undefined;
       const updValue = updateStatus?.updateAvailable
         ? `Nova v${updateStatus.latestVersion}`
-        : `v${updateStatus?.currentVersion ?? '3.2.6'}`;
+        : `v${updateStatus?.currentVersion ?? '3.2.7'}`;
 
       const allItems: MenuEntry[] = [
         // Comandos & Interface
@@ -1301,8 +1301,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
             : updateStatus?.updateAvailable
             ? `Baixar e atualizar para v${updateStatus.latestVersion}`
             : reinstallArmed
-            ? `CONFIRMAR: Reinstalar v${updateStatus?.currentVersion ?? '3.2.6'} mesmo assim`
-            : `Reinstalar mesma versão v${updateStatus?.currentVersion ?? '3.2.6'} (com aviso)`,
+            ? `CONFIRMAR: Reinstalar v${updateStatus?.currentVersion ?? '3.2.7'} mesmo assim`
+            : `Reinstalar mesma versão v${updateStatus?.currentVersion ?? '3.2.7'} (com aviso)`,
           badge: updateStatus?.updateAvailable
             ? 'PRONTO'
             : reinstallArmed
@@ -1825,7 +1825,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                   style={{ color: theme.accent }}
                   className="text-[10px] font-bold tabular-nums shrink-0"
                 >
-                  v{updateStatus?.currentVersion ?? '3.2.6'}
+                  v{updateStatus?.currentVersion ?? '3.2.7'}
                 </span>
               </div>
               <p style={{ color: theme.muted }} className="text-[10.5px] truncate">
@@ -1896,12 +1896,12 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 <div style={{ color: theme.accent }} className="text-[12px] font-extrabold">
                   {updateStatus?.updateAvailable
                     ? `Nova versão disponível: v${updateStatus.latestVersion}`
-                    : `Versão instalada: v${updateStatus?.currentVersion ?? '3.2.6'} (atualizada)`}
+                    : `Versão instalada: v${updateStatus?.currentVersion ?? '3.2.7'} (atualizada)`}
                 </div>
                 <div style={{ color: theme.muted }} className="text-[10.5px] mt-0.5">
                   {updateStatus?.updateAvailable
                     ? 'Pronta para baixar da pasta updates/ do GitHub e reiniciar automaticamente.'
-                    : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.2.6'} e próximas versões.`}
+                    : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.2.7'} e próximas versões.`}
                 </div>
               </div>
               <span
@@ -1932,8 +1932,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 className="px-2 py-1.5 rounded-lg text-[10.5px] leading-snug font-semibold"
               >
                 {reinstallArmed
-                  ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.2.6'}. Pressione B novamente para reinstalar preservando dados.`
-                  : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.2.6'}). Atualizar reinstala preservando seus dados.`}
+                  ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.2.7'}. Pressione B novamente para reinstalar preservando dados.`
+                  : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.2.7'}). Atualizar reinstala preservando seus dados.`}
               </div>
             )}
 

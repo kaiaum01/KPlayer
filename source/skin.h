@@ -98,6 +98,7 @@ static void draw_header(const char *section) {
       fill_circle(24, 19, 2, accent_fg);
     }
     label("K PLAYER", 42, 11, 13, textc, 320);
+    label(kp_output_route, 278, 12, 11, muted, 110);
     char upd_ver[32] = "";
     if (sleep_choice > 0 && sleep_end > 0) {
       uint32_t now_t = SDL_GetTicks();
@@ -142,6 +143,7 @@ static void draw_header(const char *section) {
   label("K PLAYER", 30, 8, 15, textc, 85);
   label(KPLAYER_VERSION, 113, 10, 11, dim, 34);
   label(top_location, 152, 10, 11, muted, 108);
+  label(kp_output_route, 275, 10, 11, muted, 112);
   char upd_ver[32] = "";
   if (sleep_choice > 0 && sleep_end > 0) {
     uint32_t now_t = SDL_GetTicks();

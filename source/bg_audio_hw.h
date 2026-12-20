@@ -328,13 +328,12 @@ static bool bg_jack_poll_with_reopen(BgJackWatcher *jw, int64_t now_ms, const ch
   if (!jw) return false;
   if (jw->fd < 0) {
     if (now_ms < jw->next_reopen_ms) return false;
-    jw->next_reopen_ms = now_ms + 5000;
     bool prev_hp = jw->headphones_in;
-    if (bg_jack_open(jw, input_dir)) {
-      jw->next_reopen_ms = now_ms + 5000;
-      return jw->headphones_in != prev_hp;
-    }
-    return false;
+    bool opened = bg_jack_open(jw, input_dir);
+    /* bg_jack_open initializes the watcher even when no node was found. */
+    jw->next_reopen_ms = now_ms + 5000;
+    if (!opened) jw->headphones_in = prev_hp;
+    return opened && jw->headphones_in != prev_hp;
   }
   return bg_jack_poll(jw);
 }
@@ -502,9 +501,8 @@ typedef struct {
   pthread_mutex_t pid_mu;
   bool mu_init;
   bool started;
-  volatile sig_atomic_t stop;
-  volatile sig_atomic_t bt_active;
-  volatile sig_atomic_t dirty;
+  _Atomic int stop;
+  _Atomic int bt_active;
   volatile sig_atomic_t child_pid;
 } BgBtWatcher;
 
@@ -542,7 +540,10 @@ static bool bg_bt_probe_default_sink(bool *out_missing) {
   close(pfd[1]);
   char buf[256];
   memset(buf, 0, sizeof(buf));
-  ssize_t nr = read(pfd[0], buf, sizeof(buf) - 1);
+  struct pollfd watch = { .fd = pfd[0], .events = POLLIN };
+  ssize_t nr = -1;
+  if (poll(&watch, 1, 1200) > 0) nr = read(pfd[0], buf, sizeof(buf) - 1);
+  else (void)kill(pid, SIGKILL);
   close(pfd[0]);
   int status = 0;
   while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
@@ -615,7 +616,6 @@ static void *bg_bt_thread_main(void *arg) {
       }
       if (now_bt != bw->bt_active) {
         bw->bt_active = now_bt;
-        bw->dirty = 1;
       }
     }
     if (f) fclose(f);
@@ -879,7 +879,7 @@ static int bg_ctl_main(int argc, char **argv) {
     }
     off += (size_t)w;
   }
-  char reply[1024];
+  char reply[1024] = {0};
   int rc = bg_ctl_send_cmd(bg_ipc_sock_path(), line, reply, sizeof(reply));
   if (!reply[0]) {
     fprintf(stderr, "bg-audio nao esta ativo (%s)\n", bg_ipc_sock_path());

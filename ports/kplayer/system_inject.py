@@ -259,6 +259,10 @@ def normalize_system_audio_payload(
         track_index = int(data.get("track_index", 0))
     except (TypeError, ValueError):
         track_index = 0
+    # Filtering missing files and duplicate entries can shift the selected track.
+    selected_uri = data.get("media_uri")
+    if selected_uri:
+        track_index = next((i for i, track in enumerate(tracks) if track["uri"] == selected_uri), track_index)
     if not tracks or track_index < 0 or track_index >= len(tracks):
         track_index = 0
 
@@ -289,6 +293,8 @@ def normalize_system_audio_payload(
         "media_uri": first["uri"] if first else "",
         "media_pos_ms": media_pos_ms,
         "volume_pct": volume_pct,
+        "shuffle": data.get("shuffle") is True,
+        "repeat_mode": data.get("repeat_mode") if data.get("repeat_mode") in (1, 2) else 0,
         "title": first["title"] if first else "",
         "theme_accent": accent,
         "track_index": track_index,

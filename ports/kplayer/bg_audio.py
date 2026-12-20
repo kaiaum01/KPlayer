@@ -23,6 +23,8 @@ import os
 import re
 import shutil
 import signal
+import socket
+import time
 import subprocess
 import sys
 import tempfile
@@ -154,6 +156,8 @@ def validate_launch_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "media_uri": media_uri if has_playable else "",
         "media_pos_ms": media_pos_ms,
         "volume_pct": volume_pct,
+        "shuffle": payload.get("shuffle") is True,
+        "repeat_mode": payload.get("repeat_mode") if payload.get("repeat_mode") in (1, 2) else 0,
         "title": str(payload.get("title") or "").strip()[:120],
         "theme_accent": theme_accent,
         "track_index": track_index,
@@ -384,7 +388,7 @@ def build_audio_cmd(
         return None
 
     vol_pct = int(validated.get("volume_pct", 85))
-    gain = max(0.10, min(1.0, vol_pct / 100.0))
+    gain = max(0.0, min(1.0, vol_pct / 100.0))
     start_sec = int(validated.get("media_pos_ms", 0) // 1000)
     aout_arg = "--aout=pulse" if backend == "pulse" else "--aout=alsa"
 
@@ -643,7 +647,35 @@ def run_handoff(payload_path: Path) -> int:
                     pass
 
 
+def wait_for_audio(payload_path: Path, timeout: float = 10.0) -> bool:
+    """Bound the entire startup check, including unresponsive socket reads."""
+    with payload_path.open(encoding="utf-8") as stream:
+        expected = b"playing" if json.load(stream).get("auto_play") else b"idle"
+    path = os.environ.get("KPLAYER_BG_SOCK") or "/dev/shm/kplayer-bg.sock"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(min(0.4, max(0.001, deadline - time.monotonic())))
+                client.connect(path)
+                client.sendall(b"READY\n")
+                data = b""
+                while len(data) < 64 and b"\n" not in data and time.monotonic() < deadline:
+                    chunk = client.recv(64)
+                    if not chunk:
+                        break
+                    data += chunk
+                if data.strip() == b"OK\t" + expected:
+                    return True
+        except OSError:
+            pass
+        time.sleep(min(0.12, max(0.0, deadline - time.monotonic())))
+    return False
+
+
 def main(argv: list[str]) -> int:
+    if len(argv) == 3 and argv[1] == "ready":
+        return 0 if wait_for_audio(Path(argv[2])) else 1
     if len(argv) >= 3 and argv[1] == "run":
         try:
             return run_handoff(Path(argv[2]))

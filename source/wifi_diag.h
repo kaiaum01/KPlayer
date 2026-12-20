@@ -473,7 +473,8 @@ static void draw_diagnostics(void) {
   bool mini_r = wd_diag_mini_run;
   int mini_t = wd_diag_mini_tracks;
   char audio[96], ip[64], ssid[64], disks[160], msg[160];
-  snprintf(audio, sizeof(audio), "%s", wd_diag_audio);
+  snprintf(audio, sizeof(audio), "%.22s • %.14s • %s", wd_diag_audio, kp_output_route,
+           access(bg_ipc_sock_path(), F_OK) == 0 ? "IPC presente" : "Sem IPC");
   snprintf(ip, sizeof(ip), "%s", wd_diag_ip);
   snprintf(ssid, sizeof(ssid), "%s", wd_diag_ssid);
   snprintf(disks, sizeof(disks), "%s", wd_diag_disks);

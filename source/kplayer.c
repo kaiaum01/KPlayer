@@ -1553,6 +1553,7 @@ static void read_home_order(FILE *file) {
 static int yt_queue_size(void);
 static int yt_queue_index(void);
 static const char *yt_queue_title(int idx);
+static const char *kp_output_route = "Padrão";
 #include "skin.h"
 typedef struct {
   const char *name;
@@ -4658,11 +4659,9 @@ static bool kp_export_audio_payload(const char *out_path, const char *target_pat
         bg_track_count++;
       }
     }
-    /* Keep Mini-Player enabled even if no tracks yet (daemon scans /roms/bgmusic too).
-     * In system-wide mode (empty target_path), replace EmulationStation BGM with auto_play=true;
-     * for standalone port launches from File Manager, stay silent until opened with L3+R3. */
+    /* Export an idle queue without starting an unrelated track on minimize. */
     keep_bg = true;
-    auto_play = (!target_path || !target_path[0]);
+    auto_play = false;
     if (bg_track_count > 0) {
       bg_track_index = 0;
       mtype = bg_tracks[0].is_radio ? "radio" : "music";
@@ -4674,9 +4673,19 @@ static bool kp_export_audio_payload(const char *out_path, const char *target_pat
   char accent_hex[16];
   SDL_Color ac = themes[theme_index].highlight;
   snprintf(accent_hex, sizeof(accent_hex), "#%02x%02x%02x", ac.r, ac.g, ac.b);
+  int handoff_volume = crossfade_volume;
+  if (kp_amem_active) {
+    pthread_mutex_lock(&kp_amem_mutex);
+    handoff_volume = kp_amem_gain;
+    pthread_mutex_unlock(&kp_amem_mutex);
+  } else if (player && p_libvlc_audio_get_volume && !crossfade_player) {
+    int v = libvlc_audio_get_volume(player);
+    if (v >= 0) handoff_volume = v;
+  }
+  if (handoff_volume > 100) handoff_volume = 100;
   bool ok = fm_write_bg_launch_json_ext(out_path, target_path ? target_path : "",
                                         is_script, keep_bg, auto_play,
-                                        mtype, muri, mpos, 85, mtitle, accent_hex,
+                                        mtype, muri, mpos, handoff_volume, mtitle, accent_hex,
                                         bg_tracks, bg_track_count, bg_track_index);
   for (int i = 0; i < bg_owned_count; i++) free(bg_owned_uris[i]);
   return ok;
@@ -4983,8 +4992,24 @@ int main(int argc, char **argv) {
   sfx_set_boot_ready(true);
   weather_boot_refresh();
   updater_start_check(false);
+  BgJackWatcher ui_jack;
+  BgBtWatcher ui_bt;
+  BgHwConfig ui_audio_cfg;
+  bg_hw_load_config(".", &ui_audio_cfg);
+  bg_jack_init(&ui_jack);
+  const char *ui_backend = getenv("KPLAYER_AOUT");
+  bg_bt_start(&ui_bt, !preview_mode && (getenv("PULSE_SERVER") ||
+              (ui_backend && !strcmp(ui_backend, "pulse"))), ui_audio_cfg.bt_watch_enabled);
+  int64_t route_check_ms = 0;
   ss_touch_activity();
   while (running) {
+    int64_t route_now = kp_ov_now_ms();
+    if (!preview_mode && route_now >= route_check_ms) {
+      route_check_ms = route_now + 500;
+      bg_jack_poll_with_reopen(&ui_jack, route_now, "/dev/input");
+      kp_output_route = ui_bt.bt_active ? "Bluetooth" :
+          ui_jack.fd < 0 ? "Padrão" : ui_jack.headphones_in ? "Fone P2" : "Alto-falante";
+    }
     uint32_t frame = SDL_GetTicks();
     sfx_poll(frame, active || radio_play_is_busy());
     media_library_poll();
@@ -5298,6 +5323,8 @@ int main(int argc, char **argv) {
   save_settings();
   save_resume();
   bool handoff_ready = false;
+  bg_bt_stop(&ui_bt);
+  bg_jack_close(&ui_jack);
   bool minimize_ready = false;
   if (fm_exec_target_path[0] && fm_exec_use_handoff) {
     handoff_ready = kp_export_audio_payload(".bg-launch.json", fm_exec_target_path,

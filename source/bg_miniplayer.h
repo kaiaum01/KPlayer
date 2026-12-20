@@ -93,6 +93,7 @@ typedef struct {
   int selected_row;
   int active_pane; /* KP_OV_PANE_PLAYER / RADIO / TUYA */
   bool auto_play;
+  bool output_ready;
   bool paused;
   bool started;
   bool overlay_open;
@@ -601,6 +602,12 @@ static bool bg_mp_parse_json_buf(const char *buf, BgMpState *st) {
       } else {
         p = bg_json_skip_value(p);
       }
+    } else if (!strcmp(key, "shuffle")) {
+      st->shuffle = !strncmp(p, "true", 4);
+      p = bg_json_skip_value(p);
+    } else if (!strcmp(key, "repeat_mode")) {
+      st->repeat_mode = (*p == '1' || *p == '2') ? *p - '0' : 0;
+      p = bg_json_skip_value(p);
     } else if (!strcmp(key, "track_index")) {
       char *endp = NULL;
       long v = strtol(p, &endp, 10);
@@ -1371,6 +1378,12 @@ static unsigned int bg_mp_handle_ipc_line(BgMpState *st, const char *line, int64
   if (arg1) { *arg1++ = 0; }
   for (char *p = cmd; *p; p++) *p = (char)toupper((unsigned char)*p);
 
+  if (!strcmp(cmd, "READY")) {
+    snprintf(reply, reply_cap, "OK\t%s\n",
+             !st->auto_play && !st->started ? "idle" :
+             st->started && !st->paused && st->output_ready ? "playing" : "waiting");
+    return BG_RES_NONE;
+  }
   if (!strcmp(cmd, "PING")) {
     snprintf(reply, reply_cap, "OK\tpong\n");
     return BG_RES_NONE;
@@ -2854,6 +2867,7 @@ static void bg_mp_play_current(libvlc_instance_t *inst, libvlc_media_player_t *m
     return;
   }
   st->started = false;
+  st->output_ready = false;
   st->paused = true;
   bg_local_close();
   libvlc_media_player_stop(mp);
@@ -3101,7 +3115,11 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
   bg_hw_load_config(gamedir, &hw_cfg);
   BgResumeState rstate;
   bg_state_load(gamedir, &rstate);
-  if (rstate.valid) {
+  /* A fresh handoff at 0 ms (including radio) must beat an older saved URI. */
+  const char *slash = strrchr(json_path, '/');
+  bool minimized = !strcmp(slash ? slash + 1 : json_path, ".bg-minimize.json");
+  if (rstate.valid && game_pid <= 0 && !minimized) {
+    if (rstate.volume_pct >= 0) st->volume_pct = rstate.volume_pct;
     st->shuffle = rstate.shuffle;
     st->repeat_mode = rstate.repeat_mode;
     st->mute = rstate.mute;
@@ -3116,9 +3134,11 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
     }
   }
   struct stat json_st;
-  time_t last_json_mtime = 0;
+  struct timespec last_json_mtime = {0};
+  ino_t last_json_inode = 0;
   if (json_path && stat(json_path, &json_st) == 0) {
-    last_json_mtime = json_st.st_mtime;
+    last_json_mtime = json_st.st_mtim;
+    last_json_inode = json_st.st_ino;
   }
   bg_read_buttons(gamedir);
   bg_mp_load_radios_from_dir(st, gamedir);
@@ -3196,7 +3216,9 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
   int vol_sync_ticks = 0;
 
   BgIpcServer ipc;
-  bool ipc_ok = bg_ipc_open(&ipc, bg_ipc_sock_path());
+  /* A launched game must never unlink the resident system player's socket. */
+  bg_ipc_init(&ipc);
+  bool ipc_ok = system_mode && bg_ipc_open(&ipc, bg_ipc_sock_path());
   BgJackWatcher jack;
   bool jack_ok = bg_jack_open(&jack, "/dev/input");
   st->route_is_hp = jack_ok ? jack.headphones_in : false;
@@ -3207,7 +3229,9 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
   BgAvrcpWatcher avrcp;
   bg_avrcp_init(&avrcp);
   BgBtWatcher bt_watch;
-  bg_bt_start(&bt_watch, started_pulse, hw_cfg.bt_watch_enabled);
+  bool pulse_route = started_pulse || (bridge && (getenv("PULSE_SERVER") ||
+                     (getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "pulseaudio"))));
+  bg_bt_start(&bt_watch, pulse_route, hw_cfg.bt_watch_enabled);
 
   st->battery_pct = bg_mp_read_battery_pct();
   bg_mp_update_clock(st);
@@ -3247,13 +3271,26 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
                 st->route_is_hp ? "fone" : "alto-falante", path_item);
       ext_flags |= BG_RES_REDRAW;
     }
-    if (bt_watch.dirty) {
-      bt_watch.dirty = 0;
-      st->bt_active = (bt_watch.bt_active != 0);
+    bool was_bt = st->bt_active;
+    st->bt_active = bt_watch.bt_active != 0;
+    if (was_bt != st->bt_active) {
       bg_mp_log("bg_miniplayer: Bluetooth default sink=%d", st->bt_active ? 1 : 0);
       ext_flags |= BG_RES_REDRAW;
-    } else {
-      st->bt_active = (bt_watch.bt_active != 0);
+      /* Reopen a stale Pulse/SDL stream after unplug, preserving playback and pause. */
+      if (was_bt && !st->bt_active && st->started && !st->paused &&
+          !yielded_to_kplayer && !(system_mode && bg_mp_main_lock_active())) {
+        long long resume_at = bg_mp_current_pos_ms(mp, st);
+        if (bridge) {
+          bg_local_close();
+          libvlc_media_player_stop(mp);
+          kp_amem_shutdown();
+          kp_amem_active = true;
+        }
+        bg_mp_play_current(inst, mp, st, resume_at);
+        playing_since_ms = 0;
+        playing_vol_applied = aout_health_checked = false;
+        aout_fail_stage = err_retry_count = 0;
+      }
     }
     const char *avrcp_cmd = bg_avrcp_poll(&avrcp, hw_cfg.avrcp_enabled, loop_now, "/dev/input");
     if (avrcp_cmd) {
@@ -3387,6 +3424,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
       bool lock_now = bg_mp_main_lock_active();
       if (lock_now && !yielded_to_kplayer) {
         yielded_to_kplayer = true;
+        st->output_ready = false;
         st->toast_until_ms = 0;
         if (st->overlay_open) {
           st->overlay_open = false;
@@ -3419,9 +3457,12 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
         bg_read_buttons(gamedir);
         /* Only replace active track/radio state if KPlayer wrote a newer payload JSON */
         struct stat st_now;
-        bool json_changed = (json_path && stat(json_path, &st_now) == 0 && st_now.st_mtime != last_json_mtime);
+        bool json_changed = (json_path && stat(json_path, &st_now) == 0 && (st_now.st_ino != last_json_inode ||
+                             st_now.st_mtim.tv_sec != last_json_mtime.tv_sec ||
+                             st_now.st_mtim.tv_nsec != last_json_mtime.tv_nsec));
         if (json_changed) {
-          last_json_mtime = st_now.st_mtime;
+          last_json_mtime = st_now.st_mtim;
+          last_json_inode = st_now.st_ino;
           BgMpState *reloaded = (BgMpState *)calloc(1, sizeof(*reloaded));
           if (reloaded && bg_mp_load_json_file(json_path, reloaded)) {
             reloaded->overlay_open = false;
@@ -3462,7 +3503,8 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
                 st->track_count, st->radio_count, st->tuya_count, st->auto_play ? 1 : 0, st->initial_pos_ms);
       }
       if (yielded_to_kplayer) {
-        nanosleep(&ts, NULL);
+        const struct timespec idle = {0, 100000000L};
+        nanosleep(&idle, NULL);
         continue;
       }
     }
@@ -3530,6 +3572,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
       libvlc_state_t vstate = bg_local_active ? bg_local_pump() : libvlc_media_player_get_state(mp);
       if (vstate == libvlc_Playing) {
         err_retry_count = 0;
+        if (bg_local_active && bg_local_frames > 0 && bg_local_queued() > 0) st->output_ready = true;
         if (playing_since_ms == 0) playing_since_ms = loop_now;
         if (!playing_vol_applied) {
           playing_vol_applied = true;
@@ -3565,6 +3608,7 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
             else bg_mp_log("bg_miniplayer: SDL2 recebeu %u blocos PCM", kp_amem_packets);
             pthread_mutex_unlock(&kp_amem_mutex);
           }
+          st->output_ready = !silent_aout && (bridge || played_abuf > 0 || libvlc_media_player_get_time(mp) > 0);
           if (silent_aout && aout_fail_stage >= 5) {
             bg_mp_log("bg_miniplayer: saída indisponível, confirme para tentar novamente");
             libvlc_media_player_stop(mp);
@@ -3590,8 +3634,9 @@ static int bg_miniplayer_main(const char *json_path, pid_t game_pid) {
               vol_sync_ticks = 30;
             }
           } else {
+            if (!st->output_ready) aout_health_checked = false;
             aout_fail_stage = 0;
-            bg_mp_log("bg_miniplayer: audio ativo verificado (vol=%d%%, dec=%d, played=%d)",
+            if (st->output_ready) bg_mp_log("bg_miniplayer: audio ativo verificado (vol=%d%%, dec=%d, played=%d)",
                       cur_vol, dec_audio, played_abuf);
           }
         }

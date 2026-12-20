@@ -1503,7 +1503,7 @@ static bool fm_write_bg_launch_json_ext(const char *json_path,
                                         const FmBgTrack *tracks,
                                         int track_count,
                                         int track_index) {
-  if (!json_path || !json_path[0] || !target_path || !target_path[0])
+  if (!json_path || !json_path[0] || !target_path || (!target_path[0] && (is_script || !keep_bg_audio)))
     return false;
   char tmp_path[PATH_MAX];
   int n = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", json_path);
@@ -1521,8 +1521,10 @@ static bool fm_write_bg_launch_json_ext(const char *json_path,
   fm_json_write_escaped(f, (keep_bg_audio && media_uri) ? media_uri : "");
   fprintf(f, ",\n  \"media_pos_ms\": %lld,\n  \"volume_pct\": %d,\n  \"title\": ",
           media_pos_ms > 0 ? media_pos_ms : 0LL,
-          volume_pct >= 10 && volume_pct <= 100 ? volume_pct : 55);
+          volume_pct >= 0 && volume_pct <= 100 ? volume_pct : 55);
   fm_json_write_escaped(f, media_title ? media_title : "");
+  fprintf(f, ",\n  \"shuffle\": %s,\n  \"repeat_mode\": %d",
+          shuffle_enabled ? "true" : "false", repeat_mode);
   fputs(",\n  \"theme_accent\": ", f);
   fm_json_write_escaped(f, (theme_accent && theme_accent[0]) ? theme_accent : "#1db954");
   fprintf(f, ",\n  \"track_index\": %d,\n  \"tracks\": [",

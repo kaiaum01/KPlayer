@@ -183,6 +183,41 @@ class UpdaterLauncherTest(unittest.TestCase):
                 self.assertEqual((gamedir / "favorites.txt").read_text(encoding="utf-8"), "fav-track\n")
                 self.assertEqual((gamedir / "news.cfg").read_text(encoding="utf-8"), "api_key=local-test\n")
 
+    def test_interrupted_install_recovers_even_after_second_interruption(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            gamedir = root / "kplayer"
+            gamedir.mkdir()
+            launcher = root / "KPlayer.sh"
+            binary = gamedir / "kplayer"
+            new_file = gamedir / "new.py"
+            prefs = gamedir / "settings.cfg"
+            launcher.write_bytes(b"old launcher")
+            binary.write_bytes(b"old binary")
+            prefs.write_bytes(b"my settings")
+            with mock.patch.object(updater.os, "link", side_effect=OSError("FAT")):
+                updater._begin_update(gamedir, [launcher, binary, new_file])
+                launcher.write_bytes(b"new launcher")
+                binary.write_bytes(b"new binary")
+                new_file.write_bytes(b"new")
+                with mock.patch.object(updater.os, "replace", side_effect=OSError("interrupted")):
+                    with self.assertRaises(OSError):
+                        updater.recover_update(gamedir)
+                updater.recover_update(gamedir)
+                updater.recover_update(gamedir)
+            self.assertEqual(launcher.read_bytes(), b"old launcher")
+            self.assertEqual(binary.read_bytes(), b"old binary")
+            self.assertFalse(new_file.exists())
+            self.assertEqual(prefs.read_bytes(), b"my settings")
+            self.assertFalse((gamedir / updater.ROLLBACK).exists())
+
+    def test_recovery_excludes_other_ports_and_preferences(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            for name in ["game.sh", "kplayer/../other", "kplayer/settings.cfg", "kplayer/bg-state.ini"]:
+                with self.assertRaises(ValueError):
+                    updater._target(root, name)
+
     def test_archr_support_in_launcher_and_system_inject(self) -> None:
         sh = (BASE / "ports/KPlayer.sh").read_text(encoding="utf-8")
         self.assertIn("/storage/roms/ports/PortMaster", sh)
