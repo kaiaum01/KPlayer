@@ -48,12 +48,6 @@
 #define PATH_MAX 4096
 #endif
 
-static int64_t bg_hw_now_ms(void) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000L);
-}
-
 static const char *bg_ipc_sock_path(void) {
   const char *env = getenv("KPLAYER_BG_SOCK");
   if (env && env[0] && strlen(env) < 104) return env;
