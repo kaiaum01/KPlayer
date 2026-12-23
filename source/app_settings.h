@@ -11,16 +11,16 @@ static void save_settings(void) {
           "home_inv %d\ntutorial %d\nss_sec %d\nss_viz %d\nss_clock %d\nss_lyrics %d\n"
           "seen_ver %s\nui_sfx %d\nbg_audio %d\nadult_18 %d\n"
           "sleep_act %d\nbrightness %d\nadult_pin_on %d\nadult_pin_h %llu\n"
-          "secret_themes %d\nswap_ab %d\n",
+          "swap_ab %d\n",
           fit, loop_video, rate, theme_index,
           network_location_enabled ? 1 : 0, repeat_mode,
           shuffle_enabled ? 1 : 0, display_mode,
-          home_layout_inverted ? 1 : 0, tutorial_done ? 1 : 0,
+          0, tutorial_done ? 1 : 0,
           ss_timeout_idx, ss_viz_style, ss_show_clock ? 1 : 0, ss_show_lyrics ? 1 : 0,
           seen_version[0] ? seen_version : "-", ui_sfx_enabled ? 1 : 0,
           bg_audio_preview ? 1 : 0, adult_section_unlocked ? 1 : 0,
           sleep_action, kp_hw_brightness_pct, adult_pin_enabled ? 1 : 0,
-          (unsigned long long)adult_pin_hash, 0, swap_ab ? 1 : 0);
+          (unsigned long long)adult_pin_hash, swap_ab ? 1 : 0);
   if (!home_tile_order_ready) home_tile_order_reset();
   fprintf(f, "home_order ");
   for (int i = 0; i < HOME_BLADE_COUNT; i++) {
@@ -97,7 +97,7 @@ static void load_settings(void) {
     loop_video = repeat_mode == 1;
     shuffle_enabled = saved_shuffle == 1;
     display_mode = saved_display >= 0 && saved_display <= 2 ? saved_display : 0;
-    home_layout_inverted = saved_home_inv == 1;
+    (void)saved_home_inv;
     tutorial_done = saved_tutorial == 1;
     ss_timeout_idx = (saved_ss_sec >= 0 && saved_ss_sec < SS_TIMEOUT_COUNT) ? saved_ss_sec : 1;
     ss_viz_style = (saved_ss_viz >= 0 && saved_ss_viz < SS_VIZ_COUNT) ? saved_ss_viz : 0;

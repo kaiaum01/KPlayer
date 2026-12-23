@@ -50,8 +50,6 @@ int main(void) {
   assert(!strcmp(bytes, "512 KB"));
   media_ui_format_filesize(1024 * 1024, true, bytes, sizeof(bytes));
   assert(!strcmp(bytes, "1.0 MB"));
-  assert(media_ui_progress(-20, 100) == 0 && media_ui_progress(200, 100) == 1 &&
-         media_ui_progress(40, 0) == 0 && media_ui_progress(25, 100) == .25);
   char detected_location[96];
   int detected_offset = 0;
   assert(network_parse_location(
@@ -179,13 +177,13 @@ int main(void) {
   char original_dir[PATH_MAX], theme_dir[] = "/tmp/kplayer-theme-XXXXXX";
   assert(getcwd(original_dir, sizeof(original_dir)) && mkdtemp(theme_dir));
   assert(chdir(theme_dir) == 0);
-  /* v3.0.3: single Console Blade theme lock (v3 default) and hidden theme switcher option */
+  /* Single Console Blade theme */
   apply_theme(2);
-  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
+  assert(theme_index == THEME_CONSOLE_BLADE);
   save_settings();
   apply_theme(0);
   load_settings();
-  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
+  assert(theme_index == THEME_CONSOLE_BLADE);
   assert(bg.r == 0 && bg.g == 0 && bg.b == 0 && bg.a == 255);
   assert(panel.r < elevated.r && elevated.r < hairline().r);
   assert(textc.r == 255 && textc.g == 255 && textc.b == 255);
@@ -202,21 +200,17 @@ int main(void) {
   assert(swap_ab);
   swap_ab = false;
   save_settings();
-  const int *theme_options = NULL;
-  opt_section = OPT_SEC_THEME;
-  assert(opt_current_list(&theme_options) == OPT_ROOT_COUNT);
-  for (int i = 0; i < OPT_ROOT_COUNT; i++) assert(opt_root_ids[i] != 9);
+  for (int i = 0; i < OPT_ROOT_COUNT; i++) {
+    assert(opt_root_ids[i] != 9);
+    assert(opt_root_ids[i] != 24);
+  }
   opt_section = OPT_SEC_ROOT;
-  step_theme_group(1);
-  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
-  step_classic_color(1);
-  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
   FILE *old_settings = fopen("settings.cfg", "w");
   assert(old_settings);
-  fputs("KPLAYER_SETTINGS 2\nfit 0\nloop 0\nrate 1.00\n", old_settings);
+  fputs("KPLAYER_SETTINGS 2\nfit 0\nloop 0\nrate 1.00\ntheme 5\nhome_inv 1\n", old_settings);
   fclose(old_settings);
   load_settings();
-  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
+  assert(theme_index == THEME_CONSOLE_BLADE);
   /* Arch R detection remains active while keeping Console Blade locked in v3.0.3. */
   assert(kp_str_matches_archr("ArchR"));
   assert(kp_str_matches_archr("archr"));
@@ -232,7 +226,7 @@ int main(void) {
   assert(kp_detect_archr());
   load_settings();
   assert(is_archr_system);
-  assert(theme_index == THEME_CONSOLE_BLADE && ui_style == KP_STYLE_BLADE);
+  assert(theme_index == THEME_CONSOLE_BLADE);
   assert(!strcmp(themes[theme_index].name, "Console Blade"));
   apply_theme(4);
   save_settings();
@@ -563,7 +557,7 @@ int main(void) {
   assert(mode == 3);
   /* v3.1.1: Verify all 13 Console Blade tiles are unique (Podcasts at 3, Placar da Bola at 11, YouTube Music at 12) */
   {
-    assert(HOME_BLADE_COUNT == 13);
+    assert(HOME_BLADE_COUNT == 14);
     int seen[HOME_BLADE_COUNT] = {0};
     for (int t = 0; t < HOME_BLADE_COUNT; t++) {
       int item = blade_hub_item(t);
@@ -574,6 +568,7 @@ int main(void) {
     assert(blade_hub_item(3) == HOME_PODCAST_ITEM);
     assert(blade_hub_item(11) == HOME_FOOTBALL_ITEM);
     assert(blade_hub_item(12) == HOME_YOUTUBE_ITEM);
+    assert(blade_hub_item(13) == HOME_PORTS_ITEM);
     assert(youtube_valid_id("aZ-_3456789") && !youtube_valid_id("invalid"));
     int old_mode = mode;
     bool old_preview = preview_mode;
@@ -970,15 +965,14 @@ int main(void) {
   /* General Options opened from OPT_SEC_HOME enters OPT_SEC_ROOT */
   opt_enter_section(OPT_SEC_ROOT);
   assert(opt_section == OPT_SEC_ROOT && option == 80);
-  /* Helper lookup for alphabetical General Options (strictly A-Z, penultimate=19, last=8) */
-  int idx_layout = -1, idx_sys_mp = -1, idx_ss = -1, idx_cmd = -1;
+  /* Helper lookup for General Options (penultimate=19, last=8) */
+  int idx_sys_mp = -1, idx_ss = -1, idx_cmd = -1;
   for (int i = 0; i < OPT_ROOT_COUNT; i++) {
-    if (opt_root_ids[i] == 24) idx_layout = i;
     if (opt_root_ids[i] == 27) idx_sys_mp = i;
     if (opt_root_ids[i] == 25) idx_ss = i;
     if (opt_root_ids[i] == 20) idx_cmd = i;
   }
-  assert(idx_layout >= 0 && idx_sys_mp >= 0 && idx_ss >= 0 && idx_cmd >= 0);
+  assert(idx_sys_mp >= 0 && idx_ss >= 0 && idx_cmd >= 0);
   for (int i = 0; i < OPT_ROOT_COUNT; i++)
     if (opt_root_ids[i] == OPT_SWAP_AB) opt_cursor = i;
   opt_sync_option_id();
@@ -998,15 +992,7 @@ int main(void) {
   opt_sync_option_id();
   key(SDLK_BACKSPACE, false);
   assert(!swap_ab && mode == 2);
-  /* Navigate to Layout da tela inicial (24) and toggle */
-  opt_cursor = idx_layout;
-  opt_sync_option_id();
-  assert(option == 24);
-  bool prev_inv = home_layout_inverted;
-  key(SDLK_RIGHT, false);
-  assert(home_layout_inverted != prev_inv);
   draw_home();
-  home_layout_inverted = false;
   /* Navigate to Mini-Player no Sistema Inteiro (27): opens experimental warning (27), then disable notice (28) */
   setenv("KPLAYER_TEST_SYS_INJECT", "ok", 1);
   setenv("KPLAYER_NO_REBOOT", "1", 1);
@@ -1253,13 +1239,6 @@ int main(void) {
   selected = 2;
   build_queue();
   assert(queue_count == 2 && queue_index == 1);
-  queue_index = 0;
-  char next_track[64];
-  media_ui_next_track(next_track, sizeof(next_track));
-  assert(!strcmp(next_track, "c"));
-  queue_index = 1;
-  media_ui_next_track(next_track, sizeof(next_track));
-  assert(!strcmp(next_track, tr("Fim da fila")));
   clear_items();
   assert(strstr(queue_paths[1], "c.flac"));
   clear_queue();

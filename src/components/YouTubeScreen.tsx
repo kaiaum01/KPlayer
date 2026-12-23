@@ -41,6 +41,7 @@ import {
   searchYtTracks,
 } from '../youtube/api';
 import { QrLoginModal } from '../youtube/QrLoginModal';
+import { preloadYouTubeIframeApi } from '../youtube/useYouTubePlayer';
 import {
   clearYtAccountCache,
   DEFAULT_YT_PREFS,
@@ -247,6 +248,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
   }, []);
 
   useEffect(() => {
+    preloadYouTubeIframeApi();
     return () => {
       searchAbortRef.current?.abort();
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);

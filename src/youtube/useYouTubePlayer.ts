@@ -80,7 +80,12 @@ function loadYouTubeIframeApi(): Promise<YtNamespace> {
 
   return ytApiPromise;
 }
-
+export function preloadYouTubeIframeApi(): void {
+  if (typeof window === 'undefined' || window.YT?.Player || ytApiPromise) return;
+  void loadYouTubeIframeApi().catch(() => {
+    // Retry lazily when the user starts playback.
+  });
+}
 export interface UseYouTubePlayerOptions {
   videoId: string | null;
   volume: number;
@@ -167,6 +172,9 @@ export function useYouTubePlayer({ videoId, volume, onEnded, onError }: UseYouTu
             rel: 0,
             modestbranding: 1,
             controls: 1,
+            ...(typeof window !== 'undefined' && window.location?.origin?.startsWith('http')
+              ? { origin: window.location.origin }
+              : {}),
           },
           events: {
             onReady: (ev) => {
@@ -227,20 +235,27 @@ export function useYouTubePlayer({ videoId, volume, onEnded, onError }: UseYouTu
   }, [videoId]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    if (!isPlaying) return;
+    const sampleProgress = () => {
       const p = playerRef.current;
       if (!p || !readyRef.current) return;
       try {
         const cur = Number(p.getCurrentTime() || 0);
         const dur = Number(p.getDuration() || 0);
-        if (Number.isFinite(cur)) setCurrentSec(cur);
-        if (Number.isFinite(dur) && dur > 0) setDurationSec(dur);
+        if (Number.isFinite(cur)) {
+          setCurrentSec((prev) => (Math.abs(prev - cur) >= 0.25 ? cur : prev));
+        }
+        if (Number.isFinite(dur) && dur > 0) {
+          setDurationSec((prev) => (Math.abs(prev - dur) >= 0.5 ? dur : prev));
+        }
       } catch {
         // Ignore transient iframe read errors
       }
-    }, 500);
+    };
+    sampleProgress();
+    const timer = window.setInterval(sampleProgress, 500);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [isPlaying]);
 
   useEffect(() => {
     if (playerRef.current && readyRef.current) {

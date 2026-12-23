@@ -131,8 +131,7 @@ enum {
   OPT_SEC_IPTV = 5,
   OPT_SEC_RADIO = 6,
   OPT_SEC_SCREENSAVER = 7,
-  OPT_SEC_THEME = 8,
-  OPT_SEC_HOME = 9
+  OPT_SEC_HOME = 8
 };
 
 static int opt_section = OPT_SEC_ROOT;
@@ -184,11 +183,11 @@ enum { OPT_CAT_ALL = 0, OPT_CAT_CONTROLS = 1, OPT_CAT_AUDIO = 2, OPT_CAT_SYSTEM 
 static int opt_root_cat = OPT_CAT_ALL;
 static bool kp_minimize_on_exit = false;
 static bool kp_options_has_underlay = false;
-static const int opt_home_ids[] = {OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 24, OPT_SWAP_AB, OPT_WEB_REMOTE, 84, -98, 19, 8};
+static const int opt_home_ids[] = {OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, OPT_SWAP_AB, OPT_WEB_REMOTE, 84, -98, 19, 8};
 #define OPT_HOME_COUNT ((int)(sizeof(opt_home_ids) / sizeof(opt_home_ids[0])))
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
+static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
-static const int opt_cat_controls_ids[] = {OPT_SWAP_AB, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_HOLD_LOCK, OPT_HOLD_COMBO, 20, 26, 24, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 25, 5};
+static const int opt_cat_controls_ids[] = {OPT_SWAP_AB, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_HOLD_LOCK, OPT_HOLD_COMBO, 20, 26, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 25, 5};
 static const int opt_cat_audio_ids[] = {OPT_MINIMIZE, 27, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, 80, 81, OPT_YOUTUBE};
 static const int opt_cat_system_ids[] = {OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, 84, 83, 82, 22, 18, 6, 19, 8};
 
@@ -408,7 +407,6 @@ static int opt_current_list(const int **out_ids) {
   case OPT_SEC_HOME:
     *out_ids = opt_home_ids;
     return OPT_HOME_COUNT;
-  case OPT_SEC_THEME:
   default:
     if (opt_section == OPT_SEC_ROOT) {
       if (opt_root_cat == OPT_CAT_CONTROLS) {
@@ -439,7 +437,6 @@ static void opt_sync_option_id(void) {
 }
 
 static void opt_enter_section(int sec) {
-  if (sec == OPT_SEC_THEME) sec = OPT_SEC_ROOT;
   if (opt_section == OPT_SEC_UPDATE && sec != OPT_SEC_UPDATE)
     updater_disarm_reinstall();
   opt_section = sec;
@@ -450,8 +447,6 @@ static void opt_enter_section(int sec) {
 }
 
 static const char *opt_label_for(int id) {
-  if (id >= 1000 && id < 1000 + THEME_COUNT)
-    return theme_group_name(id - 1000);
   switch (id) {
   case 0: return tr("Velocidade");
   case 1: return tr("Formato da imagem");
@@ -462,7 +457,6 @@ static const char *opt_label_for(int id) {
   case 6: return tr("Termos de uso");
   case 7: return tr("Favoritar faixa");
   case 8: return tr("Sair");
-  case 9: return tr("Tema");
   case 11: return tr("Localização na barra");
   case 12: return tr("Aleatório");
   case 13: return tr("Minhas favoritas");
@@ -473,7 +467,6 @@ static const char *opt_label_for(int id) {
   case 19: return tr("Verificar atualizações");
   case 20: return tr("Rever comandos");
   case 22: return tr("Clima e Localização");
-  case 24: return tr("Layout da tela inicial");
   case OPT_ORGANIZE_HOME: return tr("Organizar blocos da tela inicial");
   case OPT_RESET_HOME: return tr("Restaurar ordem dos blocos");
   case 25: return tr("Protetor de tela");
@@ -555,14 +548,6 @@ static const char *opt_label_for(int id) {
 
 static void opt_value_for(int id, char *value, size_t cap) {
   value[0] = 0;
-  if (id >= 1000 && id < 1000 + THEME_COUNT) {
-    int tidx = id - 1000;
-    if (tidx == 0)
-      snprintf(value, cap, "‹ %s ›", tr(themes[classic_color].name));
-    else if (tidx == theme_index)
-      snprintf(value, cap, "%s", "Ativo");
-    return;
-  }
   switch (id) {
   case 0:
     snprintf(value, cap, "%.2fx", rate);
@@ -600,9 +585,6 @@ static void opt_value_for(int id, char *value, size_t cap) {
     break;
   case 8:
     value[0] = 0; /* Only "Sair", nothing extra */
-    break;
-  case 9:
-    snprintf(value, cap, "%s ›", theme_group_name(theme_index));
     break;
   case 11:
     snprintf(value, cap, "%s", tr(network_location_enabled ? "Ativada" : "Desativada"));
@@ -654,9 +636,6 @@ static void opt_value_for(int id, char *value, size_t cap) {
     else snprintf(value, cap, "Configurar ›");
     break;
   }
-  case 24:
-    snprintf(value, cap, "%s", home_layout_inverted ? "Invertido (Clima topo)" : "Clima grande embaixo");
-    break;
   case OPT_ORGANIZE_HOME:
     snprintf(value, cap, "%s", tr("Mover blocos ›"));
     break;
@@ -773,7 +752,7 @@ static void opt_value_for(int id, char *value, size_t cap) {
     break;
   }
   case OPT_HOME_HIDE: {
-    int item = (ui_style == KP_STYLE_BLADE) ? blade_hub_item(dash_focus % HOME_BLADE_COUNT) : (dash_focus % HOME_HUB_COUNT);
+    int item = blade_hub_item(dash_focus % HOME_BLADE_COUNT);
     bool hid = (item >= 0 && item < 32 && (home_hidden_mask & (1u << item)));
     snprintf(value, cap, "%s", tr(hid ? "Oculto (mostrar)" : "Visível (ocultar)"));
     break;
@@ -947,9 +926,6 @@ static void draw_options(void) {
   } else if (opt_section == OPT_SEC_HOME) {
     sec_title = tr("Menu Principal");
     sec_sub = tr("Organize os blocos, atalhos ou abra todas as opções");
-  } else if (opt_section == OPT_SEC_THEME) {
-    sec_title = tr("Tema");
-    sec_sub = ab_hint(tr("← → Cor • B aplicar • A voltar"));
   }
 
   label(sec_title, px + 18, py + 12, 19, textc, pw - 130);
@@ -1121,13 +1097,6 @@ static void draw_options(void) {
       rounded(list_x + 10, y + 6, 22, 22, 6, focus ? accent : alpha(accent, 42));
       centered(swap_ab ? "A" : "B", list_x + 10, y + 9, 22, 12, focus ? bg : accent);
       text_x = list_x + 38;
-    } else if (id >= 1000 && id < 1000 + THEME_COUNT) {
-      int tidx = id == 1000 ? classic_color : id - 1000;
-      bool is_light = (tidx == 2 || tidx == 3 || tidx == 12 || tidx == 16);
-      SDL_Color dot_c = is_light ? themes[tidx].background : themes[tidx].highlight;
-      fill_circle(list_x + 20, y + row_h / 2, 7, dot_c);
-      ring(list_x + 20, y + row_h / 2, 8, 7, focus ? accent : hairline());
-      text_x = list_x + 34;
     }
 
     SDL_Color lbl_c = is_exit ? (focus ? (SDL_Color){255, 165, 175, 255} : (SDL_Color){236, 132, 144, 255})
@@ -1213,11 +1182,6 @@ static void cycle_track(bool subtitle, int dir) {
   libvlc_track_description_list_release(list);
 }
 static void change_option(int dir) {
-  if (option >= 1000 && option < 1000 + THEME_COUNT) {
-    apply_theme(option == 1000 ? classic_color : option - 1000);
-    save_settings();
-    return;
-  }
   switch (option) {
   case OPT_SWAP_AB:
     swap_ab = !swap_ab;
@@ -1424,7 +1388,7 @@ static void change_option(int dir) {
            : "Combo Mini-Player: SELECT+START");
     break;
   case OPT_HOME_HIDE: {
-    int item = (ui_style == KP_STYLE_BLADE) ? blade_hub_item(dash_focus % HOME_BLADE_COUNT) : (dash_focus % HOME_HUB_COUNT);
+    int item = blade_hub_item(dash_focus % HOME_BLADE_COUNT);
     if (item == 9) {
       notify(tr("Opções não pode ser ocultado"));
     } else if (item >= 0 && item < 32) {
@@ -1480,11 +1444,6 @@ static void change_option(int dir) {
   case 8:
     running = 0;
     break;
-  case 9: {
-    step_theme_group(dir);
-    save_settings();
-    break;
-  }
   case 11:
     network_location_enabled = !network_location_enabled;
     if (network_location_enabled) network_location_start();
@@ -1534,13 +1493,6 @@ static void change_option(int dir) {
     break;
   case 22:
     opt_enter_section(OPT_SEC_WEATHER);
-    break;
-  case 24:
-    home_layout_inverted = !home_layout_inverted;
-    save_settings();
-    notify(home_layout_inverted
-               ? "Início invertido: Clima no topo e Player embaixo"
-               : "Início padrão: Mini player no topo e Clima grande embaixo");
     break;
   case OPT_ORGANIZE_HOME:
     home_edit_mode = true;

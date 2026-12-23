@@ -24,9 +24,6 @@ static void icon(int kind, int x, int y, int size, SDL_Color c) {
   rounded(x, y + size / 2, 7, size / 2, 3, c);
   rounded(x + size - 7, y + size / 2, 7, size / 2, 3, c);
 }
-static void play_button(int x, int y, int size) {
-  play_disc(x + size / 2, y + size / 2, size / 2, active && !paused);
-}
 static void transport_icon(int cx, int cy, int kind, SDL_Color tint) {
   if (kind == KP_PAUSE) {
     rounded_outline(cx - 6, cy - 7, 4, 15, 1, tint);
@@ -63,19 +60,7 @@ static void art(int x, int y, int size) {
     vinyl(x + size / 2, y + size / 2, size / 2, active && !paused);
 }
 static bool updater_is_available(char *latest_out, size_t latest_cap);
-static void draw_home_weather_widget(void);
-static void draw_home_weather_large(void);
-static bool weather_home_hero_copy(char *headline, size_t hcap, char *subtitle, size_t scap);
-typedef struct {
-  char tag[96], heading[224], subtitle[160];
-  SDL_Texture *image;
-  int image_width, image_height;
-  int slide;
-  int slide_count;
-} HomePoster;
-static void home_poster_data(HomePoster *poster);
 static void refresh_video_texture(void);
-static bool home_layout_inverted;
 static int home_top_focus;
 static char menu_search[64];
 static bool menu_search_kb;
@@ -83,67 +68,18 @@ static void draw_menu_search_keyboard(void);
 static void draw_header(const char *section) {
   (void)section;
   update_status();
-  if (ui_style != KP_STYLE_ORIGINAL) {
-    SDL_Color hbg = ui_style == KP_STYLE_BLADE ? bg :
-                    ui_style == KP_STYLE_CINEMA ? alpha(panel, 198) : panel;
-    rect(0, 0, 640, 38, hbg);
-    rect(0, 38, 640, 1, hairline());
-    int mr = (ui_style == KP_STYLE_HIFI) ? 4 : 5;
-    if (kp_brand_texture) {
-      SDL_Rect brand = {13, 7, 24, 24};
-      SDL_RenderCopy(renderer, kp_brand_texture, NULL, &brand);
-    } else {
-      rounded(14, 9, 20, 20, mr, accent);
-      ring(24, 19, 7, 5, accent_fg);
-      fill_circle(24, 19, 2, accent_fg);
-    }
-    label("K PLAYER", 42, 11, 13, textc, 320);
-    label(kp_output_route, 278, 12, 11, muted, 110);
-    char upd_ver[32] = "";
-    if (sleep_choice > 0 && sleep_end > 0) {
-      uint32_t now_t = SDL_GetTicks();
-      uint32_t rem_ms = (int32_t)(sleep_end - now_t) > 0 ? (sleep_end - now_t) : 0;
-      unsigned rem_min = (rem_ms + 59999u) / 60000u;
-      char sbuf[24];
-      snprintf(sbuf, sizeof(sbuf), "ZZZ %um", rem_min);
-      label(sbuf, 396, 12, 11, accent, 72);
-    } else if (updater_is_available(upd_ver, sizeof(upd_ver))) {
-      char badge[40];
-      snprintf(badge, sizeof(badge), "v%.24s", upd_ver);
-      rounded(410, 9, 58, 20, 4, accent);
-      centered(badge, 410, 12, 58, 10, accent_fg);
-    }
-    color(textc);
-    SDL_RenderDrawLine(renderer, 478, 16, 482, 13);
-    SDL_RenderDrawLine(renderer, 482, 13, 488, 13);
-    SDL_RenderDrawLine(renderer, 488, 13, 492, 16);
-    SDL_RenderDrawLine(renderer, 481, 19, 485, 17);
-    SDL_RenderDrawLine(renderer, 485, 17, 489, 19);
-    fill_circle(485, 22, 1, textc);
-    rounded_outline(507, 14, 17, 10, 2, textc);
-    rect(524, 17, 2, 4, textc);
-    if (battery_percent >= 0) {
-      char s[16];
-      snprintf(s, sizeof(s), "%d%%", battery_percent);
-      rect(509, 16, battery_percent * 13 / 100, 6, accent);
-      label(s, 530, 12, 11, textc, 38);
-    }
-    ring(579, 19, 6, 5, textc);
-    color(textc);
-    SDL_RenderDrawLine(renderer, 579, 16, 579, 19);
-    SDL_RenderDrawLine(renderer, 579, 19, 582, 19);
-    label(clock_text, 590, 12, 11, textc, 48);
-    return;
+  rect(0, 0, 640, 38, bg);
+  rect(0, 38, 640, 1, hairline());
+  if (kp_brand_texture) {
+    SDL_Rect brand = {13, 7, 24, 24};
+    SDL_RenderCopy(renderer, kp_brand_texture, NULL, &brand);
+  } else {
+    rounded(14, 9, 20, 20, 5, accent);
+    ring(24, 19, 7, 5, accent_fg);
+    fill_circle(24, 19, 2, accent_fg);
   }
-  rect(0, 0, 640, 32, alpha(panel, 215));
-  rect(0, 32, 640, 1, hairline());
-  float dot_p = preview_mode ? 0.5f : (0.5f + 0.5f * sinf((float)SDL_GetTicks() * 0.004f));
-  glow_circle(18, 16, 4, alpha(accent, (int)(175.0f + dot_p * 80.0f)), 4 + (int)(dot_p * 2.0f));
-  fill_circle(18, 16, 4, accent);
-  label("K PLAYER", 30, 8, 15, textc, 85);
-  label(KPLAYER_VERSION, 113, 10, 11, dim, 34);
-  label(top_location, 152, 10, 11, muted, 108);
-  label(kp_output_route, 275, 10, 11, muted, 112);
+  label("K PLAYER", 42, 11, 13, textc, 320);
+  label(kp_output_route, 278, 12, 11, muted, 110);
   char upd_ver[32] = "";
   if (sleep_choice > 0 && sleep_end > 0) {
     uint32_t now_t = SDL_GetTicks();
@@ -151,20 +87,33 @@ static void draw_header(const char *section) {
     unsigned rem_min = (rem_ms + 59999u) / 60000u;
     char sbuf[24];
     snprintf(sbuf, sizeof(sbuf), "ZZZ %um", rem_min);
-    rounded(404, 6, 74, 20, 10, alpha(accent, 42));
-    centered(sbuf, 404, 9, 74, 10, accent);
+    label(sbuf, 396, 12, 11, accent, 72);
   } else if (updater_is_available(upd_ver, sizeof(upd_ver))) {
-    char badge[48];
-    snprintf(badge, sizeof(badge), "v%.31s • SEL", upd_ver);
-    rounded(404, 6, 112, 20, 10, alpha(accent, 44));
-    centered(badge, 404, 9, 112, 10, accent);
+    char badge[40];
+    snprintf(badge, sizeof(badge), "v%.24s", upd_ver);
+    rounded(410, 9, 58, 20, 4, accent);
+    centered(badge, 410, 12, 58, 10, accent_fg);
   }
-  label(clock_text, 526, 9, 12, muted, 50);
+  color(textc);
+  SDL_RenderDrawLine(renderer, 478, 16, 482, 13);
+  SDL_RenderDrawLine(renderer, 482, 13, 488, 13);
+  SDL_RenderDrawLine(renderer, 488, 13, 492, 16);
+  SDL_RenderDrawLine(renderer, 481, 19, 485, 17);
+  SDL_RenderDrawLine(renderer, 485, 17, 489, 19);
+  fill_circle(485, 22, 1, textc);
+  rounded_outline(507, 14, 17, 10, 2, textc);
+  rect(524, 17, 2, 4, textc);
   if (battery_percent >= 0) {
     char s[16];
     snprintf(s, sizeof(s), "%d%%", battery_percent);
-    label(s, 583, 9, 12, accent, 50);
+    rect(509, 16, battery_percent * 13 / 100, 6, accent);
+    label(s, 530, 12, 11, textc, 38);
   }
+  ring(579, 19, 6, 5, textc);
+  color(textc);
+  SDL_RenderDrawLine(renderer, 579, 16, 579, 19);
+  SDL_RenderDrawLine(renderer, 579, 19, 582, 19);
+  label(clock_text, 590, 12, 11, textc, 48);
 }
 /* Word wrapping also keeps translated control hints readable. Returns lines
  * used. */
@@ -236,54 +185,14 @@ static __attribute__((unused)) void progress(int x, int y, int w) {
   glow_circle(x + fill, y + 2, 5, alpha(accent, 190), 3);
   fill_circle(x + fill, y + 2, 5, textc);
 }
-/* Small arrow used on home tiles. */
-static void tile_arrow(int x, int y, SDL_Color c) {
-  color(c);
-  for (int k = 0; k < 2; k++) {
-    SDL_RenderDrawLine(renderer, x + k, y + 9, x + 9 + k, y);
-    SDL_RenderDrawLine(renderer, x + 3, y + k, x + 9, y + k);
-    SDL_RenderDrawLine(renderer, x + 9 - k, y, x + 9 - k, y + 6);
-  }
-}
-/* Compact top-right Mini Player showing only what is currently playing (v2.0.6 default). */
-static void draw_home_mini_player(void) {
-  int mx = 414, my = 40, mw = 210, mh = 54;
-  bool on = active && !paused;
-  panel_card(mx, my, mw, mh, 12);
-  if (active) {
-    art(mx + 8, my + 9, 36);
-    rounded(mx + mw - 58, my + 6, 50, 16, 8, alpha(accent, on ? 56 : 30));
-    centered(on ? "TOCANDO" : "PAUSADO", mx + mw - 58, my + 8, 50, 9, accent);
-    label(title[0] ? title : media_name, mx + 52, my + 12, 13, textc, 96);
-    label(artist[0] ? artist : (playing_radio ? "Rádio Online" : (playing_iptv ? "IPTV" : "Reproduzindo")),
-          mx + 52, my + 31, 10, muted, 146);
-  } else {
-    fill_circle(mx + 26, my + 27, 15, mix(elevated, accent, 0.14f));
-    triangle(mx + 22, my + 21, 12, muted);
-    label("Mini Player", mx + 50, my + 10, 13, textc, 146);
-    label(tr("Nada reproduzindo"), mx + 50, my + 30, 10, muted, 146);
-  }
-}
-
-/* Full Now Playing bottom card (used when Home layout is inverted in Settings). */
-static void draw_home_player_large(void) {
-  panel_card(16, 330, 608, 114, 16);
-  bool on = active && !paused;
-  art(30, 345, 84);
-  label(active ? (on ? tr("TOCANDO AGORA") : tr("PAUSADO")) : tr("NADA TOCANDO"),
-        128, 346, 10, active ? accent : dim, 300);
-  label(active ? (title[0] ? title : media_name) : tr("Pronto para dar o play"),
-        128, 364, 18, textc, 330);
-  label(active ? (artist[0] ? artist : tr("Reprodução local"))
-               : tr("Abra Músicas ou Vídeos para começar"),
-        128, 391, 12, muted, 330);
-  visualizer(128, 416, 200, 12, 34, on);
-  fill_circle(500, 387, 14, mix(elevated, textc, 0.05f));
-  media_ui_skip(500, 387, false);
-  play_button(524, 365, 44);
-  fill_circle(592, 387, 14, mix(elevated, textc, 0.05f));
-  media_ui_skip(592, 387, true);
-}
+typedef struct {
+  char tag[96], heading[224], subtitle[160];
+  SDL_Texture *image;
+  int image_width, image_height;
+  int slide;
+  int slide_count;
+} HomePoster;
+static void home_poster_data(HomePoster *poster);
 
 static void draw_home_poster_text(int x, int y, int w, int h, int radius) {
   HomePoster poster = {0};
@@ -456,10 +365,17 @@ static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
       int half = row <= 5 ? row : 10 - row;
       rect(ix + 14 + (5 - half) / 2, iy + 13 + row, 2 + half, 1, ic);
     }
+  } else if (i == HOME_PORTS_ITEM) {
+    /* Ports uninstaller trash/box icon */
+    rect(ix + 7, iy + 8, 22, 2, ic);
+    rounded_outline(ix + 13, iy + 4, 10, 5, 2, ic);
+    rounded_outline(ix + 10, iy + 10, 16, 20, 3, ic);
+    rect(ix + 15, iy + 15, 2, 10, ic);
+    rect(ix + 19, iy + 15, 2, 10, ic);
   }
 }
 
-static void draw_home_redesigned(void) {
+static void draw_home(void) {
   backdrop();
   draw_header(tr("Início"));
 
@@ -467,74 +383,25 @@ static void draw_home_redesigned(void) {
       tr("Músicas"),     tr("Vídeos"),   tr("Rádio Online"), "IPTV",
       tr("Notícias"),    tr("Casa Smart"), tr("Arquivos"),   tr("Clima"),
       tr("Transferir via Wi-Fi"), tr("Opções"), tr("Podcasts"), tr("Placar da Bola"),
-      "YouTube Music"};
+      "YouTube Music", "Desinstalador de Ports"};
   const char *hub_subs[HOME_BLADE_COUNT] = {
       tr("FLAC • MP3 • Letras"),   tr("MP4 • MKV • Legendas"),
       tr("Estações ao vivo"),      "Saimo TV • IPTV-Org",
       tr("Manchetes do dia"),      tr("Tuya • Luzes & Tomadas"),
       tr("Raiz • Editor • 7-Zip"), "Open-Meteo", tr("Arquivos"), tr("Sistema"),
       tr("Feeds e episódios"),     tr("Jogos ao vivo"),
-      tr("Músicas • Vídeos")};
+      tr("Músicas • Vídeos"),      "gamelist.xml • .sh • pasta"};
 
-  bool blade = ui_style == KP_STYLE_BLADE;
-  int count = blade ? HOME_BLADE_COUNT : HOME_HUB_COUNT;
+  int count = HOME_BLADE_COUNT;
   int fi = dash_focus % count;
-  int r = (ui_style == KP_STYLE_HIFI)        ? 6
-          : (ui_style == KP_STYLE_EDITORIAL) ? 8
-          : (ui_style == KP_STYLE_CINEMA)    ? 12
-                                             : 10;
+  const int r = 10;
   bool on = active && !paused;
 
-  if (ui_style == KP_STYLE_HIFI) {
-    for (int i = 0; i < HOME_HUB_COUNT; i++) {
-      int ry = 50 + i * 39;
-      bool foc = (i == fi);
-      if (foc) {
-        rounded(14, ry, 206, 35, r, accent);
-      } else {
-        rounded(14, ry, 206, 35, r, panel);
-        rounded_outline(14, ry, 206, 35, r, hairline());
-      }
-      home_app_icon(i, 18, ry - 1, foc ? accent_fg : accent);
-      label(i == 8 ? "Wi-Fi" : hub_names[i], 60, ry + 10, 13, foc ? accent_fg : textc, 152);
-    }
-
-    /* Right Spotlight Card */
-    int sx = 232, sy = 50, sw = 394, sh = 248;
-    rounded_gradient(sx, sy, sw, sh, r, mix(elevated, accent, 0.22f), mix(bg, panel, 0.85f));
-    draw_home_poster_text(sx, sy, sw, sh, r);
-    rounded_outline(sx, sy, sw, sh, r, hairline());
-
-    /* Right Bottom VU-Meter Box */
-    int vy = 310, vh = 122;
-    panel_card(sx, vy, sw, vh, r);
-    const char *nt = active ? (title[0] ? title : media_name) : tr("Deck Pronto");
-    label(nt, sx + 14, vy + 12, 13, textc, 224);
-    char tcur[24];
-    time_string(now_ms(), tcur, sizeof(tcur));
-    label(tcur, sx + sw - 88, vy + 14, 10, muted, 42);
-    transport_icon(sx + sw - 32, vy + 21, on ? KP_PAUSE : KP_PLAY, accent);
-    label(active ? (artist[0] ? artist : media_format) : "FLAC • MP3 • Rádio Online",
-          sx + 14, vy + 32, 11, muted, sw - 28);
-    visualizer(sx + 14, vy + 64, sw - 28, 42, 26, on);
-
-    const FooterHint home_hints[] = {
-        {"DIR", "Navegar"}, {"B", "Abrir"}, {"X", "Clima"}, {"SELECT", "Opções"}};
-    footer_hints(home_hints, 4);
-    return;
-  }
-
   /* Spotlight and player above the main menu. */
-  int hx = 14, hy = 50, hw = blade ? 372 : 408, hh = blade ? 166 : 138;
-  SDL_Color hero_top = (ui_style == KP_STYLE_EDITORIAL)
-                           ? (SDL_Color){29, 39, 61, 255}
-                           : mix(elevated, accent, 0.26f);
-  SDL_Color hero_bot = (ui_style == KP_STYLE_EDITORIAL)
-                           ? (SDL_Color){18, 22, 32, 255}
-                           : mix(bg, panel, 0.90f);
-  rounded_gradient(hx, hy, hw, hh, r, hero_top, hero_bot);
+  int hx = 14, hy = 50, hw = 372, hh = 166;
+  rounded_gradient(hx, hy, hw, hh, r, mix(elevated, accent, 0.26f), mix(bg, panel, 0.90f));
   draw_home_poster_text(hx, hy, hw, hh, r);
-  if (blade && home_top_focus == 1) {
+  if (home_top_focus == 1) {
     rounded_outline(hx, hy, hw, hh, r, accent);
     rounded_outline(hx + 1, hy + 1, hw - 2, hh - 2, r - 1, accent);
   } else {
@@ -544,11 +411,11 @@ static void draw_home_redesigned(void) {
   /* Right Now Playing Card */
   int nx = hx + hw + 10, ny = hy, nw = W - nx - 14, nh = hh;
   panel_card(nx, ny, nw, nh, r);
-  if (blade && home_top_focus == 2) {
+  if (home_top_focus == 2) {
     rounded_outline(nx, ny, nw, nh, r, accent);
     rounded_outline(nx + 1, ny + 1, nw - 2, nh - 2, r - 1, accent);
   }
-  bool mini_video = blade && active && !playing_audio && !playing_radio;
+  bool mini_video = active && !playing_audio && !playing_radio;
   if (mini_video) {
     int vx = nx + 8, vy = ny + 8, vw = nw - 16, vh = nh - 48;
     rounded(vx, vy, vw, vh, 8, (SDL_Color){0, 0, 0, 255});
@@ -566,13 +433,13 @@ static void draw_home_redesigned(void) {
     transport_icon(vx + 10, ny + nh - 12, on ? KP_PAUSE : KP_PLAY, accent);
     transport_icon(vx + vw - 10, ny + nh - 12, KP_FULLSCREEN, textc);
   } else {
-    int art_size = blade ? 72 : 48;
+    int art_size = 72;
     int caption_x = nx + art_size + 20;
     int caption_width = nx + nw - caption_x - 12;
     art(nx + 12, ny + 14, art_size);
     transport_icon(nx + nw - 23, ny + 22, on ? KP_PAUSE : KP_PLAY, accent);
     label(active ? (title[0] ? title : media_name) : tr("Nada tocando"), caption_x,
-          ny + (blade ? 42 : 31), blade ? 17 : 13, textc, caption_width);
+          ny + 42, 17, textc, caption_width);
     char yt_sub[160];
     if (playing_youtube) {
       snprintf(yt_sub, sizeof(yt_sub), "%s%s%.120s", "YouTube Music",
@@ -581,7 +448,7 @@ static void draw_home_redesigned(void) {
     label(active ? (playing_youtube ? yt_sub :
                     playing_podcast ? "Podcasts" : playing_radio ? tr("Rádio Online") :
                     artist[0] ? artist : "Local") : tr("Pronto"),
-          caption_x, ny + (blade ? 66 : 49), blade ? 13 : 10, muted, caption_width);
+          caption_x, ny + 66, 13, muted, caption_width);
   }
   /* Progress bar + times */
   int bx = nx + 12, by = ny + nh - 42, bw = nw - 24;
@@ -590,15 +457,15 @@ static void draw_home_redesigned(void) {
   if (!mini_video) {
     rounded(bx, by, bw, 5, 2, elevated);
     if (pct > 0.01) rounded(bx, by, (int)(bw * pct) > 5 ? (int)(bw * pct) : 5, 5, 2, accent);
-  char tc[20], td[20];
-  time_string(cur, tc, sizeof(tc));
-  time_string(len, td, sizeof(td));
-  label(playing_radio ? "AO VIVO" : tc, bx, by + 12, 10, muted, 76);
+    char tc[20], td[20];
+    time_string(cur, tc, sizeof(tc));
+    time_string(len, td, sizeof(td));
+    label(playing_radio ? "AO VIVO" : tc, bx, by + 12, 10, muted, 76);
     label(playing_radio ? "FM" : td, bx + bw - 48, by + 12, 10, muted, 48);
   }
 
-  int tile_top = blade ? hy + hh + 10 : 200;
-  if (blade && !home_edit_mode) {
+  int tile_top = hy + hh + 10;
+  if (!home_edit_mode) {
     bool chat_focus = home_top_focus == 3;
     rounded_gradient(14,tile_top,612,42,10,mix(panel,accent,0.16f),panel);
     rounded_outline(14,tile_top,612,42,10,chat_focus ? accent : mix(panel,accent,0.34f));
@@ -616,13 +483,13 @@ static void draw_home_redesigned(void) {
     tile_top += 50;
   }
   int gap = 8;
-  int gw = blade ? (W - 28 - (HOME_BLADE_COLUMNS - 1) * gap) / HOME_BLADE_COLUMNS : 116;
-  int gh = blade ? (468 - tile_top - gap) / 2 : 112;
-  int first = blade ? fi / HOME_BLADE_PAGE_SIZE * HOME_BLADE_PAGE_SIZE : 0;
-  int end = blade ? first + HOME_BLADE_PAGE_SIZE : HOME_HUB_COUNT;
+  int gw = (W - 28 - (HOME_BLADE_COLUMNS - 1) * gap) / HOME_BLADE_COLUMNS;
+  int gh = (468 - tile_top - gap) / 2;
+  int first = fi / HOME_BLADE_PAGE_SIZE * HOME_BLADE_PAGE_SIZE;
+  int end = first + HOME_BLADE_PAGE_SIZE;
   if (end > count) end = count;
   int slide_y = 0;
-  if (blade && !preview_mode) {
+  if (!preview_mode) {
     static int previous_first = -1, direction;
     static Uint32 slide_started;
     Uint32 ticks = SDL_GetTicks();
@@ -639,13 +506,13 @@ static void draw_home_redesigned(void) {
       slide_y = direction * (int)(10 * (160 - elapsed) / 160);
   }
   for (int tile = first; tile < end; tile++) {
-    int i = blade ? blade_hub_item(tile) : tile;
-    int col = blade ? (tile - first) % HOME_BLADE_COLUMNS : tile % HOME_HUB_COLUMNS;
-    int row = blade ? (tile - first) / HOME_BLADE_COLUMNS : tile / HOME_HUB_COLUMNS;
+    int i = blade_hub_item(tile);
+    int col = (tile - first) % HOME_BLADE_COLUMNS;
+    int row = (tile - first) / HOME_BLADE_COLUMNS;
     int tx = 14 + col * (gw + gap);
     int ty = tile_top + row * (gh + gap) + slide_y;
-    bool foc = (tile == fi) && (!blade || home_top_focus == 0);
-    bool editing = blade && home_edit_mode;
+    bool foc = (tile == fi) && (home_top_focus == 0);
+    bool editing = home_edit_mode;
     bool grabbed = editing && foc && home_edit_grabbed;
     if (grabbed) {
       rounded(tx, ty, gw, gh, r, accent);
@@ -672,16 +539,11 @@ static void draw_home_redesigned(void) {
     } else if (is_hid) {
       label("OCULTO", tx + gw - 50, ty + 12, 9, dim, 42);
     }
-    if (blade) {
-      label(i == 8 ? "Wi-Fi" : hub_names[i], tx + 12, ty + gh - 47, 15, fg, gw - 24);
-      label(grabbed ? tr("Use DIR para mover") : hub_subs[i], tx + 12, ty + gh - 25, 11, sfg, gw - 24);
-    } else {
-      label(i == 8 ? "Wi-Fi" : hub_names[i], tx + 12, ty + 62, 13, fg, gw - 24);
-      label(hub_subs[i], tx + 12, ty + 84, 10, sfg, gw - 24);
-    }
+    label(i == 8 ? "Wi-Fi" : hub_names[i], tx + 12, ty + gh - 47, 15, fg, gw - 24);
+    label(grabbed ? tr("Use DIR para mover") : hub_subs[i], tx + 12, ty + gh - 25, 11, sfg, gw - 24);
   }
 
-  if (blade && home_edit_mode) {
+  if (home_edit_mode) {
     const FooterHint edit_hints[] = {
         {"DIR", home_edit_grabbed ? "Mover" : "Escolher"},
         {"B", home_edit_grabbed ? "Soltar" : "Segurar"},
@@ -693,139 +555,6 @@ static void draw_home_redesigned(void) {
         {"DIR", "Navegar"}, {"B", "Abrir"}, {"X", "Clima"}, {"SELECT", "Blocos / Opções"}};
     footer_hints(home_hints, 4);
   }
-}
-
-static void draw_home(void) {
-  if (ui_style != KP_STYLE_ORIGINAL) {
-    draw_home_redesigned();
-    return;
-  }
-  backdrop();
-  draw_header(tr("DASHBOARD"));
-  /* Hero: weather-reactive greeting + fun suggestion when Weather is ON; default copy when OFF. */
-  char w_head[96] = "", w_sub[160] = "";
-  if (weather_home_hero_copy(w_head, sizeof(w_head), w_sub, sizeof(w_sub))) {
-    label(w_head, 18, 44, 23, textc, 386);
-    label(w_sub, 18, 77, 12, muted, 386);
-  } else {
-    const char *h1 = tr("Seu som."), *h2 = tr("Sua tela.");
-    label(h1, 18, 42, 26, textc, 220);
-    label(h2, 18 + (int)measure(h1, 26) + 8, 42, 26, muted, 220);
-    label(tr("Músicas, vídeos, rádios e TV ao vivo num player só."), 18, 77, 12,
-          muted, 386);
-  }
-  if (home_layout_inverted)
-    draw_home_weather_widget();
-  else
-    draw_home_mini_player();
-  const char *names[HOME_ORIGINAL_COUNT] = {
-      tr("Músicas e Vídeos"), tr("Arquivos"), tr("Rádio Online"), "Podcasts", "IPTV",
-      tr("Notícias"), tr("Casa Smart"), tr("Clima"), tr("Wi-Fi"), tr("Opções")};
-  const char *desc[HOME_ORIGINAL_COUNT] = {
-      tr("Áudio, vídeo e letras"), tr("Raiz, .sh e 7-Zip"), tr("Estações do mundo"),
-      tr("Feeds e episódios"), tr("Canais ao vivo"), tr("Notícias e placar"),
-      tr("Luzes e sensores"), "Open-Meteo", tr("Transferência"), tr("Ajustes do app")};
-  const char *tags[HOME_ORIGINAL_COUNT] = {
-      tr("LRC & TV"), tr("Pastas"), tr("Ao vivo"), "RSS", "IPTV",
-      tr("Brasil"), "Tuya", tr("Tempo"), "LAN", tr("Config")};
-  static const int tile_sprite_col[HOME_ORIGINAL_COUNT] = {0, 2, 3, -3, 4, -1, -2, -1, -4, -5};
-  const int tile_width = 116, tile_step = 124;
-  int focused_tile = dash_focus % HOME_ORIGINAL_COUNT;
-  static float home_aura_x = -1.0f, home_aura_y = -1.0f;
-  float target_ax = (float)(14 + (focused_tile % HOME_ORIGINAL_COLUMNS) * tile_step);
-  float target_ay = (float)(102 + (focused_tile / HOME_ORIGINAL_COLUMNS) * 112);
-  if (preview_mode || home_aura_x < 0.0f) {
-    home_aura_x = target_ax;
-    home_aura_y = target_ay;
-  } else {
-    home_aura_x += (target_ax - home_aura_x) * 0.34f;
-    home_aura_y += (target_ay - home_aura_y) * 0.34f;
-    if (fabsf(target_ax - home_aura_x) > 0.6f || fabsf(target_ay - home_aura_y) > 0.6f)
-      ui_anim_kick(160);
-  }
-  float home_pulse = preview_mode ? 0.5f : (0.5f + 0.5f * sinf((float)SDL_GetTicks() * 0.0055f));
-  glow_rect((int)lroundf(home_aura_x), (int)lroundf(home_aura_y) - 2, tile_width, 102, 15,
-            alpha(accent, (int)(185.0f + home_pulse * 70.0f)), 6);
-  for (int i = 0; i < HOME_ORIGINAL_COUNT; i++) {
-    int x = 14 + (i % HOME_ORIGINAL_COLUMNS) * tile_step;
-    bool focus = i == focused_tile;
-    int lift = (focus && !preview_mode) ? -2 : 0;
-    int y = 102 + (i / HOME_ORIGINAL_COLUMNS) * 112 + lift;
-    rounded_gradient(x + (focus ? 2 : 1), y + (focus ? 2 : 1), tile_width - (focus ? 4 : 2),
-                     102 - (focus ? 4 : 2), focus ? 13 : 14,
-                     mix(elevated, accent, focus ? (0.22f + home_pulse * 0.06f) : 0.10f), panel);
-    if (focus) {
-      SDL_Color fc = mix(accent, textc, home_pulse * 0.14f);
-      rounded_outline(x, y, tile_width, 102, 15, fc);
-      rounded_outline(x + 1, y + 1, tile_width - 2, 100, 14, fc);
-    } else {
-      rounded_outline(x, y, tile_width, 102, 15, hairline());
-    }
-    rounded(x + 10, y + 12, 34, 34, 10, alpha(bg, 165));
-    rounded_outline(x + 9, y + 11, 36, 36, 11, mix(panel, textc, 0.10f));
-    if (tile_sprite_col[i] == -3) {
-      /* Dedicated Microphone icon for Podcasts */
-      int mx = x + 27, my = y + 25;
-      rounded(mx - 4, my - 9, 8, 13, 4, accent);
-      ring(mx, my + 1, 7, 5, accent);
-      rect(mx - 1, my + 7, 2, 4, accent);
-      rect(mx - 5, my + 11, 10, 2, accent);
-    } else if (tile_sprite_col[i] == -1 && i == 5) {
-      /* News icon */
-      int ix = x + 16, iy = y + 19;
-      rounded_outline(ix, iy, 22, 20, 4, accent);
-      rounded_outline(ix + 1, iy + 1, 20, 18, 3, accent);
-      rect(ix + 4, iy + 5, 7, 6, accent);
-      rect(ix + 13, iy + 5, 5, 2, accent);
-      rect(ix + 13, iy + 9, 5, 2, accent);
-      rect(ix + 4, iy + 13, 14, 2, mix(accent, textc, 0.25f));
-    } else if (tile_sprite_col[i] == -2) {
-      /* Smart Home bulb icon */
-      int cx = x + 27, cy = y + 26;
-      ring(cx, cy, 8, 6, accent);
-      rect(cx - 4, cy + 7, 8, 3, accent);
-      rect(cx - 3, cy + 11, 6, 2, mix(accent, textc, 0.3f));
-      rect(cx - 1, cy - 3, 2, 5, accent);
-    } else if (tile_sprite_col[i] == -1 && i == 7) {
-      /* Weather cloud/sun icon */
-      int wx = x + 15, wy = y + 18;
-      ring(wx + 16, wy + 7, 5, 3, accent);
-      rounded(wx + 2, wy + 10, 18, 8, 4, accent);
-      fill_circle(wx + 8, wy + 10, 5, accent);
-    } else if (tile_sprite_col[i] == -4) {
-      /* Wi-Fi arcs icon */
-      int fx = x + 27, fy = y + 20;
-      for (int band = 0; band < 3; band++) {
-        int span = 22 - band * 6;
-        rounded_outline(fx - span / 2, fy + band * 5, span, 6, 3, accent);
-      }
-      fill_circle(fx, fy + 16, 2, accent);
-    } else if (tile_sprite_col[i] == -5) {
-      /* Settings sliders icon */
-      for (int r = 0; r < 3; r++) {
-        int sy = y + 20 + r * 8;
-        rect(x + 17, sy, 20, 2, accent);
-        fill_circle(x + (r == 1 ? 30 : 23), sy + 1, 3, accent);
-      }
-    } else if (tile_sprite_col[i] >= 0 &&
-               kp_sprite(KP_SPR_CATEGORIES, tile_sprite_col[i], x + 14, y + 16, 26, 26)) {
-      /* sprite drawn */
-    } else {
-      icon(i == 1 ? 2 : i == 4 ? 1 : 0, x + 15, y + 17, 24, accent);
-    }
-    label(tags[i], x + 49, y + 15, 9, accent, tile_width - 66);
-    int arrow_shift = (focus && !preview_mode) ? (int)(home_pulse * 2.0f) : 0;
-    tile_arrow(x + tile_width - 17 + arrow_shift, y + 13 - arrow_shift, focus ? accent : dim);
-    label(names[i], x + 9, y + 55, 13, textc, tile_width - 18);
-    label(desc[i], x + 9, y + 78, 10, muted, tile_width - 18);
-  }
-  /* Bottom large section: Weather (default) or Full Player (inverted). */
-  if (home_layout_inverted)
-    draw_home_player_large();
-  else
-    draw_home_weather_large();
-  const FooterHint hints[] = {{"DIR", "Navegar"}, {"B", "Abrir"}, {"X", "Clima"}, {"SELECT", "Opções"}};
-  footer_hints(hints, 4);
 }
 static void draw_menu(void) {
   if (menu_search_kb) {
@@ -970,63 +699,13 @@ static void music_lines(const char *text, int x, int y, int width, int size,
       label(line, x, y + row * step, size, c, width);
   }
 }
-static int queue_offset = 0;
-static void draw_audio_rows(bool files) {
-  int count = files ? music_total : queue_count;
-  int *cursor = files ? &music_selected : &queue_selected;
-  int *scroll = files ? &music_offset : &queue_offset;
-  if (count && *cursor >= count)
-    *cursor = count - 1;
-  if (*cursor < *scroll)
-    *scroll = *cursor;
-  if (*cursor >= *scroll + 5)
-    *scroll = *cursor - 4;
-  if (!count) {
-    centered(tr(files ? "Pasta sem músicas" : "Fila vazia"), 274, 204, 336, 18,
-             textc);
-    return;
-  }
-  for (int row = 0; row < 5 && *scroll + row < count; row++) {
-    int i = *scroll + row, y = 126 + row * 46;
-    bool focus = i == *cursor;
-    const char *path = files ? music_entries[i].name : queue_paths[i];
-    const char *base = strrchr(path, '/');
-    base = base ? base + 1 : path;
-    bool dir = files && music_entries[i].dir;
-    char full[PATH_MAX];
-    if (files) {
-      if (snprintf(full, sizeof(full), "%s/%s", music_folder, path) >=
-          (int)sizeof(full))
-        full[0] = 0;
-    } else
-      snprintf(full, sizeof(full), "%s", path);
-    bool playing = !dir && !strcmp(full, current_path);
-    card(272, y, 340, 41, 8, focus, panel);
-    if (dir)
-      icon(2, 282, y + 12, 18, accent);
-    else if (playing) {
-      float et = preview_mode ? 0.5f : (float)SDL_GetTicks() * 0.008f;
-      int h1 = 6 + (int)(fabsf(sinf(et * 1.1f)) * 12.0f);
-      int h2 = 6 + (int)(fabsf(sinf(et * 1.7f + 1.3f)) * 14.0f);
-      int h3 = 6 + (int)(fabsf(sinf(et * 1.4f + 2.6f)) * 11.0f);
-      rect(284, y + 29 - h1, 3, h1, accent);
-      rect(289, y + 29 - h2, 3, h2, accent);
-      rect(294, y + 29 - h3, 3, h3, accent);
-    } else
-      triangle(285, y + 12, 14, muted);
-    label(playing ? title : base, 310, y + 6, 14, playing ? accent : textc,
-          284);
-    label(dir       ? tr("Pasta")
-          : playing ? tr("Em reprodução")
-                    : ab_hint(tr("B  Reproduzir")),
-          310, y + 25, 10, muted, 280);
-  }
-}
+
 #include "transport.h"
-static void draw_music_redesigned(void) {
+static int queue_offset = 0;
+static void draw_music(void) {
   player_backdrop(cover_texture, cover_tint);
   draw_header(tr("Músicas"));
-  int r = (ui_style == KP_STYLE_HIFI) ? 6 : (ui_style == KP_STYLE_EDITORIAL) ? 8 : (ui_style == KP_STYLE_CINEMA) ? 12 : 10;
+  const int r = 10;
   bool on = active && !paused;
 
   /* Artwork and track details share the width of the next-track card. */
@@ -1177,89 +856,7 @@ static void draw_music_redesigned(void) {
   }
 }
 
-static void draw_music(void) {
-  if (ui_style != KP_STYLE_ORIGINAL) {
-    draw_music_redesigned();
-    return;
-  }
-  player_backdrop(cover_texture, cover_tint);
-  draw_header(tr("MÚSICAS"));
-  panel_card(16, 46, 232, 320, 16);
-  art(70, 58, 124);
-  music_lines(title, 28, 192, 208, 17, 20, 2, textc, true);
-  centered(artist[0] ? artist : tr("Artista não informado"), 28, 236, 208, 12,
-           accent);
-  centered(album[0] ? album : tr("Áudio local"), 28, 253, 208, 11, muted);
-  visualizer(36, 272, 192, 18, 30, active && !paused);
-  rect(28, 298, 208, 1, hairline());
-  char size[40], duration[32], detail[128];
-  media_ui_format_filesize(media_size_bytes, media_size_known, size,
-                           sizeof(size));
-  time_string(duration_ms(), duration, sizeof(duration));
-  snprintf(detail, sizeof(detail), "%s  •  %s  •  %s", media_format, size,
-           duration);
-  label(detail, 28, 307, 11, textc, 208);
-  if (media_sample_rate || media_channels || media_bitrate_kbps) {
-    char rate_text[32], channel_text[32], bitrate_text[32];
-    snprintf(rate_text, sizeof(rate_text), media_sample_rate
-                                                ? "%.1f kHz"
-                                                : "-- kHz",
-             media_sample_rate / 1000.0);
-    snprintf(channel_text, sizeof(channel_text), "%u %s",
-             media_channels, tr("canais"));
-    snprintf(bitrate_text, sizeof(bitrate_text), "%u kbps",
-             media_bitrate_kbps);
-    snprintf(detail, sizeof(detail), "%s  •  %s", rate_text, channel_text);
-    label(detail, 28, 329, 11, muted, 208);
-    label(bitrate_text, 28, 348, 11, accent, 208);
-  } else
-    label(tr("Analisando dados técnicos..."), 28, 330, 11, muted, 208);
-  panel_card(260, 46, 364, 320, 16);
-  const char *tabs[] = {tr("Letras"), tr("Fila"), tr("Pasta")};
-  for (int i = 0; i < 3; i++) {
-    int x = 272 + i * 114;
-    pill(x, 58, 108, 28, i == audio_panel);
-    centered(tabs[i], x + 4, 65, 100, 14, i == audio_panel ? bg : muted);
-  }
-  if (audio_panel == 0) {
-    label(lyric_count   ? tr("LETRAS SINCRONIZADAS")
-          : plain_count ? tr("LETRAS EMBUTIDAS")
-                        : tr("LETRAS"),
-          276, 101, 10, accent, 328);
-    if (lyric_count) {
-      int i = current_lyric();
-      if (i < 0)
-        centered(tr("Aguardando a letra..."), 278, 209, 328, 17, muted);
-      else {
-        if (i > 0)
-          music_lines(lyrics[i - 1].text, 278, 139, 328, 14, 20, 2, muted,
-                      true);
-        music_lines(lyrics[i].text, 278, 204, 328, 20, 25, 2, textc, true);
-        if (i + 1 < lyric_count)
-          music_lines(lyrics[i + 1].text, 278, 281, 328, 14, 20, 2, muted,
-                      true);
-      }
-    } else if (plain_count) {
-      for (int row = 0; row < 5 && plain_scroll + row < plain_count; row++)
-        label(plain_lyrics[plain_scroll + row], 278, 133 + row * 42, 14, textc,
-              328);
-    } else {
-      centered(tr("Letras indisponíveis"), 278, 194, 328, 18, textc);
-      music_lines(tr("Use um .lrc com o mesmo nome do áudio."), 278, 237, 328,
-                  13, 21, 2, muted, true);
-    }
-  } else {
-    if (audio_panel == 2)
-      label(music_folder, 276, 101, 12, muted, 328);
-    else {
-      char s[96];
-      snprintf(s, sizeof(s), "%d faixas  •  Y Remover  •  L2/R2 Mover", queue_count);
-      label(s, 276, 101, 11, muted, 340);
-    }
-    draw_audio_rows(audio_panel == 2);
-  }
-  draw_music_transport();
-}
+
 
 static void refresh_video_texture(void) {
   pthread_mutex_lock(&video.mutex);

@@ -25,11 +25,8 @@ static const char *weather_banner(int code, bool day, int hour) {
   return "sprites/weather-sun.jpg";
 }
 static SDL_Rect kp_sprite_bounds[3][7][17];
-static int kp_sprite_palette = 0;
 static const int kp_sprite_cols[3] = {17, 6, 15};
 static const int kp_sprite_cell[3] = {48, 76, 64};
-/* Theme order: green Spotify, white, black, dark green, blue, purple, red. */
-static const int kp_sprite_theme_rows[7] = {3, 0, 1, 2, 4, 5, 6};
 static void kp_sprites_load(void) {
   static const char *names[3] = {
     "sprites/controles.png", "sprites/categorias.png", "sprites/botoes.png"
@@ -90,16 +87,8 @@ static bool kp_sprite(int atlas, int id, int x, int y, int w, int h) {
   if (atlas<0 || atlas>=3 || id<0 || id>=kp_sprite_cols[atlas] ||
       w<=0 || h<=0 || !kp_atlases[atlas]) return false;
   int cell=kp_sprite_cell[atlas];
-  int palette=kp_sprite_palette;
   int row=0;
-  if (palette>=0 && palette<7) {
-    row=kp_sprite_theme_rows[palette];
-    SDL_SetTextureColorMod(kp_atlases[atlas], 255, 255, 255);
-  } else {
-    /* For v2.1.0+ extended themes (7..13), tint the white icon row with active accent */
-    row=0;
-    SDL_SetTextureColorMod(kp_atlases[atlas], accent.r, accent.g, accent.b);
-  }
+  SDL_SetTextureColorMod(kp_atlases[atlas], accent.r, accent.g, accent.b);
   SDL_Rect source={id*cell,row*cell,cell,cell};
   SDL_Rect dest={x,y,w,h};
   SDL_Rect bounds=kp_sprite_bounds[atlas][row][id];
@@ -112,8 +101,7 @@ static bool kp_sprite(int atlas, int id, int x, int y, int w, int h) {
     dest.x=x+(w-dest.w)/2; dest.y=y+(h-dest.h)/2;
   }
   SDL_RenderCopy(renderer,kp_atlases[atlas],&source,&dest);
-  if (palette < 0 || palette >= 7)
-    SDL_SetTextureColorMod(kp_atlases[atlas], 255, 255, 255);
+  SDL_SetTextureColorMod(kp_atlases[atlas], 255, 255, 255);
   return true;
 }
 static void kp_load_banner(const char *path) {

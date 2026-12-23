@@ -1,17 +1,7 @@
-/* K PLAYER modern skin primitives (GPL-2.0-or-later).
- * Soft glows, gradients, vinyl artwork and a light visualizer, drawn only with
- * SDL2 calls already loaded by dynamic.h. Every color derives from the active
- * theme, so all seven themes keep working. */
-enum {
-  KP_STYLE_ORIGINAL = 0,
-  KP_STYLE_BLADE = 1,
-  KP_STYLE_HIFI = 2,
-  KP_STYLE_EDITORIAL = 3,
-  KP_STYLE_CINEMA = 4
-};
-static int ui_style = KP_STYLE_BLADE;
-static SDL_Color accent_fg = {18, 18, 18, 255};
-static SDL_Color elevated = {36, 36, 36, 255}, dim = {117, 117, 117, 255};
+/* K PLAYER Console Blade UI primitives (GPL-2.0-or-later).
+ * Drawn only with SDL2 calls already loaded by dynamic.h. */
+static SDL_Color accent_fg = {0, 0, 0, 255};
+static SDL_Color elevated = {23, 23, 23, 255}, dim = {143, 143, 143, 255};
 
 static SDL_Color mix(SDL_Color a, SDL_Color b, float t) {
   if (t < 0) t = 0;
@@ -24,13 +14,7 @@ static SDL_Color alpha(SDL_Color c, int a) {
   return c;
 }
 /* Subtle 1px outline color for cards on the current theme. */
-static SDL_Color hairline(void) {
-  if (ui_style == KP_STYLE_EDITORIAL) return mix(panel, textc, 0.12f);
-  if (ui_style == KP_STYLE_HIFI) return mix(panel, textc, 0.11f);
-  if (ui_style == KP_STYLE_BLADE) return mix(panel, textc, 0.16f);
-  if (ui_style == KP_STYLE_CINEMA) return mix(panel, textc, 0.11f);
-  return mix(panel, textc, 0.10f);
-}
+static SDL_Color hairline(void) { return mix(panel, textc, 0.16f); }
 static SDL_Color track_color(void) { return mix(elevated, textc, 0.14f); }
 
 static void fill_circle(int cx, int cy, int radius, SDL_Color c) {
@@ -152,21 +136,11 @@ static void glow_circle(int cx, int cy, int radius, SDL_Color c, int size) {
   for (int i = size; i >= 1; i--)
     fill_circle(cx, cy, radius + i, alpha(c, (int)(c.a * 0.07f)));
 }
-/* Panel card: adapts geometry & surface to active ui_style (original preserved). */
+/* Panel card for Console Blade. */
 static void panel_card(int x, int y, int w, int h, int r) {
-  if (ui_style != KP_STYLE_ORIGINAL) {
-    int rr = ui_style == KP_STYLE_HIFI      ? (r > 6 ? 6 : r)
-             : ui_style == KP_STYLE_EDITORIAL ? (r > 8 ? 8 : r)
-             : ui_style == KP_STYLE_BLADE     ? (r > 10 ? 10 : r)
-                                              : (r > 12 ? 12 : r);
-    SDL_Color fill_c = (ui_style == KP_STYLE_CINEMA) ? alpha(panel, 200) : panel;
-    rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, fill_c);
-    rounded_outline(x, y, w, h, rr, hairline());
-    return;
-  }
-  rounded_gradient(x + 1, y + 1, w - 2, h - 2, r > 1 ? r - 1 : 0,
-                   mix(panel, textc, 0.032f), mix(panel, bg, 0.06f));
-  rounded_outline(x, y, w, h, r, hairline());
+  int rr = r > 10 ? 10 : r;
+  rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, panel);
+  rounded_outline(x, y, w, h, rr, hairline());
 }
 /* Smooth UI animation & screen-transition state (v2.1.0). */
 static uint32_t ui_trans_tick = 0;
@@ -222,120 +196,30 @@ static void ui_trans_overlay(void) {
   }
 }
 
-/* Focusable row/tile: adapts per ui_style while keeping original identical. */
+/* Focusable row/tile for Console Blade. */
 static void card(int x, int y, int w, int h, int r, bool focus, SDL_Color base) {
-  if (ui_style != KP_STYLE_ORIGINAL) {
-    int rr = ui_style == KP_STYLE_HIFI      ? (r > 6 ? 6 : r)
-             : ui_style == KP_STYLE_EDITORIAL ? (r > 8 ? 8 : r)
-             : ui_style == KP_STYLE_BLADE     ? (r > 10 ? 10 : r)
-                                              : (r > 12 ? 12 : r);
-    if (focus) {
-      SDL_Color fc = (ui_style == KP_STYLE_CINEMA) ? alpha(elevated, 232) : mix(elevated, accent, 0.12f);
-      rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, fc);
-      rounded_outline(x, y, w, h, rr, accent);
-      rounded_outline(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, accent);
-    } else {
-      SDL_Color bc = (ui_style == KP_STYLE_CINEMA) ? alpha(base, 200) : base;
-      rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, bc);
-      rounded_outline(x, y, w, h, rr, hairline());
-    }
-    return;
-  }
+  int rr = r > 10 ? 10 : r;
   if (focus) {
-    float pulse_f = preview_mode ? 0.5f : (0.5f + 0.5f * sinf((float)SDL_GetTicks() * 0.0055f));
-    int glow_sz = 4 + (int)(pulse_f * 2.5f);
-    glow_rect(x, y, w, h, r, alpha(accent, (int)(205.0f + pulse_f * 50.0f)), glow_sz);
-    rounded_gradient(x + 2, y + 2, w - 4, h - 4, r > 2 ? r - 2 : r,
-                     mix(elevated, accent, 0.14f + pulse_f * 0.06f),
-                     mix(panel, accent, 0.04f));
-    SDL_Color border_c = mix(accent, textc, pulse_f * 0.14f);
-    rounded_outline(x, y, w, h, r, border_c);
-    rounded_outline(x + 1, y + 1, w - 2, h - 2, r > 1 ? r - 1 : r, border_c);
-    /* Subtle animated accent beacon bar on the left edge */
-    if (h >= 28 && w >= 80) {
-      int bh = h - 14;
-      if (bh > 8)
-        rounded(x + 5, y + (h - bh) / 2, 3, bh, 1, alpha(accent, (int)(175.0f + pulse_f * 80.0f)));
-    }
+    rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, mix(elevated, accent, 0.12f));
+    rounded_outline(x, y, w, h, rr, accent);
+    rounded_outline(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, accent);
   } else {
-    rounded_gradient(x + 1, y + 1, w - 2, h - 2, r > 1 ? r - 1 : r,
-                     mix(base, textc, 0.025f), base);
-    rounded_outline(x, y, w, h, r, mix(base, textc, 0.08f));
+    rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, base);
+    rounded_outline(x, y, w, h, rr, hairline());
   }
 }
-/* Pill tab: adapts corner radius & glow to active ui_style. */
+/* Pill tab for Console Blade. */
 static void pill(int x, int y, int w, int h, bool on) {
-  int pr = ui_style == KP_STYLE_HIFI        ? 6
-           : ui_style == KP_STYLE_EDITORIAL ? 8
-           : ui_style == KP_STYLE_BLADE     ? 8
-           : ui_style == KP_STYLE_CINEMA    ? 10
-                                            : h / 2;
-  if (on && ui_style == KP_STYLE_ORIGINAL) {
-    float p = preview_mode ? 0.5f : (0.5f + 0.5f * sinf((float)SDL_GetTicks() * 0.0045f));
-    glow_rect(x, y, w, h, pr, alpha(accent, (int)(185.0f + p * 65.0f)), 3);
-  }
-  rounded(x, y, w, h, pr, on ? accent : elevated);
-  if (!on && ui_style != KP_STYLE_ORIGINAL)
-    rounded_outline(x, y, w, h, pr, hairline());
+  rounded(x, y, w, h, 8, on ? accent : elevated);
+  if (!on) rounded_outline(x, y, w, h, 8, hairline());
 }
 
-/* Background: adapts atmosphere per ui_style while keeping original unchanged. */
-static SDL_Texture *glow_texture;
+/* Solid background for Console Blade. */
 static void backdrop(void) {
   begin_full_screen_pass();
   color(bg);
   SDL_RenderClear(renderer);
-  if (ui_style == KP_STYLE_BLADE) { begin_ui_pass(); return; }
-  if (!glow_texture) {
-    enum { GW = 64, GH = 48 };
-    static Uint8 px[GW * GH * 4];
-    for (int y = 0; y < GH; y++)
-      for (int x = 0; x < GW; x++) {
-        double dx = x / (double)GW, dy = y / (double)GH;
-        double a = 1.0 - sqrt(dx * dx * 1.1 + dy * dy * 1.9);
-        double b = 1.0 - sqrt((1 - dx) * (1 - dx) * 2.4 + (1 - dy) * (1 - dy) * 3.2);
-        double v = fmax(0, a) * fmax(0, a) * 1.0 + fmax(0, b) * fmax(0, b) * 0.45;
-        Uint8 *p = &px[(y * GW + x) * 4];
-        p[0] = p[1] = p[2] = 255;
-        p[3] = (Uint8)fmin(255, v * 255);
-      }
-    glow_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                     SDL_TEXTUREACCESS_STATIC, GW, GH);
-    if (glow_texture) {
-      SDL_UpdateTexture(glow_texture, NULL, px, GW * 4);
-      SDL_SetTextureBlendMode(glow_texture, SDL_BLENDMODE_BLEND);
-    }
-  }
-  if (glow_texture) {
-    float t = preview_mode ? 0.0f : (float)SDL_GetTicks() / 1000.0f;
-    Uint8 glow_a = ui_style == KP_STYLE_EDITORIAL ? 24
-                   : ui_style == KP_STYLE_CINEMA  ? 78
-                                                  : (Uint8)(42.0f + 12.0f * (0.5f + 0.5f * sinf(t * 0.85f)));
-    SDL_SetTextureColorMod(glow_texture, accent.r, accent.g, accent.b);
-    SDL_SetTextureAlphaMod(glow_texture, glow_a);
-    SDL_RenderCopy(renderer, glow_texture, NULL, NULL);
-  }
   begin_ui_pass();
-  if (ui_style == KP_STYLE_HIFI || ui_style == KP_STYLE_EDITORIAL) {
-    return;
-  }
-  if (ui_style == KP_STYLE_CINEMA) {
-    fill_circle(540, 420, 120, (SDL_Color){139, 92, 246, 18});
-    fill_circle(120, 60, 110, alpha(accent, 18));
-    return;
-  }
-  if (!preview_mode) {
-    /* Subtle drifting ambient light orbs for living UI atmosphere */
-    float t = (float)SDL_GetTicks() / 1000.0f;
-    for (int i = 0; i < 4; i++) {
-      float fi = (float)i;
-      int ox = (int)(110.0f + fi * 145.0f + sinf(t * (0.38f + fi * 0.11f) + fi * 1.7f) * 38.0f);
-      int oy = (int)(95.0f + (i % 2) * 230.0f + cosf(t * (0.31f + fi * 0.09f) + fi * 2.1f) * 24.0f);
-      int orad = 26 + (i % 3) * 10;
-      fill_circle(ox, oy, orad, alpha(accent, 7));
-      fill_circle(ox, oy, orad / 2, alpha(accent, 6));
-    }
-  }
 }
 
 /* Sample once on decode. Prefer saturated pixels over white logo backgrounds. */
@@ -356,7 +240,7 @@ static SDL_Color artwork_color(const Uint8 *rgba, int w, int h) {
 static void player_backdrop(SDL_Texture *artwork, SDL_Color tint) {
   if (!artwork || !tint.a) { backdrop(); return; }
   begin_full_screen_pass();
-  color(mix(bg, tint, ui_style == KP_STYLE_BLADE ? 0.14f : 0.27f));
+  color(mix(bg, tint, 0.14f));
   SDL_RenderClear(renderer);
   begin_ui_pass();
 }

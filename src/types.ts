@@ -23,6 +23,7 @@ export type ScreenMode =
   | 'wifi'
   | 'diagnostics'
   | 'ai'
+  | 'ports'
   | 'options';
 
 export type OptionsContext = 'general' | 'video' | 'music' | 'iptv' | 'radio';

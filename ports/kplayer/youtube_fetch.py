@@ -4,9 +4,13 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import hashlib
+import http.client
 import json
 import secrets
+import ssl
 import stat
+import tempfile
+import threading
 import time
 import urllib.parse
 import argparse
@@ -178,7 +182,8 @@ def ytdlp(*options):
         limit = 120 if len(launchers) == 1 else 60
         js_args = ["--js-runtimes", "quickjs:" + str(js)] if os.access(js, os.X_OK) else []
         command = launcher + ["--ignore-config", "--no-plugin-dirs", "--no-warnings",
-                               "--no-progress", *js_args, "--socket-timeout", "15",
+                               "--no-progress", "--no-check-formats", "--no-call-home",
+                               *js_args, "--socket-timeout", "10",
                                "--retries", "1", *options]
         try:
             proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
@@ -591,6 +596,117 @@ def _safe_send_error(handler, code):
         handler.close_connection = True
 
 
+_STREAM_CACHE_TTL = 900
+_STREAM_CACHE_MAX = 24
+_RELAY_FIRST_CHUNK = 16384
+_RELAY_CHUNK = 65536
+_RELAY_HEADER_ALLOW = ("user-agent", "referer", "origin", "accept")
+_RELAY_RESP_HEADERS = ("Content-Length", "Content-Type", "Content-Range", "Accept-Ranges")
+
+
+def _stream_cache_path():
+    # Keep resolved signed stream URLs out of the shared ROM card in a user-private cache.
+    base = Path.home() / ".cache" / "kplayer"
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        if os.name != "nt":
+            os.chmod(base, 0o700)
+        return base / "yt-stream-cache.json"
+    except OSError:
+        return Path(tempfile.gettempdir()) / f"kplayer-yt-cache-{os.getuid() if hasattr(os, 'getuid') else 0}.json"
+
+
+def _is_cacheable_stream_url(url):
+    try:
+        parsed = urllib.parse.urlsplit(str(url or ""))
+    except ValueError:
+        return False
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and (
+        host.endswith(".googlevideo.com") or host == "googlevideo.com" or
+        host.endswith(".youtube.com") or host == "youtube.com"
+    )
+
+
+def _stream_url_expiry(url, now):
+    default_exp = now + _STREAM_CACHE_TTL
+    try:
+        qs = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        raw = qs.get("expire", [""])[0]
+        if raw.isdigit():
+            return min(default_exp, int(raw) - 120)
+    except (ValueError, TypeError):
+        pass
+    return default_exp
+
+
+def _load_stream_cache(video_id, kind, quality):
+    if os.environ.get("KPLAYER_YT_CACHE", "1") == "0":
+        return None
+    path = _stream_cache_path()
+    try:
+        if not path.is_file() or path.stat().st_size > 256 * 1024:
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return None
+        key = f"{video_id}:{kind}:{quality}"
+        entry = data.get(key)
+        if not isinstance(entry, dict):
+            return None
+        now = time.time()
+        if float(entry.get("exp") or 0) <= now:
+            return None
+        parts = entry.get("parts")
+        if not isinstance(parts, list) or len(parts) not in (1, 2):
+            return None
+        if any(not isinstance(p, dict) or not _is_cacheable_stream_url(p.get("url")) for p in parts):
+            return None
+        return parts, float(entry.get("duration") or 0)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _save_stream_cache(video_id, kind, quality, parts, duration):
+    if os.environ.get("KPLAYER_YT_CACHE", "1") == "0":
+        return
+    if not parts or any(not _is_cacheable_stream_url(p.get("url")) for p in parts):
+        return
+    now = time.time()
+    exp = min(_stream_url_expiry(p["url"], now) for p in parts)
+    if exp <= now + 30:
+        return
+    path = _stream_cache_path()
+    try:
+        data = {}
+        if path.is_file() and path.stat().st_size <= 256 * 1024:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                data = {k: v for k, v in loaded.items() if isinstance(v, dict) and float(v.get("exp") or 0) > now}
+        slim_parts = []
+        for p in parts:
+            hdrs = {k: v for k, v in (p.get("http_headers") or {}).items()
+                    if isinstance(k, str) and isinstance(v, str) and k.lower() in _RELAY_HEADER_ALLOW}
+            slim_parts.append({
+                "url": p["url"],
+                "http_headers": hdrs,
+                "acodec": p.get("acodec") or "",
+                "vcodec": p.get("vcodec") or "",
+            })
+        key = f"{video_id}:{kind}:{quality}"
+        data[key] = {"exp": exp, "duration": float(duration or 0), "parts": slim_parts}
+        if len(data) > _STREAM_CACHE_MAX:
+            newest = sorted(data.items(), key=lambda kv: float(kv[1].get("exp") or 0))[-_STREAM_CACHE_MAX:]
+            data = dict(newest)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, separators=(",", ":"))
+        os.replace(tmp, path)
+    except (OSError, ValueError, TypeError):
+        pass
+
+
 def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autoplay=1):
     # Only preselected HTTPS tracks can be read through the loopback relay.
     sources = {}
@@ -604,8 +720,88 @@ def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autopl
             return 1
         upstream = {k: v for k, v in (part.get("http_headers") or {}).items()
                     if isinstance(k, str) and isinstance(v, str)
-                    and k.lower() in ("user-agent", "referer", "origin", "accept")}
+                    and k.lower() in _RELAY_HEADER_ALLOW}
         sources["/" + secrets.token_hex(20)] = (address, upstream)
+
+    ssl_ctx = ssl.create_default_context()
+    tls = threading.local()
+    pool_lock = threading.Lock()
+    all_conns = []
+
+    def _drop_conn(conn, host_key=None):
+        if conn is not None:
+            try:
+                conn.close()
+            except OSError:
+                pass
+            with pool_lock:
+                try:
+                    all_conns.remove(conn)
+                except ValueError:
+                    pass
+        if host_key is not None:
+            conns = getattr(tls, "conns", None)
+            if conns and conns.get(host_key) is conn:
+                conns.pop(host_key, None)
+
+    def _get_conn(host, port):
+        conns = getattr(tls, "conns", None)
+        if conns is None:
+            conns = {}
+            tls.conns = conns
+        key = (host.lower(), port)
+        existing = conns.get(key)
+        if existing is not None:
+            return existing, key, True
+        conn = http.client.HTTPSConnection(host, port, timeout=15, context=ssl_ctx)
+        conns[key] = conn
+        with pool_lock:
+            all_conns.append(conn)
+        return conn, key, False
+
+    def _open_upstream(start_url, base_headers, method, range_hdr):
+        current = start_url
+        for _ in range(5):
+            parsed = urllib.parse.urlsplit(current)
+            if parsed.scheme != "https" or not parsed.hostname:
+                raise OSError("Non-HTTPS upstream rejected")
+            port = parsed.port or 443
+            target = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+            req_headers = dict(base_headers)
+            req_headers["Connection"] = "keep-alive"
+            req_headers["Accept-Encoding"] = "identity"
+            if range_hdr:
+                req_headers["Range"] = range_hdr
+
+            for attempt in range(2):
+                conn, host_key, reused = _get_conn(parsed.hostname, port)
+                try:
+                    conn.request(method, target, headers=req_headers)
+                    resp = conn.getresponse()
+                except (http.client.RemoteDisconnected, http.client.CannotSendRequest,
+                        http.client.ResponseNotReady, ConnectionResetError, BrokenPipeError):
+                    _drop_conn(conn, host_key)
+                    if reused and attempt == 0:
+                        continue
+                    raise
+                except Exception:
+                    _drop_conn(conn, host_key)
+                    raise
+                if resp.status in (301, 302, 303, 307, 308):
+                    loc = resp.getheader("Location")
+                    if not loc:
+                        return conn, host_key, resp
+                    try:
+                        if resp.length is None or resp.length <= 65536:
+                            resp.read()
+                        else:
+                            _drop_conn(conn, host_key)
+                    except OSError:
+                        _drop_conn(conn, host_key)
+                    current = urllib.parse.urljoin(current, loc)
+                    break
+                return conn, host_key, resp
+        raise OSError("Too many redirects")
 
     class LocalRelayServer(ThreadingHTTPServer):
         daemon_threads = True
@@ -613,6 +809,7 @@ def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autopl
 
     class Stream(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        disable_nagle_algorithm = True
 
         def log_message(self, *args):
             pass
@@ -625,33 +822,59 @@ def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autopl
                 _safe_send_error(self, 404)
                 return
             address, request_headers = sources[self.path]
-            req = urllib.request.Request(address, headers=request_headers, method=self.command)
-            if "Range" in self.headers:
-                req.add_header("Range", self.headers["Range"])
+            range_hdr = self.headers.get("Range")
+            conn = host_key = resp = None
+            keep_upstream = False
             try:
-                with urllib.request.urlopen(req, timeout=20) as resp:
-                    diagnostic("STREAM", resp.status)
-                    self.send_response(resp.status)
-                    has_len = False
-                    for key in ("Content-Length", "Content-Type", "Content-Range", "Accept-Ranges"):
-                        if key in resp.headers:
-                            if key == "Content-Length":
-                                has_len = True
-                            self.send_header(key, resp.headers[key])
-                    if not has_len:
-                        self.send_header("Connection", "close")
-                        self.close_connection = True
-                    self.end_headers()
-                    if self.command == "GET":
-                        shutil.copyfileobj(resp, self.wfile, 65536)
-            except urllib.error.HTTPError as err:
-                diagnostic("HTTP", err.code)
-                _safe_send_error(self, err.code)
+                conn, host_key, resp = _open_upstream(address, request_headers, self.command, range_hdr)
+                if resp.status >= 400:
+                    diagnostic("HTTP", resp.status)
+                    try:
+                        if self.command == "HEAD" or (resp.length is not None and resp.length <= 65536):
+                            resp.read()
+                    except OSError:
+                        _drop_conn(conn, host_key)
+                        conn = None
+                    _safe_send_error(self, resp.status)
+                    return
+
+                diagnostic("STREAM", resp.status)
+                self.send_response(resp.status)
+                has_len = False
+                for key in _RELAY_RESP_HEADERS:
+                    val = resp.getheader(key)
+                    if val is not None:
+                        if key == "Content-Length":
+                            has_len = True
+                        self.send_header(key, val)
+                if not has_len and self.command == "GET":
+                    self.send_header("Connection", "close")
+                    self.close_connection = True
+                self.end_headers()
+
+                if self.command == "HEAD":
+                    resp.read()
+                    keep_upstream = not resp.will_close
+                    return
+
+                first = resp.read(_RELAY_FIRST_CHUNK)
+                if first:
+                    self.wfile.write(first)
+                    self.wfile.flush()
+                    while True:
+                        chunk = resp.read(_RELAY_CHUNK)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                keep_upstream = not resp.will_close
             except (BrokenPipeError, ConnectionResetError):
                 self.close_connection = True
             except OSError:
                 diagnostic("NETWORK")
                 self.close_connection = True
+            finally:
+                if conn is not None and not keep_upstream:
+                    _drop_conn(conn, host_key)
 
     stop_flag = False
     try:
@@ -666,15 +889,25 @@ def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autopl
         pass
 
     parent = os.getppid()
-    with LocalRelayServer(("127.0.0.1", 0), Stream) as server:
-        server.timeout = 0.5
-        urls = ["http://127.0.0.1:%d%s" % (server.server_port, key) for key in sources]
-        write_atomic(out_path, "%s\n%d\n%s\n%d\n%d\n" % (urls[0], int(duration * 1000), urls[1] if audio else "", resume, autoplay))
-        while not stop_flag and os.getppid() == parent and parent != 1:
+    try:
+        with LocalRelayServer(("127.0.0.1", 0), Stream) as server:
+            server.timeout = 0.5
+            urls = ["http://127.0.0.1:%d%s" % (server.server_port, key) for key in sources]
+            write_atomic(out_path, "%s\n%d\n%s\n%d\n%d\n" % (urls[0], int(duration * 1000), urls[1] if audio else "", resume, autoplay))
+            while not stop_flag and os.getppid() == parent and parent != 1:
+                try:
+                    server.handle_request()
+                except OSError:
+                    break
+    finally:
+        with pool_lock:
+            stale = list(all_conns)
+            all_conns.clear()
+        for c in stale:
             try:
-                server.handle_request()
+                c.close()
             except OSError:
-                break
+                pass
     return 0
 
 
@@ -684,6 +917,16 @@ def resolve_stream(video_id, kind, out_path):
     prefs = yt_extras.load_prefs()
     quality = prefs["quality"]
     start = time.monotonic()
+    resume = yt_extras.get_resume_ms(video_id) if yt_extras._as_bool(prefs["resume_enabled"]) else 0
+    autoplay = int(yt_extras._as_bool(prefs["autoplay"]))
+
+    cached = _load_stream_cache(video_id, kind, quality)
+    if cached is not None:
+        parts, cached_dur = cached
+        diagnostic("CACHE", 0)
+        return serve_media(parts[0]["url"], parts[0].get("http_headers", {}), out_path,
+                           cached_dur, parts[1] if len(parts) == 2 else None, resume, autoplay)
+
     target = "https://www.youtube.com/watch?v=" + video_id
     items = ytdlp("--no-playlist", "--dump-single-json", "--", target)
     if not items or not isinstance(items[0], dict):
@@ -707,15 +950,15 @@ def resolve_stream(video_id, kind, out_path):
                             parts[1].get("acodec") == "none"):
         diagnostic("FORMAT")
         return 1
+    duration = float(item.get("duration") or 0)
+    _save_stream_cache(video_id, kind, quality, parts, duration)
     diagnostic("SEPARATE" if len(parts) == 2 else "SINGLE", int(time.monotonic() - start))
     for part in parts:
         for key, code in (("avc1", "H264"), ("vp9", "VP9"), ("mp4a", "AAC"), ("opus", "OPUS")):
             if any(str(part.get(k, "")).startswith(key) for k in ("acodec", "vcodec")):
                 diagnostic(code)
-    resume = yt_extras.get_resume_ms(video_id) if yt_extras._as_bool(prefs["resume_enabled"]) else 0
-    autoplay = int(yt_extras._as_bool(prefs["autoplay"]))
     return serve_media(parts[0]["url"], parts[0].get("http_headers", {}), out_path,
-                       float(item.get("duration") or 0), parts[1] if len(parts) == 2 else None, resume, autoplay)
+                       duration, parts[1] if len(parts) == 2 else None, resume, autoplay)
 
 
 

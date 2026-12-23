@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "3.3.0",
+  "latest": "3.4.0",
   "releases": [
+    {
+      "version": "3.4.0",
+      "releaseTag": "v3.4.0",
+      "releasedAt": "2026-12-22T00:00:00Z",
+      "r36s": "updates/v3.4.0/KPlayer-v3.4.0-R36S.zip",
+      "sha256": "",
+      "notes": [
+        "Novo atalho Desinstalador de Ports no menu principal (R36S e Web) com lista de foto à esquerda e legenda à direita.",
+        "Verifica a pasta ports/, o gamelist.xml, o script .sh, a pasta do port, capa, quantidade de arquivos e tamanho antes de remover.",
+        "Desinstalação segura que apaga o .sh, a pasta correspondente e a entrada do gamelist.xml (com backup gamelist.xml.bak), protegendo KPlayer e PortMaster.",
+        "Otimização na reprodução do YouTube e áudio com relay local persistente, cache curto de stream e abertura mais rápida no R36S e na Web."
+      ]
+    },
     {
       "version": "3.3.0",
       "releaseTag": "v3.3.0",

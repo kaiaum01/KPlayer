@@ -71,7 +71,6 @@ export type OptionSectionId =
   | 'playback_eq'
   | 'playback_repeat'
   | 'playback_fit'
-  | 'theme'
   | 'sleep'
   | 'bookmarks'
   | 'stats'
@@ -86,7 +85,6 @@ export interface OptionsMenuProps {
   toast: string | null;
   context: OptionsContext;
   initialSection?: OptionSectionId;
-  homeLayoutInverted: boolean;
   playbackRate: number;
   videoFit: VideoFit;
   repeatMode: RepeatMode;
@@ -169,7 +167,6 @@ export interface OptionsMenuProps {
   onSetThemeIndex: (idx: number) => void;
   onSetLanguage: (lang: LanguageCode) => void;
   onSetDisplayMode: (mode: 'auto' | 'r36s' | 'square' | 'wide') => void;
-  onToggleHomeLayout: () => void;
   onStartEditHomeBlocks?: () => void;
   onResetHomeBlocks?: () => void;
   onToggleUiSfx: () => void;
@@ -265,7 +262,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     toast,
     context,
     initialSection,
-    homeLayoutInverted,
     playbackRate,
     videoFit,
     repeatMode,
@@ -348,7 +344,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     onSetThemeIndex,
     onSetLanguage,
     onSetDisplayMode,
-    onToggleHomeLayout,
     onStartEditHomeBlocks,
     onResetHomeBlocks,
     onToggleUiSfx,
@@ -413,7 +408,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
   const [statsPeriod, setStatsPeriod] = useState<'total' | 'month' | 'week'>('total');
 
   useEffect(() => {
-    const safeSec = entrySection === 'theme' ? 'root' : entrySection;
+    const safeSec = entrySection;
     setSection(safeSec);
     setReturnSection(safeSec);
     setRootCategory('all');
@@ -513,7 +508,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
       playback_eq: tr('Equalizador', language),
       playback_repeat: tr('Modo de repetição', language),
       playback_fit: tr('Formato da imagem', language),
-      theme: tr('Tema', language),
       sleep: tr('Timer de sono', language),
       bookmarks: 'Marcadores & Loop A-B',
       stats: 'Retrospectiva K Player',
@@ -937,7 +931,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         : undefined;
       const updValue = updateStatus?.updateAvailable
         ? `Nova v${updateStatus.latestVersion}`
-        : `v${updateStatus?.currentVersion ?? '3.3.0'}`;
+        : `v${updateStatus?.currentVersion ?? '3.4.0'}`;
 
       const allItems: MenuEntry[] = [
         // Comandos & Interface
@@ -968,13 +962,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           value: tr(uiSfxEnabled ? 'Ativada' : 'Desativada', language),
           selected: uiSfxEnabled,
           onSelect: onToggleUiSfx,
-        },
-        {
-          id: 'home-layout',
-          group: 'controls',
-          label: 'Layout da tela inicial',
-          value: homeLayoutInverted ? 'Clima no topo' : 'Clima embaixo',
-          onSelect: onToggleHomeLayout,
         },
         ...(onStartEditHomeBlocks
           ? [
@@ -1430,39 +1417,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
       ];
     }
 
-    if (section === 'theme') {
-      return [
-        {
-          id: 'theme-blade',
-          label: tr('Console Blade', language),
-          accentDot: theme.accent,
-          selected: true,
-          value: tr('Ativo', language),
-          onSelect: () => onSetThemeIndex(14),
-        },
-        ...(onStartEditHomeBlocks
-          ? [
-              {
-                id: 'theme-organize-blocks',
-                label: 'Organizar blocos da tela inicial',
-                value: 'Mover blocos ›',
-                onSelect: onStartEditHomeBlocks,
-              },
-            ]
-          : []),
-        ...(onResetHomeBlocks
-          ? [
-              {
-                id: 'theme-reset-blocks',
-                label: 'Restaurar ordem dos blocos',
-                value: 'Padrão',
-                onSelect: onResetHomeBlocks,
-              },
-            ]
-          : []),
-      ];
-    }
-
     if (section === 'language') {
       return ([0, 1, 2, 3, 4, 5] as LanguageCode[]).map((code) => ({
         id: `lang-${code}`,
@@ -1705,7 +1659,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     weatherSummary,
     weatherMode,
     weatherLocation,
-    homeLayoutInverted,
     playbackRate,
     eqIdx,
     eqPresets,
@@ -1731,7 +1684,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     onSetThemeIndex,
     onSetLanguage,
     onSetDisplayMode,
-    onToggleHomeLayout,
     onOpenCommandsTutorial,
     onSetPlaybackRate,
     onSetEqIdx,

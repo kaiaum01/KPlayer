@@ -636,7 +636,8 @@ export const VideoScreen = forwardRef<
             ref={ytIframeRef}
             key={youtubeVideoId}
             title={title || 'YouTube'}
-            src={`https://www.youtube.com/embed/${youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1`}
+            loading="eager"
+            src={`https://www.youtube.com/embed/${youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1${typeof window !== 'undefined' && window.location?.origin?.startsWith('http') ? `&origin=${encodeURIComponent(window.location.origin)}` : ''}`}
             referrerPolicy="strict-origin-when-cross-origin"
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen

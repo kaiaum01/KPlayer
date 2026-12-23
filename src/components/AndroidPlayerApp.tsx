@@ -35,7 +35,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { CLASSIC_COLOR_COUNT, KP_THEMES, stepClassicColor, themeGroupName, themeGroups, type KpTheme } from '../themes';
+import type { KpTheme } from '../themes';
 import { LANGUAGE_NAMES, TERMS_PAGES, tr } from '../i18n';
 import type {
   AppUpdateStatus,
@@ -2077,54 +2077,28 @@ export const AndroidPlayerApp: React.FC<AndroidPlayerAppProps> = ({
                 )}
               </section>
 
-              {/* Theme Swatches */}
+              {/* Active Theme */}
               <section>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[13.5px] font-bold">
                     {tr('Tema', language)}
                   </span>
                   <span className="text-[12px]" style={{ color: theme.accent }}>
-                    {tr(themeGroupName(themeIndex), language)}
+                    Console Blade
                   </span>
                 </div>
                 <div
-                  className="p-3 rounded-2xl flex items-center flex-wrap gap-2"
+                  className="p-3 rounded-2xl flex items-center gap-2"
                   style={{ backgroundColor: theme.panel, border: `1px solid ${subtleBorder}` }}
                 >
-                  {themeGroups(themeIndex).map((tItem) => {
-                    const idx = tItem.id;
-                    const chosen = idx === themeIndex;
-                    const light = Boolean(tItem.isLight);
-                    return (
-                      <button
-                        key={tItem.id}
-                        type="button"
-                        aria-label={tr(themeGroupName(idx), language)}
-                        title={tr(themeGroupName(idx), language)}
-                        onClick={() => setThemeIndex(idx)}
-                        style={{
-                          boxShadow: chosen ? `0 0 0 2px ${theme.text}` : undefined,
-                        }}
-                        className="px-2 py-1.5 rounded-lg flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95"
-                      >
-                        <span
-                          className="w-4 h-4 rounded-full shrink-0"
-                          style={{
-                            backgroundColor: light ? tItem.bg : tItem.accent,
-                            border: `1px solid ${subtleBorder}`,
-                          }}
-                        />
-                        <span className="text-xs">{tr(themeGroupName(idx), language)}</span>
-                      </button>
-                    );
-                  })}
-                  {themeIndex < CLASSIC_COLOR_COUNT && (
-                    <div className="flex w-full items-center justify-between gap-2 text-xs">
-                      <button type="button" className="p-2" aria-label={tr('Cor anterior', language)} onClick={() => setThemeIndex(stepClassicColor(themeIndex, -1))}>‹</button>
-                      <span>{tr(KP_THEMES[themeIndex].name, language)}</span>
-                      <button type="button" className="p-2" aria-label={tr('Próxima cor', language)} onClick={() => setThemeIndex(stepClassicColor(themeIndex, 1))}>›</button>
-                    </div>
-                  )}
+                  <span
+                    className="w-4 h-4 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: theme.accent,
+                      border: `1px solid ${subtleBorder}`,
+                    }}
+                  />
+                  <span className="text-xs font-semibold">Console Blade</span>
                 </div>
               </section>
 

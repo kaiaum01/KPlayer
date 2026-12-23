@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.3.0",
-  "nextVersion": "3.3.1",
+  "version": "3.4.0",
+  "nextVersion": "3.4.1",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.3.0",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.3.0",
-  "releasedAt": "2026-12-20T12:03:19Z",
+  "releaseTag": "v3.4.0",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.4.0",
+  "releasedAt": "2026-12-22T00:00:00Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,24 +27,22 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "O miniplayer mantém a música atual mesmo quando a fila ultrapassa seu limite de faixas.",
-    "A transferência para segundo plano usa o volume de reprodução e preserva a pausa.",
-    "A abertura ficou mais curta e a biblioteca evita cópias desnecessárias durante a busca.",
-    "O diagnóstico diferencia serviço ativo, reprodução, pausa e falha de áudio.",
-    "O atualizador verifica espaço e backup e evita regravar arquivos idênticos nas próximas instalações.",
-    "A fila, a retomada, as opções e a integração com o sistema agora ficam em módulos separados."
+    "Novo atalho Desinstalador de Ports no menu principal (R36S e Web) com lista de foto à esquerda e legenda à direita.",
+    "Verifica a pasta ports/, o gamelist.xml, o script .sh, a pasta do port, capa, quantidade de arquivos e tamanho antes de remover.",
+    "Desinstalação segura que apaga o .sh, a pasta correspondente e a entrada do gamelist.xml (com backup gamelist.xml.bak), protegendo KPlayer e PortMaster.",
+    "Otimização na reprodução do YouTube e áudio com relay local persistente, cache curto de stream e abertura mais rápida no R36S e na Web."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.3.0-R36S.zip",
-    "path": "updates/v3.3.0/KPlayer-v3.3.0-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.3.0/KPlayer-v3.3.0-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.3.0/KPlayer-v3.3.0-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.3.0/KPlayer-v3.3.0-R36S.zip.sha256",
-    "sha256": "164a4c0f3242c4c1c38cd6ca5f786f837048ceb2601f26e69111a73fdd250e3c",
-    "sizeBytes": 70298595
+    "filename": "KPlayer-v3.4.0-R36S.zip",
+    "path": "updates/v3.4.0/KPlayer-v3.4.0-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.4.0/KPlayer-v3.4.0-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.4.0/KPlayer-v3.4.0-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.4.0/KPlayer-v3.4.0-R36S.zip.sha256",
+    "sha256": "",
+    "sizeBytes": 0
   },
   "web": {
-    "version": "3.3.0",
+    "version": "3.4.0",
     "reloadRequired": true
   }
 }

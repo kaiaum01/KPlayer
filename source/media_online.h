@@ -393,7 +393,7 @@ static void draw_podcasts(void) {
                              ab_hint(tr("B Ouvir  •  X Baixar  •  Y Atualizar")),
                              ab_hint(tr("B Ouvir  •  Y Destaques")),
                              ab_hint(tr("B Abrir  •  X Buscar  •  Y Salvos"))};
-  if (ui_style != KP_STYLE_ORIGINAL) {
+  {
     int lx = 16, lw = 372, px = 400, pw = 224;
     panel_card(lx, 105, lw, 339, 12);
     panel_card(px, 105, pw, 339, 12);
@@ -451,60 +451,7 @@ static void draw_podcasts(void) {
         {"Y", "Salvos / Baix."},
         {"A", "Voltar"}};
     footer_hints(hints, 5);
-    return;
   }
-  label(shortcuts[podcast_view], 330, 82, 11, muted, 288);
-  if (podcast_count) {
-    const PodcastRow *featured = podcast_view == PODCAST_EPISODES ? &podcast_feed : &podcast_rows[podcast_selection];
-    panel_card(20, 102, 600, 84, 10);
-    draw_podcast_art(featured, 30, 110, 68);
-    label(featured->name, 110, 112, 20, textc, 496);
-    wrapped(featured->description, 110, 140, 496, 12, 16, 2, muted);
-  }
-  int max_rows = playing_podcast ? 4 : 5;
-  int first = podcast_selection >= max_rows ? podcast_selection - (max_rows - 1) : 0;
-  for (int i = first; i < podcast_count && i < first + max_rows; i++) {
-    int y = 194 + (i - first) * 44;
-    bool focus = i == podcast_selection;
-    card(20, y, 600, 39, 8, focus, panel);
-    bool is_playing_row = active && playing_podcast && !strcmp(current_path, podcast_rows[i].source);
-    label(podcast_rows[i].name, 36, y + 10, 15, (focus || is_playing_row) ? accent : textc, 536);
-    if (is_playing_row)
-      label(paused ? "PAUSA" : "PLAY", 574, y + 13, 9, accent, 38);
-  }
-  if (playing_podcast) {
-    /* Compact Podcast Player Bar with Music-Player-style transport buttons */
-    const int py = 376;
-    panel_card(16, py, 608, 68, 12);
-    long long pos = now_ms(), len = duration_ms();
-    double amt = len > 0 ? fmax(0.0, fmin(1.0, (double)pos / (double)len)) : 0.0;
-    label(paused ? tr("PAUSADO") : "PODCAST", 28, py + 8, 9, accent, 90);
-    label(title[0] ? title : media_name, 28, py + 22, 13, textc, 340);
-    char cur_s[24], dur_s[24];
-    time_string(pos, cur_s, sizeof(cur_s));
-    if (len > 0) time_string(len, dur_s, sizeof(dur_s));
-    else snprintf(dur_s, sizeof(dur_s), "--:--");
-    const int bx = 28, bw = 340, by = py + 48;
-    rounded(bx, by, bw, 4, 2, track_color());
-    int fill = (int)(bw * amt);
-    if (fill > 0) rounded(bx, by, fill > 4 ? fill : 4, 4, 2, accent);
-    media_ui_circle(bx + fill, by + 2, 4, textc);
-    label(cur_s, bx + bw + 8, py + 42, 10, muted, 44);
-    label(dur_s, bx + bw + 52, py + 42, 10, dim, 44);
-    int cx = 532, cy = py + 34;
-    fill_circle(cx - 42, cy, 12, mix(elevated, textc, 0.05f));
-    media_ui_skip(cx - 42, cy, false);
-    fill_circle(cx + 42, cy, 12, mix(elevated, textc, 0.05f));
-    media_ui_skip(cx + 42, cy, true);
-    play_disc(cx, cy, 15, active && !paused);
-  }
-  const FooterHint hints[] = {
-      {"DIR", playing_podcast ? "Lista / ±10s" : "Navegar"},
-      {"B", podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS ? "Ouvir / Pausa" : "Abrir"},
-      {"X", podcast_view == PODCAST_EPISODES ? "Baixar" : "Buscar"},
-      {"Y", podcast_view == PODCAST_DOWNLOADS ? "Destaques" : "Salvos / Baix."},
-      {"A", "Voltar"}};
-  footer_hints(hints, 5);
 }
 
 static void podcast_submit(void) {

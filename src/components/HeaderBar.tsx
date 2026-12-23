@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Battery, Clock3, Wifi, WifiOff } from 'lucide-react';
 import type { KpTheme } from '../themes';
-import { R36SButtonIcon, rgbToRgba, themeHairline } from './R36SIcons';
+import { themeHairline } from './R36SIcons';
 import playerIcon from '../../android/app/src/main/res/drawable/ic_kplayer_cover.png';
 
 export interface UpdateBannerContextValue {
@@ -21,7 +21,6 @@ export const UpdateBannerContext = createContext<UpdateBannerContextValue>({
 
 export function HeaderBar({
   theme,
-  location,
 }: {
   theme: KpTheme;
   section: string;
@@ -70,7 +69,6 @@ export function HeaderBar({
   }, []);
 
   const sleepMin = updateCtx.sleepRemainingMin ?? 0;
-  const uiStyle = theme.uiStyle ?? 'original';
   const NetworkIcon = online ? Wifi : WifiOff;
   const status = (
     <div className="flex items-center gap-2.5 shrink-0 font-semibold tabular-nums text-[11px]" style={{ color: theme.text }}>
@@ -86,91 +84,28 @@ export function HeaderBar({
     </div>
   );
 
-  if (uiStyle !== 'original') {
-    const isCinema = uiStyle === 'cinema';
-    return (
-      <div
-        style={{
-          backgroundColor: isCinema ? rgbToRgba(theme.panel, 0.72) : theme.panel,
-          borderBottom: `1px solid ${themeHairline(theme)}`,
-          height: 38,
-          ...(isCinema ? { backdropFilter: 'blur(14px)' } : {}),
-        }}
-        className="w-full flex items-center justify-between gap-2 px-3.5 relative shrink-0 z-10"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <img src={playerIcon} alt="" className="w-6 h-6 rounded shrink-0 object-contain" />
-          <span
-            style={{ color: theme.text }}
-            className="text-[12.5px] font-bold tracking-tight truncate"
-          >
-            K PLAYER
-          </span>
-        </div>
-
-        <div className="flex items-center justify-end gap-3 text-[11px] tabular-nums shrink-0">
-          {sleepMin > 0 && (
-            <span style={{ color: theme.accent }} className="font-bold whitespace-nowrap">
-              ZZZ {sleepMin}m
-            </span>
-          )}
-          {updateCtx.updateAvailable && (
-            <button
-              type="button"
-              onClick={() => updateCtx.onOpenUpdate?.()}
-              style={{
-                backgroundColor: theme.accent,
-                color: theme.accentFg ?? theme.bg,
-                borderRadius: 4,
-              }}
-              className="h-[20px] px-1.5 flex items-center text-[10px] font-bold shrink-0 cursor-pointer"
-              title={`Nova versão v${updateCtx.latestVersion} disponível`}
-            >
-              v{updateCtx.latestVersion}
-            </button>
-          )}
-          {status}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div
       style={{
-        backgroundColor: rgbToRgba(theme.panel, 0.85),
+        backgroundColor: theme.panel,
         borderBottom: `1px solid ${themeHairline(theme)}`,
-        height: 34,
+        height: 38,
       }}
-      className="w-full flex items-center justify-between gap-2 px-3 sm:px-4 relative shrink-0 z-10"
+      className="w-full flex items-center justify-between gap-2 px-3.5 relative shrink-0 z-10"
     >
-      <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-        <img src={playerIcon} alt="" className="w-5 h-5 rounded shrink-0 object-contain" />
+      <div className="flex items-center gap-2 min-w-0">
+        <img src={playerIcon} alt="" className="w-6 h-6 rounded shrink-0 object-contain" />
         <span
           style={{ color: theme.text }}
-          className="text-[13px] sm:text-[14px] font-bold tracking-wide shrink-0"
+          className="text-[12.5px] font-bold tracking-tight truncate"
         >
           K PLAYER
         </span>
-        <span style={{ color: theme.dim }} className="text-[10.5px] shrink-0 hidden @min-[420px]:inline">
-          {updateCtx.currentVersion}
-        </span>
-        <span
-          style={{ color: theme.muted }}
-          className="text-[11px] ml-0.5 truncate max-w-[140px] hidden @min-[620px]:inline"
-        >
-          {location}
-        </span>
       </div>
 
-
-      <div className="flex items-center justify-end gap-2 sm:gap-2.5 text-[11.5px] sm:text-[12px] flex-1 min-w-0">
+      <div className="flex items-center justify-end gap-3 text-[11px] tabular-nums shrink-0">
         {sleepMin > 0 && (
-          <span
-            style={{ color: theme.accent }}
-            className="text-[10.5px] font-bold tabular-nums shrink-0 whitespace-nowrap"
-            title={`Timer de sono ativo: ${sleepMin} min restantes`}
-          >
+          <span style={{ color: theme.accent }} className="font-bold whitespace-nowrap">
             ZZZ {sleepMin}m
           </span>
         )}
@@ -179,19 +114,14 @@ export function HeaderBar({
             type="button"
             onClick={() => updateCtx.onOpenUpdate?.()}
             style={{
-              backgroundColor: rgbToRgba(theme.accent, 0.18),
-              border: `1px solid ${rgbToRgba(theme.accent, 0.55)}`,
-              color: theme.accent,
+              backgroundColor: theme.accent,
+              color: theme.accentFg ?? theme.bg,
+              borderRadius: 4,
             }}
-            className="h-[22px] px-2 rounded-full flex items-center gap-1 text-[9.5px] sm:text-[10px] font-extrabold shrink-0 cursor-pointer transition-all hover:brightness-110"
-            title={`Nova versão v${updateCtx.latestVersion} disponível — pressione SELECT para atualizar`}
+            className="h-[20px] px-1.5 flex items-center text-[10px] font-bold shrink-0 cursor-pointer"
+            title={`Nova versão v${updateCtx.latestVersion} disponível`}
           >
-            <span className="whitespace-nowrap">
-              v{updateCtx.latestVersion}
-            </span>
-            <span className="hidden @min-[520px]:inline-flex items-center">
-              <R36SButtonIcon btn="SELECT" theme={theme} size={13} />
-            </span>
+            v{updateCtx.latestVersion}
           </button>
         )}
         {status}

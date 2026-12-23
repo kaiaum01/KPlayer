@@ -29,6 +29,7 @@ import {
   Repeat1,
   RotateCcw,
   Shuffle,
+  Trash2,
 } from 'lucide-react';
 import type { KpTheme } from '../themes';
 import type { LanguageCode, MediaTrack, NewsArticle, RadioStation, RepeatMode, WeatherData } from '../types';
@@ -40,7 +41,7 @@ export interface HubAppItem {
   id: string;
   name: string;
   sub: string;
-  icon: 'music' | 'video' | 'radio' | 'podcast' | 'football' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'ai' | 'options';
+  icon: 'music' | 'video' | 'radio' | 'podcast' | 'football' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'ai' | 'ports' | 'options';
 }
 
 export const HOME_HUB_COLUMNS = 5;
@@ -51,7 +52,8 @@ export const BLADE_PODCAST_INDEX = 3;
 export const BLADE_FOOTBALL_INDEX = HOME_HUB_COUNT + 1;
 export const BLADE_YOUTUBE_INDEX = BLADE_FOOTBALL_INDEX + 1;
 export const BLADE_AI_INDEX = BLADE_YOUTUBE_INDEX + 1;
-export const BLADE_HUB_COUNT = BLADE_AI_INDEX + 1;
+export const BLADE_PORTS_INDEX = BLADE_AI_INDEX + 1;
+export const BLADE_HUB_COUNT = BLADE_PORTS_INDEX + 1;
 const POSTER_ROTATION_MS = 5 * 60_000;
 const POSTER_BACKGROUND = '/assets/previews/cinema_still.jpg';
 const BANNER_NEWS_FALLBACK = '/assets/banners/banner-news.jpg';
@@ -157,32 +159,15 @@ function HubIcon({
   if (kind === 'weather') return <CloudSun style={style} strokeWidth={2} />;
   if (kind === 'wifi') return <Wifi style={style} strokeWidth={2} />;
   if (kind === 'ai') return <Terminal style={style} strokeWidth={2} />;
+  if (kind === 'ports') return <Trash2 style={style} strokeWidth={2} />;
   return <Sliders style={style} strokeWidth={2} />;
 }
 
-function styleRadius(theme: KpTheme): number {
-  const s = theme.uiStyle ?? 'original';
-  if (s === 'hifi') return 6;
-  if (s === 'editorial') return 8;
-  if (s === 'cinema') return 12;
-  return 10;
-}
-
 function surfaceStyle(theme: KpTheme): React.CSSProperties {
-  const s = theme.uiStyle ?? 'original';
-  const r = styleRadius(theme);
-  if (s === 'cinema') {
-    return {
-      backgroundColor: rgbToRgba(theme.panel, 0.78),
-      border: `1px solid ${themeHairline(theme)}`,
-      borderRadius: r,
-      backdropFilter: 'blur(14px)',
-    };
-  }
   return {
     backgroundColor: theme.panel,
     border: `1px solid ${themeHairline(theme)}`,
-    borderRadius: r,
+    borderRadius: 10,
   };
 }
 
@@ -273,30 +258,28 @@ export function RedesignedHomeView({
   onResetTileOrder,
   onExitEditLayout,
 }: RedesignedHomeProps) {
-  const blade = theme.uiStyle === 'blade';
   const baseApps = getRedesignedHubApps(language, weatherData?.current.temp ?? null);
-  if (blade) {
-    baseApps.splice(BLADE_PODCAST_INDEX, 0, {
-      id: 'podcast', name: 'Podcasts', sub: tr('Episódios', language),
-      icon: 'podcast',
-    });
-    baseApps.push({ id: 'football', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
-    baseApps.push({ id: 'youtube', name: 'YouTube Music', sub: tr('Músicas · Vídeos', language), icon: 'youtube' });
-    baseApps.push({ id: 'ai', name: 'Console IA', sub: 'Nemotron 3 · Chat', icon: 'ai' });
-  }
+  baseApps.splice(BLADE_PODCAST_INDEX, 0, {
+    id: 'podcast', name: 'Podcasts', sub: tr('Episódios', language),
+    icon: 'podcast',
+  });
+  baseApps.push({ id: 'football', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
+  baseApps.push({ id: 'youtube', name: 'YouTube Music', sub: tr('Músicas · Vídeos', language), icon: 'youtube' });
+  baseApps.push({ id: 'ai', name: 'Console IA', sub: 'Nemotron 3 · Chat', icon: 'ai' });
+  baseApps.push({ id: 'ports', name: 'Desinstalador de Ports', sub: 'gamelist.xml · .sh · pasta', icon: 'ports' });
   const orderedSlots = React.useMemo(() => {
     const count = baseApps.length;
-    if (blade && tileOrder && tileOrder.length === count) {
+    if (tileOrder && tileOrder.length === count) {
       const seen = new Set(tileOrder);
       if (seen.size === count && tileOrder.every((n) => n >= 0 && n < count)) {
         return tileOrder;
       }
     }
     return Array.from({ length: count }, (_, idx) => idx);
-  }, [blade, baseApps.length, tileOrder]);
+  }, [baseApps.length, tileOrder]);
   const apps = orderedSlots.map((canonicalIdx) => ({ ...baseApps[canonicalIdx], canonicalIdx }));
   const safeFocus = ((dashFocus % apps.length) + apps.length) % apps.length;
-  const pageSize = blade ? BLADE_PAGE_SIZE : apps.length;
+  const pageSize = BLADE_PAGE_SIZE;
   const page = Math.floor(safeFocus / pageSize);
   const pageCount = Math.ceil(apps.length / pageSize);
   const swipeStart = React.useRef<{ x: number; y: number } | null>(null);
@@ -345,7 +328,7 @@ export function RedesignedHomeView({
     const nextPage = Math.max(0, Math.min(page + direction, pageCount - 1));
     if (nextPage !== page) setDashFocus(nextPage * pageSize);
   };
-  const r = styleRadius(theme);
+  const r = 10;
   const accentFg = theme.accentFg ?? theme.bg;
   const isPlayingActive = isPlaying && !isPaused;
   const miniPlaybackButton = (
@@ -453,7 +436,7 @@ export function RedesignedHomeView({
         border: `1px solid ${themeHairline(theme)}`,
         background: `linear-gradient(112deg, ${theme.elevated}, ${theme.bg})`,
       }}
-      className={`relative overflow-hidden text-left cursor-pointer transition-all hover:brightness-105 ${theme.uiStyle === 'hifi' ? 'flex-1 min-h-[140px]' : blade ? 'min-h-0' : 'min-h-[118px]'}`}
+      className="relative overflow-hidden text-left cursor-pointer transition-all hover:brightness-105 min-h-0"
     >
       <div key={`${currentPoster.section}-${activeSlideIndex}-${currentPoster.title}`} className="absolute inset-0 motion-safe:animate-[kp-banner-slide_360ms_ease-out]">
       {bannerImage && (
@@ -512,105 +495,14 @@ export function RedesignedHomeView({
     { k: 'SELECT', l: tr('Opções', language) },
   ];
 
-  // ==================== HI-FI DECK: SPLIT VERTICAL RAIL + SPOTLIGHT + VU METER ====================
-  if (theme.uiStyle === 'hifi') {
-    return (
-      <div className="flex-1 min-h-0 flex flex-col relative z-10">
-        <div className="flex-1 min-h-0 p-3 grid grid-cols-1 @min-[520px]:grid-cols-[205px_1fr] gap-2.5 overflow-hidden">
-          {/* Left Vertical App Rail */}
-          <div className="flex flex-col gap-1 overflow-y-auto kp-scroll min-h-0">
-            {apps.map((app, i) => {
-              const active = i === safeFocus;
-              return (
-                <button
-                  key={app.id}
-                  type="button"
-                  onMouseEnter={() => setDashFocus(i)}
-                  onClick={() => onOpenHubItem(i)}
-                  style={
-                    active
-                      ? {
-                          backgroundColor: theme.accent,
-                          color: accentFg,
-                          border: `1px solid ${theme.accent}`,
-                          borderRadius: r,
-                        }
-                      : {
-                          ...surfaceStyle(theme),
-                          color: theme.text,
-                        }
-                  }
-                  className="px-2.5 py-2 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors shrink-0"
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <HubIcon
-                      kind={app.icon}
-                      color={active ? accentFg : theme.muted}
-                      size={14}
-                    />
-                    <span className="text-[12px] font-semibold truncate">{app.name}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Right Deck Column: Spotlight + VU-Meter Box */}
-          <div className="flex flex-col gap-2.5 min-h-0">
-            {posterBanner}
-
-            {/* Hi-Fi VU-Meter & Now Playing Box */}
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={onOpenNowPlaying}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onOpenNowPlaying();
-                }
-              }}
-              style={surfaceStyle(theme)}
-              className="p-3 flex flex-col gap-2 text-left shrink-0 cursor-pointer transition-all hover:brightness-105"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 text-left">
-                  <div style={{ color: theme.text }} className="text-[12px] font-bold truncate">
-                    {nowTitle}
-                  </div>
-                  <div style={{ color: theme.muted }} className="text-[10px] font-mono truncate">
-                    {activeTrack?.format ?? 'AUDIO'} · {nowSub}
-                  </div>
-                </div>
-                <span style={{ color: theme.muted }} className="ml-auto text-[10px] font-mono tabular-nums shrink-0">{formatTime(currentMs)}</span>
-                {miniPlaybackButton}
-              </div>
-              <div className="w-full overflow-hidden">
-                <AudioVisualizer
-                  theme={theme}
-                  bars={28}
-                  active={isPlayingActive}
-                  width={340}
-                  height={22}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-        <RedesignedFooterStrip theme={theme} hints={hints} toast={toast} />
-      </div>
-    );
-  }
-
-  // ==================== CONSOLE BLADE / EDITORIAL CLARO / CINEMA GLASS ====================
   return (
     <div className="flex-1 min-h-0 flex flex-col relative z-10">
-      <div className={`flex-1 min-h-0 p-3 flex flex-col gap-2.5 w-full mx-auto ${blade ? 'overflow-hidden' : 'max-w-[960px] overflow-y-auto kp-scroll'}`}>
+      <div className="flex-1 min-h-0 p-3 flex flex-col gap-2.5 w-full mx-auto overflow-hidden">
         {/* Top Hero Strip: Spotlight Hero (left) + Compact Now Playing Card (right) */}
-        <div className={`grid gap-2.5 shrink-0 ${blade ? 'h-[clamp(76px,26cqh,144px)] grid-cols-[minmax(0,1fr)_minmax(108px,34%)]' : 'grid-cols-1 @min-[520px]:grid-cols-[1fr_196px]'}`}>
+        <div className="grid gap-2.5 shrink-0 h-[clamp(76px,26cqh,144px)] grid-cols-[minmax(0,1fr)_minmax(108px,34%)]">
           {posterBanner}
 
-          {blade && miniVideo ? (
+          {miniVideo ? (
             <div
               role="button"
               tabIndex={0}
@@ -655,7 +547,7 @@ export function RedesignedHomeView({
             }}
             aria-label={tr('Abrir player completo', language)}
             style={surfaceStyle(theme)}
-            className={`min-h-0 overflow-hidden flex flex-col justify-between cursor-pointer transition-all hover:brightness-105 ${blade ? 'gap-1 p-2' : 'gap-2 p-3'}`}
+            className="min-h-0 overflow-hidden flex flex-col justify-between cursor-pointer transition-all hover:brightness-105 gap-1 p-2"
           >
             <div className="text-left w-full min-w-0">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -663,7 +555,7 @@ export function RedesignedHomeView({
                 src={nowCover}
                 alt=""
                 style={{ borderRadius: Math.max(4, r - 3) }}
-                className={`${blade ? 'w-8 h-8 @min-[520px]:w-10 @min-[520px]:h-10' : 'w-11 h-11'} object-cover shrink-0`}
+                className="w-8 h-8 @min-[520px]:w-10 @min-[520px]:h-10 object-cover shrink-0"
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = '/assets/previews/album_midnight.jpg';
                 }}
@@ -707,8 +599,8 @@ export function RedesignedHomeView({
           )}
         </div>
 
-        {blade && !editLayoutMode && <HomeChat ref={chatRef} theme={theme} focused={chatFocus} />}
-        {blade && editLayoutMode && (
+        {!editLayoutMode && <HomeChat ref={chatRef} theme={theme} focused={chatFocus} />}
+        {editLayoutMode && (
           <div
             style={{
               backgroundColor: theme.panel,
@@ -771,20 +663,20 @@ export function RedesignedHomeView({
         )}
 
         <div
-          className={blade ? 'w-full flex-1 min-h-0 overflow-hidden touch-pan-x' : 'flex-1 min-h-0 flex'}
-          onWheel={blade ? (event) => {
+          className="w-full flex-1 min-h-0 overflow-hidden touch-pan-x"
+          onWheel={(event) => {
             if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || event.ctrlKey) return;
             const now = Date.now();
             if (now - wheelChangedAt.current < 450) return;
             wheelChangedAt.current = now;
             changePage(event.deltaY > 0 ? 1 : -1);
-          } : undefined}
-          onTouchStart={blade && !editLayoutMode ? (event) => {
+          }}
+          onTouchStart={!editLayoutMode ? (event) => {
             const touch = event.touches[0];
             swipeStart.current = { x: touch.clientX, y: touch.clientY };
           } : undefined}
-          onTouchCancel={blade ? () => { swipeStart.current = null; } : undefined}
-          onTouchEnd={blade && !editLayoutMode ? (event) => {
+          onTouchCancel={() => { swipeStart.current = null; }}
+          onTouchEnd={!editLayoutMode ? (event) => {
             const start = swipeStart.current;
             swipeStart.current = null;
             if (!start) return;
@@ -794,14 +686,14 @@ export function RedesignedHomeView({
             if (Math.abs(dy) > 35 && Math.abs(dy) > Math.abs(dx)) changePage(dy < 0 ? 1 : -1);
           } : undefined}
         >
-          <div className={`flex w-full transition-transform duration-300 motion-reduce:transition-none ${blade ? 'h-full flex-col' : ''}`}
-               style={blade ? { transform: `translateY(${-100 * page}%)` } : undefined}>
+          <div className="flex w-full transition-transform duration-300 motion-reduce:transition-none h-full flex-col"
+               style={{ transform: `translateY(${-100 * page}%)` }}>
           {Array.from({ length: pageCount }, (_, p) => (
-            <div key={p} inert={p !== page} className={`grid w-full shrink-0 gap-2 ${blade ? 'h-full grid-cols-4 grid-rows-2' : 'grid-cols-2 @min-[520px]:grid-cols-5'}`}>
+            <div key={p} inert={p !== page} className="grid w-full shrink-0 gap-2 h-full grid-cols-4 grid-rows-2">
           {apps.slice(p * pageSize, (p + 1) * pageSize).map((app, position) => {
             const i = p * pageSize + position;
             const focused = i === safeFocus && !chatFocus;
-            const isEditing = blade && editLayoutMode;
+            const isEditing = editLayoutMode;
             const isGrabbed = isEditing && (grabbedSlot === i || dragFromSlot === i);
             const isDropTarget = isEditing && dragOverSlot === i && dragFromSlot !== null && dragFromSlot !== i;
             const fg = focused && !isEditing ? accentFg : isGrabbed ? accentFg : theme.text;
@@ -882,13 +774,13 @@ export function RedesignedHomeView({
                 }
                 className={`flex min-w-0 flex-col justify-between text-left transition-all ${
                   isEditing ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
-                } ${blade ? 'min-h-0 overflow-hidden p-1.5 @min-[520px]:p-2.5' : 'min-h-[76px] p-2.5'}`}
+                } ${'min-h-0 overflow-hidden p-1.5 @min-[520px]:p-2.5'}`}
               >
                 <div className="flex items-center justify-between w-full gap-1">
                   <HubIcon
                     kind={app.icon}
                     color={isGrabbed || (focused && !isEditing) ? accentFg : theme.accent}
-                    size={blade ? 22 : 17}
+                    size={22}
                   />
                   {isEditing && (
                     <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -1000,7 +892,7 @@ export function RedesignedMusicView({
   onPlayTrack,
   toast,
 }: RedesignedMusicProps) {
-  const r = styleRadius(theme);
+  const r = 10;
   const accentFg = theme.accentFg ?? theme.bg;
   const isPlayingActive = isPlaying && !isPaused;
   const trackIdx = activeTrack ? audioTracks.findIndex((t) => t.id === activeTrack.id) : -1;

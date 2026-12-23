@@ -1,9 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { KpTheme } from '../themes';
 
-// Exact theme -> sprite sheet row mapping from source/sprites.h
-export const KP_SPRITE_THEME_ROWS = [3, 0, 1, 2, 4, 5, 6] as const;
-
 export function parseRgb(rgb: string): [number, number, number] {
   const m = rgb.match(/\d+/g);
   if (!m || m.length < 3) return [29, 185, 84];
@@ -25,50 +22,15 @@ export function mixRgb(rgbA: string, rgbB: string, t: number): string {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-export function themeHairline(theme: KpTheme): string {
-  const s = theme.uiStyle ?? 'original';
-  if (s === 'editorial') return 'rgba(18, 21, 28, 0.10)';
-  if (s === 'blade') return 'rgba(255, 255, 255, 0.08)';
-  if (s === 'hifi') return 'rgba(245, 239, 228, 0.10)';
-  if (s === 'cinema') return 'rgba(255, 255, 255, 0.10)';
-  return mixRgb(theme.panel, theme.text, 0.1);
+export function themeHairline(_theme: KpTheme): string {
+  return 'rgba(255, 255, 255, 0.08)';
 }
 
 export function modernPanelStyle(theme: KpTheme, radius = 16): React.CSSProperties {
-  const s = theme.uiStyle ?? 'original';
-  if (s === 'blade') {
-    return {
-      borderRadius: Math.min(radius, 10),
-      border: `1px solid ${themeHairline(theme)}`,
-      background: theme.panel,
-    };
-  }
-  if (s === 'hifi') {
-    return {
-      borderRadius: Math.min(radius, 6),
-      border: `1px solid ${themeHairline(theme)}`,
-      background: theme.panel,
-    };
-  }
-  if (s === 'editorial') {
-    return {
-      borderRadius: Math.min(radius, 8),
-      border: `1px solid ${themeHairline(theme)}`,
-      background: theme.panel,
-    };
-  }
-  if (s === 'cinema') {
-    return {
-      borderRadius: Math.min(radius, 12),
-      border: `1px solid ${themeHairline(theme)}`,
-      background: rgbToRgba(theme.panel, 0.78),
-      backdropFilter: 'blur(14px)',
-    };
-  }
   return {
-    borderRadius: radius,
+    borderRadius: Math.min(radius, 10),
     border: `1px solid ${themeHairline(theme)}`,
-    background: `linear-gradient(180deg, ${mixRgb(theme.panel, theme.text, 0.035)} 0%, ${theme.panel} 100%)`,
+    background: theme.panel,
   };
 }
 
@@ -79,107 +41,44 @@ export function modernCardStyle(
   baseColor?: string
 ): React.CSSProperties {
   const base = baseColor ?? theme.panel;
-  const s = theme.uiStyle ?? 'original';
-  if (s === 'blade' || s === 'hifi' || s === 'editorial' || s === 'cinema') {
-    const r = s === 'hifi' ? Math.min(radius, 6) : s === 'editorial' ? Math.min(radius, 8) : s === 'blade' ? Math.min(radius, 10) : Math.min(radius, 12);
-    const isCinema = s === 'cinema';
-    if (focus) {
-      return {
-        borderRadius: r,
-        border: `1.5px solid ${theme.accent}`,
-        backgroundColor: isCinema ? rgbToRgba(theme.elevated, 0.9) : mixRgb(theme.elevated, theme.accent, 0.1),
-        ...(isCinema ? { backdropFilter: 'blur(12px)' } : {}),
-      };
-    }
-    return {
-      borderRadius: r,
-      border: `1px solid ${themeHairline(theme)}`,
-      backgroundColor: isCinema ? rgbToRgba(base, 0.78) : base,
-      ...(isCinema ? { backdropFilter: 'blur(12px)' } : {}),
-    };
-  }
+  const r = Math.min(radius, 10);
   if (focus) {
     return {
-      borderRadius: radius,
-      border: `2px solid ${theme.accent}`,
-      backgroundColor: mixRgb(theme.elevated, theme.accent, 0.09),
-      boxShadow: `0 0 14px ${rgbToRgba(theme.accent, 0.32)}`,
+      borderRadius: r,
+      border: `1.5px solid ${theme.accent}`,
+      backgroundColor: mixRgb(theme.elevated, theme.accent, 0.1),
     };
   }
   return {
-    borderRadius: radius,
-    border: `1px solid ${mixRgb(base, theme.text, 0.08)}`,
+    borderRadius: r,
+    border: `1px solid ${themeHairline(theme)}`,
     backgroundColor: base,
   };
 }
 
 export function modernPillStyle(theme: KpTheme, active: boolean): React.CSSProperties {
-  const s = theme.uiStyle ?? 'original';
-  const radius = s === 'hifi' ? 6 : s === 'editorial' ? 8 : s === 'blade' ? 8 : s === 'cinema' ? 10 : 9999;
   if (active) {
     return {
-      borderRadius: radius,
+      borderRadius: 8,
       backgroundColor: theme.accent,
       color: theme.accentFg ?? theme.bg,
       border: `1px solid ${theme.accent}`,
-      boxShadow: s === 'original' ? `0 0 10px ${rgbToRgba(theme.accent, 0.35)}` : undefined,
     };
   }
   return {
-    borderRadius: radius,
-    backgroundColor: s === 'cinema' ? rgbToRgba(theme.elevated, 0.85) : theme.elevated,
+    borderRadius: 8,
+    backgroundColor: theme.elevated,
     color: theme.muted,
-    border: s !== 'original' ? `1px solid ${themeHairline(theme)}` : undefined,
+    border: `1px solid ${themeHairline(theme)}`,
   };
 }
 
-export function ModernBackdrop({ theme, artUrl }: { theme: KpTheme; artUrl?: string }) {
-  const s = theme.uiStyle ?? 'original';
-  if (s === 'blade' || s === 'hifi' || s === 'editorial') {
-    return (
-      <div
-        className="absolute inset-0 pointer-events-none overflow-hidden"
-        style={{ backgroundColor: theme.bg }}
-      />
-    );
-  }
-  if (s === 'cinema') {
-    const bgArt = artUrl || '/assets/previews/album_midnight.jpg';
-    return (
-      <div
-        className="absolute inset-0 pointer-events-none overflow-hidden"
-        style={{ backgroundColor: theme.bg }}
-      >
-        <div
-          className="absolute inset-0"
-          style={{
-            backgroundImage: `url(${bgArt})`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            filter: 'blur(26px) saturate(1.15) brightness(0.32)',
-            transform: 'scale(1.12)',
-          }}
-        />
-      </div>
-    );
-  }
+export function ModernBackdrop({ theme }: { theme: KpTheme; artUrl?: string }) {
   return (
     <div
       className="absolute inset-0 pointer-events-none overflow-hidden"
-      style={{
-        backgroundColor: theme.bg,
-        backgroundImage: `radial-gradient(ellipse 85% 65% at 0% 0%, ${rgbToRgba(theme.accent, 0.21)} 0%, transparent 72%), radial-gradient(ellipse 60% 50% at 100% 100%, ${rgbToRgba(theme.accent, 0.12)} 0%, transparent 70%)`,
-      }}
-    >
-      <div
-        className="absolute -top-12 left-[14%] w-48 h-48 rounded-full blur-3xl kp-orb-drift"
-        style={{ backgroundColor: rgbToRgba(theme.accent, 0.14) }}
-      />
-      <div
-        className="absolute -bottom-16 right-[10%] w-56 h-56 rounded-full blur-3xl kp-orb-drift-rev"
-        style={{ backgroundColor: rgbToRgba(theme.accent, 0.11) }}
-      />
-    </div>
+      style={{ backgroundColor: theme.bg }}
+    />
   );
 }
 
@@ -192,7 +91,6 @@ const SHEET_META = {
 export function KpSprite({
   sheet,
   col,
-  themeIndex = 0,
   size = 24,
   className = '',
 }: {
@@ -203,15 +101,7 @@ export function KpSprite({
   className?: string;
 }) {
   const meta = SHEET_META[sheet];
-  // Extended themes (7..17) map cleanly onto the dark/light sprite rows
-  const row =
-    themeIndex < KP_SPRITE_THEME_ROWS.length
-      ? KP_SPRITE_THEME_ROWS[themeIndex]
-      : themeIndex === 12
-      ? 2
-      : themeIndex === 16
-      ? 1
-      : 0;
+  const row = 0;
   return (
     <span
       aria-hidden="true"

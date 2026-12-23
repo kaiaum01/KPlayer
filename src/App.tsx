@@ -83,7 +83,6 @@ import {
   KpSprite,
   ModernBackdrop,
   PlayDisc,
-  TileArrow,
   TransportSkipButton,
   VinylArt,
   mixRgb,
@@ -103,10 +102,11 @@ import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScr
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
-import { BLADE_AI_INDEX, BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_YOUTUBE_INDEX, HOME_HUB_COLUMNS, HOME_HUB_COUNT, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import { BLADE_AI_INDEX, BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_PORTS_INDEX, BLADE_YOUTUBE_INDEX, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
 import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
 import { YouTubeScreen, type YouTubeScreenHandle } from './components/YouTubeScreen';
 import { AiConsoleScreen, type AiConsoleScreenHandle } from './components/AiConsoleScreen';
+import { PortsUninstallerScreen, type PortsUninstallerScreenHandle } from './components/PortsUninstallerScreen';
 import { useYouTubePlayer } from './youtube/useYouTubePlayer';
 import { fetchYtSponsorBlock } from './youtube/api';
 import { getYtResumeMs, loadYtPrefs, saveYtResumePosition } from './youtube/store';
@@ -136,8 +136,6 @@ const DEFAULT_CHANGELOG_NOTES = [
   'Refinamento visual no R36S e na Web: grade sem corte vertical na segunda linha, hierarquia mais limpa e melhor contraste.',
   ...latestRelease.notes.slice(0, 1),
 ];
-const ORIGINAL_HOME_COLUMNS = 5;
-const ORIGINAL_HOME_COUNT = 2 * ORIGINAL_HOME_COLUMNS;
 
 const TRAINER_DEMO_FALLBACK_TRACKS = [
   'Vice Boulevard — Synthwave FM',
@@ -272,9 +270,6 @@ export default function App() {
   const [updateDetail, setUpdateDetail] = useState<string | null>(null);
   const [optionsInitialSection, setOptionsInitialSection] = useState<OptionSectionId | undefined>(undefined);
   const [optionsContext, setOptionsContext] = useState<OptionsContext>('general');
-  const [homeLayoutInverted, setHomeLayoutInverted] = useState<boolean>(() =>
-    loadStorage('kp_home_layout_inverted', false)
-  );
   const [homeTileOrder, setHomeTileOrder] = useState<number[]>(() => {
     const fallback = Array.from({ length: BLADE_HUB_COUNT }, (_, i) => i);
     const saved = loadStorage<unknown>('kplayer_home_tile_order_v1', fallback);
@@ -558,6 +553,7 @@ export default function App() {
   const podcastRef = useRef<PodcastScreenHandle | null>(null);
   const youtubeRef = useRef<YouTubeScreenHandle | null>(null);
   const aiRef = useRef<AiConsoleScreenHandle | null>(null);
+  const portsRef = useRef<PortsUninstallerScreenHandle | null>(null);
   const openPodcastPlayerOnMountRef = useRef(false);
 
   useEffect(() => {
@@ -747,7 +743,6 @@ export default function App() {
       localStorage.setItem('kp_history', JSON.stringify(playbackHistory));
       localStorage.setItem('kp_r36s_display', JSON.stringify(r36sDisplayMode));
       localStorage.setItem('kp_android_display', JSON.stringify(androidDisplayMode));
-      localStorage.setItem('kp_home_layout_inverted', JSON.stringify(homeLayoutInverted));
       localStorage.setItem('kp_tutorial_done_v206', JSON.stringify(tutorialDone));
     } catch {
       // Ignore storage quota errors
@@ -766,7 +761,6 @@ export default function App() {
     playbackHistory,
     r36sDisplayMode,
     androidDisplayMode,
-    homeLayoutInverted,
     tutorialDone,
   ]);
 
@@ -1462,7 +1456,6 @@ export default function App() {
         brightnessPct,
         sleepAction,
         autoDucking,
-        homeLayoutInverted,
         uiSfxEnabled,
         favoriteTrackIds,
         favoriteRadios,
@@ -1493,7 +1486,6 @@ export default function App() {
     brightnessPct,
     sleepAction,
     autoDucking,
-    homeLayoutInverted,
     uiSfxEnabled,
     favoriteTrackIds,
     favoriteRadios,
@@ -1524,7 +1516,6 @@ export default function App() {
         if (typeof d.brightnessPct === 'number') setBrightnessPct(Math.max(20, Math.min(100, d.brightnessPct)));
         if (d.sleepAction === 'pause' || d.sleepAction === 'poweroff') setSleepAction(d.sleepAction);
         if (typeof d.autoDucking === 'boolean') setAutoDucking(d.autoDucking);
-        if (typeof d.homeLayoutInverted === 'boolean') setHomeLayoutInverted(d.homeLayoutInverted);
         if (Array.isArray(d.favoriteTrackIds)) setFavoriteTrackIds(d.favoriteTrackIds as string[]);
         if (Array.isArray(d.savedPlaylists)) setSavedPlaylists(d.savedPlaylists as SavedM3uPlaylist[]);
         if (d.watchHistory && typeof d.watchHistory === 'object') {
@@ -2139,41 +2130,6 @@ export default function App() {
     [screen, prevScreen]
   );
 
-  // Open dashboard card (v3.0.3 Original 5x2 grid with dedicated Podcasts & Opções)
-  const openDashboardCard = useCallback(
-    (idx: number) => {
-      setDashFocus(idx);
-      if (idx === 0) {
-        setLibFavoritesOnly(false);
-        setLibLocationsView(false);
-        setLibFilter(0);
-        setLibSelected(0);
-        setScreen('library');
-      } else if (idx === 1) {
-        setScreen('filemanager');
-      } else if (idx === 2) {
-        openStreamingScreen('radio', 'home');
-      } else if (idx === 3) {
-        setPodcastReturn('home');
-        setScreen('podcast');
-      } else if (idx === 4) {
-        openStreamingScreen('iptv', 'home');
-      } else if (idx === 5) {
-        setScreen('news');
-      } else if (idx === 6) {
-        setScreen('smarthome');
-      } else if (idx === 7) {
-        openWeatherScreen('auto');
-      } else if (idx === 8) {
-        setWifiReturn('home');
-        setScreen('wifi');
-      } else if (idx === 9) {
-        openOptionsScreen('root');
-      }
-    },
-    [openStreamingScreen, openWeatherScreen, openOptionsScreen]
-  );
-
   useEffect(() => {
     try {
       localStorage.setItem('kplayer_home_tile_order_v1', JSON.stringify(homeTileOrder));
@@ -2213,27 +2169,30 @@ export default function App() {
 
   const openRedesignedHubItem = useCallback(
     (idx: number) => {
-      const blade = theme.uiStyle === 'blade';
-      const focus = idx % (blade ? BLADE_HUB_COUNT : HOME_HUB_COUNT);
+      const focus = idx % BLADE_HUB_COUNT;
       setDashFocus(focus);
-      if (blade && focus === BLADE_PODCAST_INDEX) {
+      if (focus === BLADE_PODCAST_INDEX) {
         setPodcastReturn('home');
         setScreen('podcast');
         return;
       }
-      if (blade && focus === BLADE_FOOTBALL_INDEX) {
+      if (focus === BLADE_FOOTBALL_INDEX) {
         setScreen('football');
         return;
       }
-      if (blade && focus === BLADE_YOUTUBE_INDEX) {
+      if (focus === BLADE_YOUTUBE_INDEX) {
         setScreen('youtube');
         return;
       }
-      if (blade && focus === BLADE_AI_INDEX) {
+      if (focus === BLADE_AI_INDEX) {
         setScreen('ai');
         return;
       }
-      const safe = blade && focus > BLADE_PODCAST_INDEX ? focus - 1 : focus;
+      if (focus === BLADE_PORTS_INDEX) {
+        setScreen('ports');
+        return;
+      }
+      const safe = focus > BLADE_PODCAST_INDEX ? focus - 1 : focus;
       if (safe === 0) {
         setLibFavoritesOnly(false);
         setLibLocationsView(false);
@@ -2265,7 +2224,7 @@ export default function App() {
         openOptionsScreen('root');
       }
     },
-    [openStreamingScreen, openWeatherScreen, openOptionsScreen, theme.uiStyle]
+    [openStreamingScreen, openWeatherScreen, openOptionsScreen]
   );
 
   // Automatic Screensaver idle trigger when playing Music or Radio
@@ -2708,90 +2667,65 @@ export default function App() {
       }
 
       if (screen === 'home') {
-        const style = theme.uiStyle ?? 'original';
-        if (style === 'blade') {
-          if (homeEditMode) {
-            if (btn === 'A') {
-              setHomeEditMode(false);
-              setHomeGrabbedSlot(null);
-              notify(tr('Ordem dos blocos salva', language));
-              return;
-            }
-            if (btn === 'X') {
-              resetHomeTileOrder();
-              return;
-            }
-            if (btn === 'B') {
-              setHomeGrabbedSlot((cur) => (cur === dashFocus ? null : dashFocus));
-              playUiSfx('confirm');
-              return;
-            }
-            let target = dashFocus;
-            const row = Math.floor(dashFocus / BLADE_COLUMNS);
-            const column = dashFocus % BLADE_COLUMNS;
-            if (btn === 'LEFT' || btn === 'RIGHT') {
-              const step = btn === 'LEFT' ? -1 : 1;
-              const rowStart = row * BLADE_COLUMNS;
-              const rowSize = Math.min(BLADE_COLUMNS, BLADE_HUB_COUNT - rowStart);
-              target = rowStart + (column + step + rowSize) % rowSize;
-            } else if (btn === 'UP' || btn === 'DOWN') {
-              const step = btn === 'UP' ? -1 : 1;
-              const rowCount = Math.ceil(BLADE_HUB_COUNT / BLADE_COLUMNS);
-              const nextRow = (row + step + rowCount) % rowCount;
-              target = Math.min(nextRow * BLADE_COLUMNS + column, BLADE_HUB_COUNT - 1);
-            }
-            if (homeGrabbedSlot !== null && target !== homeGrabbedSlot) {
-              moveHomeTile(homeGrabbedSlot, target);
-            } else {
-              setDashFocus(target);
-            }
+        if (homeEditMode) {
+          if (btn === 'A') {
+            setHomeEditMode(false);
+            setHomeGrabbedSlot(null);
+            notify(tr('Ordem dos blocos salva', language));
             return;
           }
+          if (btn === 'X') {
+            resetHomeTileOrder();
+            return;
+          }
+          if (btn === 'B') {
+            setHomeGrabbedSlot((cur) => (cur === dashFocus ? null : dashFocus));
+            playUiSfx('confirm');
+            return;
+          }
+          let target = dashFocus;
           const row = Math.floor(dashFocus / BLADE_COLUMNS);
           const column = dashFocus % BLADE_COLUMNS;
-          if (chatFocus) {
-            if (btn === 'B') chatRef.current?.open();
-            else if (btn === 'DOWN' || btn === 'A') setChatFocus(false);
-            else if (btn === 'UP') { setChatFocus(false); setDashFocus(BLADE_HUB_COUNT - 1); }
-            return;
-          }
-          if (row === 0 && btn === 'UP') { setChatFocus(true); return; }
           if (btn === 'LEFT' || btn === 'RIGHT') {
             const step = btn === 'LEFT' ? -1 : 1;
             const rowStart = row * BLADE_COLUMNS;
             const rowSize = Math.min(BLADE_COLUMNS, BLADE_HUB_COUNT - rowStart);
-            setDashFocus(rowStart + (column + step + rowSize) % rowSize);
+            target = rowStart + (column + step + rowSize) % rowSize;
           } else if (btn === 'UP' || btn === 'DOWN') {
             const step = btn === 'UP' ? -1 : 1;
             const rowCount = Math.ceil(BLADE_HUB_COUNT / BLADE_COLUMNS);
             const nextRow = (row + step + rowCount) % rowCount;
-            setDashFocus(Math.min(nextRow * BLADE_COLUMNS + column, BLADE_HUB_COUNT - 1));
-          } else if (btn === 'B') openRedesignedHubItem(homeTileOrder[dashFocus] ?? dashFocus);
-          else if (btn === 'X') openWeatherScreen('auto');
-          else if (btn === 'Y') openOptionsScreen('root');
+            target = Math.min(nextRow * BLADE_COLUMNS + column, BLADE_HUB_COUNT - 1);
+          }
+          if (homeGrabbedSlot !== null && target !== homeGrabbedSlot) {
+            moveHomeTile(homeGrabbedSlot, target);
+          } else {
+            setDashFocus(target);
+          }
           return;
         }
-        if (style === 'hifi') {
-          if (btn === 'UP' || btn === 'LEFT') setDashFocus((f) => (f + HOME_HUB_COUNT - 1) % HOME_HUB_COUNT);
-          else if (btn === 'DOWN' || btn === 'RIGHT') setDashFocus((f) => (f + 1) % HOME_HUB_COUNT);
-          else if (btn === 'B') openRedesignedHubItem(dashFocus);
-          else if (btn === 'X') openWeatherScreen('auto');
-          else if (btn === 'Y') openOptionsScreen('root');
+        const row = Math.floor(dashFocus / BLADE_COLUMNS);
+        const column = dashFocus % BLADE_COLUMNS;
+        if (chatFocus) {
+          if (btn === 'B') chatRef.current?.open();
+          else if (btn === 'DOWN' || btn === 'A') setChatFocus(false);
+          else if (btn === 'UP') { setChatFocus(false); setDashFocus(BLADE_HUB_COUNT - 1); }
           return;
         }
-        const original = style === 'original';
-        const columns = original ? ORIGINAL_HOME_COLUMNS : HOME_HUB_COLUMNS;
-        const focus = dashFocus % (2 * columns);
-        const column = focus % columns;
-        if (btn === 'LEFT') setDashFocus(focus + (column === 0 ? columns - 1 : -1));
-        else if (btn === 'RIGHT') setDashFocus(focus + (column === columns - 1 ? 1 - columns : 1));
-        else if (btn === 'UP' || btn === 'DOWN') setDashFocus((focus + columns) % (2 * columns));
-        else if (btn === 'B') (original ? openDashboardCard : openRedesignedHubItem)(focus);
-        else if (btn === 'X') {
-          openWeatherScreen('auto');
-        } else if (btn === 'Y') {
-          openOptionsScreen('root');
-        }
+        if (row === 0 && btn === 'UP') { setChatFocus(true); return; }
+        if (btn === 'LEFT' || btn === 'RIGHT') {
+          const step = btn === 'LEFT' ? -1 : 1;
+          const rowStart = row * BLADE_COLUMNS;
+          const rowSize = Math.min(BLADE_COLUMNS, BLADE_HUB_COUNT - rowStart);
+          setDashFocus(rowStart + (column + step + rowSize) % rowSize);
+        } else if (btn === 'UP' || btn === 'DOWN') {
+          const step = btn === 'UP' ? -1 : 1;
+          const rowCount = Math.ceil(BLADE_HUB_COUNT / BLADE_COLUMNS);
+          const nextRow = (row + step + rowCount) % rowCount;
+          setDashFocus(Math.min(nextRow * BLADE_COLUMNS + column, BLADE_HUB_COUNT - 1));
+        } else if (btn === 'B') openRedesignedHubItem(homeTileOrder[dashFocus] ?? dashFocus);
+        else if (btn === 'X') openWeatherScreen('auto');
+        else if (btn === 'Y') openOptionsScreen('root');
         return;
       }
 
@@ -2932,6 +2866,10 @@ export default function App() {
         aiRef.current?.handleButton(btn);
         return;
       }
+      if (screen === 'ports') {
+        portsRef.current?.handleButton(btn);
+        return;
+      }
 
       if (screen === 'podcast') {
         podcastRef.current?.handleButton(btn);
@@ -2964,7 +2902,6 @@ export default function App() {
       moveHomeTile,
       resetHomeTileOrder,
       notify,
-      openDashboardCard,
       openRedesignedHubItem,
       wifiReturn,
       openWeatherScreen,
@@ -3007,8 +2944,6 @@ export default function App() {
       pinModalMode,
       playlistsModalOpen,
       stepBrightness,
-
-      theme.uiStyle,
     ]
   );
 
@@ -4348,42 +4283,22 @@ export default function App() {
               );
             })()}
 
-            {/* ==================== DASHBOARD / HOME (v2.0.7: WEATHER-REACTIVE HERO + MINI PLAYER TOP + LARGE WEATHER BOTTOM) ==================== */}
-            {visualScreen === 'home' && (() => {
-              const wxInfo = weatherData
-                ? describeWeatherCode(weatherData.current.weatherCode, weatherData.current.isDay)
-                : null;
-              const weatherHero = getWeatherHomeHero(weatherData, weatherMoodSeed);
-              const cityShort = formatWeatherLocationShort(weatherData?.location ?? weatherLocation);
-              const todayDaily = weatherData?.daily?.[0];
-              const nowTitle = activeRadio
-                ? activeRadio.name
-                : activeTrack
-                ? activeTrack.title
-                : tr('Nada tocando', language);
-              const nowSub = activeRadio
-                ? `${activeRadio.country} • ${tr('AO VIVO', language)}`
-                : activeTrack
-                ? activeTrack.artist || tr('Reprodução local', language)
-                : tr('Pronto para dar o play', language);
-
-              const uiStyle = theme.uiStyle ?? 'original';
-              if (uiStyle !== 'original') {
-                return (
-                  <div className="w-full h-full relative overflow-hidden flex flex-col kp-screen-enter">
-                    <ModernBackdrop
-                      theme={theme}
-                      artUrl={activeTrack?.coverUrl || activeRadio?.favicon || undefined}
-                    />
-                    <HeaderBar
-                      theme={theme}
-                      section={tr('Início', language)}
-                      location={locationLabel}
-                    />
-                    <RedesignedHomeView
-                      chatRef={chatRef}
-                      chatFocus={chatFocus && uiStyle === 'blade'}
-                      theme={theme}
+            {/* ==================== DASHBOARD / HOME (CONSOLE BLADE) ==================== */}
+            {visualScreen === 'home' && (
+              <div className="w-full h-full relative overflow-hidden flex flex-col kp-screen-enter">
+                <ModernBackdrop
+                  theme={theme}
+                  artUrl={activeTrack?.coverUrl || activeRadio?.favicon || undefined}
+                />
+                <HeaderBar
+                  theme={theme}
+                  section={tr('Início', language)}
+                  location={locationLabel}
+                />
+                <RedesignedHomeView
+                  chatRef={chatRef}
+                  chatFocus={chatFocus}
+                  theme={theme}
                       language={language}
                       dashFocus={dashFocus}
                       setDashFocus={idx => { setChatFocus(false); setDashFocus(idx); }}
@@ -4430,714 +4345,8 @@ export default function App() {
                       }}
                     />
                   </div>
-                );
-              }
+            )}
 
-              return (
-              <div className="w-full h-full relative overflow-hidden flex flex-col kp-screen-enter">
-                <ModernBackdrop theme={theme} />
-                <HeaderBar
-                  theme={theme}
-                  section={tr('DASHBOARD', language)}
-                  location={locationLabel}
-                />
-
-                <div className="relative z-10 flex-1 min-h-0 px-4 pt-2.5 pb-3 flex flex-col justify-between gap-2.5 overflow-y-auto kp-scroll w-full max-w-[1120px] mx-auto">
-                  {/* Top Row: Weather-reactive Hero (or default "Seu som. Sua tela." when Weather is OFF) + Right Widget */}
-                  <div className="shrink-0 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      {weatherHero ? (
-                        <>
-                          <div className="flex flex-wrap items-baseline gap-x-2 leading-tight">
-                            <span
-                              style={{ color: theme.text }}
-                              className="text-[21px] @min-[520px]:text-[26px] @min-[840px]:text-[30px] font-extrabold tracking-tight"
-                            >
-                              {weatherHero.headline}
-                            </span>
-                            <span
-                              style={{ color: theme.accent }}
-                              className="text-[20px] @min-[520px]:text-[24px] @min-[840px]:text-[28px] font-extrabold tracking-tight tabular-nums"
-                            >
-                              • {weatherHero.accentSuffix}
-                            </span>
-                          </div>
-                          <p
-                            style={{ color: theme.muted }}
-                            className="text-[12px] @min-[520px]:text-[13px] mt-0.5 truncate"
-                          >
-                            {weatherHero.subtitle}
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <div className="flex flex-wrap items-baseline gap-x-2.5 leading-tight">
-                            <span style={{ color: theme.text }} className="text-[24px] @min-[520px]:text-[29px] @min-[840px]:text-[33px] font-extrabold tracking-tight">
-                              {tr('Seu som.', language)}
-                            </span>
-                            <span style={{ color: theme.muted }} className="text-[24px] @min-[520px]:text-[29px] @min-[840px]:text-[33px] font-extrabold tracking-tight">
-                              {tr('Sua tela.', language)}
-                            </span>
-                          </div>
-                          <p style={{ color: theme.muted }} className="text-[12px] @min-[520px]:text-[13px] mt-0.5 truncate">
-                            {tr('Músicas, vídeos, rádios e TV ao vivo num player só.', language)}
-                          </p>
-                        </>
-                      )}
-                    </div>
-
-                    {!homeLayoutInverted ? (
-                      /* DEFAULT v2.0.6 TOP-RIGHT: Compact Mini Player showing ONLY what's playing */
-                      <button
-                        type="button"
-                        onClick={() => setScreen(activeRadio ? 'radio' : 'music')}
-                        style={{
-                          ...modernCardStyle(theme, isPlaying && !isPaused, 14, theme.panel),
-                        }}
-                        className="px-3 py-1.5 flex items-center gap-2.5 shrink-0 max-w-[48%] cursor-pointer transition-all hover:brightness-110 text-left"
-                        title="Abrir Player"
-                      >
-                        <VinylArt
-                          theme={theme}
-                          size={34}
-                          coverUrl={activeTrack?.coverUrl}
-                          centerLogoUrl={activeRadio?.favicon || undefined}
-                          spinning={isPlaying && !isPaused}
-                        />
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 leading-none">
-                            <span
-                              style={{ backgroundColor: isPlaying && !isPaused ? theme.accent : theme.dim }}
-                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${isPlaying && !isPaused ? 'animate-pulse' : ''}`}
-                            />
-                            <span
-                              style={{ color: isPlaying ? theme.accent : theme.dim }}
-                              className="text-[9.5px] font-extrabold tracking-wider uppercase whitespace-nowrap"
-                            >
-                              {isPlaying
-                                ? !isPaused
-                                  ? 'Reproduzindo'
-                                  : tr('PAUSADO', language)
-                                : 'Mini Player'}
-                            </span>
-                          </div>
-                          <div
-                            style={{ color: theme.text }}
-                            className="text-[12.5px] @min-[520px]:text-[13.5px] font-extrabold truncate max-w-[135px] @min-[520px]:max-w-[185px] mt-0.5"
-                          >
-                            {nowTitle}
-                          </div>
-                        </div>
-                      </button>
-                    ) : (
-                      /* INVERTED TOP-RIGHT: Compact Open-Meteo Weather Widget (Button X) */
-                      <button
-                        type="button"
-                        onClick={() => openWeatherScreen('auto')}
-                        style={{
-                          ...modernCardStyle(theme, false, 14, theme.panel),
-                        }}
-                        className="px-3 py-1.5 flex items-center gap-2 shrink-0 max-w-[46%] cursor-pointer transition-all hover:brightness-110 text-right"
-                        title="Abrir Clima (botão X)"
-                      >
-                        <div className="flex items-center justify-center shrink-0">
-                          <WeatherGlyph
-                            kind={wxInfo?.icon ?? 'partly-day'}
-                            size={22}
-                            color={theme.accent}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          {weatherData ? (
-                            <>
-                              <div className="flex items-baseline justify-end gap-1.5 leading-none">
-                                <span
-                                  style={{ color: theme.text }}
-                                  className="text-[16px] @min-[520px]:text-[18px] font-extrabold tabular-nums"
-                                >
-                                  {Math.round(weatherData.current.temp)}°C
-                                </span>
-                                <span style={{ color: theme.accent }} className="text-[10px] font-extrabold shrink-0">
-                                  X
-                                </span>
-                              </div>
-                              <div
-                                style={{ color: theme.muted }}
-                                className="text-[10.5px] @min-[520px]:text-[11px] truncate max-w-[125px] @min-[520px]:max-w-[165px] mt-0.5"
-                              >
-                                {cityShort || wxInfo?.label}
-                              </div>
-                            </>
-                          ) : (
-                            <>
-                              <div className="flex items-center justify-end gap-1 leading-none">
-                                <span style={{ color: theme.text }} className="text-[12px] font-bold whitespace-nowrap">
-                                  Clima
-                                </span>
-                                <span style={{ color: theme.accent }} className="text-[10px] font-extrabold">
-                                  X
-                                </span>
-                              </div>
-                              <div style={{ color: theme.muted }} className="text-[10px] truncate mt-0.5">
-                                {weatherLoading ? 'Carregando...' : 'Definir local'}
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Adaptive Category Card Area (Original Grid + 4 Redesigned Secret UI Styles) */}
-                  {(() => {
-                    const homeCards = [
-                      {
-                        kind: 'media',
-                        spriteCol: 0,
-                        tag: tr('LRC & Cinema', language),
-                        name: tr('Músicas e Vídeos', language),
-                        desc: tr('Áudio, vídeo e letras', language),
-                      },
-                      {
-                        kind: 'folder',
-                        spriteCol: 2,
-                        tag: 'Gerenciador',
-                        name: tr('Arquivos', language),
-                        desc: 'Raiz, Editor, .sh e 7-Zip',
-                      },
-                      {
-                        kind: 'radio',
-                        spriteCol: 3,
-                        tag: tr('Radio Browser', language),
-                        name: tr('Rádio Online', language),
-                        desc: tr('Estações do mundo', language),
-                      },
-                      {
-                        kind: 'podcast',
-                        spriteCol: -3,
-                        tag: 'Áudio Online',
-                        name: 'Podcasts',
-                        desc: tr('Episódios e busca', language),
-                      },
-                      {
-                        kind: 'iptv',
-                        spriteCol: 4,
-                        tag: tr('TV Online', language),
-                        name: tr('IPTV', language),
-                        desc: tr('Canais ao vivo', language),
-                      },
-                      {
-                        kind: 'news',
-                        spriteCol: -1,
-                        tag: tr('Brasil · Ao vivo', language),
-                        name: tr('Notícias & Placar', language),
-                        desc: tr('Últimas do dia e jogos', language),
-                      },
-                      {
-                        kind: 'smarthome',
-                        spriteCol: -2,
-                        tag: 'Tuya Smart IoT',
-                        name: tr('Casa Smart', language),
-                        desc: tr('Luzes, tomadas e sensores', language),
-                      },
-                      { kind: 'weather', spriteCol: -1, tag: 'Open-Meteo', name: tr('Clima', language), desc: 'Previsão 5 dias' },
-                      { kind: 'wifi', spriteCol: -1, tag: 'Wi-Fi', name: tr('Transferência Wi-Fi', language), desc: tr('Arquivos', language) },
-                      { kind: 'options', spriteCol: -4, tag: 'Sistema', name: tr('Opções', language), desc: 'Clima, Idioma, Update' },
-                    ] as const;
-
-                    const uiStyle = theme.uiStyle ?? 'original';
-
-                    if (uiStyle === 'hifi') {
-                      const activeCard = homeCards[dashFocus] ?? homeCards[0];
-                      return (
-                        <div className="grid grid-cols-1 @min-[480px]:grid-cols-[1.15fr_1fr] gap-2.5 flex-1 min-h-0 items-stretch">
-                          {/* Hi-Fi Vertical Source Rail */}
-                          <div className="flex flex-col justify-between gap-1.5">
-                            {homeCards.map((cardItem, i) => {
-                              const focused = i === dashFocus;
-                              return (
-                                <button
-                                  key={cardItem.kind}
-                                  type="button"
-                                  onMouseEnter={() => setDashFocus(i)}
-                                  onClick={() => {
-                                    playUiSfx('confirm');
-                                    openDashboardCard(i);
-                                  }}
-                                  style={modernCardStyle(theme, focused, 6, theme.panel)}
-                                  className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-all"
-                                >
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <span
-                                      style={{
-                                        color: focused ? theme.accent : theme.dim,
-                                      }}
-                                      className="text-[10px] font-mono font-bold tabular-nums shrink-0"
-                                    >
-                                      0{i + 1}
-                                    </span>
-                                    <span
-                                      style={{ color: focused ? theme.text : theme.muted }}
-                                      className="text-[13px] font-extrabold truncate"
-                                    >
-                                      {cardItem.name}
-                                    </span>
-                                  </div>
-                                  <span
-                                    style={{ color: focused ? theme.accent : theme.dim }}
-                                    className="text-[9.5px] font-bold uppercase tracking-wider shrink-0"
-                                  >
-                                    {cardItem.tag}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          {/* Hi-Fi Analog Spotlight + VU Console */}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              playUiSfx('confirm');
-                              openDashboardCard(dashFocus);
-                            }}
-                            style={modernPanelStyle(theme, 8)}
-                            className="p-3.5 flex flex-col justify-between text-left cursor-pointer transition-all hover:brightness-105"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div
-                                style={{
-                                  width: 44,
-                                  height: 44,
-                                  borderRadius: 8,
-                                  backgroundColor: rgbToRgba(theme.accent, 0.16),
-                                  border: `1px solid ${rgbToRgba(theme.accent, 0.4)}`,
-                                }}
-                                className="flex items-center justify-center shrink-0"
-                              >
-                                {activeCard.spriteCol === -1 ? (
-                                  <Newspaper style={{ color: theme.accent }} className="w-6 h-6" />
-                                ) : activeCard.spriteCol === -2 ? (
-                                  <Lightbulb style={{ color: theme.accent }} className="w-6 h-6" />
-                                ) : (
-                                  <KpSprite
-                                    sheet="categorias"
-                                    col={activeCard.spriteCol}
-                                    themeIndex={effectiveThemeIndex}
-                                    size={26}
-                                  />
-                                )}
-                              </div>
-                              <span
-                                style={{
-                                  backgroundColor: theme.accent,
-                                  color: theme.accentFg ?? theme.bg,
-                                  borderRadius: 4,
-                                }}
-                                className="px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider"
-                              >
-                                CH 0{dashFocus + 1} · {activeCard.tag}
-                              </span>
-                            </div>
-
-                            <div className="my-2">
-                              <div
-                                style={{ color: theme.text }}
-                                className="text-[19px] font-black tracking-tight leading-tight"
-                              >
-                                {activeCard.name}
-                              </div>
-                              <div
-                                style={{ color: theme.muted }}
-                                className="text-[11.5px] mt-1 leading-snug"
-                              >
-                                {activeCard.desc}
-                              </div>
-                            </div>
-
-                            <div className="pt-2 border-t" style={{ borderColor: rgbToRgba(theme.accent, 0.2) }}>
-                              <div className="flex items-center justify-between mb-1.5">
-                                <span
-                                  style={{ color: theme.dim }}
-                                  className="text-[9px] font-mono uppercase tracking-widest"
-                                >
-                                  VU LEVEL
-                                </span>
-                                <span
-                                  style={{ color: theme.accent }}
-                                  className="text-[10px] font-extrabold uppercase"
-                                >
-                                  B · Abrir
-                                </span>
-                              </div>
-                              <AudioVisualizer
-                                theme={theme}
-                                bars={24}
-                                active={isPlaying && !isPaused}
-                                width={196}
-                                height={16}
-                              />
-                            </div>
-                          </button>
-                        </div>
-                      );
-                    }
-
-                    return (
-                      <div className="grid grid-cols-2 @min-[520px]:grid-cols-5 gap-2 @min-[520px]:gap-2.5 flex-1 content-center">
-                        {homeCards.map((cardItem, i) => {
-                          const focused = i === dashFocus % ORIGINAL_HOME_COUNT;
-                          const isSolidFocus =
-                            focused &&
-                            (uiStyle === 'blade' ||
-                              uiStyle === 'editorial' ||
-                              uiStyle === 'cinema');
-                          const accentFg = theme.accentFg ?? theme.bg;
-                          const tileRadius =
-                            uiStyle === 'blade'
-                              ? 4
-                              : uiStyle === 'editorial'
-                              ? 6
-                              : uiStyle === 'cinema'
-                              ? 18
-                              : 16;
-                          const gradTop = mixRgb(theme.elevated, theme.accent, focused ? 0.22 : 0.1);
-                          const tileStyle: React.CSSProperties =
-                            uiStyle === 'blade'
-                              ? focused
-                                ? {
-                                    borderRadius: tileRadius,
-                                    border: `2px solid ${theme.accent}`,
-                                    backgroundColor: theme.accent,
-                                    boxShadow: `0 0 0 1px ${theme.accent}`,
-                                  }
-                                : {
-                                    borderRadius: tileRadius,
-                                    border: `1px solid ${rgbToRgba(theme.text, 0.12)}`,
-                                    backgroundColor: theme.panel,
-                                  }
-                              : uiStyle === 'editorial'
-                              ? focused
-                                ? {
-                                    borderRadius: tileRadius,
-                                    border: `2px solid ${theme.text}`,
-                                    backgroundColor: theme.accent,
-                                    boxShadow: '3px 3px 0 rgba(22, 21, 20, 0.85)',
-                                  }
-                                : {
-                                    borderRadius: tileRadius,
-                                    border: `1px solid ${rgbToRgba(theme.text, 0.16)}`,
-                                    backgroundColor: theme.panel,
-                                  }
-                              : uiStyle === 'cinema'
-                              ? focused
-                                ? {
-                                    borderRadius: tileRadius,
-                                    border: `1.5px solid ${rgbToRgba(theme.text, 0.36)}`,
-                                    background: `linear-gradient(145deg, ${theme.accent} 0%, ${mixRgb(theme.accent, theme.bg, 0.35)} 100%)`,
-                                    boxShadow: `0 10px 26px ${rgbToRgba(theme.accent, 0.42)}`,
-                                  }
-                                : {
-                                    borderRadius: tileRadius,
-                                    border: `1px solid ${rgbToRgba(theme.text, 0.13)}`,
-                                    background: `linear-gradient(160deg, ${rgbToRgba(theme.elevated, 0.72)} 0%, ${rgbToRgba(theme.panel, 0.58)} 100%)`,
-                                  }
-                              : {
-                                  borderRadius: tileRadius,
-                                  border: focused
-                                    ? `2px solid ${theme.accent}`
-                                    : `1px solid ${themeHairline(theme)}`,
-                                  background: `linear-gradient(180deg, ${gradTop} 0%, ${theme.panel} 100%)`,
-                                  boxShadow: focused
-                                    ? `0 6px 22px ${rgbToRgba(theme.accent, 0.38)}`
-                                    : undefined,
-                                };
-
-                          const titleColor = isSolidFocus ? accentFg : theme.text;
-                          const subColor = isSolidFocus ? rgbToRgba(accentFg, 0.78) : theme.muted;
-                          const tagColor = isSolidFocus ? accentFg : theme.accent;
-                          const arrowColor = isSolidFocus ? accentFg : focused ? theme.accent : theme.dim;
-                          const iconTint = isSolidFocus ? accentFg : theme.accent;
-
-                          return (
-                            <button
-                              key={cardItem.kind}
-                              type="button"
-                              onMouseEnter={() => setDashFocus(i)}
-                              onClick={() => {
-                                playUiSfx('confirm');
-                                openDashboardCard(i);
-                              }}
-                              style={tileStyle}
-                              className={`relative text-left p-2.5 @min-[520px]:p-3 min-h-[86px] @min-[520px]:min-h-[96px] @min-[820px]:min-h-[112px] flex flex-col justify-between cursor-pointer kp-tile-anim active:scale-[0.98] ${
-                                focused ? '-translate-y-[2px]' : 'hover:-translate-y-[1px]'
-                              }`}
-                            >
-                              <div className="flex items-start gap-2 @min-[520px]:gap-2.5">
-                                <div
-                                  style={{
-                                    width: 36,
-                                    height: 36,
-                                    borderRadius: uiStyle === 'blade' ? 3 : uiStyle === 'editorial' ? 5 : 12,
-                                    backgroundColor: isSolidFocus
-                                      ? rgbToRgba(accentFg, 0.14)
-                                      : rgbToRgba(theme.bg, 0.65),
-                                    border: `1px solid ${
-                                      isSolidFocus
-                                        ? rgbToRgba(accentFg, 0.25)
-                                        : mixRgb(theme.panel, theme.text, 0.09)
-                                    }`,
-                                  }}
-                                  className="flex items-center justify-center shrink-0"
-                                >
-                                  {cardItem.kind === 'weather' ? (
-                                    <CloudSun style={{ color: iconTint }} className="w-5 h-5" />
-                                  ) : cardItem.kind === 'wifi' ? (
-                                    <Wifi style={{ color: iconTint }} className="w-5 h-5" />
-                                  ) : cardItem.kind === 'podcast' ? (
-                                    <Mic style={{ color: iconTint }} className="w-5 h-5" />
-                                  ) : cardItem.kind === 'options' ? (
-                                    <SlidersHorizontal style={{ color: iconTint }} className="w-5 h-5" />
-                                  ) : cardItem.spriteCol === -1 ? (
-                                    <Newspaper style={{ color: iconTint }} className="w-5 h-5" />
-                                  ) : cardItem.spriteCol === -2 ? (
-                                    <Lightbulb style={{ color: iconTint }} className="w-5 h-5" />
-                                  ) : (
-                                    <KpSprite
-                                      sheet="categorias"
-                                      col={cardItem.spriteCol}
-                                      themeIndex={isSolidFocus ? (uiStyle === 'blade' ? 2 : 0) : effectiveThemeIndex}
-                                      size={24}
-                                    />
-                                  )}
-                                </div>
-                                <div className="min-w-0 flex-1 pt-0.5">
-                                  <div
-                                    style={{ color: tagColor }}
-                                    className="text-[10px] @min-[520px]:text-[10.5px] font-bold leading-tight truncate pr-4"
-                                  >
-                                    {cardItem.tag}
-                                  </div>
-                                </div>
-                                <div className="absolute right-2.5 top-2.5 @min-[520px]:right-3 @min-[520px]:top-3">
-                                  <TileArrow color={arrowColor} size={11} />
-                                </div>
-                              </div>
-
-                              <div className="mt-2">
-                                <div
-                                  style={{ color: titleColor }}
-                                  className="text-[15.5px] @min-[520px]:text-[17px] font-extrabold leading-tight truncate"
-                                >
-                                  {cardItem.name}
-                                </div>
-                                <div style={{ color: subColor }} className="text-[10.5px] truncate mt-0.5">
-                                  {cardItem.desc}
-                                </div>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    );
-                  })()}
-
-                  {/* Bottom Large Area: DEFAULT = Large Open-Meteo Weather Card | INVERTED = Full Now Playing Player */}
-                  {!homeLayoutInverted ? (
-                    <button
-                      type="button"
-                      onClick={() => openWeatherScreen('auto')}
-                      style={{
-                        ...modernPanelStyle(theme, 18),
-                      }}
-                      className="w-full min-h-[106px] @min-[520px]:min-h-[120px] px-4 @min-[520px]:px-5 py-3 flex items-center justify-between gap-4 shrink-0 text-left cursor-pointer transition-all hover:brightness-105"
-                      title="Abrir aplicativo completo de Clima (botão X)"
-                    >
-                      {weatherData ? (
-                        <>
-                          <div className="flex items-center gap-3.5 @min-[520px]:gap-4 min-w-0">
-                            <div
-                              style={{
-                                backgroundColor: rgbToRgba(theme.accent, 0.14),
-                                border: `1px solid ${rgbToRgba(theme.accent, 0.3)}`,
-                              }}
-                              className="w-[54px] h-[54px] @min-[520px]:w-[62px] @min-[520px]:h-[62px] rounded-2xl flex items-center justify-center shrink-0"
-                            >
-                              <WeatherGlyph
-                                kind={wxInfo?.icon ?? 'partly-day'}
-                                size={36}
-                                color={theme.accent}
-                              />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-baseline gap-2.5">
-                                <span
-                                  style={{ color: theme.text }}
-                                  className="text-[32px] @min-[520px]:text-[38px] font-black leading-none tabular-nums"
-                                >
-                                  {Math.round(weatherData.current.temp)}°C
-                                </span>
-                                {todayDaily && (
-                                  <span style={{ color: theme.muted }} className="text-[12px] font-bold tabular-nums">
-                                    ↑{Math.round(todayDaily.tempMax)}° ↓{Math.round(todayDaily.tempMin)}°
-                                  </span>
-                                )}
-                              </div>
-                              <div
-                                style={{ color: theme.text }}
-                                className="text-[14.5px] @min-[520px]:text-[16px] font-extrabold truncate mt-1"
-                              >
-                                {cityShort || 'Clima Atual'}
-                              </div>
-                              <div style={{ color: theme.muted }} className="text-[12px] truncate">
-                                {wxInfo?.label} · Sensação {Math.round(weatherData.current.apparentTemp)}°C
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-col items-end justify-between gap-2 shrink-0 text-right">
-                            <span
-                              style={{
-                                backgroundColor: rgbToRgba(theme.accent, 0.18),
-                                color: theme.accent,
-                                border: `1px solid ${rgbToRgba(theme.accent, 0.4)}`,
-                              }}
-                              className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold whitespace-nowrap"
-                            >
-                              X • Clima completo
-                            </span>
-                            <div style={{ color: theme.muted }} className="text-[11.5px] tabular-nums hidden @min-[480px]:block">
-                              Umid. {Math.round(weatherData.current.humidity)}% · Vento {Math.round(weatherData.current.windSpeed)} km/h
-                            </div>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="flex items-center justify-between gap-4 w-full">
-                          <div className="flex items-center gap-3.5 min-w-0">
-                            <div
-                              style={{
-                                backgroundColor: rgbToRgba(theme.accent, 0.14),
-                                border: `1px solid ${rgbToRgba(theme.accent, 0.3)}`,
-                              }}
-                              className="w-[52px] h-[52px] rounded-2xl flex items-center justify-center shrink-0"
-                            >
-                              <WeatherGlyph kind="partly-day" size={32} color={theme.accent} />
-                            </div>
-                            <div className="min-w-0">
-                              <div style={{ color: theme.accent }} className="text-[10.5px] font-extrabold uppercase tracking-wider">
-                                OPEN-METEO • CLIMA
-                              </div>
-                              <div style={{ color: theme.text }} className="text-[16px] @min-[520px]:text-[18px] font-extrabold truncate mt-0.5">
-                                {weatherLoading ? 'Carregando previsão do tempo...' : 'Configure sua localização do clima'}
-                              </div>
-                              <div style={{ color: theme.muted }} className="text-[12px] truncate">
-                                Pressione X para usar localização por IP ou pesquisar cidade manualmente
-                              </div>
-                            </div>
-                          </div>
-                          <span
-                            style={{ backgroundColor: theme.accent, color: theme.bg }}
-                            className="px-3 py-1.5 rounded-xl text-[11.5px] font-extrabold shrink-0"
-                          >
-                            X • Configurar
-                          </span>
-                        </div>
-                      )}
-                    </button>
-                  ) : (
-                    /* INVERTED BOTTOM: Full Now Playing Card */
-                    <div
-                      style={{
-                        ...modernPanelStyle(theme, 18),
-                      }}
-                      className="w-full min-h-[100px] @min-[520px]:min-h-[112px] px-3.5 @min-[520px]:px-4 py-2 flex items-center justify-between gap-2 shrink-0"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setScreen(activeRadio ? 'radio' : 'music')}
-                        className="flex items-center gap-3 @min-[520px]:gap-4 min-w-0 flex-1 text-left cursor-pointer"
-                      >
-                        <VinylArt
-                          theme={theme}
-                          size={72}
-                          coverUrl={activeTrack?.coverUrl}
-                          centerLogoUrl={activeRadio?.favicon || undefined}
-                          spinning={isPlaying && !isPaused}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div
-                            style={{ color: isPlaying ? theme.accent : theme.dim }}
-                            className="text-[10px] @min-[520px]:text-[10.5px] font-bold tracking-wider uppercase"
-                          >
-                            {isPlaying
-                              ? !isPaused
-                                ? tr('TOCANDO AGORA', language)
-                                : tr('PAUSADO', language)
-                              : tr('NADA TOCANDO', language)}
-                          </div>
-                          <div
-                            style={{ color: theme.text }}
-                            className="text-[15.5px] @min-[520px]:text-[18px] font-extrabold truncate leading-snug mt-0.5"
-                          >
-                            {nowTitle}
-                          </div>
-                          <div style={{ color: theme.muted }} className="text-[12px] truncate">
-                            {nowSub}
-                          </div>
-                          <div className="mt-1.5 hidden @min-[440px]:block overflow-hidden max-w-full">
-                            <AudioVisualizer
-                              theme={theme}
-                              bars={28}
-                              width={180}
-                              height={13}
-                              active={isPlaying && !isPaused}
-                            />
-                          </div>
-                        </div>
-                      </button>
-
-                      <div className="flex items-center justify-center gap-2 @min-[520px]:gap-3 pl-2 pr-0.5 shrink-0">
-                        <TransportSkipButton
-                          theme={theme}
-                          direction="prev"
-                          size={28}
-                          onClick={() => stepTrack(-1)}
-                          title="Anterior"
-                        />
-                        <PlayDisc
-                          theme={theme}
-                          size={42}
-                          playing={isPlaying && !isPaused}
-                          onClick={togglePlayPause}
-                          title="Reproduzir / Pausar"
-                        />
-                        <TransportSkipButton
-                          theme={theme}
-                          direction="next"
-                          size={28}
-                          onClick={() => stepTrack(1)}
-                          title="Próxima"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <FooterBar
-                  theme={theme}
-                  themeIndex={effectiveThemeIndex}
-                  toast={toast}
-                  hints={[
-                    { key: 'DIR', label: 'Navegar' },
-                    { key: 'B', label: 'Abrir' },
-                    { key: 'X', label: 'Clima' },
-                    { key: 'Y', label: 'Opções' },
-                    { key: 'SELECT', label: 'Menu' },
-                  ]}
-                />
-              </div>
-              );
-            })()}
 
             {/* ==================== LIBRARY / FILE BROWSER (v2.0.6: FULL-SCREEN, LARGER FONTS, TYPING SEARCH) ==================== */}
             {visualScreen === 'library' && (
@@ -5418,8 +4627,8 @@ export default function App() {
               </div>
             )}
 
-            {/* ==================== MUSIC PLAYER (ADAPTIVE MODERN SKIN + REDESIGNED HTML UI) ==================== */}
-            {visualScreen === 'music' && (theme.uiStyle && theme.uiStyle !== 'original' ? (
+            {/* ==================== MUSIC PLAYER (CONSOLE BLADE) ==================== */}
+            {visualScreen === 'music' && (
               <div className="w-full h-full relative overflow-hidden flex flex-col kp-screen-enter">
                 <ModernBackdrop theme={theme} artUrl={activeTrack?.coverUrl || undefined} />
                 <HeaderBar
@@ -5460,397 +4669,13 @@ export default function App() {
                   toast={toast}
                 />
               </div>
-            ) : (
-              <div className="w-full h-full relative overflow-hidden flex flex-col">
-                <ModernBackdrop theme={theme} />
-                <HeaderBar
-                  theme={theme}
-                  section={tr('MÚSICAS', language)}
-                  location={locationLabel}
-                />
-
-                <div className="relative z-10 flex-1 min-h-0 px-4 pt-2.5 pb-[52px] flex flex-col gap-2.5 w-full max-w-[1160px] mx-auto">
-                  {/* Main Split: Album Metadata + Lyrics/Queue/Folder */}
-                  <div className="flex-1 min-h-0 grid grid-cols-1 @min-[540px]:grid-cols-[minmax(216px,36%)_1fr] gap-3 overflow-hidden">
-                    {/* Left Album & Metadata Card */}
-                    <div
-                      style={{
-                        ...modernPanelStyle(theme, 16),
-                      }}
-                      className="p-3 flex flex-row @min-[540px]:flex-col items-center gap-3 @min-[540px]:gap-0 @min-[540px]:justify-center overflow-y-auto kp-scroll"
-                    >
-                      <VinylArt
-                        theme={theme}
-                        size={108}
-                        coverUrl={activeTrack?.coverUrl}
-                        spinning={isPlaying && !isPaused && !activeRadio}
-                      />
-
-                      <div className="min-w-0 flex-1 @min-[540px]:flex-none @min-[540px]:w-full @min-[540px]:mt-2.5 flex flex-col @min-[540px]:items-center">
-                        <div
-                          style={{ color: theme.text }}
-                          className="text-[15px] @min-[540px]:text-[16px] font-extrabold @min-[540px]:text-center leading-tight line-clamp-2 w-full"
-                        >
-                          {activeTrack?.title ?? tr('Pronto para dar o play', language)}
-                        </div>
-                        <div
-                          style={{ color: theme.accent }}
-                          className="mt-1 text-[12px] font-semibold truncate w-full @min-[540px]:text-center"
-                        >
-                          {activeTrack?.artist ?? tr('Artista não informado', language)}
-                        </div>
-                        <div
-                          style={{ color: theme.muted }}
-                          className="text-[11px] truncate w-full @min-[540px]:text-center"
-                        >
-                          {activeTrack?.album ?? tr('Áudio local', language)}
-                        </div>
-
-                        <div className="mt-2 hidden @min-[540px]:flex justify-center max-w-full overflow-hidden">
-                          <AudioVisualizer
-                            theme={theme}
-                            bars={26}
-                            width={184}
-                            height={15}
-                            active={isPlaying && !isPaused && !activeRadio}
-                          />
-                        </div>
-
-                        <div
-                          style={{ backgroundColor: themeHairline(theme) }}
-                          className="hidden @min-[540px]:block w-full h-[1px] my-2"
-                        />
-
-                        <div style={{ color: theme.text }} className="text-[10.5px] @min-[540px]:text-[11px] w-full truncate mt-1 @min-[540px]:mt-0">
-                          {activeTrack?.format ?? 'AUDIO'} • {formatBytes(activeTrack?.sizeBytes ?? 0)} •{' '}
-                          {formatTime(durationMs)}
-                        </div>
-                        <div style={{ color: theme.muted }} className="text-[10.5px] @min-[540px]:text-[11px] w-full truncate mt-0.5 hidden @min-[540px]:block">
-                          {activeTrack?.sampleRate
-                            ? `${(activeTrack.sampleRate / 1000).toFixed(1)} kHz • ${activeTrack.channels ?? 2} ${tr('canais', language)}`
-                            : tr('Analisando dados técnicos...', language)}
-                        </div>
-                        {activeTrack?.bitrateKbps && (
-                          <div style={{ color: theme.accent }} className="text-[11px] font-semibold w-full truncate mt-0.5 hidden @min-[540px]:block">
-                            {activeTrack.bitrateKbps} kbps
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Right Switchable Panel: Letras / Fila / Pasta */}
-                    <div
-                      style={{
-                        ...modernPanelStyle(theme, 16),
-                      }}
-                      className="p-3 flex flex-col min-h-0 overflow-hidden"
-                    >
-                      <div className="grid grid-cols-3 gap-2 shrink-0">
-                        {(['Letras', 'Fila', 'Pasta'] as const).map((tab, i) => {
-                          const activeTab = i === audioPanel;
-                          return (
-                            <button
-                              key={tab}
-                              type="button"
-                              onClick={() => setAudioPanel(i as 0 | 1 | 2)}
-                              style={{
-                                ...modernPillStyle(theme, activeTab),
-                                height: 28,
-                              }}
-                              className="text-[12.5px] @min-[520px]:text-[13px] font-bold cursor-pointer transition-all"
-                            >
-                              {tr(tab, language)}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {audioPanel === 0 ? (
-                        <div className="flex-1 min-h-0 flex flex-col mt-3 overflow-hidden">
-                          <div
-                            style={{ color: theme.accent }}
-                            className="text-[10px] font-bold tracking-wider uppercase shrink-0"
-                          >
-                            {activeTrack?.lyrics?.length
-                              ? tr('LETRAS SINCRONIZADAS', language)
-                              : tr('LETRAS', language)}
-                          </div>
-                          {activeTrack?.lyrics?.length ? (
-                            <div className="flex-1 flex flex-col items-center justify-center gap-4 px-3 text-center">
-                              <div style={{ color: theme.muted }} className="text-[13.5px] min-h-[20px]">
-                                {activeLyricIndex > 0 ? activeTrack.lyrics[activeLyricIndex - 1].text : ''}
-                              </div>
-                              <div
-                                style={{ color: theme.text }}
-                                className="text-[18px] @min-[700px]:text-[22px] font-extrabold leading-snug"
-                              >
-                                {activeLyricIndex >= 0
-                                  ? activeTrack.lyrics[activeLyricIndex].text
-                                  : tr('Aguardando a letra...', language)}
-                              </div>
-                              <div style={{ color: theme.muted }} className="text-[13.5px] min-h-[20px]">
-                                {activeLyricIndex + 1 < activeTrack.lyrics.length
-                                  ? activeTrack.lyrics[activeLyricIndex + 1].text
-                                  : ''}
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="flex-1 flex flex-col items-center justify-center text-center px-4">
-                              <div style={{ color: theme.text }} className="text-[16px] font-bold">
-                                {tr('Letras indisponíveis', language)}
-                              </div>
-                              <div style={{ color: theme.muted }} className="text-[12px] mt-2">
-                                {tr('Use um .lrc com o mesmo nome do áudio.', language)}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex-1 min-h-0 flex flex-col mt-2.5 overflow-hidden">
-                          <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
-                            <div style={{ color: theme.muted }} className="text-[11px] truncate">
-                              {audioPanel === 2
-                                ? '/roms/bgmusic  ·  /roms2/bgmusic'
-                                : `${audioTracks.length} ${tr('Músicas', language).toLowerCase()} · Reordenar / Remover`}
-                            </div>
-                            {audioPanel === 1 && (
-                              <button
-                                type="button"
-                                onClick={() => setPlaylistsModalOpen(true)}
-                                style={{ color: theme.accent }}
-                                className="text-[10.5px] font-bold hover:underline cursor-pointer shrink-0 whitespace-nowrap"
-                              >
-                                Playlists (.m3u)
-                              </button>
-                            )}
-                          </div>
-                          <div className="flex-1 min-h-0 space-y-1.5 overflow-y-auto kp-scroll pr-1">
-                            {audioTracks.map((t, idx) => {
-                              const focus = idx === queueCursor;
-                              const isCur = activeTrack?.id === t.id;
-                              return (
-                                <div
-                                  key={t.id}
-                                  onMouseEnter={() => setQueueCursor(idx)}
-                                  onClick={() => playMediaTrack(t)}
-                                  role="button"
-                                  tabIndex={0}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault();
-                                      playMediaTrack(t);
-                                    }
-                                  }}
-                                  style={{
-                                    ...modernCardStyle(theme, focus, 8, theme.panel),
-                                    height: 41,
-                                  }}
-                                  className="w-full px-2.5 flex items-center gap-2 text-left cursor-pointer transition-all"
-                                >
-                                  <span
-                                    style={{ color: isCur ? theme.accent : theme.muted }}
-                                    className="w-4 h-4 flex items-center justify-center shrink-0"
-                                  >
-                                    {isCur ? (
-                                      <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" className="block">
-                                        <rect x="1.5" y="4" width="2" height="7" rx="1" />
-                                        <rect x="5" y="1" width="2" height="10" rx="1" />
-                                        <rect x="8.5" y="3" width="2" height="8" rx="1" />
-                                      </svg>
-                                    ) : (
-                                      <svg width="11" height="11" viewBox="0 0 12 12" fill="currentColor" className="block">
-                                        <path d="M3 2.2C3 1.7 3.6 1.4 4 1.7L9.8 5.5C10.2 5.8 10.2 6.2 9.8 6.5L4 10.3C3.6 10.6 3 10.3 3 9.8V2.2Z" />
-                                      </svg>
-                                    )}
-                                  </span>
-                                  <div className="min-w-0 flex-1">
-                                    <div
-                                      style={{ color: isCur ? theme.accent : theme.text }}
-                                      className="text-[13px] font-semibold truncate"
-                                    >
-                                      {t.title}
-                                    </div>
-                                    <div style={{ color: theme.muted }} className="text-[10px] truncate">
-                                      {isCur ? tr('Em reprodução', language) : tr('B  Reproduzir', language)}
-                                    </div>
-                                  </div>
-                                  {audioPanel === 1 && (
-                                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                                      <button
-                                        type="button"
-                                        onClick={() => moveQueueTrack(t.id, -1)}
-                                        style={{ color: theme.muted }}
-                                        className="px-1.5 py-0.5 text-[11px] font-bold hover:text-white cursor-pointer"
-                                        title="Mover para cima (L2)"
-                                      >
-                                        ↑
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => moveQueueTrack(t.id, 1)}
-                                        style={{ color: theme.muted }}
-                                        className="px-1.5 py-0.5 text-[11px] font-bold hover:text-white cursor-pointer"
-                                        title="Mover para baixo (R2)"
-                                      >
-                                        ↓
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => removeQueueTrack(t.id)}
-                                        className="px-1.5 py-0.5 text-[11px] font-bold text-rose-400 hover:text-rose-300 cursor-pointer"
-                                        title="Remover da fila (Y)"
-                                      >
-                                        ×
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Adaptive Bottom Transport Bar */}
-                  <div
-                    style={{
-                      ...modernPanelStyle(theme, 14),
-                      minHeight: 56,
-                    }}
-                    className="w-full px-3 py-1.5 grid grid-cols-1 @min-[540px]:grid-cols-[minmax(146px,26%)_1fr_minmax(130px,24%)] items-center gap-2 shrink-0"
-                  >
-                    {/* Left column: Up Next */}
-                    <div
-                      style={{ borderRight: `1px solid ${themeHairline(theme)}` }}
-                      className="hidden @min-[540px]:flex items-center gap-2.5 pr-2.5 h-[40px] min-w-0"
-                    >
-                      <div
-                        style={{
-                          backgroundColor: mixRgb(theme.elevated, theme.accent, 0.16),
-                          color: theme.accent,
-                        }}
-                        className="w-[34px] h-[34px] rounded-[10px] flex items-center justify-center shrink-0"
-                      >
-                        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" className="block">
-                          <path d="M4.5 2.7C4.5 2.1 5.2 1.8 5.7 2.1L13.1 7.4C13.5 7.7 13.5 8.3 13.1 8.6L5.7 13.9C5.2 14.2 4.5 13.9 4.5 13.3V2.7Z" />
-                        </svg>
-                      </div>
-                      <div className="min-w-0">
-                        <div style={{ color: theme.accent }} className="text-[9px] font-bold tracking-wider leading-tight">
-                          {tr('A SEGUIR', language)}
-                        </div>
-                        <div style={{ color: theme.text }} className="text-[11.5px] font-semibold truncate leading-tight mt-0.5">
-                          {upNextTrack ? upNextTrack.title : tr('Fim da fila', language)}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Center Transport + Progress */}
-                    <div className="flex flex-col items-center justify-center px-1 @min-[540px]:px-3 gap-1.5">
-                      <div className="flex items-center justify-center gap-4">
-                        <TransportSkipButton
-                          theme={theme}
-                          direction="prev"
-                          size={24}
-                          onClick={() => stepTrack(-1)}
-                          title="Anterior"
-                        />
-                        <PlayDisc
-                          theme={theme}
-                          size={30}
-                          playing={isPlaying && !isPaused}
-                          onClick={togglePlayPause}
-                          title="Reproduzir / Pausar"
-                        />
-                        <TransportSkipButton
-                          theme={theme}
-                          direction="next"
-                          size={24}
-                          onClick={() => stepTrack(1)}
-                          title="Próxima"
-                        />
-                      </div>
-                      <div className="w-full flex items-center justify-center gap-2">
-                        <span
-                          style={{ color: theme.muted }}
-                          className="text-[9.5px] tabular-nums min-w-[28px] text-right leading-none"
-                        >
-                          {formatTime(currentMs)}
-                        </span>
-                        <div
-                          style={{ backgroundColor: mixRgb(theme.elevated, theme.text, 0.14) }}
-                          className="flex-1 h-[4px] rounded-full relative cursor-pointer"
-                          onClick={(e) => {
-                            if (!audioRef.current || !durationMs) return;
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                            audioRef.current.currentTime = (ratio * durationMs) / 1000;
-                          }}
-                        >
-                          <div
-                            style={{
-                              width: `${durationMs > 0 ? Math.min(100, (currentMs / durationMs) * 100) : 0}%`,
-                              backgroundColor: theme.accent,
-                            }}
-                            className="h-full rounded-full relative"
-                          >
-                            <span
-                              style={{ backgroundColor: theme.text }}
-                              className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-[8px] h-[8px] rounded-full shadow"
-                            />
-                          </div>
-                        </div>
-                        <span
-                          style={{ color: theme.muted }}
-                          className="text-[9.5px] tabular-nums min-w-[28px] text-left leading-none"
-                        >
-                          {formatTime(durationMs)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Right column: Format pill + file size */}
-                    <div
-                      style={{ borderLeft: `1px solid ${themeHairline(theme)}` }}
-                      className="hidden @min-[540px]:flex items-center justify-end gap-2 pl-2.5 h-[40px] min-w-0"
-                    >
-                      <span
-                        style={{
-                          backgroundColor: mixRgb(theme.elevated, theme.accent, 0.16),
-                          color: theme.accent,
-                        }}
-                        className="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide shrink-0"
-                      >
-                        {activeTrack?.format ?? 'AUDIO'}
-                      </span>
-                      <span style={{ color: theme.text }} className="text-[11px] font-medium tabular-nums truncate">
-                        {formatBytes(activeTrack?.sizeBytes ?? 0)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <FooterBar
-                  theme={theme}
-                  themeIndex={themeIndex}
-                  toast={toast}
-                  hints={[
-                    { key: 'A', label: tr('Voltar', language) },
-                    { key: 'Y', label: tr('Letras', language) },
-                    { key: 'X', label: tr('Fila / Pasta', language) },
-                    { key: 'SELECT', label: tr('Opções', language) },
-                  ]}
-                />
-              </div>
-            ))}
+            )}
 
             {/* ==================== VIDEO & IPTV PLAYER ==================== */}
             {activeVideoSrc && (
               <div className={visualScreen === 'video' ? 'absolute inset-0 z-20' :
-                visualScreen === 'home' && theme.uiStyle === 'blade' ? 'absolute top-[58px] right-5 z-20 overflow-hidden rounded pointer-events-none' : 'hidden'}
-                style={visualScreen === 'home' && theme.uiStyle === 'blade' ? {
+                visualScreen === 'home' ? 'absolute top-[58px] right-5 z-20 overflow-hidden rounded pointer-events-none' : 'hidden'}
+                style={visualScreen === 'home' ? {
                   width: 'calc(max(108px, 34% - 8.16px) - 16px)',
                   height: 'calc(clamp(76px, 26cqh, 144px) - 40px)',
                 } : undefined}>
@@ -5884,23 +4709,7 @@ export default function App() {
                 }}
                 onToggleOsd={() => setShowVideoOsd((v) => !v)}
                 onBack={() => {
-                  if (theme.uiStyle === 'blade') {
-                    setScreen('home');
-                    return;
-                  }
-                  setIsPaused(true);
-                  setActiveVideoSrc('');
-                  setScreen(
-                    prevScreen === 'iptv'
-                      ? 'iptv'
-                      : prevScreen === 'youtube'
-                      ? 'youtube'
-                      : prevScreen === 'filemanager'
-                      ? 'filemanager'
-                      : prevScreen === 'news'
-                      ? 'news'
-                      : 'library'
-                  );
+                  setScreen('home');
                 }}
                 onOpenOptions={() => {
                   setOptionsContext('video');
@@ -5980,6 +4789,16 @@ export default function App() {
               />
             )}
 
+            {visualScreen === 'ports' && (
+              <PortsUninstallerScreen
+                ref={portsRef}
+                theme={theme}
+                locationLabel={locationLabel}
+                onBack={() => setScreen('home')}
+                onNotify={notify}
+              />
+            )}
+
             {visualScreen === 'podcast' && (
               <PodcastScreen
                 ref={podcastRef}
@@ -6029,7 +4848,7 @@ export default function App() {
             {visualScreen === 'radio' && (() => {
               const onAir = Boolean(activeRadio && isPlaying && !isPaused);
               const featured = activeRadio ?? selectedRadio;
-              const modern = Boolean(theme.uiStyle && theme.uiStyle !== 'original');
+              const modern = true;
               const tune = (direction: -1 | 1) => {
                 const count = visibleRadioStations.length;
                 if (!count) return;
@@ -6563,7 +5382,6 @@ export default function App() {
                 toast={toast}
                 context={optionsContext}
                 initialSection={optionsInitialSection}
-                homeLayoutInverted={homeLayoutInverted}
                 playbackRate={playbackRate}
                 videoFit={videoFit}
                 repeatMode={repeatMode}
@@ -6841,17 +5659,6 @@ export default function App() {
                 onSetThemeIndex={setThemeIndex}
                 onSetLanguage={setLanguage}
                 onSetDisplayMode={setR36sDisplayMode}
-                onToggleHomeLayout={() => {
-                  setHomeLayoutInverted((inv) => {
-                    const next = !inv;
-                    notify(
-                      next
-                        ? 'Início invertido: Clima no topo e Player embaixo'
-                        : 'Início padrão: Mini player no topo e Clima grande embaixo'
-                    );
-                    return next;
-                  });
-                }}
                 onStartEditHomeBlocks={() => {
                   setChatFocus(false);
                   setHomeGrabbedSlot(null);

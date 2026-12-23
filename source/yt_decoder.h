@@ -48,11 +48,11 @@ static int yd_read(int fd, unsigned char *buf, int size) {
 
 static void *yd_audio(void *unused) {
   (void)unused;
-  unsigned char pcm[4096];
+  unsigned char pcm[8192];
   while (!yd.stop) {
     int bytes = yd_read(yd.audio, pcm, sizeof(pcm));
     if (bytes < 4) break;
-    while (!yd.stop && (yd.hold || SDL_GetQueuedAudioSize(kp_amem_dev) > 44100u))
+    while (!yd.stop && (yd.hold || SDL_GetQueuedAudioSize(kp_amem_dev) > 88200u))
       SDL_Delay(5);
     if (yd.stop) break;
     if (SDL_QueueAudio(kp_amem_dev, pcm, (Uint32)bytes) != 0) { yd.error = true; break; }
@@ -159,26 +159,45 @@ static bool yd_start_pair(const char *input, const char *audio_input, bool music
   }
   char start[48];
   snprintf(start,sizeof(start),"%lld.%03lld",offset/1000,offset%1000);
-  char *args[64] = {KP_FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin",
-                    "-re", "-threads", "2"};
-  int n = 8;
+  char *args[72] = {KP_FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin",
+                    "-threads", "2"};
+  int n = 7;
   for (int i = 0; i < (yd.audio_input[0] ? 2 : 1); i++) {
     if (yd.network) {
       args[n++] = "-rw_timeout";
-      args[n++] = "18000000";
+      args[n++] = "12000000";
+      args[n++] = "-http_persistent";
+      args[n++] = "1";
+      args[n++] = "-probesize";
+      args[n++] = music ? "131072" : "262144";
+      args[n++] = "-analyzeduration";
+      args[n++] = music ? "1000000" : "1500000";
+      args[n++] = "-fflags";
+      args[n++] = "+discardcorrupt";
     }
-    args[n++] = "-ss";
-    args[n++] = start;
+    if (!music && i == 0) {
+      args[n++] = "-skip_loop_filter";
+      args[n++] = "all";
+    }
+    if (offset > 0) {
+      args[n++] = "-ss";
+      args[n++] = start;
+    }
     args[n++] = "-i";
     args[n++] = i ? yd.audio_input : yd.input;
   }
-  char *outputs[] = {
-    "-map",yd.audio_input[0] ? "1:a:0" : "0:a:0", "-ac","2", "-ar","44100", "-c:a","pcm_s16le", "-f","s16le","pipe:1",
-    "-map","0:v:0", "-vf","fps=24,scale=512:288:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=512:288:(ow-iw)/2:(oh-ih)/2",
-    "-threads","1","-pix_fmt","bgra","-c:v","rawvideo","-f","rawvideo","pipe:3",NULL};
-  for (int i = 0; outputs[i]; i++) {
-    args[n++] = outputs[i];
-    if (music && !strcmp(outputs[i], "pipe:1")) break;
+  if (music) {
+    char *outputs[] = {
+      "-map",yd.audio_input[0] ? "1:a:0" : "0:a:0", "-vn",
+      "-ac","2", "-ar","44100", "-c:a","pcm_s16le", "-f","s16le","pipe:1",NULL};
+    for (int i = 0; outputs[i]; i++) args[n++] = outputs[i];
+  } else {
+    char *outputs[] = {
+      "-map",yd.audio_input[0] ? "1:a:0" : "0:a:0",
+      "-ac","2", "-ar","44100", "-c:a","pcm_s16le", "-f","s16le","pipe:1",
+      "-map","0:v:0", "-vf","fps=24,scale=512:288:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=512:288:(ow-iw)/2:(oh-ih)/2",
+      "-threads","1","-pix_fmt","bgra","-c:v","rawvideo","-f","rawvideo","pipe:3",NULL};
+    for (int i = 0; outputs[i]; i++) args[n++] = outputs[i];
   }
   posix_spawn_file_actions_t actions;
   if (posix_spawn_file_actions_init(&actions)) goto fail;

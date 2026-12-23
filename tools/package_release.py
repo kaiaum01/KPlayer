@@ -69,6 +69,7 @@ files = [
     runtime / "bg_audio.py",
     runtime / "system_inject.py",
     runtime / "system_tools.py",
+    runtime / "ports_manager.py",
     runtime / "wifi_transfer.py",
     runtime / "wifi_files.html",
     runtime / "tuya_ctl.py",

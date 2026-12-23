@@ -897,9 +897,8 @@ static void draw_radio(void) {
   }
   pthread_mutex_unlock(&radio_mutex);
 
-  bool modern = ui_style != KP_STYLE_ORIGINAL;
-  int player_x = modern ? 400 : 16;
-  int list_x = modern ? 16 : 252;
+  int player_x = 400;
+  int list_x = 16;
   int center_x = player_x + 112;
   radio_update_art(featured.favicon);
   player_backdrop(radio_art_texture, radio_tint);
@@ -917,7 +916,7 @@ static void draw_radio(void) {
   centered(playing_radio ? tr("AO VIVO") : tr("RÁDIO ONLINE"), center_x - 54, 203,
            108, 11, on_air ? bg : muted);
   if (featured.name[0]) {
-    centered(featured.name, player_x + 10, 230, 204, modern ? 22 : 18, textc);
+    centered(featured.name, player_x + 10, 230, 204, 22, textc);
     centered(playing_radio && radio_nowplaying[0] ? radio_nowplaying :
              (featured.tags[0] ? featured.tags : tr("Estação online")), player_x + 10,
              258, 204, 12, muted);
@@ -928,27 +927,19 @@ static void draw_radio(void) {
              featured.codec[0] ? featured.codec : "STREAM", featured.bitrate);
     rounded(player_x + 30, 304, 164, 25, 12, mix(elevated, accent, 0.15f));
     centered(technical, player_x + 34, 310, 156, 12, accent);
-    visualizer(player_x + 24, 340, 176, 21, modern ? 16 : 30, on_air);
+    visualizer(player_x + 24, 340, 176, 21, 16, on_air);
   } else
     centered(loading ? tr("Buscando estações...")
                      : tr("Nenhuma estação encontrada"),
              player_x + 10, 256, 204, 14, muted);
   int control_y = 395;
-  if (modern) {
-    for (int i = 0; i < 3; i++) {
-      int x = player_x + 12 + i * 68;
-      bool primary = i == 1;
-      rounded(x, control_y - 21, 64, 42, 6, primary ? accent : elevated);
-      transport_icon(x + 32, control_y,
-                     i == 0 ? KP_PREV : i == 2 ? KP_NEXT : on_air ? KP_PAUSE : KP_PLAY,
-                     primary ? accent_fg : textc);
-    }
-  } else {
-    fill_circle(center_x - 46, control_y, 14, mix(elevated, textc, 0.05f));
-    media_ui_skip(center_x - 46, control_y, false);
-    play_disc(center_x, control_y, 21, on_air);
-    fill_circle(center_x + 46, control_y, 14, mix(elevated, textc, 0.05f));
-    media_ui_skip(center_x + 46, control_y, true);
+  for (int i = 0; i < 3; i++) {
+    int x = player_x + 12 + i * 68;
+    bool primary = i == 1;
+    rounded(x, control_y - 21, 64, 42, 6, primary ? accent : elevated);
+    transport_icon(x + 32, control_y,
+                   i == 0 ? KP_PREV : i == 2 ? KP_NEXT : on_air ? KP_PAUSE : KP_PLAY,
+                   primary ? accent_fg : textc);
   }
   rounded(player_x + 28, 430, 168, 26, 12, elevated);
   const char *play_status = ab_hint(tr("B  Ouvir estação"));

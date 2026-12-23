@@ -613,7 +613,6 @@ static bool playlist_file(const char *s) {
   const char *ext = strrchr(s, '.');
   return ext && (!strcasecmp(ext, ".m3u") || !strcasecmp(ext, ".m3u8"));
 }
-static bool home_layout_inverted = false;
 static bool bg_audio_preview = false;
 static bool swap_ab;
 
@@ -1288,9 +1287,8 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_PODCAST_ITEM HOME_HUB_COUNT
 #define HOME_FOOTBALL_ITEM (HOME_HUB_COUNT + 1)
 #define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 2)
-#define HOME_BLADE_COUNT (HOME_YOUTUBE_ITEM + 1)
-#define HOME_ORIGINAL_COLUMNS 5
-#define HOME_ORIGINAL_COUNT (2 * HOME_ORIGINAL_COLUMNS)
+#define HOME_PORTS_ITEM (HOME_HUB_COUNT + 3)
+#define HOME_BLADE_COUNT (HOME_PORTS_ITEM + 1)
 static int home_top_focus = 0; /* 0 = tiles, 1 = banner, 2 = mini-player, 3 = chat */
 static bool home_edit_mode = false;
 static bool home_edit_grabbed = false;
@@ -1302,6 +1300,7 @@ static int default_blade_hub_item(int tile) {
   if (tile >= 4 && tile <= 10) return tile - 1;
   if (tile == 11) return HOME_FOOTBALL_ITEM;
   if (tile == 12) return HOME_YOUTUBE_ITEM;
+  if (tile == 13) return HOME_PORTS_ITEM;
   return tile;
 }
 
@@ -1371,62 +1370,21 @@ static const char *kp_output_route = "Padrão";
 typedef struct {
   const char *name;
   SDL_Color background, panel_color, raised, text, secondary, highlight, subdued;
-  int style;
   SDL_Color fg_on_accent;
 } KpTheme;
 static const KpTheme themes[] = {
-  {"Preto e verde",    {18,18,18,255},   {24,24,24,255},   {36,36,36,255},   {255,255,255,255}, {179,179,179,255}, {29,185,84,255},   {145,145,145,255}, KP_STYLE_ORIGINAL, {18,18,18,255}},
-  {"Preto e branco",   {15,15,15,255},   {28,28,28,255},   {45,45,45,255},   {255,255,255,255}, {190,190,190,255}, {245,245,245,255}, {150,150,150,255}, KP_STYLE_ORIGINAL, {15,15,15,255}},
-  {"Branco e preto",   {248,248,248,255},{233,233,233,255},{218,218,218,255},{20,20,20,255},    {70,70,70,255},    {25,25,25,255},    {90,90,90,255},    KP_STYLE_ORIGINAL, {248,248,248,255}},
-  {"Verde e preto",    {133,218,150,255},{166,231,179,255},{190,239,199,255},{12,35,18,255},    {32,78,43,255},    {10,45,20,255},    {39,91,50,255},    KP_STYLE_ORIGINAL, {133,218,150,255}},
-  {"Preto e azul",     {11,17,29,255},   {19,29,46,255},   {31,45,68,255},   {245,249,255,255}, {178,193,212,255}, {102,182,255,255}, {149,165,184,255}, KP_STYLE_ORIGINAL, {11,17,29,255}},
-  {"Preto e roxo",     {22,15,30,255},   {35,24,45,255},   {52,38,65,255},   {252,245,255,255}, {204,187,215,255}, {211,153,255,255}, {170,150,184,255}, KP_STYLE_ORIGINAL, {22,15,30,255}},
-  {"Preto e vermelho", {24,14,15,255},   {39,23,24,255},   {59,35,36,255},   {255,246,246,255}, {218,185,185,255}, {255,139,139,255}, {185,149,149,255}, KP_STYLE_ORIGINAL, {24,14,15,255}},
-  {"Preto e dourado",  {16,14,10,255},   {26,22,15,255},   {40,34,22,255},   {255,250,235,255}, {198,186,156,255}, {245,183,49,255},  {148,136,108,255}, KP_STYLE_ORIGINAL, {16,14,10,255}},
-  {"Preto e ciano",    {9,18,22,255},    {15,28,35,255},   {24,43,53,255},   {240,253,255,255}, {162,202,212,255}, {34,211,238,255},  {116,155,166,255}, KP_STYLE_ORIGINAL, {9,18,22,255}},
-  {"Preto e laranja",  {22,14,10,255},   {35,22,15,255},   {52,33,22,255},   {255,248,242,255}, {210,182,164,255}, {251,146,60,255},  {166,134,114,255}, KP_STYLE_ORIGINAL, {22,14,10,255}},
-  {"Preto e rosa",     {24,13,22,255},   {38,20,34,255},   {56,30,50,255},   {255,244,252,255}, {214,178,205,255}, {244,114,182,255}, {170,132,160,255}, KP_STYLE_ORIGINAL, {24,13,22,255}},
-  {"Meia-noite Neon",  {11,11,26,255},   {19,19,42,255},   {31,31,66,255},   {242,248,255,255}, {166,178,214,255}, {45,212,191,255},  {122,134,172,255}, KP_STYLE_ORIGINAL, {11,11,26,255}},
-  {"Retrô Game Boy",   {155,188,15,255}, {139,172,15,255}, {122,156,16,255}, {15,56,15,255},    {40,86,36,255},    {15,56,15,255},    {48,98,48,255},    KP_STYLE_ORIGINAL, {155,188,15,255}},
-  {"Oceano Profundo",  {7,19,32,255},    {12,31,52,255},   {20,46,74,255},   {240,249,255,255}, {158,192,220,255}, {56,189,248,255},  {114,150,180,255}, KP_STYLE_ORIGINAL, {7,19,32,255}},
-  {"Console Blade",    {0,0,0,255},      {8,8,8,255},      {23,23,23,255},   {255,255,255,255}, {186,186,186,255}, {29,185,84,255},   {143,143,143,255}, KP_STYLE_BLADE,    {0,0,0,255}},
-  {"Hi-Fi Deck",       {19,18,16,255},   {28,26,23,255},   {37,34,30,255},   {245,239,228,255}, {163,154,140,255}, {245,158,11,255},  {122,113,100,255}, KP_STYLE_HIFI,     {20,13,2,255}},
-  {"Editorial Claro",  {243,241,235,255},{255,255,255,255},{233,229,220,255},{18,21,28,255},    {91,98,112,255},   {37,99,235,255},   {120,128,142,255}, KP_STYLE_EDITORIAL,{255,255,255,255}},
-  {"Cinema Glass",     {8,8,12,255},     {20,20,28,255},   {32,32,44,255},   {248,247,250,255}, {167,163,180,255}, {225,29,72,255},   {120,116,136,255}, KP_STYLE_CINEMA,   {255,255,255,255}}
+  {"Console Blade", {0,0,0,255}, {8,8,8,255}, {23,23,23,255}, {255,255,255,255}, {186,186,186,255}, {29,185,84,255}, {143,143,143,255}, {0,0,0,255}}
 };
 #define THEME_COUNT ((int)(sizeof(themes) / sizeof(themes[0])))
-#define THEME_ORIGINAL 0
-#define THEME_CONSOLE_BLADE 14
-#define CLASSIC_COLOR_COUNT THEME_CONSOLE_BLADE
-#define THEME_GROUP_COUNT 1
-static int classic_color;
+#define THEME_CONSOLE_BLADE 0
 static int theme_index;
-static int theme_group_index(void) {
-  return 0;
-}
-static const char *theme_group_name(int index) {
-  (void)index;
-  return tr(themes[THEME_CONSOLE_BLADE].name);
-}
 static void apply_theme(int index) {
-  /* v3.0.3: Locked to the single Console Blade theme (v3 default, index 14). */
   (void)index;
-  classic_color = THEME_CONSOLE_BLADE;
   theme_index = THEME_CONSOLE_BLADE;
-  kp_sprite_palette = THEME_CONSOLE_BLADE;
   const KpTheme *t = &themes[THEME_CONSOLE_BLADE];
   bg = t->background; panel = t->panel_color; elevated = t->raised;
   textc = t->text; muted = t->secondary; accent = t->highlight; dim = t->subdued;
-  ui_style = KP_STYLE_BLADE;
   accent_fg = t->fg_on_accent;
-}
-static void step_theme_group(int step) {
-  (void)step;
-  apply_theme(THEME_CONSOLE_BLADE);
-}
-static void step_classic_color(int step) {
-  (void)step;
-  apply_theme(THEME_CONSOLE_BLADE);
 }
 static void save_settings(void);
 static int kp_sys_inject_run(const char *cmd, const char *arg);
@@ -1445,6 +1403,7 @@ static void football_open(void);
 #include "tuya.h"
 #include "file_manager.h"
 #include "youtube_music.h"
+#include "ports_uninstaller.h"
 #include "home_chat.h"
 #include "bg_miniplayer.h"
 #include "updater.h"
@@ -1518,6 +1477,7 @@ static void home_poster_data(HomePoster *poster) {
       {"PODCASTS", "Seus podcasts", "Escolha um programa e ouça os episódios", "sprites/banner-podcasts.jpg"},
       {"PLACAR DA BOLA", "Futebol ao vivo", "Veja o último resultado de cada time", "sprites/banner-football.jpg"},
       {"YOUTUBE MUSIC", "Músicas e vídeos", "Toque direto no player e no miniplayer", "sprites/banner-youtube.jpg"},
+      {"DESINSTALADOR DE PORTS", "Gerencie seus ports", "Leia gamelist.xml, verifique e remova ports", "sprites/banner-options.jpg"},
   };
   _Static_assert(sizeof(promos) / sizeof(promos[0]) == HOME_BLADE_COUNT, "One banner per app");
   const int promo_count = (int)(sizeof(promos) / sizeof(promos[0]));
@@ -1883,6 +1843,10 @@ static void key(SDL_Keycode k, bool repeat) {
     youtube_key(k, repeat);
     return;
   }
+  if (mode == PORTS_MODE) {
+    ports_key(k, repeat);
+    return;
+  }
   if (k == SDLK_TAB && !repeat) {
     toggle_pause();
     show_osd = true;
@@ -1912,7 +1876,7 @@ static void key(SDL_Keycode k, bool repeat) {
                (opt_entry_section == OPT_SEC_MUSIC || opt_entry_section == OPT_SEC_RADIO))
         opt_enter_section(opt_entry_section);
       else if (opt_section == OPT_SEC_WEATHER || opt_section == OPT_SEC_UPDATE ||
-               opt_section == OPT_SEC_SCREENSAVER || opt_section == OPT_SEC_THEME)
+               opt_section == OPT_SEC_SCREENSAVER)
         opt_enter_section(OPT_SEC_ROOT);
       else
         opt_enter_section(opt_entry_section);
@@ -1928,37 +1892,25 @@ static void key(SDL_Keycode k, bool repeat) {
       opt_cursor = (opt_cursor + 1) % cnt;
       opt_sync_option_id();
     } else if (k == SDLK_LEFT) {
-      if (opt_section == OPT_SEC_THEME && option == 1000) {
-        step_classic_color(-1);
-        save_settings();
-      } else if (option == 0 || option == 1 || option == 2 || option == 3 ||
-          option == 4 || option == 5 || option == 9 || option == 11 ||
+      if (option == 0 || option == 1 || option == 2 || option == 3 ||
+          option == 4 || option == 5 || option == 11 ||
           option == 12 || option == 15 || option == 16 || option == 18 ||
-          option == 24 || option == 26 || option == 27 || option == 28 ||
+          option == 26 || option == 27 || option == 28 ||
           option == 29 || option == 52 || option == 61 || option == 70 ||
           option == 71 || option == 72 || option == 73 || option == 80 ||
           option == 81 || option == 88)
         change_option(-1);
     } else if (k == SDLK_RIGHT) {
-      if (opt_section == OPT_SEC_THEME && option == 1000) {
-        step_classic_color(1);
-        save_settings();
-      } else if (option == 0 || option == 1 || option == 2 || option == 3 ||
-          option == 4 || option == 5 || option == 9 || option == 11 ||
+      if (option == 0 || option == 1 || option == 2 || option == 3 ||
+          option == 4 || option == 5 || option == 11 ||
           option == 12 || option == 15 || option == 16 || option == 18 ||
-          option == 24 || option == 26 || option == 27 || option == 28 ||
-          option == 52 || option == 61 || option == 70 || option == 71 ||
-          option == 72 || option == 73 || option == 80 || option == 81 ||
-          option == 88)
+          option == 26 || option == 27 || option == 28 ||
+          option == 52 || option == 61 || option == 70 ||
+          option == 71 || option == 72 || option == 73 || option == 80 ||
+          option == 81 || option == 88)
         change_option(1);
     } else if (k == SDLK_RETURN && !repeat) {
-      if (opt_section == OPT_SEC_ROOT && option == 9) {
-        opt_enter_section(OPT_SEC_THEME);
-        opt_cursor = theme_group_index();
-        opt_sync_option_id();
-      } else {
-        change_option(1);
-      }
+      change_option(1);
     }
     return;
   }
@@ -1967,154 +1919,64 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (mode == 3) {
-    if (ui_style != KP_STYLE_ORIGINAL) {
-      dash_focus %= ui_style == KP_STYLE_BLADE ? HOME_BLADE_COUNT : HOME_HUB_COUNT;
-      if (ui_style == KP_STYLE_BLADE) {
-        if (home_edit_mode) {
-          home_top_focus = 0;
-          if (k == SDLK_BACKSPACE && !repeat) {
-            home_edit_mode = false;
-            home_edit_grabbed = false;
-            save_settings();
-            notify(tr("Ordem dos blocos salva"));
-            return;
-          }
-          if (k == SDLK_SPACE && !repeat) {
-            home_tile_order_reset();
-            home_edit_grabbed = false;
-            save_settings();
-            notify(tr("Ordem dos blocos restaurada"));
-            return;
-          }
-          if (k == SDLK_RETURN && !repeat) {
-            home_edit_grabbed = !home_edit_grabbed;
-            if (ui_sfx_enabled) sfx_play(SFX_CONFIRM);
-            return;
-          }
-          int row = dash_focus / HOME_BLADE_COLUMNS;
-          int column = dash_focus % HOME_BLADE_COLUMNS;
-          int target = dash_focus;
-          if (k == SDLK_LEFT || k == SDLK_RIGHT) {
-            int step = k == SDLK_LEFT ? -1 : 1;
-            int row_start = row * HOME_BLADE_COLUMNS;
-            int row_size = HOME_BLADE_COUNT - row_start;
-            if (row_size > HOME_BLADE_COLUMNS) row_size = HOME_BLADE_COLUMNS;
-            target = row_start + (column + step + row_size) % row_size;
-          } else if (k == SDLK_UP || k == SDLK_DOWN) {
-            int step = k == SDLK_UP ? -1 : 1;
-            int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
-            int next_row = (row + step + row_count) % row_count;
-            int next = next_row * HOME_BLADE_COLUMNS + column;
-            target = next < HOME_BLADE_COUNT ? next : HOME_BLADE_COUNT - 1;
-          }
-          if (target != dash_focus) {
-            if (home_edit_grabbed) home_tile_swap(dash_focus, target);
-            dash_focus = target;
-          }
-          return;
-        }
-        if (home_top_focus == 3) {
-          if (k == SDLK_UP) home_top_focus = dash_focus % HOME_BLADE_COLUMNS < 2 ? 1 : 2;
-          else if (k == SDLK_DOWN || k == SDLK_BACKSPACE) home_top_focus = 0;
-          else if (k == SDLK_RETURN && !repeat) chat_enter();
-          return;
-        }
-        if (home_top_focus == 1 || home_top_focus == 2) {
-          if (k == SDLK_LEFT || k == SDLK_RIGHT) {
-            home_top_focus = (home_top_focus == 1) ? 2 : 1;
-          } else if (k == SDLK_DOWN) {
-            home_top_focus = 3;
-          } else if (k == SDLK_RETURN && !repeat) {
-            if (home_top_focus == 1) home_poster_next_slide();
-            else home_open_active_player();
-          } else if (k == SDLK_SPACE && !repeat) {
-            weather_open(3);
-          } else if (k == SDLK_TAB && !repeat && active) {
-            toggle_pause();
-          } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
-            home_open_active_player();
-          } else if (k == SDLK_m && !repeat) {
-            open_options();
-          }
-          return;
-        }
-        int row = dash_focus / HOME_BLADE_COLUMNS;
-        int column = dash_focus % HOME_BLADE_COLUMNS;
-        if (k == SDLK_LEFT || k == SDLK_RIGHT) {
-          int step = k == SDLK_LEFT ? -1 : 1;
-          int row_start = row * HOME_BLADE_COLUMNS;
-          int row_size = HOME_BLADE_COUNT - row_start;
-          if (row_size > HOME_BLADE_COLUMNS) row_size = HOME_BLADE_COLUMNS;
-          dash_focus = row_start + (column + step + row_size) % row_size;
-        } else if (k == SDLK_UP) {
-          if (row == 0) {
-            home_top_focus = 3;
-            return;
-          }
-          int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
-          int next_row = (row - 1 + row_count) % row_count;
-          int next = next_row * HOME_BLADE_COLUMNS + column;
-          dash_focus = next < HOME_BLADE_COUNT ? next : HOME_BLADE_COUNT - 1;
-        } else if (k == SDLK_DOWN) {
-          int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
-          int next_row = (row + 1) % row_count;
-          int next = next_row * HOME_BLADE_COLUMNS + column;
-          dash_focus = next < HOME_BLADE_COUNT ? next : HOME_BLADE_COUNT - 1;
-        }
-      } else if (ui_style == KP_STYLE_HIFI) {
-        if (k == SDLK_UP || k == SDLK_LEFT)
-          dash_focus = (dash_focus + HOME_HUB_COUNT - 1) % HOME_HUB_COUNT;
-        else if (k == SDLK_DOWN || k == SDLK_RIGHT)
-          dash_focus = (dash_focus + 1) % HOME_HUB_COUNT;
-      } else {
-        int column = dash_focus % HOME_HUB_COLUMNS;
-        if (k == SDLK_LEFT)
-          dash_focus += (column == 0) ? HOME_HUB_COLUMNS - 1 : -1;
-        else if (k == SDLK_RIGHT)
-          dash_focus += (column == HOME_HUB_COLUMNS - 1) ? 1 - HOME_HUB_COLUMNS : 1;
-        else if (k == SDLK_UP || k == SDLK_DOWN)
-          dash_focus = (dash_focus + HOME_HUB_COLUMNS) % HOME_HUB_COUNT;
+    dash_focus %= HOME_BLADE_COUNT;
+    if (home_edit_mode) {
+      home_top_focus = 0;
+      if (k == SDLK_BACKSPACE && !repeat) {
+        home_edit_mode = false;
+        home_edit_grabbed = false;
+        save_settings();
+        notify(tr("Ordem dos blocos salva"));
+        return;
+      }
+      if (k == SDLK_SPACE && !repeat) {
+        home_tile_order_reset();
+        home_edit_grabbed = false;
+        save_settings();
+        notify(tr("Ordem dos blocos restaurada"));
+        return;
       }
       if (k == SDLK_RETURN && !repeat) {
-        int df = ui_style == KP_STYLE_BLADE ? blade_hub_item(dash_focus) : dash_focus;
-        favorites_view = false;
-        menu_search[0] = 0;
-        menu_search_kb = false;
-        if (df == 0) {
-          category = 1;
-          scan_automatic_media();
-        } else if (df == 1) {
-          category = 2;
-          scan_automatic_media();
-        } else if (df == 2) {
-          if (stream_notice_accepted)
-            radio_open();
-          else
-            open_stream_notice(7, 3);
-        } else if (df == 3) {
-          if (stream_notice_accepted)
-            iptv_open();
-          else
-            open_stream_notice(8, 3);
-        } else if (df == 4) {
-          news_open();
-        } else if (df == 5) {
-          tuya_open();
-        } else if (df == 6) {
-          fm_open();
-        } else if (df == 7) {
-          weather_open(3);
-        } else if (df == 8) {
-          wifi_transfer_open(3);
-        } else if (df == 9) {
-          open_options();
-        } else if (df == HOME_PODCAST_ITEM) {
-          podcast_open(3);
-        } else if (df == HOME_FOOTBALL_ITEM) {
-          football_open();
-        } else if (df == HOME_YOUTUBE_ITEM) {
-          youtube_open(3);
-        }
+        home_edit_grabbed = !home_edit_grabbed;
+        if (ui_sfx_enabled) sfx_play(SFX_CONFIRM);
+        return;
+      }
+      int row = dash_focus / HOME_BLADE_COLUMNS;
+      int column = dash_focus % HOME_BLADE_COLUMNS;
+      int target = dash_focus;
+      if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+        int step = k == SDLK_LEFT ? -1 : 1;
+        int row_start = row * HOME_BLADE_COLUMNS;
+        int row_size = HOME_BLADE_COUNT - row_start;
+        if (row_size > HOME_BLADE_COLUMNS) row_size = HOME_BLADE_COLUMNS;
+        target = row_start + (column + step + row_size) % row_size;
+      } else if (k == SDLK_UP || k == SDLK_DOWN) {
+        int step = k == SDLK_UP ? -1 : 1;
+        int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
+        int next_row = (row + step + row_count) % row_count;
+        int next = next_row * HOME_BLADE_COLUMNS + column;
+        target = next < HOME_BLADE_COUNT ? next : HOME_BLADE_COUNT - 1;
+      }
+      if (target != dash_focus) {
+        if (home_edit_grabbed) home_tile_swap(dash_focus, target);
+        dash_focus = target;
+      }
+      return;
+    }
+    if (home_top_focus == 3) {
+      if (k == SDLK_UP) home_top_focus = dash_focus % HOME_BLADE_COLUMNS < 2 ? 1 : 2;
+      else if (k == SDLK_DOWN || k == SDLK_BACKSPACE) home_top_focus = 0;
+      else if (k == SDLK_RETURN && !repeat) chat_enter();
+      return;
+    }
+    if (home_top_focus == 1 || home_top_focus == 2) {
+      if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+        home_top_focus = (home_top_focus == 1) ? 2 : 1;
+      } else if (k == SDLK_DOWN) {
+        home_top_focus = 3;
+      } else if (k == SDLK_RETURN && !repeat) {
+        if (home_top_focus == 1) home_poster_next_slide();
+        else home_open_active_player();
       } else if (k == SDLK_SPACE && !repeat) {
         weather_open(3);
       } else if (k == SDLK_TAB && !repeat && active) {
@@ -2126,51 +1988,80 @@ static void key(SDL_Keycode k, bool repeat) {
       }
       return;
     }
-    dash_focus %= HOME_ORIGINAL_COUNT;
-    if (k == SDLK_LEFT)
-      dash_focus = (dash_focus + HOME_ORIGINAL_COUNT - 1) % HOME_ORIGINAL_COUNT;
-    else if (k == SDLK_RIGHT)
-      dash_focus = (dash_focus + 1) % HOME_ORIGINAL_COUNT;
-    else if (k == SDLK_UP || k == SDLK_DOWN)
-      dash_focus = (dash_focus + HOME_ORIGINAL_COLUMNS) % HOME_ORIGINAL_COUNT;
-    else if (k == SDLK_RETURN && !repeat) {
+    int row = dash_focus / HOME_BLADE_COLUMNS;
+    int column = dash_focus % HOME_BLADE_COLUMNS;
+    if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+      int step = k == SDLK_LEFT ? -1 : 1;
+      int row_start = row * HOME_BLADE_COLUMNS;
+      int row_size = HOME_BLADE_COUNT - row_start;
+      if (row_size > HOME_BLADE_COLUMNS) row_size = HOME_BLADE_COLUMNS;
+      dash_focus = row_start + (column + step + row_size) % row_size;
+    } else if (k == SDLK_UP) {
+      if (row == 0) {
+        home_top_focus = 3;
+        return;
+      }
+      int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
+      int next_row = (row - 1 + row_count) % row_count;
+      int next = next_row * HOME_BLADE_COLUMNS + column;
+      dash_focus = next < HOME_BLADE_COUNT ? next : HOME_BLADE_COUNT - 1;
+    } else if (k == SDLK_DOWN) {
+      int row_count = (HOME_BLADE_COUNT + HOME_BLADE_COLUMNS - 1) / HOME_BLADE_COLUMNS;
+      int next_row = (row + 1) % row_count;
+      int next = next_row * HOME_BLADE_COLUMNS + column;
+      dash_focus = next < HOME_BLADE_COUNT ? next : HOME_BLADE_COUNT - 1;
+    }
+    if (k == SDLK_RETURN && !repeat) {
+      int df = blade_hub_item(dash_focus);
       favorites_view = false;
       menu_search[0] = 0;
       menu_search_kb = false;
-      category = 0;
-      if (dash_focus == 0)
+      if (df == 0) {
+        category = 1;
         scan_automatic_media();
-      else if (dash_focus == 1)
-        fm_open();
-      else if (dash_focus == 2) {
+      } else if (df == 1) {
+        category = 2;
+        scan_automatic_media();
+      } else if (df == 2) {
         if (stream_notice_accepted)
           radio_open();
         else
           open_stream_notice(7, 3);
-      } else if (dash_focus == 3)
-        podcast_open(3);
-      else if (dash_focus == 4) {
+      } else if (df == 3) {
         if (stream_notice_accepted)
           iptv_open();
         else
           open_stream_notice(8, 3);
-      } else if (dash_focus == 5)
+      } else if (df == 4) {
         news_open();
-      else if (dash_focus == 6)
+      } else if (df == 5) {
         tuya_open();
-      else if (dash_focus == 7)
+      } else if (df == 6) {
+        fm_open();
+      } else if (df == 7) {
         weather_open(3);
-      else if (dash_focus == 8)
+      } else if (df == 8) {
         wifi_transfer_open(3);
-      else if (dash_focus == 9)
+      } else if (df == 9) {
         open_options();
+      } else if (df == HOME_PODCAST_ITEM) {
+        podcast_open(3);
+      } else if (df == HOME_FOOTBALL_ITEM) {
+        football_open();
+      } else if (df == HOME_YOUTUBE_ITEM) {
+        youtube_open(3);
+      } else if (df == HOME_PORTS_ITEM) {
+        ports_open(3);
+      }
     } else if (k == SDLK_SPACE && !repeat) {
-      /* Button X on Home opens the Open-Meteo Weather App */
       weather_open(3);
+    } else if (k == SDLK_TAB && !repeat && active) {
+      toggle_pause();
     } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
       home_open_active_player();
-    } else if (k == SDLK_m && !repeat)
+    } else if (k == SDLK_m && !repeat) {
       open_options();
+    }
     return;
   }
   if (mode == 7) {
@@ -2279,11 +2170,11 @@ static void key(SDL_Keycode k, bool repeat) {
     if (k == SDLK_BACKSPACE && (mode == 1 || music_control_focus < 0)) { mode = YOUTUBE_MODE; return; }
   }
   if (mode == 4) {
-    if (ui_style != KP_STYLE_ORIGINAL && audio_panel == 0 && k == SDLK_m && !repeat) {
+    if (audio_panel == 0 && k == SDLK_m && !repeat) {
       music_control_focus = music_control_focus < 0 ? 2 : -1;
       return;
     }
-    if (ui_style != KP_STYLE_ORIGINAL && audio_panel == 0 && music_control_focus >= 0) {
+    if (audio_panel == 0 && music_control_focus >= 0) {
       if (k == SDLK_BACKSPACE || k == SDLK_SPACE) {
         music_control_focus = -1;
         return;
@@ -2422,7 +2313,7 @@ static void key(SDL_Keycode k, bool repeat) {
     return;
   }
   if (k == SDLK_BACKSPACE && !repeat) {
-    if (mode == 1 && active && ui_style == KP_STYLE_BLADE) {
+    if (mode == 1 && active) {
       mode = 3;
       return;
     }
@@ -2930,7 +2821,7 @@ int main(int argc, char **argv) {
         key(e.key.keysym.sym, e.key.repeat != 0);
       } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         int mx = e.button.x, my = e.button.y;
-        if (mode == 3 && ui_style == KP_STYLE_BLADE && !home_edit_mode) {
+        if (mode == 3 && !home_edit_mode) {
           if (chat_open) {
             if (my>=306 && my<450 && mx>=16 && mx<626) {
               chat_col=(mx-16)/61; chat_row=(my-306)/36;
@@ -2951,6 +2842,8 @@ int main(int argc, char **argv) {
           podcast_mouse_down(mx, my);
         } else if (mode == YOUTUBE_MODE) {
           youtube_mouse_down(mx, my);
+        } else if (mode == PORTS_MODE) {
+          ports_mouse_down(mx, my);
         }
       }
     }
@@ -2958,6 +2851,7 @@ int main(int argc, char **argv) {
     online_poll();
     music_metadata_auto_tick(frame);
     youtube_poll();
+    ports_poll();
     if (chat_open) {
       if (mode != 3) { chat_clear(); chat_open = false; }
       else chat_poll();
@@ -2983,7 +2877,7 @@ int main(int argc, char **argv) {
         resume_pending_ms = -1;
         if (yd_start(current_path, false, 0, 0)) state = libvlc_Playing;
       }
-      bool playing_in_home = mode == 3 && ui_style == KP_STYLE_BLADE;
+      bool playing_in_home = mode == 3;
       if (playing_radio && state == libvlc_Playing) radio_note_playing();
       else if (playing_radio) radio_stable_since = 0;
       if (!yd.active && crossfade_poll(state)) {
@@ -3080,6 +2974,7 @@ int main(int argc, char **argv) {
       else if (um == 20) draw_tuya();
       else if (um == PODCAST_MODE) draw_podcasts();
       else if (um == YOUTUBE_MODE) draw_youtube();
+      else if (um == PORTS_MODE) draw_ports_uninstaller();
       else draw_menu();
       draw_options();
       kp_options_has_underlay = false;
@@ -3126,6 +3021,8 @@ int main(int argc, char **argv) {
       draw_podcasts();
     else if (mode == YOUTUBE_MODE)
       draw_youtube();
+    else if (mode == PORTS_MODE)
+      draw_ports_uninstaller();
     else
       draw_menu();
     kp_pin_draw_modal();
@@ -3159,6 +3056,7 @@ int main(int argc, char **argv) {
   yd_close();
   chat_clear();
   youtube_shutdown();
+  ports_shutdown();
   kp_hw_set_screen_off(false);
   save_settings();
   save_resume();
