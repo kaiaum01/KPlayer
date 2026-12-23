@@ -166,8 +166,6 @@ static bool yd_start_pair(const char *input, const char *audio_input, bool music
     if (yd.network) {
       args[n++] = "-rw_timeout";
       args[n++] = "12000000";
-      args[n++] = "-http_persistent";
-      args[n++] = "1";
       args[n++] = "-probesize";
       args[n++] = music ? "131072" : "262144";
       args[n++] = "-analyzeduration";

@@ -74,7 +74,7 @@ jobs:
       - name: Instalar compilador ARM64
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu pkg-config patch xz-utils make flex bison file libsdl2-2.0-0
+          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu pkg-config patch xz-utils make flex bison file libsdl2-2.0-0 ffmpeg qemu-user
       - name: Cachear núcleo libVLC ARM64
         uses: actions/cache@v4
         with:
@@ -100,7 +100,7 @@ jobs:
           gcc -O1 -g -fsanitize=address,undefined -I source/include tests/test_native.c -o output/test-native -ldl -lpthread -lm
           gcc -O1 -g -fsanitize=address,undefined tests/test_tags.c -o output/test-tags
           ASAN_OPTIONS=detect_leaks=0 output/test-tags
-          (cd ports/kplayer && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ASAN_OPTIONS=detect_leaks=0 ../../output/test-native)
+          bash tests/run_native_relay.sh
           rm -f *.bmp
       - name: Compilar frontend para R36S
         run: |
