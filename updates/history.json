@@ -5,14 +5,16 @@
     {
       "version": "3.4.0",
       "releaseTag": "v3.4.0",
-      "releasedAt": "2026-12-22T00:00:00Z",
+      "releasedAt": "2026-12-23T07:21:28Z",
       "r36s": "updates/v3.4.0/KPlayer-v3.4.0-R36S.zip",
-      "sha256": "",
+      "sha256": "c6a7bd3dd43fc02877ae24937be4f1f1b38143c96836bd6f8ed09c5a4cc9271d",
       "notes": [
-        "Novo atalho Desinstalador de Ports no menu principal (R36S e Web) com lista de foto à esquerda e legenda à direita.",
-        "Verifica a pasta ports/, o gamelist.xml, o script .sh, a pasta do port, capa, quantidade de arquivos e tamanho antes de remover.",
-        "Desinstalação segura que apaga o .sh, a pasta correspondente e a entrada do gamelist.xml (com backup gamelist.xml.bak), protegendo KPlayer e PortMaster.",
-        "Otimização na reprodução do YouTube e áudio com relay local persistente, cache curto de stream e abertura mais rápida no R36S e na Web."
+        "O miniplayer mantém a música atual mesmo quando a fila ultrapassa seu limite de faixas.",
+        "A transferência para segundo plano usa o volume de reprodução e preserva a pausa.",
+        "A abertura ficou mais curta e a biblioteca evita cópias desnecessárias durante a busca.",
+        "O diagnóstico diferencia serviço ativo, reprodução, pausa e falha de áudio.",
+        "O atualizador verifica espaço e backup e evita regravar arquivos idênticos nas próximas instalações.",
+        "A fila, a retomada, as opções e a integração com o sistema agora ficam em módulos separados."
       ]
     },
     {
@@ -390,18 +392,6 @@
         "Gerenciador de arquivos via Wi-Fi no navegador. Use o PIN do console para navegar pelas pastas dos cartões SD, enviar vários arquivos, baixar, criar pastas, renomear e excluir arqu",
         "Banner com fonte em negrito. No Console Blade, o banner e o miniplayer ocupam mais espaço que os atalhos, e a mini tela de vídeos e IPTV ficou maior.",
         "Aba YouTube no Console Blade. No R36S, o atalho abre o PilasTube instalado na pasta ports. Na web, a aba aceita links e IDs de vídeo."
-      ]
-    },
-    {
-      "version": "3.0.0",
-      "releaseTag": "v3.0.0",
-      "releasedAt": "2026-12-12T04:03:41Z",
-      "r36s": "updates/v3.0.0/KPlayer-v3.0.0-R36S.zip",
-      "sha256": "ccf61f1e6b7b7426c7c95533499b23bd916cec1c959f46b9b14d4f16439acb90",
-      "notes": [
-        "Console Blade passa a ser o Tema Oficial. Hi-Fi Deck, Editorial Claro e Cinema Glass ficam disponíveis no seletor, e o Clássico reúne 14 variações de cor.",
-        "Banner dos temas modernos com imagem de fundo, saudação do horário, ícone de clima e manchetes quando disponíveis. Cada destaque dura cinco minutos e entra com uma transição de sli",
-        "Ícones de faixa anterior, tocar, pausar, próxima e tela cheia no R36S, no mesmo estilo da prévia web."
       ]
     }
   ]
