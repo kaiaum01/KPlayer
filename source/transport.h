@@ -1,6 +1,6 @@
 /* Shared media UI helpers, drawn with native SDL primitives. */
-static void media_ui_format_filesize(uint64_t bytes, bool known, char *out,
-                                     size_t n) {
+static __attribute__((unused)) void media_ui_format_filesize(uint64_t bytes, bool known, char *out,
+                                                             size_t n) {
   if (!known)
     snprintf(out, n, "-- MB");
   else if (bytes >= 1024u * 1024u)
