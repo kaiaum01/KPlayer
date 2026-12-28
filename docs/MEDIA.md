@@ -4,6 +4,23 @@
 
 ## Português
 
+### Descobrir pelo artista no R36S
+
+Durante uma música, abra **Músicas → Tocando agora → Ver artista**. O perfil do TheAudioDB mostra a foto, a biografia e a discografia disponíveis. Use **X** para alternar as abas. Pressione **B** para consultar o catálogo do Deezer pelo nome desse artista. Use **L1/R1** para alternar entre o catálogo e as sugestões do Last.fm. Esse atalho consulta metadados. O áudio em reprodução continua sendo o da sua faixa.
+
+### Cinema e histórico no R36S
+
+Na biblioteca **Vídeos**, selecione um filme e pressione **R2**. O KPlayer extrai o título e, quando disponível, o ano do nome do arquivo. O TMDB recebe esses dados para a busca em português. O vídeo permanece local. A ficha mostra o primeiro resultado, que pode corresponder a outro filme se o nome for ambíguo. Para melhorar a identificação, use nomes como `Título do filme (2020).mp4`.
+
+- **B** reproduz o arquivo local mesmo se a consulta falhar.
+- **Y** atualiza a ficha. O KPlayer guarda o resultado e o pôster pequeno em `midias/.discover/` para consultas offline.
+- **L2** na biblioteca abre os 24 registros mais recentes do Trakt, incluindo filmes e episódios. A consulta é somente leitura. O KPlayer não marca itens como assistidos e não grava esse histórico no cache compartilhado.
+- **A** retorna à biblioteca. Os botões indicados seguem o mapeamento padrão.
+
+Para usar os serviços, configure as variáveis no ambiente que inicia o KPlayer no R36S. A ficha exige `TMDB_API_KEY`. O histórico exige `TRAKT_CLIENT_ID` e `TRAKT_ACCESS_TOKEN` da conta autorizada. O app ainda não faz login nem renova o token do Trakt. Evite salvar credenciais na pasta compartilhada pelo Wi-Fi. A reprodução local funciona sem essas variáveis.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
 ### Artistas semelhantes no Last.fm
 
 No R36S, toque uma música com o nome do artista preenchido. Abra **Explorar** e use **L1/R1** para chegar a **Last.fm**. Confirme uma sugestão para abrir o perfil no TheAudioDB. Use **Y** para consultar novamente após trocar de faixa. Na Web, escolha a mesma aba e pesquise pelo nome do artista.

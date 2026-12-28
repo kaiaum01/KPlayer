@@ -52,8 +52,8 @@ Ordem planejada para enriquecer música e vídeo no R36S e na prévia Web com ba
 | 1 | **TheAudioDB** | Página do Artista (foto, biografia PT/EN, gênero, país, ano e discografia) via cartão **Tocando agora** em Músicas + cache offline (`midias/.artists/`) | Chave pública gratuita `123` (ou `THEAUDIODB_API_KEY` / `theaudiodb.key`) | Implementado |
 | 2 | **Deezer, TVmaze, AniList, OpenF1, FreeToGame/GamerPower, Wikipédia PT / Hoje na História, Frankfurter/Currency-api** | Novo atalho **Explorar** no menu principal (R36S + Web) com prévia 30s do Deezer na Web, conversor de moedas e cache offline (`midias/.discover/`) | Sem chave | Implementado |
 | 3 | **Last.fm** | **Explorar → Last.fm** — artistas semelhantes, nível de afinidade e cache offline | Requer `LASTFM_API_KEY` para consultar online | Implementado, pendente de validação com chave |
-| 4 | **TMDb** | **Cinema** — pôsteres, sinopses e avaliações | Requer `TMDB_API_KEY` | Planejado |
-| 5 | **Trakt** | Histórico de filmes e séries assistidos | Requer `TRAKT_CLIENT_ID` | Planejado |
+| 4 | **TMDB** | **Vídeos → R2** — pôster, sinopse, nota e reprodução local | Requer `TMDB_API_KEY` | Implementado no R36S, pendente de validação com chave |
+| 5 | **Trakt** | **Vídeos → L2** — leitura do histórico de filmes e episódios | Requer `TRAKT_CLIENT_ID` e `TRAKT_ACCESS_TOKEN` | Implementado no R36S, pendente de validação com conta |
 | — | ~~NBA REST~~ | Placares NBA | Endpoint `rest.nbaapi.com` indisponível/SSL inválido na verificação | Adiado |
 | — | ~~AudD~~ | Reconhecimento estilo Shazam | Excluído (R36S sem microfone) | Fora do escopo |
 

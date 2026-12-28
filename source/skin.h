@@ -693,6 +693,11 @@ static void draw_menu(void) {
                             : ab_hint(tr("A volta. Esquerda/direita muda o filtro. Y atualiza.")),
              14, 264, 612, 14, muted);
   }
+  if (category == 2 && !locations_view) {
+    const FooterHint video_hints[] = {{"B", "Abrir"}, {"L1", "Buscar"}, {"L2", "Trakt"}, {"R2", "Cinema"}, {"A", "Voltar"}};
+    footer_hints(video_hints, 5);
+    return;
+  }
   const FooterHint hints[] = {{"DIR", "Navegar"}, {"B", "Abrir"}, {"L1", "Buscar"}, {"Y", "Atualizar"}, {"A", "Voltar"}};
   footer_hints(hints, 5);
 }

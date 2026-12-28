@@ -1,15 +1,23 @@
 /* Native Explorar hub backed by awesome_apis.py. */
-#define DISCOVER_MODE 27
 #define DISCOVER_MAX_ITEMS 24
 
 typedef struct {
   char title[104];
   char subtitle[104];
   char badge[44];
-  char desc[248];
+  char desc[1204];
 } DiscoverItemNative;
 
-enum { DISCOVER_LASTFM = 1, DISCOVER_TABS = 8 };
+enum { DISCOVER_LASTFM = 1, DISCOVER_TABS = 8, DISCOVER_MOVIE = 8, DISCOVER_HISTORY };
+static char discover_artist_name[128], discover_movie_name[512];
+static FILE *discover_private;
+static SDL_Texture *discover_poster;
+static SDL_Rect discover_poster_src;
+
+static void discover_clear_poster(void) {
+  if (discover_poster) SDL_DestroyTexture(discover_poster);
+  discover_poster = NULL;
+}
 static const char *const DISCOVER_API_IDS[DISCOVER_TABS] = {
     "deezer", "lastfm", "tvmaze", "anilist", "openf1", "games", "wiki", "currency"};
 static const char *const DISCOVER_TAB_LABELS[DISCOVER_TABS] = {
@@ -28,9 +36,10 @@ static DiscoverItemNative discover_items[DISCOVER_MAX_ITEMS];
 static int discover_count;
 
 static bool discover_load_tsv(void) {
-  FILE *fp = fopen("midias/.discover/current.tsv", "r");
+  FILE *fp = discover_private ? discover_private : fopen("midias/.discover/current.tsv", "r");
   if (!fp) return false;
-  char line[1024];
+  rewind(fp);
+  char line[4096];
   discover_count = 0;
   discover_source[0] = 0;
   while (fgets(line, sizeof(line), fp)) {
@@ -47,10 +56,10 @@ static bool discover_load_tsv(void) {
       continue;
     }
     if (!line[0] || discover_count >= DISCOVER_MAX_ITEMS) continue;
-    char *fields[4] = {0};
+    char *fields[5] = {0};
     int n = 0;
     char *p = line;
-    while (n < 4 && p) {
+    while (n < 5 && p) {
       fields[n++] = p;
       char *tab = strchr(p, '\t');
       if (!tab) break;
@@ -62,10 +71,16 @@ static bool discover_load_tsv(void) {
       snprintf(it->title, sizeof(it->title), "%.103s", fields[0]);
       snprintf(it->subtitle, sizeof(it->subtitle), "%.103s", n >= 2 && fields[1] ? fields[1] : "");
       snprintf(it->badge, sizeof(it->badge), "%.43s", n >= 3 && fields[2] ? fields[2] : "");
-      snprintf(it->desc, sizeof(it->desc), "%.247s", n >= 4 && fields[3] ? fields[3] : "");
+      snprintf(it->desc, sizeof(it->desc), "%.1203s", n >= 4 ? fields[3] : "");
+      if (discover_tab == DISCOVER_MOVIE && n == 5 && strlen(fields[4]) == 24 &&
+          strspn(fields[4], "0123456789abcdef") == 24) {
+        char path[80];
+        snprintf(path, sizeof(path), "midias/.discover/%.24s.img", fields[4]);
+        discover_poster = profile_texture(path, &discover_poster_src, 512);
+      }
     }
   }
-  fclose(fp);
+  if (!discover_private) fclose(fp);
   discover_sel = 0;
   return discover_count > 0;
 }
@@ -82,9 +97,12 @@ static void discover_fetch(bool force_refresh) {
     snprintf(discover_error, sizeof(discover_error), "Consulta indisponível no modo preview.");
     return;
   }
-  const char *api = DISCOVER_API_IDS[discover_tab];
-  const char *q = DISCOVER_DEFAULT_QUERY[discover_tab];
-  if (discover_tab == DISCOVER_LASTFM) {
+  const char *api = discover_tab == DISCOVER_MOVIE ? "tmdb" :
+                    discover_tab == DISCOVER_HISTORY ? "trakt" : DISCOVER_API_IDS[discover_tab];
+  const char *q = discover_tab == DISCOVER_MOVIE ? discover_movie_name :
+                  discover_tab == DISCOVER_HISTORY ? "" : DISCOVER_DEFAULT_QUERY[discover_tab];
+  if (discover_artist_name[0]) q = discover_artist_name;
+  else if (discover_tab == DISCOVER_LASTFM) {
     if (!active || !playing_audio || playing_radio || playing_podcast || !artist[0]) {
       discover_count = 0;
       snprintf(discover_error, sizeof(discover_error), "%s", tr("Toque uma música com artista e pressione Y."));
@@ -92,38 +110,65 @@ static void discover_fetch(bool force_refresh) {
     }
     q = artist;
   }
+  char private_path[64], query_arg[544];
+  if (discover_tab == DISCOVER_HISTORY) {
+    discover_private = tmpfile();
+    if (!discover_private) { notify(tr("Falha ao abrir histórico privado")); return; }
+    snprintf(private_path, sizeof(private_path), "/proc/self/fd/%d", fileno(discover_private));
+  }
+  snprintf(query_arg, sizeof(query_arg), "--query=%.512s", q);
   char *args[9];
   int i = 0;
   args[i++] = "python3";
   args[i++] = "awesome_apis.py";
   args[i++] = (char *)api;
-  args[i++] = "--query";
-  args[i++] = (char *)q;
+  args[i++] = query_arg;
   args[i++] = "--tsv";
-  args[i++] = "midias/.discover/current.tsv";
+  args[i++] = discover_private ? private_path : "midias/.discover/current.tsv";
   if (force_refresh) args[i++] = "--refresh";
   args[i] = NULL;
   if (online_start(ONLINE_DISCOVER_API, args)) {
     discover_loading = true;
     discover_error[0] = 0;
+  } else if (discover_private) {
+    fclose(discover_private);
+    discover_private = NULL;
   }
 }
 
 static void discover_on_done(int exit_code) {
   discover_loading = false;
-  if (mode != DISCOVER_MODE || discover_pending) return;
+  bool relevant = mode == DISCOVER_MODE && !discover_pending;
+  bool loaded = false;
+  if (relevant && (exit_code == 0 || exit_code == 2)) {
+    discover_clear_poster();
+    loaded = discover_load_tsv();
+  }
+  if (discover_private) {
+    fclose(discover_private);
+    discover_private = NULL;
+  }
+  if (!relevant) return;
+  if (exit_code == 3 && discover_tab >= DISCOVER_MOVIE) {
+    discover_count = 0;
+    snprintf(discover_error, sizeof(discover_error), "%s", discover_tab == DISCOVER_MOVIE ?
+             "Configure TMDB_API_KEY." : "Configure TRAKT_CLIENT_ID e TRAKT_ACCESS_TOKEN.");
+    return;
+  }
+  if (exit_code == 0 && !loaded && discover_tab == DISCOVER_HISTORY) {
+    snprintf(discover_error, sizeof(discover_error), "%s", tr("Histórico vazio."));
+    return;
+  }
   if (exit_code == 3 && discover_tab == DISCOVER_LASTFM) {
     discover_count = 0;
     snprintf(discover_error, sizeof(discover_error), "%s", tr("Configure LASTFM_API_KEY para usar o Last.fm."));
     return;
   }
-  if (exit_code == 0 || exit_code == 2) {
-    if (discover_load_tsv()) {
-      if (exit_code == 2) notify(tr("Sem conexão • Exibindo cache offline"));
-      else notify(!strcmp(discover_source, "cache") ? tr("Carregado do cache offline") :
-                  tr("Dados atualizados"));
-      return;
-    }
+  if (loaded) {
+    if (exit_code == 2) notify(tr("Sem conexão • Exibindo cache offline"));
+    else notify(!strcmp(discover_source, "cache") ? tr("Carregado do cache offline") :
+                tr("Dados atualizados"));
+    return;
   }
   discover_count = 0;
   snprintf(discover_error, sizeof(discover_error), "%s",
@@ -132,6 +177,11 @@ static void discover_on_done(int exit_code) {
 }
 
 static void discover_open(int return_mode) {
+  discover_clear_poster();
+  if (return_mode == 3) {
+    discover_artist_name[0] = 0;
+    discover_tab = 0;
+  }
   discover_return_mode = return_mode;
   discover_sel = 0;
   discover_count = 0;
@@ -141,11 +191,56 @@ static void discover_open(int return_mode) {
   discover_fetch(false);
 }
 
+static void discover_artist(const char *name) {
+  if (artist_return_mode == DISCOVER_MODE) {
+    mode = DISCOVER_MODE;
+    return;
+  }
+  snprintf(discover_artist_name, sizeof(discover_artist_name), "%.127s", name);
+  discover_tab = 0;
+  discover_open(ARTIST_PROFILE_MODE);
+}
+
+static void discover_video(bool history) {
+  discover_artist_name[0] = 0;
+  discover_tab = history ? DISCOVER_HISTORY : DISCOVER_MOVIE;
+  if (!history) snprintf(discover_movie_name, sizeof(discover_movie_name), "%.511s", items[selected].name);
+  discover_open(0);
+}
+
 static void draw_discover_hub(void) {
   backdrop();
-  draw_header(tr("Explorar"));
+  draw_header(discover_tab == DISCOVER_MOVIE ? tr("Cinema") :
+              discover_tab == DISCOVER_HISTORY ? tr("Histórico") : tr("Explorar"));
 
-  for (int i = 0; i < DISCOVER_TABS; i++) {
+  if (discover_tab == DISCOVER_MOVIE) {
+    panel_card(20, 52, 600, 326, 14);
+    if (discover_count) {
+      const DiscoverItemNative *movie = discover_items;
+      if (discover_poster)
+        rounded_image(discover_poster, discover_poster_src, (SDL_Rect){34, 72, 180, 270}, 12);
+      else
+        icon(1, 84, 166, 76, accent);
+      label(movie->title, 232, 74, 20, textc, 370);
+      label(movie->subtitle, 232, 109, 14, muted, 120);
+      label(movie->badge, 372, 109, 14, accent, 150);
+      wrapped(movie->desc, 232, 145, 368, 14, 20, 10, textc);
+    } else {
+      centered(discover_loading ? tr("Consultando TMDB...") : discover_error,
+               32, 196, 576, 15, textc);
+    }
+    label(discover_movie_name, 24, 386, 13, muted, 590);
+    centered("This product uses the TMDB API but is not endorsed or certified by TMDB.",
+             20, 415, 600, 11, muted);
+    const FooterHint hints[] = {{"B", "Reproduzir"}, {"Y", "Atualizar"}, {"A", "Voltar"}};
+    footer_hints(hints, 3);
+    return;
+  }
+  if (discover_tab == DISCOVER_HISTORY)
+    label(tr("Trakt  •  Assistidos recentemente"), 24, 49, 17, accent, 580);
+  if (discover_artist_name[0]) label(discover_artist_name, 185, 53, 15, accent, 420);
+  int tabs = discover_tab == DISCOVER_HISTORY ? 0 : discover_artist_name[0] ? 2 : DISCOVER_TABS;
+  for (int i = 0; i < tabs; i++) {
     int tx = 20 + i * 75;
     bool active_tab = i == discover_tab;
     rounded(tx, 48, 72, 26, 7, active_tab ? accent : elevated);
@@ -189,7 +284,8 @@ static void draw_discover_hub(void) {
     }
     wrapped(cur->desc[0] ? cur->desc : cur->subtitle, 34, 380, 572, 12, 16, 3, textc);
   } else {
-    centered(tr("Deezer • Last.fm • TVmaze • AniList • OpenF1 • Jogos • Wikipédia • Moedas"),
+    centered(discover_tab == DISCOVER_HISTORY ? tr("Somente leitura • Nenhum vídeo é enviado ao Trakt") :
+             tr("Deezer • Last.fm • TVmaze • AniList • OpenF1 • Jogos • Wikipédia • Moedas"),
              34, 384, 572, 11, muted);
   }
 
@@ -199,22 +295,39 @@ static void draw_discover_hub(void) {
        discover_tab == DISCOVER_LASTFM ? "Perfil" : "Lista"},
       {"Y", "Atualizar"},
       {"A", "Voltar"}};
-  footer_hints(hints, 4);
+  if (discover_tab == DISCOVER_HISTORY) footer_hints(hints + 1, 3);
+  else footer_hints(hints, 4);
 }
 
 static void discover_key(SDL_Keycode keycode, bool repeat) {
+  if (!repeat && keycode == SDLK_RETURN && discover_tab == DISCOVER_MOVIE) {
+    discover_clear_poster();
+    mode = 0;
+    if (selected < total && !strcmp(discover_movie_name, items[selected].name)) start_media();
+    return;
+  }
   if (!repeat && keycode == SDLK_RETURN && discover_tab == DISCOVER_LASTFM &&
       discover_sel < discover_count && !online_job) {
     artist_profile_open(discover_items[discover_sel].title, DISCOVER_MODE);
     return;
   }
   if (!repeat && keycode == SDLK_BACKSPACE) {
-    mode = discover_return_mode;
+    discover_clear_poster();
+    if (discover_tab == DISCOVER_HISTORY) {
+      memset(discover_items, 0, sizeof(discover_items));
+      discover_count = 0;
+    }
+    if (discover_return_mode == ARTIST_PROFILE_MODE && artist_return_mode == DISCOVER_MODE)
+      mode = MUSIC_HUB_MODE;
+    else
+      mode = discover_return_mode;
     return;
   }
-  if (!repeat && (keycode == SDLK_PAGEUP || keycode == SDLK_PAGEDOWN)) {
-    int delta = keycode == SDLK_PAGEUP ? -1 : 1;
-    discover_tab = (discover_tab + DISCOVER_TABS + delta) % DISCOVER_TABS;
+  if (!repeat && discover_tab < DISCOVER_TABS &&
+      (keycode == SDLK_PAGEUP || keycode == SDLK_PAGEDOWN || keycode == SDLK_q || keycode == SDLK_e)) {
+    int delta = keycode == SDLK_PAGEUP || keycode == SDLK_q ? -1 : 1;
+    int tabs = discover_artist_name[0] ? 2 : DISCOVER_TABS;
+    discover_tab = (discover_tab + tabs + delta) % tabs;
     discover_sel = 0;
     discover_count = 0;
     discover_error[0] = 0;

@@ -5,6 +5,8 @@ Integrates lightweight HTTPS services with offline
 caching inside `midias/.discover/`:
   - deezer   : Artist/album/track search (with 30s preview URL on Web)
   - lastfm   : Similar artists (requires LASTFM_API_KEY for online requests)
+  - tmdb     : Local movie metadata and small poster
+  - trakt    : Read-only viewing history, never cached
   - tvmaze   : TV series search & schedule metadata
   - anilist  : Trending & searched anime via GraphQL
   - openf1   : Formula 1 sessions & races
@@ -15,7 +17,7 @@ caching inside `midias/.discover/`:
 Exit codes:
   0 = ok (online or cache hit)
   2 = network/upstream failed, served offline cache fallback
-  3 = missing Last.fm API key and no cached results
+  3 = missing credentials and no cached results
   1 = error with no cache available
 """
 from __future__ import annotations
@@ -36,7 +38,7 @@ from typing import Any
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from news_fetch import is_safe_http_url
+from news_fetch import detect_image_ext, is_safe_http_url
 
 CACHE_DIR = Path("midias/.discover")
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -69,16 +71,22 @@ def _safe_https_url(raw: Any) -> str:
     return ""
 
 
-def _http_json(url: str, *, payload: dict | None = None, timeout: int = 10) -> Any:
+def _http_json(url: str, *, payload: dict | None = None, timeout: int = 10,
+               credentials: dict | None = None) -> Any:
     if not url.startswith("https://") or not is_safe_http_url(url):
         raise ValueError("URL HTTPS inválida")
     headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    if credentials:
+        headers.update(credentials)
     body = None
     if payload is not None:
         body = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"
     req = Request(url, data=body, headers=headers)
-    with build_opener(_SafeRedirect()).open(req, timeout=timeout) as resp:
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, *args):
+            return None
+    with build_opener(NoRedirect() if credentials else _SafeRedirect()).open(req, timeout=timeout) as resp:
         raw = resp.read(MAX_RESPONSE_BYTES + 1)
         if len(raw) > MAX_RESPONSE_BYTES:
             raise ValueError("Resposta excedeu o limite permitido")
@@ -126,9 +134,86 @@ def _write_tsv(out_path: Path, kind: str, source: str, items: list[dict[str, Any
             _clean_tsv(item.get("title"), 100),
             _clean_tsv(item.get("subtitle"), 100),
             _clean_tsv(item.get("badge"), 40),
-            _clean_tsv(item.get("desc"), 240),
+            _clean_tsv(item.get("desc"), 600 if kind == "tmdb" else 240),
+            *([_clean_tsv(item.get("poster"), 24)] if kind == "tmdb" else []),
         ]))
-    _atomic_write(out_path, ("\n".join(lines) + "\n").encode("utf-8"))
+    content = ("\n".join(lines) + "\n").encode("utf-8")
+    if kind == "trakt":
+        if not re.fullmatch(r"/proc/self/fd/\d+", str(out_path)):
+            raise ValueError("O histórico exige um arquivo temporário anônimo.")
+        out_path.write_bytes(content)
+    else:
+        _atomic_write(out_path, content)
+
+
+def _fetch_tmdb(query: str) -> dict[str, Any]:
+    key = os.getenv("TMDB_API_KEY", "").strip()
+    if not key:
+        raise ValueError("Configure TMDB_API_KEY.")
+    name = Path(query).stem.replace(".", " ").replace("_", " ")
+    year = re.compile(r"(?<!\S)[(\[]?((?:19|20)\d{2})\b").search(name, 1)
+    if year:
+        name = name[:year.start()]
+    name = re.split(r"\b(?:720p|1080p|2160p|bluray|webrip|web-dl)\b", name, flags=re.I)[0]
+    name = name.strip(" -([")
+    if not name:
+        raise ValueError("Título inválido")
+    params = {"query": name, "language": "pt-BR", "api_key": key}
+    if year:
+        params["primary_release_year"] = year.group(1)
+    try:
+        data = _http_json("https://api.themoviedb.org/3/search/movie?" + urlencode(params))
+    except (OSError, HTTPException, ValueError):
+        raise ValueError("Falha ao consultar TMDB.") from None
+    rows = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+        raise ValueError("Filme não encontrado")
+    movie = rows[0]
+    vote = movie.get("vote_average")
+    item = {"title": movie.get("title") or name, "subtitle": str(movie.get("release_date") or "")[:4],
+            "badge": f"{vote:.1f}/10" if isinstance(vote, (int, float)) and movie.get("vote_count") else "",
+            "desc": movie.get("overview") or "Sinopse indisponível."}
+    poster = str(movie.get("poster_path") or "")
+    if re.fullmatch(r"/[\w-]+\.(jpg|png)", poster):
+        ident = hashlib.sha256(poster.encode()).hexdigest()[:24]
+        path = CACHE_DIR / (ident + ".img")
+        try:
+            if not path.is_file():
+                with build_opener(_SafeRedirect()).open("https://image.tmdb.org/t/p/w185" + poster,
+                                                       timeout=6) as response:
+                    image = response.read(524289)
+                if len(image) <= 524288 and detect_image_ext(image) in (".jpg", ".png"):
+                    _atomic_write(path, image)
+            if path.is_file():
+                item["poster"] = ident
+        except (OSError, HTTPException, ValueError):
+            pass
+    return {"ok": True, "kind": "tmdb", "query": name, "items": [item]}
+
+
+def _fetch_trakt() -> dict[str, Any]:
+    client = os.getenv("TRAKT_CLIENT_ID", "").strip()
+    token = os.getenv("TRAKT_ACCESS_TOKEN", "").strip()
+    if not client or not token:
+        raise ValueError("Configure o acesso ao Trakt.")
+    rows = _http_json("https://api.trakt.tv/sync/history?limit=24", credentials={
+        "trakt-api-version": "2", "trakt-api-key": client, "Authorization": "Bearer " + token})
+    if not isinstance(rows, list):
+        raise ValueError("Resposta inválida do Trakt")
+    items = []
+    for row in rows[:24]:
+        if not isinstance(row, dict):
+            continue
+        title = row.get("movie") or row.get("show")
+        if not isinstance(title, dict) or not title.get("title"):
+            continue
+        ep = row.get("episode")
+        episode = isinstance(ep, dict)
+        items.append({"title": title["title"], "subtitle": str(row.get("watched_at") or "")[:10],
+                      "badge": "Série" if episode else "Filme",
+                      "desc": f"T{ep.get('season')} E{ep.get('number')} • {ep.get('title') or ''}"
+                              if episode else str(title.get("year") or "")})
+    return {"ok": True, "kind": "trakt", "items": items}
 
 
 def _fetch_lastfm(query: str) -> dict[str, Any]:
@@ -449,10 +534,20 @@ def _fetch_currency(base: str) -> dict[str, Any]:
 
 
 def run_query(kind: str, query: str = "", refresh: bool = False, tsv_path: str = "") -> tuple[int, dict[str, Any]]:
+    if kind == "trakt":
+        # Personal history must never enter the shared offline cache.
+        try:
+            result = _fetch_trakt()
+            if tsv_path:
+                _write_tsv(Path(tsv_path), kind, "online", result["items"])
+            return 0, result
+        except (ValueError, OSError, HTTPException):
+            return 1, {"ok": False, "kind": kind, "error": "Falha ao consultar Trakt.", "items": []}
     k = kind.strip().lower()
     fetchers = {
         "deezer": _fetch_deezer,
         "lastfm": _fetch_lastfm,
+        "tmdb": _fetch_tmdb,
         "tvmaze": _fetch_tvmaze,
         "anilist": _fetch_anilist,
         "openf1": _fetch_openf1,
@@ -495,7 +590,7 @@ def run_query(kind: str, query: str = "", refresh: bool = False, tsv_path: str =
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="KPlayer Awesome-APIs worker")
-    parser.add_argument("kind", choices=["deezer", "tvmaze", "anilist", "openf1", "games", "wiki", "currency", "lastfm"])
+    parser.add_argument("kind", choices=["deezer", "tvmaze", "anilist", "openf1", "games", "wiki", "currency", "lastfm", "tmdb", "trakt"])
     parser.add_argument("--query", default="")
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--tsv", default="")
@@ -510,7 +605,9 @@ def main() -> int:
 
     if args.json or not args.tsv:
         sys.stdout.write(json.dumps(result, ensure_ascii=False) + "\n")
-    if code == 1 and args.kind == "lastfm" and not os.environ.get("LASTFM_API_KEY", "").strip():
+    required = {"lastfm": ("LASTFM_API_KEY",), "tmdb": ("TMDB_API_KEY",),
+                "trakt": ("TRAKT_CLIENT_ID", "TRAKT_ACCESS_TOKEN")}
+    if code == 1 and any(not os.getenv(k, "").strip() for k in required.get(args.kind, ())):
         return 3
     return code
 

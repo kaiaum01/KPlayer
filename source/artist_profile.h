@@ -73,6 +73,23 @@ static void artist_wrap_bio(const char *text) {
   }
 }
 
+static SDL_Texture *profile_texture(const char *img_path, SDL_Rect *src, int max_size) {
+  int w, h, ch;
+  if (!stbi_info(img_path, &w, &h, &ch) || w <= 0 || h <= 0 || w > max_size || h > max_size)
+    return NULL;
+  unsigned char *pixels = stbi_load(img_path, &w, &h, &ch, 4);
+  if (!pixels) return NULL;
+  SDL_Texture *tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
+                                       SDL_TEXTUREACCESS_STATIC, w, h);
+  if (tex) {
+    *src = (SDL_Rect){0, 0, w, h};
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    SDL_UpdateTexture(tex, NULL, pixels, w * 4);
+  }
+  stbi_image_free(pixels);
+  return tex;
+}
+
 static void artist_load_photo(bool has_img) {
   if (!has_img || strlen(artist_key_hex) != 24 ||
       strspn(artist_key_hex, "0123456789abcdef") != 24) {
@@ -83,20 +100,9 @@ static void artist_load_photo(bool has_img) {
   artist_clear_photo();
   char img_path[128];
   snprintf(img_path, sizeof(img_path), "midias/.artists/%s.img", artist_key_hex);
-  int w = 0, h = 0, ch = 0;
-  if (!stbi_info(img_path, &w, &h, &ch) || w <= 0 || h <= 0 || w > 2048 || h > 2048)
-    return;
-  unsigned char *pixels = stbi_load(img_path, &w, &h, &ch, 4);
-  if (!pixels) return;
-  artist_photo_tex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                       SDL_TEXTUREACCESS_STATIC, w, h);
-  if (artist_photo_tex) {
-    artist_photo_src = (SDL_Rect){0, 0, w, h};
-    SDL_SetTextureBlendMode(artist_photo_tex, SDL_BLENDMODE_BLEND);
-    SDL_UpdateTexture(artist_photo_tex, NULL, pixels, w * 4);
+  artist_photo_tex = profile_texture(img_path, &artist_photo_src, 2048);
+  if (artist_photo_tex)
     snprintf(artist_photo_key, sizeof(artist_photo_key), "%s", artist_key_hex);
-  }
-  stbi_image_free(pixels);
 }
 
 static bool artist_profile_load(void) {
@@ -316,14 +322,19 @@ static void draw_artist_profile(void) {
   }
 
   const FooterHint hints[] = {
-      {"DIR", "Rolar"},
+      {"B", artist_return_mode == DISCOVER_MODE ? "Sugestões" : "Descobrir"},
       {"X", "Aba"},
       {"Y", "Atualizar"},
       {"A", "Voltar"}};
   footer_hints(hints, 4);
 }
 
+static void discover_artist(const char *name);
 static void artist_profile_key(SDL_Keycode keycode, bool repeat) {
+  if (!repeat && keycode == SDLK_RETURN && !online_job) {
+    discover_artist(artist_name[0] ? artist_name : artist_query);
+    return;
+  }
   if (!repeat && keycode == SDLK_BACKSPACE) {
     mode = artist_return_mode;
     return;

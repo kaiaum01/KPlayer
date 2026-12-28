@@ -2,11 +2,14 @@
 """Unit tests for ports/kplayer/awesome_apis.py."""
 from __future__ import annotations
 
+import io
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ports" / "kplayer"))
@@ -15,6 +18,56 @@ import awesome_apis  # noqa: E402
 
 
 class AwesomeApisTests(unittest.TestCase):
+    def test_cinema_uses_title_and_year_and_reopens_offline(self):
+        movie = {"title": "Um Filme", "release_date": "2020-05-01", "vote_average": 8.1,
+                 "vote_count": 40, "overview": "Resumo", "poster_path": "/abc.jpg"}
+        with tempfile.TemporaryDirectory() as td, patch.object(awesome_apis, "CACHE_DIR", Path(td)), \
+             patch.dict(os.environ, {"TMDB_API_KEY": "example-key"}), \
+             patch.object(awesome_apis, "_http_json", return_value={"results": [movie]}) as fetch, \
+             patch.object(awesome_apis, "build_opener") as opener:
+            opener.return_value.open.return_value = io.BytesIO(b"\xff\xd8\xff" + bytes(20))
+            filename = "Um.Filme.(2020).1080p.mkv"
+            tsv = Path(td) / "current.tsv"
+            code, result = awesome_apis.run_query("tmdb", filename, tsv_path=str(tsv))
+            self.assertEqual(code, 0)
+            params = parse_qs(urlsplit(fetch.call_args.args[0]).query)
+            self.assertEqual(params["query"], ["Um Filme"])
+            self.assertEqual(params["primary_release_year"], ["2020"])
+            self.assertEqual(params["language"], ["pt-BR"])
+            item = result["items"][0]
+            self.assertTrue((Path(td) / (item["poster"] + ".img")).is_file())
+            self.assertIn("Um Filme\t2020\t8.1/10\tResumo", tsv.read_text(encoding="utf8"))
+            os.environ["TMDB_API_KEY"] = ""
+            self.assertEqual(awesome_apis.run_query("tmdb", filename)[1]["source"], "cache")
+            self.assertEqual(awesome_apis.run_query("tmdb", filename, refresh=True)[0], 2)
+            self.assertEqual(fetch.call_count, 1)
+            self.assertNotIn("example-key", str(result))
+
+    def test_trakt_read_only_no_disk_cache(self):
+        rows = [{"movie": {"title": "Filme", "year": 2021}, "watched_at": "2026-01-01T00:00:00Z"},
+                {"show": {"title": "Série"}, "episode": {"season": 2, "number": 4, "title": "Fim"}}]
+        with tempfile.TemporaryDirectory() as td, patch.object(awesome_apis, "CACHE_DIR", Path(td)), \
+             patch.dict(os.environ, {"TRAKT_CLIENT_ID": "test-id", "TRAKT_ACCESS_TOKEN": "test-token"}), \
+             patch.object(awesome_apis, "_http_json", return_value=rows) as fetch:
+            code, result = awesome_apis.run_query("trakt")
+            self.assertEqual(code, 0)
+            self.assertEqual(result["items"][1]["desc"], "T2 E4 • Fim")
+            self.assertEqual(fetch.call_args.args, ("https://api.trakt.tv/sync/history?limit=24",))
+            self.assertEqual(fetch.call_args.kwargs["credentials"]["Authorization"], "Bearer test-token")
+            self.assertNotIn("test-token", str(result))
+            self.assertEqual(awesome_apis.run_query("trakt", tsv_path=str(Path(td) / "current.tsv"))[0], 1)
+            if Path("/proc/self/fd").is_dir():
+                with tempfile.TemporaryFile() as stream:
+                    code, _ = awesome_apis.run_query("trakt", tsv_path=f"/proc/self/fd/{stream.fileno()}")
+                    self.assertEqual(code, 0)
+                    stream.seek(0)
+                    self.assertIn(b"Filme\t2026-01-01", stream.read())
+            os.environ["TRAKT_ACCESS_TOKEN"] = ""
+            fetch.reset_mock()
+            self.assertEqual(awesome_apis.run_query("trakt")[0], 1)
+            fetch.assert_not_called()
+            self.assertEqual(list(Path(td).iterdir()), [])
+
     def test_lastfm_cache_and_missing_key(self):
         data = {"similarartists": {"artist": [
             {"name": "Banda X"}, {"name": "Outra", "match": "0.83"},

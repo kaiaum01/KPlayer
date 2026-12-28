@@ -946,6 +946,7 @@ static void media_library_join(void) {
     pthread_join(media_scan_thread, NULL);
 }
 #define MUSIC_HUB_MODE 24
+#define DISCOVER_MODE 27
 static bool music_hub_library, music_daily_mix;
 
 static void populate_automatic_from_cache(void) {
@@ -2160,6 +2161,15 @@ static void key(SDL_Keycode k, bool repeat) {
       if (!repeat) menu_search_kb_key(k);
       return;
     }
+    if (!repeat && k == SDLK_PAGEUP && category == 2) {
+      discover_video(true);
+      return;
+    }
+    if (!repeat && k == SDLK_PAGEDOWN && selected < total && !items[selected].dir &&
+        !audio_file(items[selected].name) && !playlist_file(items[selected].name)) {
+      discover_video(false);
+      return;
+    }
     if (k == SDLK_q && !repeat) {
       menu_search_kb = true;
       menu_skb_row = 1;
@@ -3146,6 +3156,9 @@ int main(int argc, char **argv) {
     SDL_DestroyTexture(cover_texture);
   if (podcast_art)
     SDL_DestroyTexture(podcast_art);
+  artist_clear_photo();
+  discover_clear_poster();
+  if (discover_private) fclose(discover_private);
   if (radio_art_texture)
     SDL_DestroyTexture(radio_art_texture);
   news_clear_textures();
