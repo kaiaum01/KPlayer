@@ -186,6 +186,11 @@ def build_stream_format(kind="music", quality="auto"):
     vp9 = "bestvideo[protocol=https][vcodec^=vp9][height<=360][fps<=30]"
     if kind == "music":
         return "/".join((aac, opus, single))
+    if quality == "auto":
+        # Fallback when the extractor did not return a format table.
+        single = single.replace("best[", "worst[")
+        avc = avc.replace("bestvideo", "worstvideo")
+        vp9 = vp9.replace("bestvideo", "worstvideo")
     return "/".join((single, avc+"+"+aac, avc+"+"+opus, vp9+"+"+opus, vp9+"+"+aac))
 
 
@@ -216,7 +221,12 @@ def select_streams(formats, kind, quality):
     choices = muxed + (video if best_audio else [])
     if not choices:
         return []
-    best = max(choices, key=lambda f: (f["vcodec"].startswith("avc1"), f["height"], f in muxed))
+    if kind == "video" and quality == "auto":
+        # Keep a single stream for the whole session: switching requires restarting FFmpeg.
+        best = min(choices, key=lambda f: (f["height"], f not in muxed,
+                   not f["vcodec"].startswith("avc1"), f.get("tbr") or float("inf")))
+    else:
+        best = max(choices, key=lambda f: (f["vcodec"].startswith("avc1"), f["height"], f in muxed))
     return [best] if best in muxed else [best, best_audio]
 
 

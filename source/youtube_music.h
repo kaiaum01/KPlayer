@@ -45,6 +45,8 @@ static uint32_t yt_thumb_due, yt_load_started;
 static uint32_t yt_pos_next_save;
 static YtSkipSeg yt_sb_segs[YOUTUBE_SB_LIMIT];
 static int yt_sb_count;
+static bool yt_sb_pending, yt_wait_ready;
+static uint32_t yt_play_requested;
 static char yt_sb_for_id[24];
 static long long yt_sb_last_skip_ms = -1;
 static bool yt_prefs_checked;
@@ -361,9 +363,6 @@ static void yt_bg_record_history(const YoutubeRow *r) {
 
 static void yt_bg_fetch_sponsorblock(const char *id) {
   if (preview_mode || !youtube_valid_id(id)) return;
-  yt_kill(&yt_sb_pid);
-  yt_sb_count = 0;
-  yt_sb_last_skip_ms = -1;
   snprintf(yt_sb_for_id, sizeof(yt_sb_for_id), "%.11s", id);
   unlink(YOUTUBE_SB_TSV);
   char arg[40];
@@ -510,6 +509,7 @@ static bool youtube_start_resolved_stream(void) {
   long long length = atoll(duration);
   if (resume < 5000 || resume > 86400000 || (length > 0 && resume >= length * 0.95)) resume = 0;
   yt_autoplay = !fgets(line, sizeof(line), f) || atoi(line) != 0;
+  bool sponsorblock = fgets(line, sizeof(line), f) && atoi(line) == 1;
   fclose(f);
   unlink(YOUTUBE_STREAM_TXT);
   if (second[0] && (youtube_pending_is_music || !youtube_valid_relay_url(second))) return false;
@@ -565,8 +565,12 @@ static bool youtube_start_resolved_stream(void) {
   queue_selected = yt_queue_idx;
   memcpy(yt_queue, yt_pending, (size_t)yt_queue_count * sizeof(YoutubeRow));
   yt_remember(r);
-  yt_bg_record_history(r);
-  yt_bg_fetch_sponsorblock(r->id);
+  yt_kill(&yt_sb_pid);
+  yt_sb_count = 0;
+  yt_sb_last_skip_ms = -1;
+  yt_sb_pending = sponsorblock;
+  yt_wait_ready = true;
+  yt_play_requested = yt_load_started;
   yt_pos_next_save = SDL_GetTicks() + 10000;
   audio_panel = 0;
   music_control_focus = -1;
@@ -624,14 +628,21 @@ static void yt_clear_library(void) {
 
 static void yt_update_cards(void) {
   bool ok=false;
-  if (online_finished(&youtube_thumb_pid,&ok)) {
+  static uint32_t poll_due;
+  bool finished = online_finished(&youtube_thumb_pid,&ok);
+  uint32_t now = SDL_GetTicks();
+  /* Files are published with rename. Show completed covers while others load. */
+  if (finished || (youtube_thumb_pid && mode == YOUTUBE_MODE && (int32_t)(now-poll_due) >= 0)) {
+    poll_due = now + 100;
     for (int i=0;i<6;i++) {
       YtCard *a=&yt_cards[i];
       if (!a->id[0] || a->texture) continue;
       char file[64];
       snprintf(file,sizeof(file),".youtube-card-%.11s.jpg",a->id);
-      yt_picture(&a->texture,&a->src,file);
-      unlink(file);
+      if (access(file, R_OK) == 0) {
+        yt_picture(&a->texture,&a->src,file);
+        unlink(file);
+      }
     }
   }
   if (youtube_thumb_pid || preview_mode || mode!=YOUTUBE_MODE || yt_typing ||
@@ -639,6 +650,19 @@ static void yt_update_cards(void) {
   char ids[96]="";
   int first=youtube_selection/3*3;
   bool groups = yt_collections();
+  /* Adjacent pages overlap by three cards. Move their textures before eviction. */
+  for (int i=0;i<(groups ? 3 : 6) && first+i<youtube_count;i++) {
+    const char *id=groups ? youtube_rows[first+i].cover : youtube_rows[first+i].id;
+    if (!youtube_valid_id(id) || !strcmp(yt_cards[i].id,id)) continue;
+    for (int j=0;j<6;j++) {
+      if (i==j || !yt_cards[j].texture || strcmp(yt_cards[j].id,id)) continue;
+      if (j<i && !strcmp(groups ? youtube_rows[first+j].cover : youtube_rows[first+j].id,id)) continue;
+      YtCard swap=yt_cards[i];
+      yt_cards[i]=yt_cards[j];
+      yt_cards[j]=swap;
+      break;
+    }
+  }
   for (int i=0;i<(groups ? 3 : 6) && first+i<youtube_count;i++) {
     const char *id=groups ? youtube_rows[first+i].cover : youtube_rows[first+i].id;
     YtCard *a=&yt_cards[i];
@@ -707,6 +731,15 @@ static void youtube_poll(void) {
   bool ok = false;
   online_finished(&yt_relay, &ok);
   yt_reap_aux();
+  if (yt_wait_ready && active && playing_youtube && yd.reported) {
+    yt_wait_ready = false;
+    yd_event("PLAY_MS", SDL_GetTicks() - yt_play_requested, false);
+    if (yt_queue_idx >= 0 && yt_queue_idx < yt_queue_count &&
+        !strcmp(yt_queue[yt_queue_idx].id, youtube_playing_id))
+      yt_bg_record_history(&yt_queue[yt_queue_idx]);
+    if (yt_sb_pending) yt_bg_fetch_sponsorblock(youtube_playing_id);
+    yt_sb_pending = false;
+  }
   if (online_finished(&yt_sb_pid, &ok)) {
     if (ok && active && playing_youtube && !strcmp(youtube_playing_id, yt_sb_for_id)) {
       yt_load_sponsorblock();
@@ -804,7 +837,7 @@ static void youtube_poll(void) {
     }
   }
   if (preview_mode || yt_typing || yt_job == YT_LOGIN) return;
-  if (!youtube_play_thumb_pid && active && playing_youtube &&
+  if (!yt_wait_ready && !youtube_play_thumb_pid && active && playing_youtube &&
       youtube_valid_id(youtube_playing_id) && strcmp(youtube_playing_id, yt_play_art_id)) {
     snprintf(yt_play_thumb_target, sizeof(yt_play_thumb_target), "%.11s", youtube_playing_id);
     char *args[] = {"python3", "youtube_fetch.py", "--thumb", yt_play_thumb_target, "--out", YOUTUBE_PLAY_ART_JPG, NULL};

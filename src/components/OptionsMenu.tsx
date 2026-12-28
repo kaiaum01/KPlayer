@@ -931,7 +931,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         : undefined;
       const updValue = updateStatus?.updateAvailable
         ? `Nova v${updateStatus.latestVersion}`
-        : `v${updateStatus?.currentVersion ?? '3.5.2'}`;
+        : `v${updateStatus?.currentVersion ?? '3.5.3'}`;
 
       const allItems: MenuEntry[] = [
         // Comandos & Interface

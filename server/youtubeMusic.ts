@@ -463,7 +463,8 @@ async function ytFetchJson(
   params: Record<string, string>,
   req: Request,
   requireUserAuth = false,
-  res?: Response
+  res?: Response,
+  timeoutMs = 12_000
 ): Promise<{ status: number; data: Record<string, unknown> | null; error?: string }> {
   const url = new URL(`${YT_API_BASE}/${endpoint}`);
   for (const [k, v] of Object.entries(params)) {
@@ -505,7 +506,7 @@ async function ytFetchJson(
   try {
     const resp = await fetch(url.toString(), {
       headers,
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const json = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
     if (!resp.ok) {
@@ -649,19 +650,40 @@ function parseYouTubeRssEntries(xml: string, fallbackChannelId?: string): YtTrac
   return out;
 }
 
+// Share only anonymous reads. Never keep a rejected or completed request in flight.
+const pendingCatalog = new Map<string, Promise<YtTrack[]>>();
+function sharedCatalog(key: string, load: () => Promise<YtTrack[]>): Promise<YtTrack[]> {
+  const pending = pendingCatalog.get(key);
+  if (pending) return pending;
+  const result = load().finally(() => pendingCatalog.delete(key));
+  pendingCatalog.set(key, result);
+  return result;
+}
+
 async function fetchPublicRssHome(mode: 'music' | 'video'): Promise<YtTrack[]> {
   const channelIds = PUBLIC_RSS_CHANNELS[mode];
+  const controller = new AbortController();
+  const unique = new Set<string>();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  let grace: ReturnType<typeof setTimeout> | undefined;
   const results = await Promise.allSettled(
     channelIds.map(async (cid) => {
       const resp = await fetch(`${YT_RSS_BASE}${cid}`, {
         headers: { 'User-Agent': 'KPlayer/3.2.4' },
-        signal: AbortSignal.timeout(7_000),
+        signal: controller.signal,
       });
       if (!resp.ok) return [] as YtTrack[];
       const xml = await resp.text();
-      return parseYouTubeRssEntries(xml, cid).slice(0, 6);
+      const entries = parseYouTubeRssEntries(xml, cid).slice(0, 6);
+      for (const track of entries) unique.add(track.id);
+      if (!grace && unique.size >= 12) {
+        grace = setTimeout(() => controller.abort(), 450);
+      }
+      return entries;
     })
   );
+  clearTimeout(timer);
+  clearTimeout(grace);
 
   const seen = new Set<string>();
   const combined: YtTrack[] = [];
@@ -1149,7 +1171,7 @@ export function registerYouTubeRoutes(app: Express): void {
       }
     }
 
-    const rssTracks = await fetchPublicRssHome(mode);
+    const rssTracks = await sharedCatalog('home:' + mode, () => fetchPublicRssHome(mode));
     if (rssTracks.length > 0) {
       homeFeedCache.set(cacheKey, { ts: Date.now(), tracks: rssTracks, source: 'rss' });
     }
@@ -1201,7 +1223,9 @@ export function registerYouTubeRoutes(app: Express): void {
             'videos',
             { part: 'contentDetails', id: tracks.map((t) => t.id).join(',') },
             req,
-            false
+            false,
+            undefined,
+            800 // Optional durations must not hold up the video list.
           );
           if (details.data && Array.isArray(details.data.items)) {
             const durMap = new Map<string, string>();
@@ -1223,7 +1247,7 @@ export function registerYouTubeRoutes(app: Express): void {
     }
 
     try {
-      const tracks = await fetchPublicYouTubeSearch(q);
+      const tracks = await sharedCatalog('search:' + q, () => fetchPublicYouTubeSearch(q));
       if (tracks.length > 0) {
         pruneMap(searchCache, (e) => Date.now() - e.ts >= SEARCH_CACHE_TTL_MS, 200);
         searchCache.set(cacheKey, { ts: Date.now(), tracks, source: 'public' });

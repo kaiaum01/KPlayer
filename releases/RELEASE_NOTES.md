@@ -1,8 +1,7 @@
-## K Player v3.5.2 — Recomendações e painel IPTV
+## K Player v3.5.3 — Início da reprodução no YouTube
 
-- Músicas mostra sugestões do Deezer e do Last.fm. Use as setas para navegar, B para buscar no YouTube Music e Y para atualizar.
-- O painel IPTV reúne Cinema, Trakt, canais, filmes, séries e listas pessoais.
-- Buscar em tudo procura nas fontes de IPTV e nos vídeos do cartão. Se uma fonte falhar, a busca pode mostrar resultados parciais.
-- Em Cinema ou Trakt, B procura o título no catálogo. X abre a ficha de filmes no TMDB.
-- Na biblioteca de vídeos, R2 abre a ficha do filme e L2 consulta o histórico do Trakt em modo de leitura.
-- Last.fm e TMDB precisam de chaves próprias. O Trakt exige um cliente e um token de acesso. A reprodução local continua disponível sem essas credenciais.
+- No R36S, a qualidade Auto (mínima) escolhe a menor resolução compatível disponível e a mantém durante o vídeo. Para priorizar a imagem, selecione 360p ou 480p.
+- O player encaminha os dados assim que chegam e reaproveita as faixas de áudio e vídeo identificadas na primeira consulta.
+- A capa e o histórico aguardam o início da reprodução. O SponsorBlock só inicia se estiver ativado e depois que o player estiver pronto.
+- A busca pode consultar uma fonte alternativa quando o servidor demora. As miniaturas aparecem conforme ficam prontas.
+- O diagnóstico local registra em milissegundos o tempo até o player ficar pronto (PLAY_MS) e o tempo de resolução de novos endereços (RESOLVE_MS).

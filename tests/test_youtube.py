@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import signal
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +24,37 @@ import ai_chat
 
 
 class YouTubeTest(unittest.TestCase):
+    @patch.object(yt, "public_server_available", return_value=True)
+    def test_first_valid_catalog(self, _available):
+        rows = [{"id": "Abcdefg-123", "title": "Demo"}]
+        with patch.object(yt, "api", return_value={"tracks": rows}):
+            self.assertEqual(yt._first_catalog("home", lambda: self.fail("extra request")), rows)
+        with patch.object(yt, "api", return_value={"tracks": [{"id": "bad"}]}):
+            self.assertEqual(yt._first_catalog("home", lambda: rows), rows)
+        release = threading.Event()
+        def slow(*args, **kwargs):
+            release.wait(2)
+            return {"tracks": [{"id": "Abcdefg-456"}]}
+        try:
+            with patch.object(yt, "api", side_effect=slow):
+                self.assertEqual(yt._first_catalog("search", lambda: rows, grace=0.01), rows)
+        finally:
+            release.set()
+
+    def test_reuse_selected_pair(self):
+        audio = dict(url="https://example.org/a", acodec="mp4a.40.2", vcodec="none")
+        video = dict(url="https://example.org/v", vcodec="avc1.42", acodec="none", height=360)
+        item = dict(requested_formats=[video, audio], duration=180)
+        with patch.object(yt, "ytdlp", return_value=[item]) as helper, \
+                patch.object(yt, "_load_stream_cache", return_value=None), \
+                patch.object(yt, "_save_stream_cache"), patch.object(yt, "diagnostic"), \
+                patch.object(yt, "serve_media", return_value=0) as relay, \
+                patch.object(yt_extras, "get_resume_ms", return_value=0), \
+                patch.object(yt_extras, "load_prefs", return_value=dict(yt_extras.DEFAULT_PREFS)):
+            self.assertEqual(yt.resolve_stream("Abcdefg-123", "video", "out"), 0)
+            helper.assert_called_once()
+            self.assertEqual(relay.call_args.args[4], audio)
+
     @patch.object(ai_chat, "load_code", return_value="mock-device")
     def test_ai_search_only_sends_query_and_kind(self, _code):
         with patch.object(yt.urllib.request, "build_opener") as opener, patch.object(yt, "search", return_value=0) as search:
@@ -192,13 +224,18 @@ class YouTubeTest(unittest.TestCase):
                    dict(video, vcodec="av01"), dict(video, has_drm=True)]
         self.assertEqual(yt_extras.select_streams(formats, "music", "auto"), [audio])
         self.assertEqual(yt_extras.select_streams(formats, "video", "360"), [mux])
+        low = dict(video, height=144)
+        self.assertEqual(yt_extras.select_streams(formats + [low], "video", "auto"), [low, audio])
+        self.assertEqual(yt_extras.select_streams(formats + [low], "video", "480"), [video, audio])
+        self.assertEqual(yt_extras.select_streams([low, mux], "video", "auto"), [mux])
+        self.assertEqual(yt_extras.select_streams(formats, "video", "auto"), [mux])
         with patch.object(yt, "ytdlp", return_value=[dict(formats=formats, duration=180)]) as helper, \
                 patch.object(yt, "serve_media", return_value=0) as relay, patch.object(yt, "diagnostic"), \
                 patch.object(yt_extras, "get_resume_ms", return_value=21000), \
                 patch.object(yt_extras, "load_prefs", return_value=dict(yt_extras.DEFAULT_PREFS, autoplay="false")):
             self.assertEqual(yt.resolve_stream("Abcdefg-123", "video", "out"), 0)
             self.assertIn("--dump-single-json", helper.call_args.args)
-            relay.assert_called_once_with(video["url"], {}, "out", 180, audio, 21000, 0)
+            relay.assert_called_once_with(mux["url"], {}, "out", 180, None, 21000, 0, False)
 
     def test_console_menu(self):
         with tempfile.TemporaryDirectory() as folder:

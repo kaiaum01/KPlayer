@@ -6,6 +6,7 @@ from pathlib import Path
 import hashlib
 import http.client
 import json
+from queue import Empty, Queue
 import secrets
 import ssl
 import stat
@@ -117,21 +118,71 @@ def write_atomic(path: str, content: str, mode=None) -> None:
     os.replace(tmp, path)
 
 
-def fetch_feed(mode: str, out_path: str) -> int:
+def _first_catalog(path, fallback, *, grace=0.8, **params):
+    """Race only read-only metadata. Only the caller publishes results to SDL."""
+    if not public_server_available():
+        return fallback()
+    done = Queue()
+
+    def run(fn):
+        try:
+            rows = fn()
+            if not isinstance(rows, list):
+                rows = []
+            rows = [r for r in rows if isinstance(r, dict) and
+                    VIDEO_ID_RE.fullmatch(str(r.get("id") or ""))]
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+            rows = []
+        done.put(rows)
+
+    # This helper runs in a short-lived CLI. Do not join a stalled HTTP request on exit.
+    threading.Thread(target=run, args=(lambda: api(path, **params)["tracks"],), daemon=True).start()
+    waiting = 2
+    try:
+        rows = done.get(timeout=grace)
+        if rows:
+            return rows
+        waiting -= 1
+    except Empty:
+        pass
+    threading.Thread(target=run, args=(fallback,), daemon=True).start()
+    deadline = time.monotonic() + TIMEOUT_SEC
+    for _ in range(waiting):
+        try:
+            rows = done.get(timeout=max(0, deadline - time.monotonic()))
+        except Empty:
+            break
+        if rows:
+            return rows
+    return []
+
+
+def _rss_catalog(mode):
     feeds = MUSIC_FEEDS if mode == "music" else VIDEO_FEEDS
     per_channel = 8 if mode == "music" else 10
     seen = set()
     rows = []
     # Interleave across channels so the first page feels varied
-    if public_server_available():
+    done = Queue()
+    def request(index, feed):
         try:
-            tracks = api("home", mode=mode)["tracks"]
-            if tracks:
-                return save_tracks(tracks, out_path)
-        except (OSError, ValueError, KeyError):
-            pass
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        buckets = list(pool.map(lambda item: fetch_channel_rss(*item, per_channel), feeds))
+            bucket = fetch_channel_rss(*feed, per_channel)
+        except (OSError, ValueError, http.client.HTTPException):
+            bucket = []
+        done.put((index, bucket))
+
+    buckets = [[] for _ in feeds]
+    for i, feed in enumerate(feeds):
+        threading.Thread(target=request, args=(i, feed), daemon=True).start()
+    deadline = time.monotonic() + TIMEOUT_SEC
+    for _ in feeds:
+        try:
+            index, bucket = done.get(timeout=max(0, deadline - time.monotonic()))
+        except Empty:
+            break
+        buckets[index] = bucket
+        if sum(map(len, buckets)) >= 6:
+            deadline = min(deadline, time.monotonic() + 0.45)
     max_len = max((len(b) for b in buckets), default=0)
     for idx in range(max_len):
         for channel_index, bucket in enumerate(buckets):
@@ -145,6 +196,13 @@ def fetch_feed(mode: str, out_path: str) -> int:
         if len(rows) >= 48:
             break
 
+    return rows
+
+
+def fetch_feed(mode: str, out_path: str) -> int:
+    start = time.monotonic()
+    rows = _first_catalog("home", lambda: _rss_catalog(mode), mode=mode)
+    diagnostic("FEED_MS", int((time.monotonic() - start) * 1000))
     if not rows:
         return search("Brasil em alta", mode, out_path)
     return save_tracks(rows, out_path)
@@ -272,7 +330,7 @@ def api(path, post=False, **params):
     token = session_file()
     if token.is_file() and not path.startswith("auth/device"):
         req.add_unredirected_header("Authorization", "Bearer " + token.read_text().strip())
-    with urllib.request.build_opener(NoRedirect).open(req, timeout=15) as resp:
+    with urllib.request.build_opener(NoRedirect).open(req, timeout=6 if path in ("home", "search") else 15) as resp:
         return json.loads(resp.read(2 * 1024 * 1024))
 
 
@@ -477,19 +535,11 @@ def search(query, mode, out_path):
             return 1
         return save_tracks(ytdlp("--flat-playlist", "--playlist-end", "48", "-j", "--", target), out_path)
 
-    if public_server_available():
-        try:
-            tracks = api("search", q=query, mode=mode)["tracks"]
-            if tracks:
-                yt_extras.record_search(query)
-                return save_tracks(tracks, out_path)
-        except (OSError, ValueError, KeyError):
-            pass
-
     yt_extras.record_search(query)
-
-    # Primary zero-login search (fast, works without yt-dlp/qjs, matches Web player)
-    public_tracks = fetch_public_youtube_search(query, mode, max_items=32)
+    start = time.monotonic()
+    public_tracks = _first_catalog("search", lambda: fetch_public_youtube_search(query, mode, max_items=32),
+                                   q=query, mode=mode)
+    diagnostic("SEARCH_MS", int((time.monotonic() - start) * 1000))
     if public_tracks:
         return save_tracks(public_tracks, out_path)
 
@@ -707,7 +757,7 @@ def _save_stream_cache(video_id, kind, quality, parts, duration):
         pass
 
 
-def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autoplay=1):
+def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autoplay=1, sponsorblock=False):
     # Only preselected HTTPS tracks can be read through the loopback relay.
     sources = {}
     parts = [{"url": url, "http_headers": headers}]
@@ -857,12 +907,12 @@ def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autopl
                     keep_upstream = not resp.will_close
                     return
 
-                first = resp.read(_RELAY_FIRST_CHUNK)
+                first = resp.read1(_RELAY_FIRST_CHUNK)
                 if first:
                     self.wfile.write(first)
                     self.wfile.flush()
                     while True:
-                        chunk = resp.read(_RELAY_CHUNK)
+                        chunk = resp.read1(_RELAY_CHUNK)
                         if not chunk:
                             break
                         self.wfile.write(chunk)
@@ -893,7 +943,8 @@ def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autopl
         with LocalRelayServer(("127.0.0.1", 0), Stream) as server:
             server.timeout = 0.5
             urls = ["http://127.0.0.1:%d%s" % (server.server_port, key) for key in sources]
-            write_atomic(out_path, "%s\n%d\n%s\n%d\n%d\n" % (urls[0], int(duration * 1000), urls[1] if audio else "", resume, autoplay))
+            write_atomic(out_path, "%s\n%d\n%s\n%d\n%d\n%d\n" % (
+                urls[0], int(duration * 1000), urls[1] if audio else "", resume, autoplay, int(sponsorblock)))
             while not stop_flag and os.getppid() == parent and parent != 1:
                 try:
                     server.handle_request()
@@ -919,13 +970,15 @@ def resolve_stream(video_id, kind, out_path):
     start = time.monotonic()
     resume = yt_extras.get_resume_ms(video_id) if yt_extras._as_bool(prefs["resume_enabled"]) else 0
     autoplay = int(yt_extras._as_bool(prefs["autoplay"]))
+    sponsorblock = yt_extras._as_bool(prefs.get("sponsorblock"))
+    cache_quality = "auto-low" if kind == "video" and quality == "auto" else quality
 
-    cached = _load_stream_cache(video_id, kind, quality)
+    cached = _load_stream_cache(video_id, kind, cache_quality)
     if cached is not None:
         parts, cached_dur = cached
         diagnostic("CACHE", 0)
         return serve_media(parts[0]["url"], parts[0].get("http_headers", {}), out_path,
-                           cached_dur, parts[1] if len(parts) == 2 else None, resume, autoplay)
+                           cached_dur, parts[1] if len(parts) == 2 else None, resume, autoplay, sponsorblock)
 
     target = "https://www.youtube.com/watch?v=" + video_id
     items = ytdlp("--no-playlist", "--dump-single-json", "--", target)
@@ -934,6 +987,9 @@ def resolve_stream(video_id, kind, out_path):
         return 1
     item = items[0]
     parts = yt_extras.select_streams(item.get("formats", []), kind, quality)
+    if not parts:
+        # yt-dlp may have already selected a playable track pair in this response.
+        parts = yt_extras.select_streams(item.get("requested_formats") or [item], kind, quality)
     if not parts:
         # Retry with a bounded selector when a client omits format metadata.
         fmt = yt_extras.build_stream_format(kind, quality)
@@ -951,14 +1007,17 @@ def resolve_stream(video_id, kind, out_path):
         diagnostic("FORMAT")
         return 1
     duration = float(item.get("duration") or 0)
-    _save_stream_cache(video_id, kind, quality, parts, duration)
+    diagnostic("RESOLVE_MS", int((time.monotonic() - start) * 1000))
+    if kind == "video":
+        diagnostic("HEIGHT", int(parts[0].get("height") or 0))
+    _save_stream_cache(video_id, kind, cache_quality, parts, duration)
     diagnostic("SEPARATE" if len(parts) == 2 else "SINGLE", int(time.monotonic() - start))
     for part in parts:
         for key, code in (("avc1", "H264"), ("vp9", "VP9"), ("mp4a", "AAC"), ("opus", "OPUS")):
             if any(str(part.get(k, "")).startswith(key) for k in ("acodec", "vcodec")):
                 diagnostic(code)
     return serve_media(parts[0]["url"], parts[0].get("http_headers", {}), out_path,
-                       duration, parts[1] if len(parts) == 2 else None, resume, autoplay)
+                       duration, parts[1] if len(parts) == 2 else None, resume, autoplay, sponsorblock)
 
 
 
@@ -971,7 +1030,7 @@ def fetch_thumb(video_id: str, out_path: str) -> int:
 def fetch_image(url, out_path):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.build_opener(NoRedirect).open(req, timeout=TIMEOUT_SEC) as resp:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=5) as resp:
             data = resp.read(512 * 1024)
     except (urllib.error.URLError, TimeoutError, OSError):
         return 1
@@ -1037,6 +1096,8 @@ def local_menu(action, video_id, source, dest):
             yt_extras.save_prefs(prefs)
         for key, label in options.items():
             value = prefs[key] if key == "quality" else ("Sim" if yt_extras._as_bool(prefs[key]) else "Não")
+            if key == "quality":
+                value = "Auto (mínima)" if value == "auto" else value + "p"
             lines.append((key, label + "   " + value))
     elif action == "unblock":
         if video_id in yt_extras.load_blocked():
@@ -1108,7 +1169,8 @@ def main() -> int:
     if args.cards:
         ids = [item for item in args.cards.split(",")[:6] if VIDEO_ID_RE.fullmatch(item)]
         with ThreadPoolExecutor(max_workers=3) as pool:
-            list(pool.map(lambda i: fetch_thumb(i, ".youtube-card-" + i + ".jpg"), ids))
+            list(pool.map(lambda i: fetch_image(f"https://i.ytimg.com/vi/{i}/mqdefault.jpg",
+                                                 ".youtube-card-" + i + ".jpg"), ids))
         return 0
     if args.prefs_init:
         yt_extras.ensure_prefs()
