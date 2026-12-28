@@ -6,7 +6,8 @@
 
 enum { PODCAST_FEEDS, PODCAST_SEARCH, PODCAST_EPISODES, PODCAST_DOWNLOADS, PODCAST_DISCOVER };
 enum { ONLINE_IDLE, ONLINE_SEARCH, ONLINE_FEED, ONLINE_DOWNLOAD, ONLINE_METADATA,
-       ONLINE_DISCOVER, ONLINE_DISCOVER_OPEN, ONLINE_BT_SCAN, ONLINE_BT_PAIR };
+       ONLINE_DISCOVER, ONLINE_DISCOVER_OPEN, ONLINE_BT_SCAN, ONLINE_BT_PAIR,
+       ONLINE_ARTIST, ONLINE_DISCOVER_API };
 static pid_t online_job, radio_record_job;
 static int online_action;
 static bool radio_record_finishing;
@@ -779,12 +780,23 @@ static void music_metadata_auto_tick(uint32_t now_ticks) {
   }
 }
 
+static void artist_profile_on_done(int exit_code);
+static void discover_on_done(int exit_code);
+
 static void online_poll(void) {
   bool ok;
   int exit_code;
   if (online_finished_with_status(&online_job, &ok, &exit_code)) {
     int action = online_action;
     online_action = ONLINE_IDLE;
+    if (action == ONLINE_ARTIST) {
+      artist_profile_on_done(exit_code);
+      return;
+    }
+    if (action == ONLINE_DISCOVER_API) {
+      discover_on_done(exit_code);
+      return;
+    }
     if (action == ONLINE_BT_SCAN) {
       if (ok) bluetooth_load();
       notify(exit_code == 2 ? "Nenhum adaptador Bluetooth disponível" :

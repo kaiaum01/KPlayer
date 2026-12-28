@@ -42,3 +42,24 @@ O projeto continua compilando a partir de `source/kplayer.c`, com módulos C em 
 - **Capas & Letras online/offline:** API integrada via **iTunes Search**, **Cover Art Archive** e **LRCLIB** salvando sidecar (`.jpg`/`.lrc`) **e tags embutidas** em **MP3 (ID3v2.3)** e **FLAC**.
 - **Visualizadores MilkDrop / WMP:** substituição dos 10 efeitos simples por 10 visualizadores complexos e hipnóticos tanto na prévia Web quanto no R36S nativo.
 - **Wi-Fi & Diagnóstico:** QR Code do Controle Remoto (`:8088/remote?p=PIN`), descoberta LAN (`/api/peer/scan`), RAM livre/total, voltagem da bateria e `bg_audio.cfg` incluído no backup `.zip`.
+
+## 3.5.1 — Integrações Awesome-APIs (em etapas)
+
+Ordem planejada para enriquecer música e vídeo no R36S e na prévia Web com baixo custo de CPU/memória e cache offline no cartão SD. **AudD foi excluído** porque o R36S não possui microfone.
+
+| Etapa | API | Recurso no KPlayer | Chave / Requisito | Status |
+| --- | --- | --- | --- | --- |
+| 1 | **TheAudioDB** | Página do Artista (foto, biografia PT/EN, gênero, país, ano e discografia) via cartão **Tocando agora** em Músicas + cache offline (`midias/.artists/`) | Chave pública gratuita `123` (ou `THEAUDIODB_API_KEY` / `theaudiodb.key`) | Implementado |
+| 2 | **Deezer, TVmaze, AniList, OpenF1, FreeToGame/GamerPower, Wikipédia PT / Hoje na História, Frankfurter/Currency-api** | Novo atalho **Explorar** no menu principal (R36S + Web) com prévia 30s do Deezer na Web, conversor de moedas e cache offline (`midias/.discover/`) | Sem chave | Implementado |
+| 3 | **Last.fm** | **Descobrir** — recomendações e artistas semelhantes | Requer `LASTFM_API_KEY` | Planejado |
+| 4 | **TMDb** | **Cinema** — pôsteres, sinopses e avaliações | Requer `TMDB_API_KEY` | Planejado |
+| 5 | **Trakt** | Histórico de filmes e séries assistidos | Requer `TRAKT_CLIENT_ID` | Planejado |
+| — | ~~NBA REST~~ | Placares NBA | Endpoint `rest.nbaapi.com` indisponível/SSL inválido na verificação | Adiado |
+| — | ~~AudD~~ | Reconhecimento estilo Shazam | Excluído (R36S sem microfone) | Fora do escopo |
+
+### Cache inteligente offline (TheAudioDB)
+
+- Perfis consultados ficam salvos de forma atômica em `midias/.artists/<hash>.json` e a foto validada (JPEG/PNG ≤ 512 KB) em `midias/.artists/<hash>.img`.
+- Na próxima abertura do mesmo artista, o KPlayer lê o cache local imediatamente sem exigir Wi-Fi. Pressionar **Y** força atualização online; se não houver conexão, o cache existente é mantido e exibido.
+- Se a API devolver outro artista ou a foto falhar no download, o aplicativo não grava dados errados e ainda exibe biografia e discografia quando disponíveis.
+

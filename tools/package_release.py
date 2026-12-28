@@ -70,6 +70,7 @@ files = [
     runtime / "system_inject.py",
     runtime / "system_tools.py",
     runtime / "ports_manager.py",
+    runtime / "awesome_apis.py",
     runtime / "wifi_transfer.py",
     runtime / "wifi_files.html",
     runtime / "tuya_ctl.py",

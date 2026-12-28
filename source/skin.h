@@ -396,6 +396,15 @@ static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
     rounded_outline(ix + 10, iy + 10, 16, 20, 3, ic);
     rect(ix + 15, iy + 15, 2, 10, ic);
     rect(ix + 19, iy + 15, 2, 10, ic);
+  } else if (i == HOME_DISCOVER_ITEM) {
+    /* Compass icon (Explorar) */
+    rounded_outline(ix + 4, iy + 4, 28, 28, 14, ic);
+    rounded_outline(ix + 5, iy + 5, 26, 26, 13, ic);
+    fill_circle(ix + 18, iy + 18, 3, ic);
+    for (int s = 0; s < 8; s++) {
+      rect(ix + 18 + s, iy + 17 - s, 2, 2, ic);
+      rect(ix + 16 - s, iy + 17 + s, 2, 2, ic);
+    }
   }
 }
 
@@ -407,14 +416,15 @@ static void draw_home(void) {
       tr("Músicas"),     tr("Vídeos"),   tr("Rádio Online"), "IPTV",
       tr("Notícias"),    tr("Casa Smart"), tr("Arquivos"),   tr("Clima"),
       tr("Transferir via Wi-Fi"), tr("Opções"), tr("Podcasts"), tr("Placar da Bola"),
-      "YouTube Music", "Desinstalador de Ports"};
+      "YouTube Music", "Desinstalador de Ports", tr("Explorar")};
   const char *hub_subs[HOME_BLADE_COUNT] = {
       tr("FLAC • MP3 • Letras"),   tr("MP4 • MKV • Legendas"),
       tr("Estações ao vivo"),      "Saimo TV • IPTV-Org",
       tr("Manchetes do dia"),      tr("Tuya • Luzes & Tomadas"),
       tr("Raiz • Editor • 7-Zip"), "Open-Meteo", tr("Arquivos"), tr("Sistema"),
       tr("Feeds e episódios"),     tr("Jogos ao vivo"),
-      tr("Músicas • Vídeos"),      "gamelist.xml • .sh • pasta"};
+      tr("Músicas • Vídeos"),      "gamelist.xml • .sh • pasta",
+      "Deezer • TV • Anime • F1"};
 
   int count = HOME_BLADE_COUNT;
   int fi = dash_focus % count;

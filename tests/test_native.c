@@ -557,7 +557,7 @@ int main(void) {
   assert(mode == 3);
   /* v3.1.1: Verify all 13 Console Blade tiles are unique (Podcasts at 3, Placar da Bola at 11, YouTube Music at 12) */
   {
-    assert(HOME_BLADE_COUNT == 14);
+    assert(HOME_BLADE_COUNT == 15);
     int seen[HOME_BLADE_COUNT] = {0};
     for (int t = 0; t < HOME_BLADE_COUNT; t++) {
       int item = blade_hub_item(t);
@@ -569,6 +569,7 @@ int main(void) {
     assert(blade_hub_item(11) == HOME_FOOTBALL_ITEM);
     assert(blade_hub_item(12) == HOME_YOUTUBE_ITEM);
     assert(blade_hub_item(13) == HOME_PORTS_ITEM);
+    assert(blade_hub_item(14) == HOME_DISCOVER_ITEM);
     assert(youtube_valid_id("aZ-_3456789") && !youtube_valid_id("invalid"));
     int old_mode = mode;
     bool old_preview = preview_mode;

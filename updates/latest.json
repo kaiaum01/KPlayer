@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.4.1",
-  "nextVersion": "3.4.2",
+  "version": "3.5.1",
+  "nextVersion": "3.5.2",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.4.1",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.4.1",
-  "releasedAt": "2026-12-28T05:14:04Z",
+  "releaseTag": "v3.5.1",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.1",
+  "releasedAt": "2026-12-28T06:34:00Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,22 +27,21 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "Músicas abre uma grade com Favoritas, Mix do dia de até 25 faixas, biblioteca local e playlists salvas.",
-    "Em Podcasts, X baixa o episódio manualmente e R2 ativa o download automático por programa ao abrir ou atualizar o feed.",
-    "Em SELECT → Bluetooth, busque, pareie e reconecte fones pelo KPlayer. A barra superior mostra a saída ativa com um ícone.",
-    "O site usa o ZIP da GitHub Release quando o pacote R36S não está armazenado no servidor."
+    "Novo Perfil do Artista (TheAudioDB) acessível pelo cartão Tocando agora em Músicas (R36S e Web), com foto, biografia em português prioritária, discografia e cache offline em midias/.artists/.",
+    "Novo menu Explorar no Console Blade (R36S e Web) reunindo 7 APIs gratuitas sem chave: Deezer, TVmaze (séries), AniList (animes), OpenF1, FreeToGame/GamerPower (jogos grátis), Wikipédia PT (Hoje na História) e Frankfurter (moedas), com cache offline em midias/.discover/.",
+    "Mantidos todos os recursos da v3.4.1: grade de Músicas (Favoritas, Mix do dia, biblioteca local e playlists salvas), download manual/automático de Podcasts, Bluetooth em SELECT e Desinstalador de Ports."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.4.1-R36S.zip",
-    "path": "updates/v3.4.1/KPlayer-v3.4.1-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.4.1/KPlayer-v3.4.1-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.4.1/KPlayer-v3.4.1-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.4.1/KPlayer-v3.4.1-R36S.zip.sha256",
-    "sha256": "09e117c543fe738fd3d42f5eb54ee5e9f9a3c9e97b271ebce0135016d9b55b51",
-    "sizeBytes": 70311605
+    "filename": "KPlayer-v3.5.1-R36S.zip",
+    "path": "updates/v3.5.1/KPlayer-v3.5.1-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.1/KPlayer-v3.5.1-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.1/KPlayer-v3.5.1-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.1/KPlayer-v3.5.1-R36S.zip.sha256",
+    "sha256": "",
+    "sizeBytes": 0
   },
   "web": {
-    "version": "3.4.1",
+    "version": "3.5.1",
     "reloadRequired": true
   }
 }

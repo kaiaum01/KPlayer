@@ -24,6 +24,7 @@ export type ScreenMode =
   | 'diagnostics'
   | 'ai'
   | 'ports'
+  | 'discover'
   | 'options';
 
 export type OptionsContext = 'general' | 'video' | 'music' | 'iptv' | 'radio';

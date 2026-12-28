@@ -139,3 +139,106 @@ class MediaOnlineTests(unittest.TestCase):
                 media_online.lyrics(str(track), "Song", "Artist", "Album", "120")
             fetch.assert_called_once()
             self.assertEqual(sibling.read_text(encoding="utf-8"), "[00:01.00] Existing")
+
+    def test_artist_profile_fetches_pt_bio_photo_albums_and_reads_offline_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            search_json = json.dumps({
+                "artists": [{
+                    "idArtist": "115823",
+                    "strArtist": "Legião Urbana",
+                    "strGenre": "Rock",
+                    "strStyle": "Post-Punk",
+                    "intFormedYear": "1982",
+                    "strCountry": "Brasília, Brazil",
+                    "strBiographyPT": "Banda brasileira de rock formada em Brasília.",
+                    "strBiographyEN": "Brazilian rock band.",
+                    "strArtistThumb": "https://r2.theaudiodb.com/images/media/artist/thumb/test.jpg",
+                }]
+            }).encode("utf-8")
+            album_json = json.dumps({
+                "album": [
+                    {"strAlbum": "Dois", "intYearReleased": "1986"},
+                    {"strAlbum": "As Quatro Estações", "intYearReleased": "1989"},
+                    {"strAlbum": "dois", "intYearReleased": "1986"},
+                ]
+            }).encode("utf-8")
+            img_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01"
+            with patch.object(media_online, "ARTIST_DATA", cache), \
+                 patch.object(media_online, "read_http", side_effect=[
+                     (search_json, ""),
+                     (img_bytes, ""),
+                     (album_json, ""),
+                 ]) as fetch:
+                rc = media_online.artist_profile("Legiao Urbana", "0")
+                self.assertEqual(rc, 0)
+                self.assertEqual(fetch.call_count, 3)
+
+                tsv = (cache / "current.tsv").read_text(encoding="utf-8").splitlines()
+                self.assertTrue(tsv[0].startswith("ARTIST\t"))
+                fields = tsv[0].split("\t")
+                self.assertEqual(fields[2], "online")
+                self.assertEqual(fields[3], "Legião Urbana")
+                self.assertEqual(fields[8], "1")
+                self.assertEqual(fields[9], "PT")
+                self.assertIn("Brasília", fields[10])
+                albums = [ln for ln in tsv[1:] if ln.startswith("ALBUM\t")]
+                self.assertEqual(len(albums), 2)
+                self.assertEqual(albums[0], "ALBUM\t1989\tAs Quatro Estações")
+
+                # Second call uses offline cache with ZERO network calls
+                rc2 = media_online.artist_profile("Legião Urbana", "0")
+                self.assertEqual(rc2, 0)
+                self.assertEqual(fetch.call_count, 3)
+                self.assertEqual((cache / "current.tsv").read_text(encoding="utf-8").split("\t")[2], "cache")
+
+            # Forced refresh with network error falls back to cache (exit code 2)
+            with patch.object(media_online, "ARTIST_DATA", cache), \
+                 patch.object(media_online, "read_http", side_effect=OSError("offline")), \
+                 patch("sys.stderr"):
+                rc3 = media_online.artist_profile("Legião Urbana", "1")
+                self.assertEqual(rc3, 2)
+                self.assertEqual((cache / "current.tsv").read_text(encoding="utf-8").split("\t")[2], "cache")
+
+    def test_artist_profile_rejects_mismatched_artist(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            wrong = json.dumps({
+                "artists": [{
+                    "idArtist": "999",
+                    "strArtist": "Completely Different Band",
+                    "strBiographyPT": "Outro artista.",
+                }]
+            }).encode("utf-8")
+            with patch.object(media_online, "ARTIST_DATA", cache), \
+                 patch.object(media_online, "read_http", return_value=(wrong, "")):
+                with self.assertRaisesRegex(ValueError, "não encontrado"):
+                    media_online.artist_profile("Coldplay", "0")
+            self.assertFalse((cache / "current.tsv").exists())
+
+    def test_artist_profile_survives_photo_and_album_failures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            search_json = json.dumps({
+                "artists": [{
+                    "idArtist": "111239",
+                    "strArtist": "Coldplay",
+                    "strGenre": "Alternative Rock",
+                    "strBiographyEN": "British rock band.",
+                    "strArtistThumb": "https://r2.theaudiodb.com/images/media/artist/thumb/bad.jpg",
+                }]
+            }).encode("utf-8")
+            with patch.object(media_online, "ARTIST_DATA", cache), \
+                 patch.object(media_online, "read_http", side_effect=[
+                     (search_json, ""),
+                     ValueError("image failed"),
+                     OSError("albums down"),
+                 ]):
+                rc = media_online.artist_profile("Coldplay", "0")
+            self.assertEqual(rc, 0)
+            fields = (cache / "current.tsv").read_text(encoding="utf-8").splitlines()[0].split("\t")
+            self.assertEqual(fields[3], "Coldplay")
+            self.assertEqual(fields[8], "0")  # Photo failed gracefully
+            self.assertEqual(fields[9], "EN")
+            self.assertIn("British rock band", fields[10])
+

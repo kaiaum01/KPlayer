@@ -1,7 +1,19 @@
 {
   "schemaVersion": 2,
-  "latest": "3.4.1",
+  "latest": "3.5.1",
   "releases": [
+    {
+      "version": "3.5.1",
+      "releaseTag": "v3.5.1",
+      "releasedAt": "2026-12-28T06:34:00Z",
+      "r36s": "updates/v3.5.1/KPlayer-v3.5.1-R36S.zip",
+      "sha256": "",
+      "notes": [
+        "Novo Perfil do Artista (TheAudioDB) acessível pelo cartão Tocando agora em Músicas (R36S e Web), com foto, biografia em português prioritária, discografia e cache offline em midias/.artists/.",
+        "Novo menu Explorar no Console Blade (R36S e Web) reunindo 7 APIs gratuitas sem chave: Deezer, TVmaze (séries), AniList (animes), OpenF1, FreeToGame/GamerPower (jogos grátis), Wikipédia PT (Hoje na História) e Frankfurter (moedas), com cache offline em midias/.discover/.",
+        "Mantidos todos os recursos da v3.4.1: grade de Músicas (Favoritas, Mix do dia, biblioteca local e playlists salvas), download manual/automático de Podcasts, Bluetooth em SELECT e Desinstalador de Ports."
+      ]
+    },
     {
       "version": "3.4.1",
       "releaseTag": "v3.4.1",

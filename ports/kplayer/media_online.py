@@ -24,6 +24,7 @@ from xml.etree import ElementTree
 from news_fetch import detect_image_ext, is_safe_http_url, parse_rss_root
 
 DATA = Path("midias/podcasts")
+ARTIST_DATA = Path("midias/.artists")
 BT_DEVICES = Path("midias/.bluetooth-devices.tsv")
 CHUNK = 64 * 1024
 AUDIO_TYPES = {
@@ -601,6 +602,159 @@ def music_metadata(track, title, artist, album, duration, need_lyrics, need_cove
     return 0 if completed else 1
 
 
+def _fold_artist_name(value):
+    text = unicodedata.normalize("NFKD", str(value or "").casefold())
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", " ", text).strip()
+
+
+def artist_key(name):
+    return hashlib.sha256(_fold_artist_name(name).encode("utf-8")).hexdigest()[:24]
+
+
+def _theaudiodb_key():
+    key = (os.environ.get("THEAUDIODB_API_KEY") or "123").strip()
+    return key if re.fullmatch(r"[A-Za-z0-9_-]{1,32}", key) else "123"
+
+
+def _artist_row_matches(row, query):
+    target = _fold_artist_name(query)
+    if not target:
+        return False
+    candidate = _fold_artist_name(row.get("strArtist") or "")
+    alt = _fold_artist_name(row.get("strArtistAlternate") or "")
+    if candidate == target or (alt and alt == target):
+        return True
+    return False
+
+
+def _write_artist_tsv(key, source, profile, has_image):
+    rows = [[
+        "ARTIST",
+        key,
+        source,
+        profile.get("name", ""),
+        profile.get("genre", ""),
+        profile.get("style", ""),
+        profile.get("year", ""),
+        profile.get("country", ""),
+        "1" if has_image else "0",
+        profile.get("bio_lang", ""),
+        profile.get("bio", ""),
+    ]]
+    for album in profile.get("albums", [])[:16]:
+        rows.append(["ALBUM", album.get("year", ""), album.get("name", "")])
+    write_rows(ARTIST_DATA / "current.tsv", rows)
+
+
+def _fetch_theaudiodb_albums(artist_id):
+    if not artist_id or not re.fullmatch(r"\d{1,12}", str(artist_id)):
+        return []
+    url = f"https://www.theaudiodb.com/api/v1/json/{_theaudiodb_key()}/album.php?{urlencode({'i': str(artist_id)})}"
+    raw, _ = read_http(url, limit=512 * 1024)
+    payload = json.loads(raw.decode("utf-8"))
+    items = payload.get("album") or []
+    seen = set()
+    albums = []
+    for item in items:
+        title = clean_field(item.get("strAlbum") or "").strip()
+        if not title:
+            continue
+        norm = _fold_artist_name(title)
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        year_raw = str(item.get("intYearReleased") or "").strip()
+        year = year_raw if re.fullmatch(r"\d{4}", year_raw) and year_raw != "0000" else ""
+        albums.append({"name": title, "year": year})
+    albums.sort(key=lambda entry: (int(entry["year"]) if entry["year"] else 0, entry["name"].casefold()), reverse=True)
+    return albums[:16]
+
+
+def artist_profile(artist_name, force_refresh="0"):
+    query = clean_field(artist_name).strip()
+    if not query:
+        raise ValueError("Nome do artista vazio")
+    force = str(force_refresh) == "1"
+    key = artist_key(query)
+    meta_path = ARTIST_DATA / f"{key}.json"
+    img_path = ARTIST_DATA / f"{key}.img"
+
+    cached = None
+    if meta_path.exists():
+        try:
+            loaded = json.loads(meta_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict) and loaded.get("name"):
+                cached = loaded
+        except (OSError, ValueError):
+            cached = None
+
+    if cached and not force:
+        _write_artist_tsv(key, "cache", cached, img_path.exists())
+        return 0
+
+    try:
+        search_url = (
+            f"https://www.theaudiodb.com/api/v1/json/{_theaudiodb_key()}/search.php?"
+            f"{urlencode({'s': query})}"
+        )
+        raw, _ = read_http(search_url, limit=512 * 1024)
+        payload = json.loads(raw.decode("utf-8"))
+        rows = payload.get("artists") or []
+        match = next((row for row in rows if isinstance(row, dict) and _artist_row_matches(row, query)), None)
+        if not match:
+            raise ValueError("Artista não encontrado")
+
+        bio_pt = clean_field(match.get("strBiographyPT") or "").strip()
+        bio_en = clean_field(match.get("strBiographyEN") or "").strip()
+        bio_es = clean_field(match.get("strBiographyES") or "").strip()
+        if bio_pt:
+            bio, bio_lang = bio_pt, "PT"
+        elif bio_en:
+            bio, bio_lang = bio_en, "EN"
+        elif bio_es:
+            bio, bio_lang = bio_es, "ES"
+        else:
+            bio, bio_lang = "", ""
+
+        thumb = str(match.get("strArtistThumb") or "").strip()
+        has_image = img_path.exists()
+        if thumb and is_safe_http_url(thumb) and urlsplit(thumb).scheme == "https":
+            try:
+                image_bytes, _ = read_http(thumb, limit=2 * 1024 * 1024)
+                if detect_image_ext(image_bytes) in (".jpg", ".png"):
+                    atomic_write(img_path, image_bytes)
+                    has_image = True
+            except (OSError, HTTPException, ValueError):
+                pass
+
+        try:
+            albums = _fetch_theaudiodb_albums(match.get("idArtist"))
+        except (OSError, HTTPException, ValueError):
+            albums = cached.get("albums", []) if cached else []
+
+        year_raw = str(match.get("intFormedYear") or "").strip()
+        profile = {
+            "name": clean_field(match.get("strArtist") or query).strip(),
+            "genre": clean_field(match.get("strGenre") or "").strip(),
+            "style": clean_field(match.get("strStyle") or "").strip(),
+            "year": year_raw if re.fullmatch(r"\d{4}", year_raw) and year_raw != "0000" else "",
+            "country": clean_field(match.get("strCountry") or "").strip(),
+            "bio_lang": bio_lang,
+            "bio": bio[:2000],
+            "albums": albums,
+        }
+        atomic_write(meta_path, json.dumps(profile, ensure_ascii=False).encode("utf-8"))
+        _write_artist_tsv(key, "online", profile, has_image)
+        return 0
+    except (OSError, HTTPException, ValueError) as error:
+        if cached:
+            print(str(error), file=sys.stderr)
+            _write_artist_tsv(key, "cache", cached, img_path.exists())
+            return 2
+        raise
+
+
 def bluetooth_command(*args, seconds=8):
     command = ["bluetoothctl", "--timeout", str(seconds), *args]
     return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True,
@@ -680,6 +834,8 @@ def main():
             lyrics(*args)
         elif command.action == "metadata":
             return music_metadata(*args)
+        elif command.action == "artist":
+            return artist_profile(*args)
         elif command.action == "record":
             signal.signal(signal.SIGTERM, stop_recording)
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S")

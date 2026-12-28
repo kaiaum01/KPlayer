@@ -102,11 +102,12 @@ import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScr
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
-import { BLADE_AI_INDEX, BLADE_COLUMNS, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_PORTS_INDEX, BLADE_YOUTUBE_INDEX, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import { BLADE_AI_INDEX, BLADE_COLUMNS, BLADE_DISCOVER_INDEX, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_PORTS_INDEX, BLADE_YOUTUBE_INDEX, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
 import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
 import { YouTubeScreen, type YouTubeScreenHandle } from './components/YouTubeScreen';
 import { AiConsoleScreen, type AiConsoleScreenHandle } from './components/AiConsoleScreen';
 import { PortsUninstallerScreen, type PortsUninstallerScreenHandle } from './components/PortsUninstallerScreen';
+import { DiscoverHubScreen, type DiscoverHubScreenHandle } from './components/DiscoverHubScreen';
 import { useYouTubePlayer } from './youtube/useYouTubePlayer';
 import { fetchYtSponsorBlock } from './youtube/api';
 import { getYtResumeMs, loadYtPrefs, saveYtResumePosition } from './youtube/store';
@@ -554,6 +555,7 @@ export default function App() {
   const youtubeRef = useRef<YouTubeScreenHandle | null>(null);
   const aiRef = useRef<AiConsoleScreenHandle | null>(null);
   const portsRef = useRef<PortsUninstallerScreenHandle | null>(null);
+  const discoverRef = useRef<DiscoverHubScreenHandle | null>(null);
   const openPodcastPlayerOnMountRef = useRef(false);
 
   useEffect(() => {
@@ -2192,6 +2194,10 @@ export default function App() {
         setScreen('ports');
         return;
       }
+      if (focus === BLADE_DISCOVER_INDEX) {
+        setScreen('discover');
+        return;
+      }
       const safe = focus > BLADE_PODCAST_INDEX ? focus - 1 : focus;
       if (safe === 0) {
         setLibFavoritesOnly(false);
@@ -2868,6 +2874,10 @@ export default function App() {
       }
       if (screen === 'ports') {
         portsRef.current?.handleButton(btn);
+        return;
+      }
+      if (screen === 'discover') {
+        discoverRef.current?.handleButton(btn);
         return;
       }
 
@@ -4792,6 +4802,16 @@ export default function App() {
             {visualScreen === 'ports' && (
               <PortsUninstallerScreen
                 ref={portsRef}
+                theme={theme}
+                locationLabel={locationLabel}
+                onBack={() => setScreen('home')}
+                onNotify={notify}
+              />
+            )}
+
+            {visualScreen === 'discover' && (
+              <DiscoverHubScreen
+                ref={discoverRef}
                 theme={theme}
                 locationLabel={locationLabel}
                 onBack={() => setScreen('home')}

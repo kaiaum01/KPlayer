@@ -1309,7 +1309,8 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_FOOTBALL_ITEM (HOME_HUB_COUNT + 1)
 #define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 2)
 #define HOME_PORTS_ITEM (HOME_HUB_COUNT + 3)
-#define HOME_BLADE_COUNT (HOME_PORTS_ITEM + 1)
+#define HOME_DISCOVER_ITEM (HOME_HUB_COUNT + 4)
+#define HOME_BLADE_COUNT (HOME_DISCOVER_ITEM + 1)
 static int home_top_focus = 0; /* 0 = tiles, 1 = banner, 2 = mini-player, 3 = chat */
 static bool home_edit_mode = false;
 static bool home_edit_grabbed = false;
@@ -1322,6 +1323,7 @@ static int default_blade_hub_item(int tile) {
   if (tile == 11) return HOME_FOOTBALL_ITEM;
   if (tile == 12) return HOME_YOUTUBE_ITEM;
   if (tile == 13) return HOME_PORTS_ITEM;
+  if (tile == 14) return HOME_DISCOVER_ITEM;
   return tile;
 }
 
@@ -1417,6 +1419,8 @@ extern char **environ;
 static void toggle_pause(void);
 static void seek_media(long long delta);
 #include "media_online.h"
+#include "artist_profile.h"
+#include "discover_hub.h"
 #include "iptv.h"
 static void football_open(void);
 #include "news.h"
@@ -1499,6 +1503,7 @@ static void home_poster_data(HomePoster *poster) {
       {"PLACAR DA BOLA", "Futebol ao vivo", "Veja o último resultado de cada time", "sprites/banner-football.jpg"},
       {"YOUTUBE MUSIC", "Músicas e vídeos", "Toque direto no player e no miniplayer", "sprites/banner-youtube.jpg"},
       {"DESINSTALADOR DE PORTS", "Gerencie seus ports", "Leia gamelist.xml, verifique e remova ports", "sprites/banner-options.jpg"},
+      {"EXPLORAR", "Música, cinema e curiosidades", "Deezer, séries, animes, F1, jogos grátis e mais", "sprites/banner-news.jpg"},
   };
   _Static_assert(sizeof(promos) / sizeof(promos[0]) == HOME_BLADE_COUNT, "One banner per app");
   const int promo_count = (int)(sizeof(promos) / sizeof(promos[0]));
@@ -1726,6 +1731,8 @@ static void key(SDL_Keycode k, bool repeat) {
   if (!repeat || k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT)
     sfx_play_for_key(k);
   if (mode == BLUETOOTH_MODE && k != SDLK_ESCAPE) { bluetooth_key(k, repeat); return; }
+  if (mode == ARTIST_PROFILE_MODE && k != SDLK_ESCAPE && k != SDLK_F1) { artist_profile_key(k, repeat); return; }
+  if (mode == DISCOVER_MODE && k != SDLK_ESCAPE && k != SDLK_F1) { discover_key(k, repeat); return; }
   if (mode == MUSIC_HUB_MODE && k != SDLK_ESCAPE && k != SDLK_F1) { music_hub_key(k, repeat); return; }
   if (mode == 3 && chat_open) { chat_key(k, repeat); return; }
   if (radio_play_is_busy()) {
@@ -2076,6 +2083,8 @@ static void key(SDL_Keycode k, bool repeat) {
         youtube_open(3);
       } else if (df == HOME_PORTS_ITEM) {
         ports_open(3);
+      } else if (df == HOME_DISCOVER_ITEM) {
+        discover_open(3);
       }
     } else if (k == SDLK_SPACE && !repeat) {
       weather_open(3);
@@ -3003,6 +3012,8 @@ int main(int argc, char **argv) {
       else if (um == PODCAST_MODE) draw_podcasts();
       else if (um == YOUTUBE_MODE) draw_youtube();
       else if (um == PORTS_MODE) draw_ports_uninstaller();
+      else if (um == ARTIST_PROFILE_MODE) draw_artist_profile();
+      else if (um == DISCOVER_MODE) draw_discover_hub();
       else draw_menu();
       draw_options();
       kp_options_has_underlay = false;
@@ -3055,6 +3066,10 @@ int main(int argc, char **argv) {
       draw_youtube();
     else if (mode == PORTS_MODE)
       draw_ports_uninstaller();
+    else if (mode == ARTIST_PROFILE_MODE)
+      draw_artist_profile();
+    else if (mode == DISCOVER_MODE)
+      draw_discover_hub();
     else
       draw_menu();
     kp_pin_draw_modal();
@@ -3089,6 +3104,7 @@ int main(int argc, char **argv) {
   chat_clear();
   youtube_shutdown();
   ports_shutdown();
+  artist_shutdown();
   kp_hw_set_screen_off(false);
   save_settings();
   save_resume();

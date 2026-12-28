@@ -13,6 +13,8 @@ import podcastCatalog from './ports/kplayer/podcast_catalog.json' with { type: '
 import { registerYouTubeRoutes } from './server/youtubeMusic.ts';
 import { registerNvidiaAiRoutes } from './server/nvidiaAi.ts';
 import { registerPortsRoutes } from './server/portsManager.ts';
+import { registerArtistProfileRoutes } from './server/artistProfile.ts';
+import { registerAwesomeApiRoutes } from './server/awesomeApis.ts';
 import { aiChat, aiSearch } from './server/ai-search.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -2678,6 +2680,8 @@ async function createServer() {
   registerYouTubeRoutes(app);
   registerNvidiaAiRoutes(app);
   registerPortsRoutes(app, __dirname);
+  registerArtistProfileRoutes(app, __dirname);
+  registerAwesomeApiRoutes(app, __dirname);
 
   const r36sZipFilename = latestRelease.r36s.filename;
   const r36sZipPath = path.join(__dirname, latestRelease.r36s.path);

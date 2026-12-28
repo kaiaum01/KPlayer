@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { HomeChat, type ChatControls } from './HomeChat';
+import { ArtistProfileModal } from './ArtistProfileModal';
 import {
   CloudSun,
   Film,
@@ -30,6 +31,8 @@ import {
   RotateCcw,
   Shuffle,
   Trash2,
+  UserRound,
+  Compass,
 } from 'lucide-react';
 import type { KpTheme } from '../themes';
 import type { LanguageCode, MediaTrack, NewsArticle, RadioStation, RepeatMode, WeatherData } from '../types';
@@ -41,7 +44,7 @@ export interface HubAppItem {
   id: string;
   name: string;
   sub: string;
-  icon: 'music' | 'video' | 'radio' | 'podcast' | 'football' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'ai' | 'ports' | 'options';
+  icon: 'music' | 'video' | 'radio' | 'podcast' | 'football' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'ai' | 'ports' | 'discover' | 'options';
 }
 
 export const HOME_HUB_COLUMNS = 5;
@@ -53,7 +56,8 @@ export const BLADE_FOOTBALL_INDEX = HOME_HUB_COUNT + 1;
 export const BLADE_YOUTUBE_INDEX = BLADE_FOOTBALL_INDEX + 1;
 export const BLADE_AI_INDEX = BLADE_YOUTUBE_INDEX + 1;
 export const BLADE_PORTS_INDEX = BLADE_AI_INDEX + 1;
-export const BLADE_HUB_COUNT = BLADE_PORTS_INDEX + 1;
+export const BLADE_DISCOVER_INDEX = BLADE_PORTS_INDEX + 1;
+export const BLADE_HUB_COUNT = BLADE_DISCOVER_INDEX + 1;
 const POSTER_ROTATION_MS = 5 * 60_000;
 const POSTER_BACKGROUND = '/assets/previews/cinema_still.jpg';
 const BANNER_NEWS_FALLBACK = '/assets/banners/banner-news.jpg';
@@ -160,6 +164,7 @@ function HubIcon({
   if (kind === 'wifi') return <Wifi style={style} strokeWidth={2} />;
   if (kind === 'ai') return <Terminal style={style} strokeWidth={2} />;
   if (kind === 'ports') return <Trash2 style={style} strokeWidth={2} />;
+  if (kind === 'discover') return <Compass style={style} strokeWidth={2} />;
   return <Sliders style={style} strokeWidth={2} />;
 }
 
@@ -267,6 +272,7 @@ export function RedesignedHomeView({
   baseApps.push({ id: 'youtube', name: 'YouTube Music', sub: tr('Músicas · Vídeos', language), icon: 'youtube' });
   baseApps.push({ id: 'ai', name: 'Console IA', sub: 'Nemotron 3 · Chat', icon: 'ai' });
   baseApps.push({ id: 'ports', name: 'Desinstalador de Ports', sub: 'gamelist.xml · .sh · pasta', icon: 'ports' });
+  baseApps.push({ id: 'discover', name: 'Explorar', sub: 'Deezer · TV · Anime · F1 · Jogos', icon: 'discover' });
   const orderedSlots = React.useMemo(() => {
     const count = baseApps.length;
     if (tileOrder && tileOrder.length === count) {
@@ -892,8 +898,10 @@ export function RedesignedMusicView({
   onPlayTrack,
   toast,
 }: RedesignedMusicProps) {
+  const [artistModalOpen, setArtistModalOpen] = useState(false);
   const r = 10;
   const accentFg = theme.accentFg ?? theme.bg;
+  const canOpenArtist = Boolean(activeTrack?.artist && activeTrack.artist.trim().length > 0);
   const isPlayingActive = isPlaying && !isPaused;
   const trackIdx = activeTrack ? audioTracks.findIndex((t) => t.id === activeTrack.id) : -1;
   const nextSong = repeatMode === 1 && activeTrack ? activeTrack.title
@@ -991,9 +999,22 @@ export function RedesignedMusicView({
               >
                 {activeTrack?.title ?? tr('Pronto para dar o play', language)}
               </div>
-              <div style={{ color: theme.muted }} className="text-[15px] font-bold truncate mt-0.5">
-                {activeTrack?.artist ?? tr('Artista não informado', language)}
-              </div>
+              {canOpenArtist ? (
+                <button
+                  type="button"
+                  onClick={() => setArtistModalOpen(true)}
+                  style={{ color: theme.muted }}
+                  className="text-[15px] font-bold truncate mt-0.5 flex items-center gap-1.5 hover:underline cursor-pointer max-w-full"
+                  title={tr('Abrir perfil do artista (TheAudioDB)', language)}
+                >
+                  <span className="truncate">{activeTrack?.artist}</span>
+                  <UserRound size={13} style={{ color: theme.accent }} className="shrink-0" />
+                </button>
+              ) : (
+                <div style={{ color: theme.muted }} className="text-[15px] font-bold truncate mt-0.5">
+                  {activeTrack?.artist ?? tr('Artista não informado', language)}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
@@ -1173,6 +1194,14 @@ export function RedesignedMusicView({
       </div>
 
       <RedesignedFooterStrip theme={theme} hints={hints} toast={toast} />
+      {artistModalOpen && activeTrack?.artist && (
+        <ArtistProfileModal
+          theme={theme}
+          language={language}
+          artistName={activeTrack.artist}
+          onClose={() => setArtistModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

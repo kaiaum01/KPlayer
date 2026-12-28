@@ -11,12 +11,6 @@ Brazilian Serie A	Vasco	3 - 0	Vitória	FIM	Estádio São Januário	401841342	bra
 Brazilian Serie B	Fortaleza	2 - 0	Criciúma	FIM	Arena Castelão	401912709	bra.2	post|BR	Gols: 27' M. dos Santos, 45'+4' L. Gazal • Posse 42.7% x 57.3% • No gol 5 x 1 • Escanteios 2 x 8
 CONMEBOL Libertadores	Palmeiras	1 - 0	Estudiantes	FIM	Estadio Centenario	401912519	conmebol.libertadores	post|BR	Gols: 52' R. Sosa • Posse 54.5% x 45.5% • No gol 4 x 3 • Escanteios 2 x 5
 CONMEBOL Sudamericana	Atlético-MG	0 - 2	Boca	FIM	Metropolitano Roberto Meléndez	401913961	conmebol.sudamericana	post|BR	Gols: 16' S. Ascacibar, 48' M. Merentiel • Posse 43.3% x 56.7% • No gol 2 x 7 • Escanteios 4 x 4
-Spanish LALIGA	Athletic	2 - 1	Betis	FIM	San Mamés	401882765	esp.1	post|EU	Gols: 10' N. Deossa, 49' R. Navarro • Posse 48.4% x 51.6% • No gol 4 x 4 • Escanteios 5 x 3
-Italian Serie A	Fiorentina	1 - 3	Bologna	FIM	Stadio Artemio Franchi	401874836	ita.1	post|EU	Gols: 12' M. Pellegrino, 51' M. Darmian • Posse 47.5% x 52.5% • No gol 7 x 7 • Escanteios 5 x 5
-Italian Serie A	Torino	1 - 0	Cagliari	FIM	Stadio Olimpico Grande Torino	401874785	ita.1	post|EU	Gols: 31' R. Mandragora • Posse 51.6% x 48.4% • No gol 5 x 5 • Escanteios 6 x 6
-Italian Serie A	Venezia	1 - 2	Monza	FIM	Stadio Pier Luigi Penzo	401875118	ita.1	post|EU	Gols: 21' A. Adams, 28' E. Akinsanmiro • Posse 52.8% x 47.2% • No gol 3 x 4 • Escanteios 2 x 3
-Italian Serie A	Genoa	0 - 2	Udinese	FIM	Stadio Luigi Ferraris	401875045	ita.1	post|EU	Gols: 68' O. Zarraga, 77' I. Gueye • Posse 56.8% x 43.2% • No gol 2 x 8 • Escanteios 3 x 4
-Italian Serie A	Atalanta	2 - 2	Napoli	FIM	New Balance Arena	401874777	ita.1	post|EU	Gols: 15' R. Højlund, 40' F. Kessié • Posse 54.3% x 45.7% • No gol 4 x 5 • Escanteios 1 x 7
 German Bundesliga	Freiburg	2 - 1	Stuttgart	FIM	Europa-Park Stadion	401884697	ger.1	post|EU	Gols: 16' Y. Suzuki, 48' M. Mittelstädt • Posse 48.5% x 51.5% • No gol 8 x 5 • Escanteios 5 x 9
 German Bundesliga	Union Berlin	1 - 5	Hoffenheim	FIM	Stadion An der Alten Försterei	401884694	ger.1	post|EU	Gols: 6' A. Daghim, 14' A. Hlozek • Posse 37.3% x 62.7% • No gol 4 x 11 • Escanteios 5 x 4
 German Bundesliga	Schalke	2 - 1	Gladbach	FIM	Veltins Arena	401884693	ger.1	post|EU	Gols: 30' H. Hee-Chan, 50' T. Kleindienst • Posse 44.3% x 55.7% • No gol 4 x 6 • Escanteios 6 x 8
@@ -29,10 +23,15 @@ UEFA Champions League	Lens	4 - 0	Bodo/Glimt	FIM	Stade Bollaert-Delelis	401915370
 UEFA Champions League	Liverpool	1 - 2	FC Porto	FIM	Anfield	401915369	uefa.champions	post|EU	Gols: 60' F. Wirtz, 80' Pepê • Posse 58.8% x 41.2% • No gol 7 x 3 • Escanteios 8 x 3
 UEFA Champions League	PSV	1 - 1	Atlético	FIM	Philips Stadion	401915366	uefa.champions	post|EU	Gols: 20' A. Grimaldo, 85' R. Pepi • Posse 53.2% x 46.8% • No gol 2 x 5 • Escanteios 3 x 4
 UEFA Champions League	Stuttgart	0 - 1	Lille	FIM	MHPArena	401915365	uefa.champions	post|EU	Gols: 3' A. Ueda • Posse 56.1% x 43.9% • No gol 0 x 5 • Escanteios 9 x 3
-English Premier League	Aston Villa	- : -	Leeds	Agendado	Villa Park	401878737	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Everton	- : -	Sunderland	Agendado	Hill Dickinson Stadium	401879197	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Fulham	- : -	Brighton	Agendado	Craven Cottage	401878734	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Ipswich	- : -	Brentford	Agendado	Portman Road	401879196	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Spurs	- : -	Bournemouth	Agendado	Tottenham Hotspur Stadium	401878731	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Hull	- : -	Liverpool	Agendado	The MKM Stadium	401878733	eng.1	pre|EU	B para estatísticas, eventos e escalações
-English Premier League	Newcastle	- : -	Man City	Agendado	St. James' Park	401878732	eng.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Hull	- : -	Leeds	Agendado	The MKM Stadium	401879190	eng.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Spurs	- : -	Brighton	Agendado	Tottenham Hotspur Stadium	401879186	eng.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Everton	- : -	Man City	Agendado	Hill Dickinson Stadium	401879192	eng.1	pre|EU	B para estatísticas, eventos e escalações
+Spanish LALIGA	Rayo	- : -	Atlético	Agendado	Estadio de Vallecas	401882750	esp.1	pre|EU	B para estatísticas, eventos e escalações
+Spanish LALIGA	Levante	- : -	Valencia	Agendado	Estadi Ciutat de València	401882753	esp.1	pre|EU	B para estatísticas, eventos e escalações
+Spanish LALIGA	Real Sociedad	- : -	Osasuna	Agendado	Reale Arena	401882748	esp.1	pre|EU	B para estatísticas, eventos e escalações
+Spanish LALIGA	Espanyol	- : -	Barcelona	Agendado	RCDE Stadium	401882754	esp.1	pre|EU	B para estatísticas, eventos e escalações
+Italian Serie A	Cagliari	- : -	Genoa	Agendado	Unipol Domus	401875057	ita.1	pre|EU	B para estatísticas, eventos e escalações
+Italian Serie A	Fiorentina	- : -	Lazio	Agendado	Stadio Artemio Franchi	401875014	ita.1	pre|EU	B para estatísticas, eventos e escalações
+Italian Serie A	Torino	- : -	Venezia	Agendado	Stadio Olimpico Grande Torino	401875042	ita.1	pre|EU	B para estatísticas, eventos e escalações
+Italian Serie A	AS Roma	- : -	Frosinone	Agendado	Olimpico	401875076	ita.1	pre|EU	B para estatísticas, eventos e escalações
+Italian Serie A	Monza	- : -	Milan	Agendado	U-Power Stadium	401874986	ita.1	pre|EU	B para estatísticas, eventos e escalações
