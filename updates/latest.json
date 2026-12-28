@@ -6,7 +6,7 @@
   "platform": "r36s",
   "releaseTag": "v3.5.1",
   "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.1",
-  "releasedAt": "2026-12-28T06:34:00Z",
+  "releasedAt": "2026-12-28T06:42:15Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,9 +27,7 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "Novo Perfil do Artista (TheAudioDB) acessível pelo cartão Tocando agora em Músicas (R36S e Web), com foto, biografia em português prioritária, discografia e cache offline em midias/.artists/.",
-    "Novo menu Explorar no Console Blade (R36S e Web) reunindo 7 APIs gratuitas sem chave: Deezer, TVmaze (séries), AniList (animes), OpenF1, FreeToGame/GamerPower (jogos grátis), Wikipédia PT (Hoje na História) e Frankfurter (moedas), com cache offline em midias/.discover/.",
-    "Mantidos todos os recursos da v3.4.1: grade de Músicas (Favoritas, Mix do dia, biblioteca local e playlists salvas), download manual/automático de Podcasts, Bluetooth em SELECT e Desinstalador de Ports."
+    "Nova versão KPlayer R36S v3.5.1 disponível."
   ],
   "r36s": {
     "filename": "KPlayer-v3.5.1-R36S.zip",
@@ -37,8 +35,8 @@
     "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.1/KPlayer-v3.5.1-R36S.zip",
     "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.1/KPlayer-v3.5.1-R36S.zip",
     "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.1/KPlayer-v3.5.1-R36S.zip.sha256",
-    "sha256": "",
-    "sizeBytes": 0
+    "sha256": "acd8eaaedf85d618fca440961d112917c7e6ba001ad5ff4ff3731366d37d2d3b",
+    "sizeBytes": 70326167
   },
   "web": {
     "version": "3.5.1",

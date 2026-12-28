@@ -5,13 +5,11 @@
     {
       "version": "3.5.1",
       "releaseTag": "v3.5.1",
-      "releasedAt": "2026-12-28T06:34:00Z",
+      "releasedAt": "2026-12-28T06:42:15Z",
       "r36s": "updates/v3.5.1/KPlayer-v3.5.1-R36S.zip",
-      "sha256": "",
+      "sha256": "acd8eaaedf85d618fca440961d112917c7e6ba001ad5ff4ff3731366d37d2d3b",
       "notes": [
-        "Novo Perfil do Artista (TheAudioDB) acessível pelo cartão Tocando agora em Músicas (R36S e Web), com foto, biografia em português prioritária, discografia e cache offline em midias/.artists/.",
-        "Novo menu Explorar no Console Blade (R36S e Web) reunindo 7 APIs gratuitas sem chave: Deezer, TVmaze (séries), AniList (animes), OpenF1, FreeToGame/GamerPower (jogos grátis), Wikipédia PT (Hoje na História) e Frankfurter (moedas), com cache offline em midias/.discover/.",
-        "Mantidos todos os recursos da v3.4.1: grade de Músicas (Favoritas, Mix do dia, biblioteca local e playlists salvas), download manual/automático de Podcasts, Bluetooth em SELECT e Desinstalador de Ports."
+        "Nova versão KPlayer R36S v3.5.1 disponível."
       ]
     },
     {
@@ -390,19 +388,6 @@
         "Player de Podcasts corrigido (reprodução, pausa/retomada, busca mais resiliente, barra de progresso e saltos ±10s / ±30s) e atalho direto Podcasts na tela inicial.",
         "Player de Vídeos atualizado com botões de transporte no mesmo estilo do player de música.",
         "Mais densidade e nitidez nas letras renderizadas no R36S."
-      ]
-    },
-    {
-      "version": "3.0.2",
-      "releaseTag": "v3.0.2",
-      "releasedAt": "2026-12-12T04:56:23Z",
-      "r36s": "updates/v3.0.2/KPlayer-v3.0.2-R36S.zip",
-      "sha256": "17eb224964ed840d8169e42139c1090ed747f50433577c4acafe7a310bb0a2d0",
-      "notes": [
-        "Novo layout de Música, Rádio e Podcasts no Console Blade, Hi-Fi Deck, Editorial Claro e Cinema Glass.",
-        "Player de música com fonte maior, próxima faixa sob a capa, mini visualizador de 16 barras e controles de repetição, ordem aleatória, favoritos e saltos de 10 segundos.",
-        "Rádio e Podcasts com a lista à esquerda e o destaque e os controles à direita. A aba Podcasts inclui capas, descrições e uma seleção inicial de programas.",
-        "Saimo TV e IPTV-Org em abas próprias, com listas de canais separadas."
       ]
     }
   ]
