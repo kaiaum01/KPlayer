@@ -2682,6 +2682,8 @@ async function createServer() {
   const r36sZipFilename = latestRelease.r36s.filename;
   const r36sZipPath = path.join(__dirname, latestRelease.r36s.path);
   const r36sShaPath = `${r36sZipPath}.sha256`;
+  const r36sReleaseUrl = latestRelease.r36s.releaseUrl || latestRelease.r36s.url;
+  const r36sReleaseReady = Boolean(r36sReleaseUrl && latestRelease.r36s.sha256 && latestRelease.r36s.sizeBytes > 0);
 
   app.get('/api/r36s/info', async (_req, res) => {
     try {
@@ -2701,6 +2703,16 @@ async function createServer() {
         arch: 'ARM64 (dArkOS / Arch R)',
       });
     } catch {
+      if (r36sReleaseReady) {
+        return res.json({
+          ready: true,
+          version: latestRelease.version,
+          filename: r36sZipFilename,
+          sizeBytes: latestRelease.r36s.sizeBytes,
+          sha256: latestRelease.r36s.sha256,
+          arch: 'ARM64 (dArkOS / Arch R)',
+        });
+      }
       return res.status(404).json({ ready: false, version: latestRelease.version, filename: r36sZipFilename });
     }
   });
@@ -2710,6 +2722,7 @@ async function createServer() {
       await fs.access(r36sZipPath);
       return res.download(r36sZipPath, r36sZipFilename);
     } catch {
+      if (r36sReleaseReady) return res.redirect(r36sReleaseUrl);
       return res.status(404).json({ error: 'Pacote R36S não encontrado' });
     }
   });
@@ -2719,6 +2732,9 @@ async function createServer() {
       await fs.access(r36sShaPath);
       return res.download(r36sShaPath, `${r36sZipFilename}.sha256`);
     } catch {
+      if (r36sReleaseReady && latestRelease.r36s.sha256Url) {
+        return res.redirect(latestRelease.r36s.sha256Url);
+      }
       return res.status(404).json({ error: 'Checksum não encontrado' });
     }
   });

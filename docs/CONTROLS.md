@@ -30,11 +30,19 @@ Pressione **X** no início. Para escolher a cidade sem usar localização por IP
 
 ![Configuração do clima por IP ou por pesquisa manual](images/v3.3.0/weather.png)
 
+### Bluetooth
+
+Abra **SELECT → Bluetooth**, coloque o fone em modo de pareamento e pressione **X** para buscar. Selecione o dispositivo e pressione **B** para parear ou reconectar. O KPlayer usa o Bluetooth e o servidor de áudio do sistema. Se o player estiver usando ALSA, reabra-o depois de selecionar a saída Bluetooth.
+
+### Playlists inteligentes
+
+Abra **Músicas** na tela inicial. Use o direcional para escolher **Favoritas**, **Mix do dia**, **Músicas** ou **Playlists salvas**. Pressione **B** para abrir a seleção. O Mix do dia reúne até 25 faixas da biblioteca local e muda a cada dia.
+
 ### Podcasts
 
 1. Abra **Podcasts** pelo início ou pressione **L2** no Rádio Online.
 2. Selecione um programa com **↑/↓** e pressione **B** para listar os episódios. Use **X** no catálogo para pesquisar ou informar um feed RSS.
-3. Na lista de episódios, **B** reproduz, **X** baixa o episódio e **Y** atualiza o feed. Use **Y** no catálogo para alternar entre feeds salvos e episódios baixados.
+3. Na lista de episódios, **B** reproduz, **X** baixa o episódio manualmente e **Y** atualiza o feed. **R2** liga ou desliga o download automático para o programa aberto. Quando ativado, o player baixa o episódio mais recente listado pelo feed ao abrir o programa salvo ou atualizar a lista. Use **Y** no catálogo para alternar entre feeds salvos e episódios baixados.
 4. No player de episódios, **B/START** pausa/retoma, **←/→** volta/avança 10 s, **L1/R1** volta/avança 30 s e **↑/↓** troca de episódio. **A** volta à lista.
 
 ### Miniplayers

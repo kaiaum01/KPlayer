@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import signal
 import struct
+import subprocess
 import sys
 import tempfile
 import time
@@ -23,6 +24,7 @@ from xml.etree import ElementTree
 from news_fetch import detect_image_ext, is_safe_http_url, parse_rss_root
 
 DATA = Path("midias/podcasts")
+BT_DEVICES = Path("midias/.bluetooth-devices.tsv")
 CHUNK = 64 * 1024
 AUDIO_TYPES = {
     "audio/mpeg": ".mp3", "audio/aac": ".aac", "audio/aacp": ".aac",
@@ -132,6 +134,12 @@ def subscribe(url):
     previous = feeds.read_text(encoding="utf-8").splitlines() if feeds.exists() else []
     kept = [tuple(row.split("\t")) for row in previous if row.split("\t")[1:2] != [url]]
     write_rows(feeds, [(title, url, feed_key(url)), *kept][:120])
+    if (DATA / ("auto-" + feed_key(url))).is_file():
+        name, link = rows[0]
+        try:
+            download(link, name)
+        except (OSError, HTTPException, ValueError) as error:
+            print(f"Podcast atualizado, mas o download automático falhou: {error}", file=sys.stderr)
 
 
 def search(term):
@@ -220,11 +228,16 @@ def audio_save(url, directory, stem, recording=False):
 
 def download(url, title):
     signal.signal(signal.SIGTERM, stop_recording)
-    target = audio_save(url, DATA / "episodes", feed_key(url))
+    episode_id = feed_key(url)
+    directory = DATA / "episodes"
+    target = next((path for path in directory.glob(episode_id + ".*")
+                   if path.suffix in AUDIO_TYPES.values() and path.is_file()), None)
+    if target is None:
+        target = audio_save(url, directory, episode_id)
     listing = DATA / "downloads.tsv"
     old = listing.read_text(encoding="utf-8").splitlines() if listing.exists() else []
     rows = [tuple(row.split("\t")) for row in old if row.split("\t")[1:2] != [str(target)]]
-    write_rows(listing, [(title, target, feed_key(url)), *rows][:120])
+    write_rows(listing, [(title, target, episode_id), *rows][:120])
 
 
 def _syncsafe_encode(val: int) -> bytes:
@@ -588,6 +601,62 @@ def music_metadata(track, title, artist, album, duration, need_lyrics, need_cove
     return 0 if completed else 1
 
 
+def bluetooth_command(*args, seconds=8):
+    command = ["bluetoothctl", "--timeout", str(seconds), *args]
+    return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True,
+                          encoding="utf-8", errors="replace", timeout=seconds + 3,
+                          env={**os.environ, "LC_ALL": "C"})
+
+
+def bluetooth_scan():
+    write_rows(BT_DEVICES, [])
+    if not re.search(r"(?m)^Controller\s", bluetooth_command("list").stdout):
+        print("Nenhum adaptador Bluetooth disponível", file=sys.stderr)
+        return 2
+    bluetooth_command("power", "on")
+    scanned = bluetooth_command("scan", "on")
+    listed = bluetooth_command("devices")
+    devices = {}
+    for line in (scanned.stdout + "\n" + listed.stdout).splitlines():
+        line = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)
+        match = re.search(r"(?:^|\[NEW\]\s+)Device ((?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}) (.+)$", line)
+        if match:
+            address, name = match.groups()
+            devices[address.upper()] = name
+    write_rows(BT_DEVICES, devices.items())
+    return 0
+
+
+def bluetooth_pair(address):
+    if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", address):
+        raise ValueError("Endereço Bluetooth inválido")
+    state = bluetooth_command("info", address).stdout
+    if not re.search(r"(?m)^\s*Paired: yes\s*$", state):
+        bluetooth_command("--agent", "NoInputNoOutput", "pair", address, seconds=25)
+        state = bluetooth_command("info", address).stdout
+    if not re.search(r"(?m)^\s*Connected: yes\s*$", state):
+        bluetooth_command("connect", address, seconds=15)
+        state = bluetooth_command("info", address).stdout
+    if not re.search(r"(?m)^\s*Connected: yes\s*$", state):
+        return 1
+
+    sink_address = address.replace(":", "_").lower()
+    try:
+        for attempt in range(5):
+            if attempt:
+                time.sleep(1)
+            sinks = subprocess.run(["pactl", "list", "short", "sinks"], capture_output=True,
+                                   text=True, timeout=3, check=True).stdout
+            for line in sinks.splitlines():
+                fields = line.split()
+                if len(fields) > 1 and fields[1].startswith("bluez_") and sink_address in fields[1].lower():
+                    subprocess.run(["pactl", "set-default-sink", fields[1]], timeout=3, check=True)
+                    return 0
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return 3  # Connected, without a selectable audio output.
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action")
@@ -603,6 +672,10 @@ def main():
             discover()
         elif command.action == "download":
             download(*args)
+        elif command.action == "bluetooth-scan":
+            return bluetooth_scan()
+        elif command.action == "bluetooth-pair":
+            return bluetooth_pair(*args)
         elif command.action == "lyrics":
             lyrics(*args)
         elif command.action == "metadata":
@@ -614,7 +687,7 @@ def main():
             audio_save(args[0], Path(args[1]), f"{stamp}-{os.getpid()}-{station}", recording=True)
         else:
             parser.error("ação desconhecida")
-    except (OSError, HTTPException, ValueError, ElementTree.ParseError) as error:
+    except (OSError, HTTPException, ValueError, ElementTree.ParseError, subprocess.SubprocessError) as error:
         print(str(error), file=sys.stderr)
         return 1
     return 0

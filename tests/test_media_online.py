@@ -22,6 +22,45 @@ class AudioResponse(io.BytesIO):
 
 
 class MediaOnlineTests(unittest.TestCase):
+    def test_bluetooth_scan_lists_discovered_devices(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "devices.tsv"
+            replies = ["Controller AA:AA:AA:AA:AA:AA adapter", "",
+                       "[NEW] Device 11:22:33:44:55:66 Headset", ""]
+            with patch.object(media_online, "BT_DEVICES", path), patch.object(
+                media_online, "bluetooth_command",
+                side_effect=[media_online.subprocess.CompletedProcess([], 0, stdout) for stdout in replies],
+            ):
+                self.assertEqual(media_online.bluetooth_scan(), 0)
+            self.assertEqual(path.read_text().strip(), "11:22:33:44:55:66\tHeadset")
+
+    def test_bluetooth_reconnects_paired_device_and_selects_its_sink(self):
+        address = "11:22:33:44:55:66"
+        replies = ["Paired: yes\nConnected: no\n", "", "Paired: yes\nConnected: yes\n"]
+        sinks = "1\tbluez_output.AA_BB_CC_DD_EE_FF.1\n2\tbluez_output.11_22_33_44_55_66.1\n"
+        with patch.object(media_online, "bluetooth_command",
+                          side_effect=[media_online.subprocess.CompletedProcess([], 0, stdout) for stdout in replies]) as bt, \
+             patch.object(media_online.subprocess, "run",
+                          return_value=media_online.subprocess.CompletedProcess([], 0, sinks)) as pulse:
+            self.assertEqual(media_online.bluetooth_pair(address), 0)
+        self.assertEqual([call.args[0] for call in bt.call_args_list], ["info", "connect", "info"])
+        self.assertEqual(pulse.call_args.args[0], ["pactl", "set-default-sink", "bluez_output.11_22_33_44_55_66.1"])
+
+    def test_refresh_downloads_newest_episode_only_for_opted_in_feed(self):
+        url = "https://example.org/feed"
+        episodes = [("Latest", "https://example.org/new.mp3"), ("Older", "https://example.org/old.mp3")]
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory)
+            with patch.object(media_online, "DATA", data), \
+                 patch.object(media_online, "read_http", return_value=(b"", url)), \
+                 patch.object(media_online, "feed_items", return_value=("Show", episodes)), \
+                 patch.object(media_online, "download") as download:
+                media_online.subscribe(url)
+                download.assert_not_called()
+                (data / ("auto-" + media_online.feed_key(url))).touch()
+                media_online.subscribe(url)
+                download.assert_called_once_with(episodes[0][1], episodes[0][0])
+
     def test_music_cover_matches_artist_before_saving_sidecar(self):
         with tempfile.TemporaryDirectory() as directory:
             track = Path(directory) / "Song.flac"

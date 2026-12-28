@@ -1,5 +1,19 @@
 # Changelog
 
+## K Player v3.4.1 — Playlists inteligentes e Bluetooth
+
+- Músicas abre uma grade com Favoritas, Mix do dia de até 25 faixas, biblioteca local e playlists salvas.
+- Em Podcasts, X baixa o episódio manualmente e R2 ativa o download automático por programa ao abrir ou atualizar o feed.
+- Em SELECT → Bluetooth, busque, pareie e reconecte fones pelo KPlayer. A barra superior mostra a saída ativa com um ícone.
+- O site usa o ZIP da GitHub Release quando o pacote R36S não está armazenado no servidor.
+
+## K Player v3.4.0 — Desinstalador de Ports e reprodução do YouTube
+
+- Novo atalho Desinstalador de Ports no menu principal (R36S e Web) com lista de foto à esquerda e legenda à direita.
+- Verifica a pasta ports/, o gamelist.xml, o script .sh, a pasta do port, capa, quantidade de arquivos e tamanho antes de remover.
+- Desinstalação segura que apaga o .sh, a pasta correspondente e a entrada do gamelist.xml (com backup gamelist.xml.bak), protegendo KPlayer e PortMaster.
+- Otimização na reprodução do YouTube e áudio com relay local persistente, cache curto de stream e abertura mais rápida no R36S e na Web.
+
 ## K Player v3.3.0 — Reprodução e integração com o R36S
 
 - O miniplayer mantém a música atual mesmo quando a fila ultrapassa seu limite de faixas.

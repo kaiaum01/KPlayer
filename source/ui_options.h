@@ -177,7 +177,8 @@ enum {
   OPT_REMAP_R2 = 117,
   OPT_MINI_COMBO = 118,
   OPT_HOME_HIDE = 119,
-  OPT_AUTO_COVER = 120
+  OPT_AUTO_COVER = 120,
+  OPT_BLUETOOTH = 121
 };
 enum { OPT_CAT_ALL = 0, OPT_CAT_CONTROLS = 1, OPT_CAT_AUDIO = 2, OPT_CAT_SYSTEM = 3, OPT_CAT_COUNT = 4 };
 static int opt_root_cat = OPT_CAT_ALL;
@@ -185,7 +186,7 @@ static bool kp_minimize_on_exit = false;
 static bool kp_options_has_underlay = false;
 static const int opt_home_ids[] = {OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, OPT_SWAP_AB, OPT_WEB_REMOTE, 84, -98, 19, 8};
 #define OPT_HOME_COUNT ((int)(sizeof(opt_home_ids) / sizeof(opt_home_ids[0])))
-static const int opt_root_ids[] = {80, 18, 82, 81, 22, 83, 5, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
+static const int opt_root_ids[] = {80, 18, 82, 81, OPT_BLUETOOTH, 22, 83, 5, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
 static const int opt_cat_controls_ids[] = {OPT_SWAP_AB, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_HOLD_LOCK, OPT_HOLD_COMBO, 20, 26, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 25, 5};
 static const int opt_cat_audio_ids[] = {OPT_MINIMIZE, 27, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, 80, 81, OPT_YOUTUBE};
@@ -532,6 +533,7 @@ static const char *opt_label_for(int id) {
   case 80: return tr("Ação do timer de sono");
   case 81: return tr("Brilho da tela");
   case 82: return tr("Backup e restauração (.zip)");
+  case OPT_BLUETOOTH: return "Bluetooth";
   case 83: return tr("Diagnóstico do sistema");
   case OPT_YOUTUBE: return "YouTube";
   case 84: return tr("Transferir via Wi-Fi");
@@ -1556,6 +1558,9 @@ static void change_option(int dir) {
   }
   case 82:
     diag_open(2, 2);
+    break;
+  case OPT_BLUETOOTH:
+    bluetooth_open();
     break;
   case 83:
     diag_open(2, 0);

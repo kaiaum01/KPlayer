@@ -1,6 +1,6 @@
 #!/bin/bash
-# KPlayer v3.4.0 - dArkOS / Arch R / Debian 13 ARM64 / PortMaster
-KPLAYER_VERSION="3.4.0"
+# KPlayer v3.4.1 - dArkOS / Arch R / Debian 13 ARM64 / PortMaster
+KPLAYER_VERSION="3.4.1"
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 GAMEDIR="$script_dir/kplayer"
 cd "$GAMEDIR" || exit 1
@@ -125,7 +125,8 @@ else
     export VLC_DATA_PATH="/usr/share/vlc"
 fi
 
-# Backend de audio: usa PipeWire/PulseAudio (ou ponte SDL2 amem) no Arch R; ALSA no dArkOS/ArkOS.
+# Backend de áudio: usa ALSA por padrão fora do Arch R e segue o
+# servidor PulseAudio/PipeWire quando a saída padrão é Bluetooth.
 kp_aout="alsa"
 if [ "$IS_ARCHR" -eq 1 ]; then
     kp_pulse_sock=""
@@ -168,6 +169,27 @@ if [ "$IS_ARCHR" -eq 1 ]; then
 else
     if [ ! -f "$VLC_PLUGIN_PATH/audio_output/libalsa_plugin.so" ] && [ -f "$VLC_PLUGIN_PATH/audio_output/libamem_plugin.so" ]; then
         kp_aout="amem"
+    fi
+    if [ -z "${KPLAYER_AOUT:-}" ] && command -v pactl >/dev/null 2>&1 &&
+        command -v timeout >/dev/null 2>&1; then
+        kp_default_sink=$(timeout 2s pactl get-default-sink 2>/dev/null || true)
+        case "$kp_default_sink" in
+            bluez_*)
+                if [ -f "$VLC_PLUGIN_PATH/audio_output/libpulse_plugin.so" ]; then
+                    kp_aout="pulse"
+                elif [ -f "$VLC_PLUGIN_PATH/audio_output/libamem_plugin.so" ]; then
+                    kp_aout="amem"
+                    export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-pulseaudio}"
+                fi
+                if [ "$kp_aout" != "alsa" ] && [ -z "${PULSE_SERVER:-}" ]; then
+                    kp_pulse_server=$(timeout 2s env LC_ALL=C pactl info 2>/dev/null |
+                        sed -n 's/^Server String: //p')
+                    if [ -n "$kp_pulse_server" ]; then
+                        export PULSE_SERVER="$kp_pulse_server"
+                    fi
+                fi
+                ;;
+        esac
     fi
 fi
 export KPLAYER_AOUT="${KPLAYER_AOUT:-$kp_aout}"

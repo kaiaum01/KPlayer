@@ -945,6 +945,9 @@ static void media_library_join(void) {
   if (valid)
     pthread_join(media_scan_thread, NULL);
 }
+#define MUSIC_HUB_MODE 24
+static bool music_hub_library, music_daily_mix;
+
 static void populate_automatic_from_cache(void) {
   clear_items();
   selected = offset = 0;
@@ -975,6 +978,23 @@ static void populate_automatic_from_cache(void) {
     items[total++] = (Item){name, stored_path, false, cached_media[i].size};
   }
   pthread_mutex_unlock(&media_cache_mutex);
+
+  if (music_daily_mix && category == 1 && total > 1) {
+    unsigned seed = (unsigned)(time(NULL) / 86400);
+    int keep = total < 25 ? total : 25;
+    for (int i = 0; i < keep; i++) {
+      seed = seed * 1664525u + 1013904223u;
+      int swap = i + (int)(seed % (unsigned)(total - i));
+      Item candidate = items[swap];
+      items[swap] = items[i];
+      items[i] = candidate;
+    }
+    for (int i = keep; i < total; i++) {
+      free(items[i].name);
+      free(items[i].path);
+    }
+    total = keep;
+  }
 
   if (!total) {
     if (scanning && !preloaded)
@@ -1256,7 +1276,8 @@ static void parent_folder(void) {
     favorites_view = false;
     menu_search[0] = 0;
     menu_search_kb = false;
-    mode = 3;
+    mode = music_hub_library ? MUSIC_HUB_MODE : 3;
+    music_hub_library = music_daily_mix = false;
     return;
   }
   if (!strcmp(folder, location_root) || !strcmp(folder, "/")) {
@@ -1548,6 +1569,7 @@ static void home_poster_data(HomePoster *poster) {
 // First-run screens use the skin drawing helpers.
 #include "onboarding.h"
 #include "wifi_diag.h"
+#include "music_hub.h"
 #include "ui_options.h"
 
 static void toggle_pause(void) {
@@ -1703,6 +1725,8 @@ static void key(SDL_Keycode k, bool repeat) {
   }
   if (!repeat || k == SDLK_UP || k == SDLK_DOWN || k == SDLK_LEFT || k == SDLK_RIGHT)
     sfx_play_for_key(k);
+  if (mode == BLUETOOTH_MODE && k != SDLK_ESCAPE) { bluetooth_key(k, repeat); return; }
+  if (mode == MUSIC_HUB_MODE && k != SDLK_ESCAPE && k != SDLK_F1) { music_hub_key(k, repeat); return; }
   if (mode == 3 && chat_open) { chat_key(k, repeat); return; }
   if (radio_play_is_busy()) {
     if (mode == 8 && !repeat) { iptv_key(k); return; }
@@ -2016,9 +2040,9 @@ static void key(SDL_Keycode k, bool repeat) {
       favorites_view = false;
       menu_search[0] = 0;
       menu_search_kb = false;
+      music_hub_library = music_daily_mix = false;
       if (df == 0) {
-        category = 1;
-        scan_automatic_media();
+        mode = MUSIC_HUB_MODE;
       } else if (df == 1) {
         category = 2;
         scan_automatic_media();
@@ -2150,6 +2174,7 @@ static void key(SDL_Keycode k, bool repeat) {
       parent_folder();
     } else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
       favorites_view = false;
+      music_daily_mix = false;
       category = (category + (k == SDLK_LEFT ? 2 : 1)) % 3;
       if (automatic_view)
         scan_automatic_media();
@@ -2210,7 +2235,8 @@ static void key(SDL_Keycode k, bool repeat) {
         fm_return_on_exit = false;
         mode = 16;
       } else {
-        mode = 3;
+        mode = music_hub_library ? MUSIC_HUB_MODE : 3;
+        music_hub_library = music_daily_mix = false;
       }
       return;
     }
@@ -2972,6 +2998,8 @@ int main(int argc, char **argv) {
       else if (um == 18) draw_diagnostics();
       else if (um == 19) draw_playlists_picker();
       else if (um == 20) draw_tuya();
+      else if (um == BLUETOOTH_MODE) draw_bluetooth();
+      else if (um == MUSIC_HUB_MODE) draw_music_hub();
       else if (um == PODCAST_MODE) draw_podcasts();
       else if (um == YOUTUBE_MODE) draw_youtube();
       else if (um == PORTS_MODE) draw_ports_uninstaller();
@@ -3017,6 +3045,10 @@ int main(int argc, char **argv) {
       draw_playlists_picker();
     else if (mode == 20)
       draw_tuya();
+    else if (mode == BLUETOOTH_MODE)
+      draw_bluetooth();
+    else if (mode == MUSIC_HUB_MODE)
+      draw_music_hub();
     else if (mode == PODCAST_MODE)
       draw_podcasts();
     else if (mode == YOUTUBE_MODE)

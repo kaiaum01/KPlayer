@@ -79,7 +79,6 @@ static void draw_header(const char *section) {
     fill_circle(24, 19, 2, accent_fg);
   }
   label("K PLAYER", 42, 11, 13, textc, 320);
-  label(kp_output_route, 278, 12, 11, muted, 110);
   char upd_ver[32] = "";
   if (sleep_choice > 0 && sleep_end > 0) {
     uint32_t now_t = SDL_GetTicks();
@@ -87,12 +86,37 @@ static void draw_header(const char *section) {
     unsigned rem_min = (rem_ms + 59999u) / 60000u;
     char sbuf[24];
     snprintf(sbuf, sizeof(sbuf), "ZZZ %um", rem_min);
-    label(sbuf, 396, 12, 11, accent, 72);
+    label(sbuf, 370, 12, 11, accent, 72);
   } else if (updater_is_available(upd_ver, sizeof(upd_ver))) {
     char badge[40];
     snprintf(badge, sizeof(badge), "v%.24s", upd_ver);
-    rounded(410, 9, 58, 20, 4, accent);
-    centered(badge, 410, 12, 58, 10, accent_fg);
+      rounded(384, 9, 58, 20, 4, accent);
+      centered(badge, 384, 12, 58, 10, accent_fg);
+  }
+  /* Active audio route, grouped with Wi-Fi and battery. */
+  color(textc);
+  if (!strcmp(kp_output_route, "Fone P2")) {
+    SDL_RenderDrawLine(renderer, 454, 20, 454, 16);
+    SDL_RenderDrawLine(renderer, 454, 16, 457, 13);
+    SDL_RenderDrawLine(renderer, 457, 13, 463, 13);
+    SDL_RenderDrawLine(renderer, 463, 13, 466, 16);
+    SDL_RenderDrawLine(renderer, 466, 16, 466, 20);
+    rounded(453, 18, 4, 6, 1, textc);
+    rounded(464, 18, 4, 6, 1, textc);
+  } else if (!strcmp(kp_output_route, "Bluetooth")) {
+    SDL_RenderDrawLine(renderer, 460, 11, 460, 26);
+    SDL_RenderDrawLine(renderer, 460, 11, 465, 15);
+    SDL_RenderDrawLine(renderer, 465, 15, 455, 23);
+    SDL_RenderDrawLine(renderer, 460, 26, 465, 22);
+    SDL_RenderDrawLine(renderer, 465, 22, 455, 14);
+  } else {
+    rect(453, 17, 4, 4, textc);
+    color(textc);
+    SDL_RenderDrawLine(renderer, 457, 17, 461, 13);
+    SDL_RenderDrawLine(renderer, 461, 13, 461, 25);
+    SDL_RenderDrawLine(renderer, 461, 25, 457, 21);
+    SDL_RenderDrawLine(renderer, 464, 16, 467, 19);
+    SDL_RenderDrawLine(renderer, 467, 19, 464, 22);
   }
   color(textc);
   SDL_RenderDrawLine(renderer, 478, 16, 482, 13);

@@ -42,7 +42,7 @@ def extract_notes(version: str) -> list[str]:
     if not notes_file.is_file():
         return [f"Atualização KPlayer R36S v{version} com melhorias gerais e preservação de dados."]
     raw_text = notes_file.read_text(encoding="utf-8", errors="replace")
-    # Prefer section matching current version if multiple sections exist
+    # Keep unversioned notes compatible, but never reuse another version's section.
     target_block = raw_text
     sec_re = re.compile(rf"^##\s+.*v{re.escape(version)}\b.*$", re.M | re.I)
     m = sec_re.search(raw_text)
@@ -50,6 +50,8 @@ def extract_notes(version: str) -> list[str]:
         rest = raw_text[m.end():]
         nxt = re.search(r"^##\s+", rest, re.M)
         target_block = rest[: nxt.start()] if nxt else rest
+    elif re.search(r"^#{1,6}\s+.*\bv\d+\.\d+\.\d+\b", raw_text, re.M | re.I):
+        return [f"Nova versão KPlayer R36S v{version} disponível."]
 
     lines: list[str] = []
     for raw in target_block.splitlines():

@@ -1,11 +1,12 @@
 /* Native podcast browser and nonblocking online media jobs. */
 #define PODCAST_MODE 21
+#define BLUETOOTH_MODE 25
 #define PODCAST_DATA "midias/podcasts/"
 #define PODCAST_LIMIT 120
 
 enum { PODCAST_FEEDS, PODCAST_SEARCH, PODCAST_EPISODES, PODCAST_DOWNLOADS, PODCAST_DISCOVER };
 enum { ONLINE_IDLE, ONLINE_SEARCH, ONLINE_FEED, ONLINE_DOWNLOAD, ONLINE_METADATA,
-       ONLINE_DISCOVER, ONLINE_DISCOVER_OPEN };
+       ONLINE_DISCOVER, ONLINE_DISCOVER_OPEN, ONLINE_BT_SCAN, ONLINE_BT_PAIR };
 static pid_t online_job, radio_record_job;
 static int online_action;
 static bool radio_record_finishing;
@@ -47,17 +48,93 @@ static bool online_start(int action, char **args) {
   return true;
 }
 
-static bool online_finished(pid_t *pid, bool *success) {
+static bool online_finished_with_status(pid_t *pid, bool *success, int *exit_code) {
   if (!*pid) return false;
   int status;
   pid_t result = waitpid(*pid, &status, WNOHANG);
   if (!result || (result < 0 && errno == EINTR)) return false;
   *pid = 0;
-  *success = result > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+  int code = result > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+  *success = code == 0;
+  if (exit_code) *exit_code = code;
   return true;
 }
 
+static bool online_finished(pid_t *pid, bool *success) {
+  return online_finished_with_status(pid, success, NULL);
+}
+
+static char bt_addresses[32][18], bt_names[32][96];
+static int bt_count, bt_selection;
+
+static void bluetooth_load(void) {
+  bt_count = bt_selection = 0;
+  FILE *list = fopen("midias/.bluetooth-devices.tsv", "r");
+  if (!list) return;
+  char line[512];
+  while (bt_count < 32 && fgets(line, sizeof(line), list)) {
+    char *name = strchr(line, '\t');
+    if (!name || name - line != 17) continue;
+    *name++ = 0;
+    name[strcspn(name, "\r\n")] = 0;
+    snprintf(bt_addresses[bt_count], sizeof(bt_addresses[bt_count]), "%.17s", line);
+    snprintf(bt_names[bt_count], sizeof(bt_names[bt_count]), "%.95s", name);
+    bt_count++;
+  }
+  fclose(list);
+}
+
+static void bluetooth_open(void) {
+  bt_count = bt_selection = 0;
+  mode = BLUETOOTH_MODE;
+}
+
+static void draw_bluetooth(void) {
+  backdrop();
+  draw_header("Bluetooth");
+  label("Parear saída Bluetooth", 24, 56, 24, textc, 592);
+  label(ab_hint("X Buscar  •  B Parear / Conectar  •  A Voltar"), 24, 96, 13, muted, 592);
+  if (online_action == ONLINE_BT_SCAN || online_action == ONLINE_BT_PAIR)
+    label("Aguarde o Bluetooth…", 24, 126, 13, accent, 592);
+  else if (!bt_count)
+    label("Coloque o fone em modo de pareamento e pressione X.", 24, 126, 13, textc, 592);
+  int first = bt_selection >= 6 ? bt_selection - 5 : 0;
+  for (int i = first; i < bt_count && i < first + 6; i++) {
+    int y = 151 + (i - first) * 45;
+    card(24, y, 592, 41, 8, i == bt_selection, panel);
+    label(bt_names[i], 37, y + 10, 16, textc, 404);
+    label(bt_addresses[i], 449, y + 12, 11, muted, 153);
+  }
+  footer_hints(NULL, 0);
+}
+
+static void bluetooth_key(SDL_Keycode keycode, bool repeat) {
+  if (bt_count && (keycode == SDLK_UP || keycode == SDLK_DOWN)) {
+    bt_selection = (bt_selection + bt_count + (keycode == SDLK_UP ? -1 : 1)) % bt_count;
+  } else if (!repeat && keycode == SDLK_BACKSPACE) {
+    mode = 2;
+  } else if (!repeat && keycode == SDLK_SPACE) {
+    char *args[] = {"python3", "media_online.py", "bluetooth-scan", NULL};
+    if (online_start(ONLINE_BT_SCAN, args)) bt_count = bt_selection = 0;
+  } else if (!repeat && keycode == SDLK_RETURN && bt_count) {
+    char *args[] = {"python3", "media_online.py", "bluetooth-pair", bt_addresses[bt_selection], NULL};
+    online_start(ONLINE_BT_PAIR, args);
+  }
+}
+
+static bool podcast_feed_auto;
+
+static bool podcast_auto_marker(char *path, size_t size) {
+  if (!podcast_feed.id[0]) return false;
+  snprintf(path, size, PODCAST_DATA "auto-%s", podcast_feed.id);
+  return access(path, F_OK) == 0;
+}
+
 static void podcast_load(void) {
+  if (podcast_view == PODCAST_EPISODES) {
+    char marker[128];
+    podcast_feed_auto = podcast_auto_marker(marker, sizeof(marker));
+  }
   char file[128];
   if (podcast_view == PODCAST_EPISODES)
     snprintf(file, sizeof(file), PODCAST_DATA "feed-%s.tsv", podcast_feed.id);
@@ -112,6 +189,29 @@ static void podcast_open(int return_mode) {
 static void podcast_add(const char *url, int action) {
   char *args[] = {"python3", "media_online.py", "subscribe", (char *)url, NULL};
   online_start(action, args);
+}
+
+static void podcast_toggle_auto(void) {
+  char path[128];
+  if (!podcast_feed.id[0]) return;
+  if (online_job) {
+    notify(tr("Aguarde a operação em andamento"));
+    return;
+  }
+  if (podcast_auto_marker(path, sizeof(path))) {
+    if (unlink(path) == 0) {
+      podcast_feed_auto = false;
+      notify(tr("Download automático desativado"));
+    } else notify(tr("Não foi possível salvar"));
+    return;
+  }
+  FILE *marker = fopen(path, "w");
+  if (!marker || fclose(marker) != 0) {
+    notify(tr("Não foi possível salvar"));
+    return;
+  }
+  podcast_feed_auto = true;
+  podcast_add(podcast_feed.source, ONLINE_FEED);
 }
 
 static bool podcast_offline_path(const PodcastRow *row, char *path) {
@@ -388,6 +488,9 @@ static void draw_podcasts(void) {
   else if (!podcast_count)
     label(online_action == ONLINE_DISCOVER ? tr("Carregando...") : tr("Nenhum item nesta lista"),
           24, 82, 14, muted, 300);
+  if (podcast_view == PODCAST_EPISODES)
+    label(tr(podcast_feed_auto ? "R2 Download automático ligado" : "R2 Ativar download automático"),
+          400, 82, 11, accent, 224);
   const char *shortcuts[] = {tr("X Buscar / RSS  •  Y Baixados"),
                              ab_hint(tr("B Adicionar  •  X Nova busca")),
                              ab_hint(tr("B Ouvir  •  X Baixar  •  Y Atualizar")),
@@ -529,6 +632,8 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
   PodcastRow *row = podcast_count ? &podcast_rows[podcast_selection] : NULL;
   if (key == SDLK_PAGEUP) {
     mode = 7;
+  } else if (key == SDLK_PAGEDOWN && podcast_view == PODCAST_EPISODES) {
+    podcast_toggle_auto();
   } else if (key == SDLK_BACKSPACE) {
     if (podcast_view == PODCAST_DISCOVER) mode = podcast_return_mode;
     else if (podcast_view == PODCAST_EPISODES) {
@@ -544,6 +649,8 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
       podcast_episode_return = PODCAST_FEEDS;
       podcast_view = PODCAST_EPISODES;
       podcast_load();
+      if (!online_job && !preview_mode && podcast_feed_auto)
+        podcast_add(podcast_feed.source, ONLINE_FEED);
     } else if (podcast_view == PODCAST_DISCOVER || podcast_view == PODCAST_SEARCH) {
       if (online_job) notify("Aguarde a operação em andamento");
       else {
@@ -674,9 +781,25 @@ static void music_metadata_auto_tick(uint32_t now_ticks) {
 
 static void online_poll(void) {
   bool ok;
-  if (online_finished(&online_job, &ok)) {
+  int exit_code;
+  if (online_finished_with_status(&online_job, &ok, &exit_code)) {
     int action = online_action;
     online_action = ONLINE_IDLE;
+    if (action == ONLINE_BT_SCAN) {
+      if (ok) bluetooth_load();
+      notify(exit_code == 2 ? "Nenhum adaptador Bluetooth disponível" :
+             !ok ? "Falha na busca Bluetooth • Consulte log.txt" :
+             bt_count ? "Selecione um dispositivo" : "Nenhum dispositivo encontrado");
+      return;
+    }
+    if (action == ONLINE_BT_PAIR) {
+      const char *backend = getenv("KPLAYER_AOUT");
+      notify(ok ? (!backend || !strcmp(backend, "alsa") ?
+                   "Saída Bluetooth selecionada • Reabra o KPlayer" : "Saída Bluetooth selecionada") :
+             exit_code == 3 ? "Conectado • Saída de áudio indisponível" :
+                              "Falha ao parear • Ative o modo de pareamento");
+      return;
+    }
     if (action == ONLINE_METADATA) {
       if (ok && active && !strcmp(current_path, metadata_track)) {
         if (metadata_want_cover && !cover_texture) load_cover(current_path);
