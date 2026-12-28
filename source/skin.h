@@ -5,8 +5,8 @@ static void centered(const char *s, int x, int y, int w, int size,
   label(s, x + (n < w ? (w - n) / 2 : 0), y, size, c, w);
 }
 static void icon(int kind, int x, int y, int size, SDL_Color c) {
-  if (kp_sprite(KP_SPR_CATEGORIES, kind == 2 ? 2 : kind == 1 ? 1 : 0,
-                x-2, y-2, size+4, size+4)) return;
+  if (kp_sprite_tinted(KP_SPR_CATEGORIES, kind == 2 ? 2 : kind == 1 ? 1 : 0,
+                       x-2, y-2, size+4, size+4, c)) return;
   if (kind == 2) {
     rounded(x, y + size / 4, size, size * 3 / 5, 3, c);
     rect(x + 2, y + size / 8, size / 2, size / 4, c);
@@ -25,6 +25,9 @@ static void icon(int kind, int x, int y, int size, SDL_Color c) {
   rounded(x + size - 7, y + size / 2, 7, size / 2, 3, c);
 }
 static void transport_icon(int cx, int cy, int kind, SDL_Color tint) {
+  int sz = (kind == KP_PLAY || kind == KP_PAUSE) ? 18 : 16;
+  if (kp_sprite_tinted(KP_SPR_CONTROLS, kind, cx - sz / 2, cy - sz / 2, sz, sz, tint))
+    return;
   if (kind == KP_PAUSE) {
     rounded_outline(cx - 6, cy - 7, 4, 15, 1, tint);
     rounded_outline(cx + 3, cy - 7, 4, 15, 1, tint);

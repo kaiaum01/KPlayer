@@ -1,7 +1,7 @@
 /* K PLAYER Console Blade UI primitives (GPL-2.0-or-later).
  * Drawn only with SDL2 calls already loaded by dynamic.h. */
 static SDL_Color accent_fg = {0, 0, 0, 255};
-static SDL_Color elevated = {23, 23, 23, 255}, dim = {143, 143, 143, 255};
+static SDL_Color elevated = {13, 15, 20, 255}, dim = {142, 150, 166, 255};
 
 static SDL_Color mix(SDL_Color a, SDL_Color b, float t) {
   if (t < 0) t = 0;
@@ -13,9 +13,15 @@ static SDL_Color alpha(SDL_Color c, int a) {
   c.a = (Uint8)(a < 0 ? 0 : a > 255 ? 255 : a);
   return c;
 }
-/* Subtle 1px outline color for cards on the current theme. */
-static SDL_Color hairline(void) { return mix(panel, textc, 0.16f); }
-static SDL_Color track_color(void) { return mix(elevated, textc, 0.14f); }
+/* Crisp hairline & specular bevel colors tailored for pure OLED black surfaces. */
+static SDL_Color hairline(void) { return mix(panel, textc, 0.14f); }
+static SDL_Color hairline_top(void) { return mix(panel, textc, 0.24f); }
+static SDL_Color track_color(void) { return mix(elevated, textc, 0.16f); }
+static void top_sheen(int x, int y, int w, int r, SDL_Color c) {
+  int inset = r > 2 ? r : 2;
+  if (w > inset * 2 + 2)
+    rect(x + inset, y, w - inset * 2, 1, c);
+}
 
 static void fill_circle(int cx, int cy, int radius, SDL_Color c) {
   if (radius <= 0) return;
@@ -136,11 +142,15 @@ static void glow_circle(int cx, int cy, int radius, SDL_Color c, int size) {
   for (int i = size; i >= 1; i--)
     fill_circle(cx, cy, radius + i, alpha(c, (int)(c.a * 0.07f)));
 }
-/* Panel card for Console Blade. */
+/* OLED obsidian panel card with vertical depth gradient and 1px top specular bevel. */
 static void panel_card(int x, int y, int w, int h, int r) {
-  int rr = r > 10 ? 10 : r;
-  rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, panel);
+  int rr = r > 12 ? 12 : r;
+  int ir = rr > 1 ? rr - 1 : 0;
+  SDL_Color top = mix(elevated, panel, 0.35f);
+  SDL_Color bot = panel;
+  rounded_gradient(x + 1, y + 1, w - 2, h - 2, ir, top, bot);
   rounded_outline(x, y, w, h, rr, hairline());
+  top_sheen(x + 1, y + 1, w - 2, rr, alpha(hairline_top(), 175));
 }
 /* Smooth UI animation & screen-transition state (v2.1.0). */
 static uint32_t ui_trans_tick = 0;
@@ -196,22 +206,35 @@ static void ui_trans_overlay(void) {
   }
 }
 
-/* Focusable row/tile for Console Blade. */
+/* Focusable row/tile for OLED Console Blade with layered gradient & emerald rim halo. */
 static void card(int x, int y, int w, int h, int r, bool focus, SDL_Color base) {
-  int rr = r > 10 ? 10 : r;
+  int rr = r > 12 ? 12 : r;
+  int ir = rr > 1 ? rr - 1 : 0;
   if (focus) {
-    rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, mix(elevated, accent, 0.12f));
+    glow_rect(x, y, w, h, rr, alpha(accent, 145), 2);
+    rounded_gradient(x + 1, y + 1, w - 2, h - 2, ir,
+                     mix(elevated, accent, 0.22f), mix(panel, accent, 0.08f));
     rounded_outline(x, y, w, h, rr, accent);
-    rounded_outline(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, accent);
+    rounded_outline(x + 1, y + 1, w - 2, h - 2, ir, alpha(mix(accent, textc, 0.30f), 190));
+    top_sheen(x + 2, y + 2, w - 4, ir, alpha(mix(accent, textc, 0.55f), 160));
   } else {
-    rounded(x + 1, y + 1, w - 2, h - 2, rr > 1 ? rr - 1 : 0, base);
+    rounded_gradient(x + 1, y + 1, w - 2, h - 2, ir, mix(base, elevated, 0.55f), base);
     rounded_outline(x, y, w, h, rr, hairline());
+    top_sheen(x + 1, y + 1, w - 2, rr, alpha(hairline_top(), 110));
   }
 }
-/* Pill tab for Console Blade. */
+/* Glossy pill tab for OLED Console Blade. */
 static void pill(int x, int y, int w, int h, bool on) {
-  rounded(x, y, w, h, 8, on ? accent : elevated);
-  if (!on) rounded_outline(x, y, w, h, 8, hairline());
+  int rr = h >= 22 ? 8 : h / 2;
+  if (on) {
+    rounded_gradient(x, y, w, h, rr, mix(accent, textc, 0.16f), mix(accent, bg, 0.10f));
+    rounded_outline(x, y, w, h, rr, mix(accent, textc, 0.28f));
+    top_sheen(x + 1, y + 1, w - 2, rr, alpha(textc, 115));
+  } else {
+    rounded_gradient(x, y, w, h, rr, mix(elevated, textc, 0.06f), panel);
+    rounded_outline(x, y, w, h, rr, hairline());
+    top_sheen(x + 1, y + 1, w - 2, rr, alpha(hairline_top(), 100));
+  }
 }
 
 /* Solid background for Console Blade. */

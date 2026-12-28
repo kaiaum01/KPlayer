@@ -27,6 +27,7 @@ static const char *weather_banner(int code, bool day, int hour) {
 static SDL_Rect kp_sprite_bounds[3][7][17];
 static const int kp_sprite_cols[3] = {17, 6, 15};
 static const int kp_sprite_cell[3] = {48, 76, 64};
+static int kp_sprite_loaded_cell[3] = {48, 76, 64};
 static void kp_sprites_load(void) {
   static const char *names[3] = {
     "sprites/controles.png", "sprites/categorias.png", "sprites/botoes.png"
@@ -34,14 +35,17 @@ static void kp_sprites_load(void) {
   for (int i=0;i<3;i++) {
     int w=0, h=0, channels=0;
     unsigned char *pixels=stbi_load(names[i], &w, &h, &channels, 4);
-    int cell=kp_sprite_cell[i];
+    int base=kp_sprite_cell[i];
     if (!pixels) continue;
-    if (w==kp_sprite_cols[i]*cell && h==7*cell) {
-      int cols = kp_sprite_cols[i];
+    int cols = kp_sprite_cols[i];
+    int scale = (base > 0 && cols > 0) ? (w / (cols * base)) : 0;
+    if (scale >= 1 && scale <= 4 && w == cols * base * scale && h == 7 * base * scale) {
+      int cell = base * scale;
+      kp_sprite_loaded_cell[i] = cell;
       for (int row = 0; row < 7; row++) for (int col = 0; col < cols; col++) {
         int minx=cell, miny=cell, maxx=-1, maxy=-1;
         for (int py=0; py<cell; py++) for (int px=0; px<cell; px++) {
-          if (pixels[((row*cell+py)*w+col*cell+px)*4+3] > 28) {
+          if (pixels[((row*cell+py)*w+col*cell+px)*4+3] > 20) {
             if (px<minx) minx=px;
             if (px>maxx) maxx=px;
             if (py<miny) miny=py;
@@ -64,13 +68,38 @@ static void kp_sprites_load(void) {
   }
   int w, h, channels;
   unsigned char *cover = stbi_load("cover.png", &w, &h, &channels, 4);
-  if (cover) {
-    enum { BRAND_SIZE = 32 };
+  if (cover && w > 0 && h > 0) {
+    enum { BRAND_SIZE = 64 };
     unsigned char icon[BRAND_SIZE * BRAND_SIZE * 4];
     for (int y = 0; y < BRAND_SIZE; y++) {
+      int sy0 = y * h / BRAND_SIZE;
+      int sy1 = (y + 1) * h / BRAND_SIZE;
+      if (sy1 <= sy0) sy1 = sy0 + 1;
       for (int x = 0; x < BRAND_SIZE; x++) {
-        size_t source = ((size_t)(y * h / BRAND_SIZE) * w + x * w / BRAND_SIZE) * 4;
-        memcpy(&icon[(y * BRAND_SIZE + x) * 4], &cover[source], 4);
+        int sx0 = x * w / BRAND_SIZE;
+        int sx1 = (x + 1) * w / BRAND_SIZE;
+        if (sx1 <= sx0) sx1 = sx0 + 1;
+        unsigned sum_r = 0, sum_g = 0, sum_b = 0, sum_a = 0, cnt = 0;
+        for (int sy = sy0; sy < sy1 && sy < h; sy++) {
+          for (int sx = sx0; sx < sx1 && sx < w; sx++) {
+            const unsigned char *p = &cover[((size_t)sy * (size_t)w + (size_t)sx) * 4];
+            unsigned a = p[3];
+            sum_r += p[0] * a;
+            sum_g += p[1] * a;
+            sum_b += p[2] * a;
+            sum_a += a;
+            cnt++;
+          }
+        }
+        unsigned char *dst = &icon[(y * BRAND_SIZE + x) * 4];
+        if (sum_a > 0 && cnt > 0) {
+          dst[0] = (unsigned char)(sum_r / sum_a);
+          dst[1] = (unsigned char)(sum_g / sum_a);
+          dst[2] = (unsigned char)(sum_b / sum_a);
+          dst[3] = (unsigned char)(sum_a / cnt);
+        } else {
+          dst[0] = dst[1] = dst[2] = dst[3] = 0;
+        }
       }
     }
     kp_brand_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
@@ -81,14 +110,16 @@ static void kp_sprites_load(void) {
     }
     if (kp_brand_texture) SDL_SetTextureBlendMode(kp_brand_texture, SDL_BLENDMODE_BLEND);
     stbi_image_free(cover);
+  } else if (cover) {
+    stbi_image_free(cover);
   }
 }
-static bool kp_sprite(int atlas, int id, int x, int y, int w, int h) {
+static bool kp_sprite_tinted(int atlas, int id, int x, int y, int w, int h, SDL_Color tint) {
   if (atlas<0 || atlas>=3 || id<0 || id>=kp_sprite_cols[atlas] ||
       w<=0 || h<=0 || !kp_atlases[atlas]) return false;
-  int cell=kp_sprite_cell[atlas];
+  int cell=kp_sprite_loaded_cell[atlas];
   int row=0;
-  SDL_SetTextureColorMod(kp_atlases[atlas], accent.r, accent.g, accent.b);
+  SDL_SetTextureColorMod(kp_atlases[atlas], tint.r, tint.g, tint.b);
   SDL_Rect source={id*cell,row*cell,cell,cell};
   SDL_Rect dest={x,y,w,h};
   SDL_Rect bounds=kp_sprite_bounds[atlas][row][id];
@@ -103,6 +134,9 @@ static bool kp_sprite(int atlas, int id, int x, int y, int w, int h) {
   SDL_RenderCopy(renderer,kp_atlases[atlas],&source,&dest);
   SDL_SetTextureColorMod(kp_atlases[atlas], 255, 255, 255);
   return true;
+}
+static bool kp_sprite(int atlas, int id, int x, int y, int w, int h) {
+  return kp_sprite_tinted(atlas, id, x, y, w, h, accent);
 }
 static void kp_load_banner(const char *path) {
   if (kp_banner_path && !strcmp(path, kp_banner_path)) return;

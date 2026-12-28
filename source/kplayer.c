@@ -49,7 +49,7 @@
 #define W 640
 #define H 480
 #define MAX_FILES 4096
-#define CACHE 96
+#define CACHE 128
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static int dev_w = W, dev_h = H;
@@ -251,9 +251,9 @@ static stbtt_fontinfo font;
 static unsigned char *bolddata;
 static stbtt_fontinfo boldfont;
 static int category;
-static SDL_Color bg = {18, 18, 18, 255}, panel = {24, 24, 24, 255};
-static SDL_Color textc = {255, 255, 255, 255}, muted = {179, 179, 179, 255},
-                 accent = {29, 185, 84, 255};
+static SDL_Color bg = {0, 0, 0, 255}, panel = {5, 6, 9, 255};
+static SDL_Color textc = {255, 255, 255, 255}, muted = {198, 205, 218, 255},
+                 accent = {29, 215, 96, 255};
 static const char *root = "midias";
 static char folder[PATH_MAX], media_name[512], status_note[256];
 static int selected = 0, offset = 0, total = 0, mode = 3, option = 0;
@@ -402,8 +402,9 @@ static const unsigned char *decode(const unsigned char *s, int *cp) {
   *cp = value;
   return s;
 }
-/* Escala global da fonte da interface (mantém measure() e label() juntas). */
+/* Escala global da fonte da interface + supersampling 2x PPX para alta definição. */
 #define FONT_SCALE 1.15f
+#define KP_FONT_SS 2
 static int font_px(int size) {
   float px = (size < 17 ? (float)size + 2.0f : (float)size + 1.0f) * FONT_SCALE;
   return (int)ceilf(px);
@@ -421,15 +422,20 @@ static float measure(const char *s, int size) {
   return x;
 }
 static unsigned char kp_font_alpha_lut[256];
+static unsigned char kp_font_sm_lut[256];
 static bool kp_font_alpha_lut_ready = false;
 static void kp_font_init_lut(void) {
   if (kp_font_alpha_lut_ready) return;
   for (int i = 0; i < 256; i++) {
     float v = (float)i / 255.0f;
-    /* Perceptual gamma boost + contrast lift so text reads dense and sharp on R36S LCD. */
-    float boosted = powf(v, 0.54f) * 1.12f;
+    /* Perceptual gamma boost + contrast lift so headlines and body text read ultra-crisp on OLED/LCD. */
+    float boosted = powf(v, 0.56f) * 1.12f;
     if (boosted > 1.0f) boosted = 1.0f;
     kp_font_alpha_lut[i] = (unsigned char)lroundf(boosted * 255.0f);
+    /* Gentler density lift for small labels (9..16px) so strokes stay defined without bloating. */
+    float sm = powf(v, 0.72f) * 1.06f;
+    if (sm > 1.0f) sm = 1.0f;
+    kp_font_sm_lut[i] = (unsigned char)lroundf(sm * 255.0f);
   }
   kp_font_alpha_lut_ready = true;
 }
@@ -455,7 +461,10 @@ static Text *text_texture(const char *s, int size) {
   t->used = cache_tick;
   t->w = (int)ceil(measure(s, size)) + 6;
   t->h = font_px(size) + 8;
-  size_t npix = (size_t)t->w * (size_t)t->h;
+  /* Render at 2x PPX resolution so both 640x480 and scaled HiDPI screens stay razor-sharp. */
+  int rw = t->w * KP_FONT_SS;
+  int rh = t->h * KP_FONT_SS;
+  size_t npix = (size_t)rw * (size_t)rh;
   unsigned char *alpha_buf = calloc(npix, 1);
   unsigned char *pixels = malloc(npix * 4);
   if (!alpha_buf || !pixels) {
@@ -463,23 +472,23 @@ static Text *text_texture(const char *s, int size) {
     free(pixels);
     return t;
   }
-  float scale = stbtt_ScaleForPixelHeight(size >= 17 ? &boldfont : &font,
-                                          (float)font_px(size));
+  const stbtt_fontinfo *face = size >= 17 ? &boldfont : &font;
+  float scale = stbtt_ScaleForPixelHeight(face, (float)font_px(size) * (float)KP_FONT_SS);
   int asc, desc, gap;
-  stbtt_GetFontVMetrics(size >= 17 ? &boldfont : &font, &asc, &desc, &gap);
-  float pen = 2;
-  int baseline = (int)ceil(asc * scale) + 2;
+  stbtt_GetFontVMetrics(face, &asc, &desc, &gap);
+  float pen = 2.0f * (float)KP_FONT_SS;
+  int baseline = (int)ceil(asc * scale) + 2 * KP_FONT_SS;
   for (const unsigned char *p = (const unsigned char *)s; *p;) {
     int c, a, b, bw, bh, ox, oy;
     p = decode(p, &c);
     unsigned char *bitmap = stbtt_GetCodepointBitmap(
-        size >= 17 ? &boldfont : &font, scale, scale, c, &bw, &bh, &ox, &oy);
+        face, scale, scale, c, &bw, &bh, &ox, &oy);
     if (bitmap) {
       for (int y = 0; y < bh; y++)
         for (int x = 0; x < bw; x++) {
-          int tx = (int)pen + ox + x, ty = baseline + oy + y;
-          if (tx >= 0 && tx < t->w && ty >= 0 && ty < t->h) {
-            size_t idx = (size_t)ty * (size_t)t->w + (size_t)tx;
+          int tx = (int)lroundf(pen) + ox + x, ty = baseline + oy + y;
+          if (tx >= 0 && tx < rw && ty >= 0 && ty < rh) {
+            size_t idx = (size_t)ty * (size_t)rw + (size_t)tx;
             unsigned char ga = bitmap[y * bw + x];
             if (ga > alpha_buf[idx])
               alpha_buf[idx] = ga;
@@ -487,21 +496,32 @@ static Text *text_texture(const char *s, int size) {
         }
       stbtt_FreeBitmap(bitmap, NULL);
     }
-    stbtt_GetCodepointHMetrics(size >= 17 ? &boldfont : &font, c, &a, &b);
+    stbtt_GetCodepointHMetrics(face, c, &a, &b);
     pen += a * scale;
   }
-  /* Keep small controls and captions at the regular font weight. */
-  float spread = size < 17 ? 0.0f : 0.34f;
-  for (int y = 0; y < t->h; y++) {
-    for (int x = 0; x < t->w; x++) {
-      size_t idx = (size_t)y * (size_t)t->w + (size_t)x;
+  /* Subtle edge-sharpening + tuned perceptual LUT at 2x PPX for crisp OLED typography. */
+  const unsigned char *lut = size < 17 ? kp_font_sm_lut : kp_font_alpha_lut;
+  float spread = size < 17 ? 0.14f : 0.28f;
+  float sharp = size < 17 ? 0.22f : 0.18f;
+  for (int y = 0; y < rh; y++) {
+    for (int x = 0; x < rw; x++) {
+      size_t idx = (size_t)y * (size_t)rw + (size_t)x;
       int base_a = alpha_buf[idx];
       int neigh = 0;
-      if (x > 0 && alpha_buf[idx - 1] > neigh) neigh = alpha_buf[idx - 1];
-      if (x + 1 < t->w && alpha_buf[idx + 1] > neigh) neigh = alpha_buf[idx + 1];
-      int combined = (int)((float)base_a + (float)neigh * spread * (1.0f - (float)base_a / 255.0f));
+      int sum = base_a * 4;
+      int cnt = 4;
+      if (x > 0) { int v = alpha_buf[idx - 1]; if (v > neigh) neigh = v; sum += v; cnt++; }
+      if (x + 1 < rw) { int v = alpha_buf[idx + 1]; if (v > neigh) neigh = v; sum += v; cnt++; }
+      if (y > 0) { sum += alpha_buf[idx - (size_t)rw]; cnt++; }
+      if (y + 1 < rh) { sum += alpha_buf[idx + (size_t)rw]; cnt++; }
+      float avg = (float)sum / (float)cnt;
+      float sharpened = (float)base_a + ((float)base_a - avg) * sharp;
+      if (sharpened < 0.0f) sharpened = 0.0f;
+      if (sharpened > 255.0f) sharpened = 255.0f;
+      int combined = (int)(sharpened + (float)neigh * spread * (1.0f - sharpened / 255.0f));
+      if (combined < 0) combined = 0;
       if (combined > 255) combined = 255;
-      unsigned char out_a = size < 17 ? (unsigned char)base_a : kp_font_alpha_lut[combined];
+      unsigned char out_a = lut[combined];
       size_t n = idx * 4;
       pixels[n] = pixels[n + 1] = pixels[n + 2] = 255;
       pixels[n + 3] = out_a;
@@ -509,9 +529,9 @@ static Text *text_texture(const char *s, int size) {
   }
   free(alpha_buf);
   t->texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
-                                 SDL_TEXTUREACCESS_STATIC, t->w, t->h);
+                                 SDL_TEXTUREACCESS_STATIC, rw, rh);
   if (t->texture) {
-    SDL_UpdateTexture(t->texture, NULL, pixels, t->w * 4);
+    SDL_UpdateTexture(t->texture, NULL, pixels, rw * 4);
     SDL_SetTextureBlendMode(t->texture, SDL_BLENDMODE_BLEND);
   }
   free(pixels);
@@ -1397,7 +1417,7 @@ typedef struct {
   SDL_Color fg_on_accent;
 } KpTheme;
 static const KpTheme themes[] = {
-  {"Console Blade", {0,0,0,255}, {8,8,8,255}, {23,23,23,255}, {255,255,255,255}, {186,186,186,255}, {29,185,84,255}, {143,143,143,255}, {0,0,0,255}}
+  {"Console Blade", {0,0,0,255}, {5,6,9,255}, {13,15,20,255}, {255,255,255,255}, {198,205,218,255}, {29,215,96,255}, {142,150,166,255}, {0,0,0,255}}
 };
 #define THEME_COUNT ((int)(sizeof(themes) / sizeof(themes[0])))
 #define THEME_CONSOLE_BLADE 0
@@ -2495,7 +2515,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "SDL: %s\n", SDL_GetError());
     return 1;
   }
-  SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
+  SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "2");
   SDL_ShowCursor(SDL_DISABLE);
   display_preview_lock = preview;
   int win_w = W, win_h = H;

@@ -1,5 +1,11 @@
 # Changelog
 
+## K Player v3.5.6 — Remaster Preto OLED, fontes 2x PPX e sprites vetoriais 2x HD
+
+- **Etapa 1 — Base Preto OLED & acabamento de superfície:** fundo preto puro (`#000000`), cartões obsidiana (`#050609`) com gradiente sutil, borda *hairline* com brilho especular superior de `1px` (`top_sheen`), pills brilhantes e halo duplo verde esmeralda (`#1dd760`) nos itens em foco — sincronizado no R36S nativo (`modern.h`, `kplayer.c`) e na Web (`src/themes.ts`, `src/components/R36SIcons.tsx`).
+- **Etapa 2 — Fontes com mais definição (2× PPX):** `text_texture()` agora rasteriza com supersampling `2×`, filtro de nitidez de borda, curva perceptual de contraste para textos grandes e pequenos (`9px–16px`), filtro de escala SDL `2` e cache ampliado para `128` entradas; na Web foram ativados `optimizeLegibility`, suavização e compensação óptica.
+- **Etapa 3 — Botões e ícones vetorizados em 2× HD:** novos atlases SDF anti-aliased gerados por `tools/generate_vector_sprites.c` (`controles.png` 96px/célula, `categorias.png` 152px/célula com bola de futebol em pentágono e `botoes.png` 128px/célula com D-pad de setas e keycaps do R36S), espelhados em `public/sprites/`; `sprites.h` agora aceita escala `1×–4×`, suporta tint dinâmico (`kp_sprite_tinted`) nos botões de transporte e faz downsampling suave `64×64` do ícone da marca; dock `R36SControls.tsx` na Web redesenhado com acabamento preto fosco e setas vetoriais SVG.
+
 ## K Player v3.5.5 — Correções de reprodução do YouTube (Web e R36S)
 
 - Web (YouTube Music): o player deixa de ficar oculto fora da tela e passa a aparecer de forma compacta e clicável, evitando bloqueio de autoplay nos navegadores e permitindo iniciar o áudio manualmente quando necessário.

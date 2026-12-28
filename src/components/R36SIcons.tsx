@@ -23,14 +23,15 @@ export function mixRgb(rgbA: string, rgbB: string, t: number): string {
 }
 
 export function themeHairline(_theme: KpTheme): string {
-  return 'rgba(255, 255, 255, 0.08)';
+  return 'rgba(255, 255, 255, 0.13)';
 }
 
 export function modernPanelStyle(theme: KpTheme, radius = 16): React.CSSProperties {
   return {
-    borderRadius: Math.min(radius, 10),
+    borderRadius: Math.min(radius, 12),
     border: `1px solid ${themeHairline(theme)}`,
-    background: theme.panel,
+    background: `linear-gradient(180deg, ${mixRgb(theme.elevated, theme.panel, 0.35)} 0%, ${theme.panel} 100%)`,
+    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.12)',
   };
 }
 
@@ -41,18 +42,20 @@ export function modernCardStyle(
   baseColor?: string
 ): React.CSSProperties {
   const base = baseColor ?? theme.panel;
-  const r = Math.min(radius, 10);
+  const r = Math.min(radius, 12);
   if (focus) {
     return {
       borderRadius: r,
       border: `1.5px solid ${theme.accent}`,
-      backgroundColor: mixRgb(theme.elevated, theme.accent, 0.1),
+      background: `linear-gradient(180deg, ${mixRgb(theme.elevated, theme.accent, 0.22)} 0%, ${mixRgb(theme.panel, theme.accent, 0.08)} 100%)`,
+      boxShadow: `0 0 0 1px ${rgbToRgba(theme.accent, 0.24)}, 0 0 16px ${rgbToRgba(theme.accent, 0.22)}, inset 0 1px 0 ${rgbToRgba(mixRgb(theme.accent, theme.text, 0.5), 0.45)}`,
     };
   }
   return {
     borderRadius: r,
     border: `1px solid ${themeHairline(theme)}`,
-    backgroundColor: base,
+    background: `linear-gradient(180deg, ${mixRgb(base, theme.elevated, 0.55)} 0%, ${base} 100%)`,
+    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08)',
   };
 }
 
@@ -60,16 +63,18 @@ export function modernPillStyle(theme: KpTheme, active: boolean): React.CSSPrope
   if (active) {
     return {
       borderRadius: 8,
-      backgroundColor: theme.accent,
+      background: `linear-gradient(180deg, ${mixRgb(theme.accent, theme.text, 0.16)} 0%, ${mixRgb(theme.accent, theme.bg, 0.1)} 100%)`,
       color: theme.accentFg ?? theme.bg,
-      border: `1px solid ${theme.accent}`,
+      border: `1px solid ${mixRgb(theme.accent, theme.text, 0.28)}`,
+      boxShadow: `inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 0 10px ${rgbToRgba(theme.accent, 0.26)}`,
     };
   }
   return {
     borderRadius: 8,
-    backgroundColor: theme.elevated,
+    background: `linear-gradient(180deg, ${mixRgb(theme.elevated, theme.text, 0.06)} 0%, ${theme.panel} 100%)`,
     color: theme.muted,
     border: `1px solid ${themeHairline(theme)}`,
+    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08)',
   };
 }
 
