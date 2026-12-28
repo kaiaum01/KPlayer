@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.5.1",
-  "nextVersion": "3.5.2",
+  "version": "3.5.2",
+  "nextVersion": "3.5.3",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.5.1",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.1",
-  "releasedAt": "2026-12-28T06:42:15Z",
+  "releaseTag": "v3.5.2",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.2",
+  "releasedAt": "2026-12-28T13:27:31Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,19 +27,24 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "Nova versão KPlayer R36S v3.5.1 disponível."
+    "Músicas mostra sugestões do Deezer e do Last.fm. Use as setas para navegar, B para buscar no YouTube Music e Y para atualizar.",
+    "O painel IPTV reúne Cinema, Trakt, canais, filmes, séries e listas pessoais.",
+    "Buscar em tudo procura nas fontes de IPTV e nos vídeos do cartão. Se uma fonte falhar, a busca pode mostrar resultados parciais.",
+    "Em Cinema ou Trakt, B procura o título no catálogo. X abre a ficha de filmes no TMDB.",
+    "Na biblioteca de vídeos, R2 abre a ficha do filme e L2 consulta o histórico do Trakt em modo de leitura.",
+    "Last.fm e TMDB precisam de chaves próprias. O Trakt exige um cliente e um token de acesso. A reprodução local continua disponível sem essas credenciais."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.5.1-R36S.zip",
-    "path": "updates/v3.5.1/KPlayer-v3.5.1-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.1/KPlayer-v3.5.1-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.1/KPlayer-v3.5.1-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.1/KPlayer-v3.5.1-R36S.zip.sha256",
-    "sha256": "acd8eaaedf85d618fca440961d112917c7e6ba001ad5ff4ff3731366d37d2d3b",
-    "sizeBytes": 70326167
+    "filename": "KPlayer-v3.5.2-R36S.zip",
+    "path": "updates/v3.5.2/KPlayer-v3.5.2-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.2/KPlayer-v3.5.2-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.2/KPlayer-v3.5.2-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.2/KPlayer-v3.5.2-R36S.zip.sha256",
+    "sha256": "8c9e0d5b7aa254e56ecb41a7c031df223ca97a413cb3f72e2ec4bd9a74e15c44",
+    "sizeBytes": 70337192
   },
   "web": {
-    "version": "3.5.1",
+    "version": "3.5.2",
     "reloadRequired": true
   }
 }
