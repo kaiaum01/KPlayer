@@ -30,7 +30,7 @@ if _SELF_DIR not in sys.path:
 import yt_extras  # noqa: E402
 import yt_account  # noqa: E402
 
-USER_AGENT = "KPlayer/3.5.4 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.5.5 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = None
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -224,38 +224,53 @@ def ytdlp(*options):
     env = os.environ.copy()
     for key in ("LD_PRELOAD", "LD_LIBRARY_PATH", "PYTHONHOME", "PYTHONPATH"):
         env.pop(key, None)
+    is_stream_probe = ("--dump-single-json" in options or "-j" in options) and "--extractor-args" not in options
     for index, (name, launcher) in enumerate(launchers):
         diagnostic(name)
         js_args = ["--js-runtimes", "quickjs:" + str(js)] if os.access(js, os.X_OK) else []
-        command = launcher + ["--ignore-config", "--no-plugin-dirs", "--no-warnings",
-                               "--no-progress", "--no-check-formats", "--no-call-home",
-                               *js_args, "--retries", "2", *options]
-        try:
-            proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=None, check=True, env=env)
-            rows = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
-            if "--dump-single-json" in options and not rows and index + 1 < len(launchers):
-                diagnostic("EMPTY")
-                continue
-            return rows
-        except subprocess.CalledProcessError as exc:
-            message = (exc.stderr or "").lower()
-            reasons = (("requested format", "FORMAT"), ("sign in", "LOGIN"), ("certificate", "TLS"),
-                       ("permission denied", "PERMISSION"), ("no space", "SPACE"),
-                       ("javascript", "JS"), ("http error", "HTTP"), ("timed out", "TIMEOUT"),
-                       ("unavailable", "UNAVAILABLE"))
-            category = next((event for key, event in reasons if key in message), "RESOLVER")
-            diagnostic(category, exc.returncode)
-            if index + 1 == len(launchers) or category not in ("RESOLVER", "JS", "TLS", "PERMISSION", "FORMAT", "TIMEOUT", "HTTP"):
-                raise
-        except subprocess.TimeoutExpired:
-            diagnostic("TIMEOUT", 0)
-            if index + 1 == len(launchers):
-                raise
-        except (OSError, ValueError):
-            diagnostic("RUNTIME")
-            if index + 1 == len(launchers):
-                raise
+        attempts = [()]
+        if is_stream_probe:
+            attempts.append(("--extractor-args", "youtube:player_client=android,tv"))
+        for attempt_idx, extra_args in enumerate(attempts):
+            command = launcher + ["--ignore-config", "--no-plugin-dirs", "--no-warnings",
+                                   "--no-progress", "--no-check-formats", "--no-call-home",
+                                   *js_args, "--retries", "2", *extra_args, *options]
+            try:
+                proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                                      errors="replace", timeout=None, check=True, env=env)
+                rows = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+                if "--dump-single-json" in options and not rows:
+                    diagnostic("EMPTY")
+                    if attempt_idx + 1 < len(attempts):
+                        diagnostic("CLIENT_FALLBACK")
+                        continue
+                    if index + 1 < len(launchers):
+                        break
+                return rows
+            except subprocess.CalledProcessError as exc:
+                message = (exc.stderr or "").lower()
+                reasons = (("requested format", "FORMAT"), ("sign in", "LOGIN"), ("certificate", "TLS"),
+                           ("permission denied", "PERMISSION"), ("no space", "SPACE"),
+                           ("javascript", "JS"), ("http error", "HTTP"), ("timed out", "TIMEOUT"),
+                           ("unavailable", "UNAVAILABLE"))
+                category = next((event for key, event in reasons if key in message), "RESOLVER")
+                diagnostic(category, exc.returncode)
+                if attempt_idx + 1 < len(attempts) and category in ("FORMAT", "JS", "HTTP", "LOGIN"):
+                    diagnostic("CLIENT_FALLBACK")
+                    continue
+                if index + 1 == len(launchers) or category not in ("RESOLVER", "JS", "TLS", "PERMISSION", "FORMAT", "TIMEOUT", "HTTP", "LOGIN"):
+                    raise
+                break
+            except subprocess.TimeoutExpired:
+                diagnostic("TIMEOUT", 0)
+                if index + 1 == len(launchers):
+                    raise
+                break
+            except (OSError, ValueError):
+                diagnostic("RUNTIME")
+                if index + 1 == len(launchers):
+                    raise
+                break
     return []
 
 
@@ -989,6 +1004,8 @@ def resolve_stream(video_id, kind, out_path):
     if len(parts) not in (1, 2) or any(not isinstance(p, dict) or not p.get("url") for p in parts):
         diagnostic("FORMAT")
         return 1
+    if len(parts) == 2 and parts[0].get("vcodec") == "none" and parts[1].get("vcodec") not in (None, "none"):
+        parts = [parts[1], parts[0]]
     if len(parts) == 2 and (kind != "video" or parts[0].get("vcodec") == "none" or
                             parts[1].get("acodec") == "none"):
         diagnostic("FORMAT")

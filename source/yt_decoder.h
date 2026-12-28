@@ -159,15 +159,21 @@ static bool yd_start_pair(const char *input, const char *audio_input, bool music
   }
   char start[48];
   snprintf(start,sizeof(start),"%lld.%03lld",offset/1000,offset%1000);
-  char *args[72] = {KP_FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin",
+  char *args[80] = {KP_FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin",
                     "-threads", "2"};
   int n = 7;
   for (int i = 0; i < (yd.audio_input[0] ? 2 : 1); i++) {
     if (yd.network) {
+      args[n++] = "-reconnect";
+      args[n++] = "1";
+      args[n++] = "-reconnect_streamed";
+      args[n++] = "1";
+      args[n++] = "-reconnect_delay_max";
+      args[n++] = "2";
       args[n++] = "-probesize";
-      args[n++] = music ? "131072" : "262144";
+      args[n++] = music ? "1048576" : "2097152";
       args[n++] = "-analyzeduration";
-      args[n++] = music ? "1000000" : "1500000";
+      args[n++] = music ? "3000000" : "5000000";
       args[n++] = "-fflags";
       args[n++] = "+discardcorrupt";
     }
@@ -251,8 +257,6 @@ static libvlc_state_t yd_state(void) {
       yd.success = r > 0 && WIFEXITED(status) && !WEXITSTATUS(status);
     }
   }
-  if ((!yd.samples || (!yd.music && !yd.frames)) && SDL_GetTicks() - yd.started > 35000)
-    return libvlc_Error;
   if (!yd.reaped || !yd.audio_done || (!yd.music && !yd.picture_done) ||
       SDL_GetQueuedAudioSize(kp_amem_dev)) return libvlc_Playing;
   fprintf(stderr,"YouTube FFmpeg: %lld samples, %lld frames, exit=%d\n",

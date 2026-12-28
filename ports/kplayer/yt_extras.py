@@ -196,37 +196,44 @@ def build_stream_format(kind="music", quality="auto"):
 
 def select_streams(formats, kind, quality):
     """Rank direct HTTPS streams that the bundled ARM decoder can play."""
-    audio, muxed, video = [], [], []
+    audio, muxed, music_muxed, video = [], [], [], []
     cap = 360 if quality == "360" else 480
     for f in formats or []:
         if not isinstance(f, dict) or not str(f.get("url")).startswith("https://"):
             continue
         if f.get("has_drm") or f.get("protocol", "https") != "https":
             continue
-        vc, ac = f.get("vcodec") or "none", f.get("acodec") or "none"
-        sound = ac.startswith(("mp4a", "opus"))
+        vc, ac = (f.get("vcodec") or "none").lower(), (f.get("acodec") or "none").lower()
+        sound = ac.startswith(("mp4a", "opus", "aac", "vorbis"))
+        is_h264 = vc.startswith(("avc1", "h264"))
+        is_vp9 = vc.startswith(("vp9", "vp09"))
         if vc == "none" and sound:
             audio.append(f)
-        elif (vc.startswith(("avc1", "vp9", "vp09")) and
-              0 < (f.get("height") or 0) <= (cap if vc.startswith("avc1") else 360)
-              and (f.get("fps") or 0) <= 30):
+        elif sound and (is_h264 or is_vp9):
+            music_muxed.append(f)
+        if (is_h264 or is_vp9) and 0 < (f.get("height") or 0) <= (cap if is_h264 else 360) and (f.get("fps") or 0) <= 30:
             if sound:
                 muxed.append(f)
             elif ac == "none":
                 video.append(f)
     best_audio = max(audio, key=lambda f: (f.get("language_preference") or 0,
-                     f["acodec"].startswith("mp4a"), f.get("abr") or 0), default=None)
-    if kind == "music" and best_audio:
-        return [best_audio]
+                     (f.get("acodec") or "").lower().startswith(("mp4a", "aac")), f.get("abr") or 0), default=None)
+    if kind == "music":
+        if best_audio:
+            return [best_audio]
+        if muxed:
+            return [min(muxed, key=lambda f: (f.get("height") or 0, f.get("tbr") or float("inf")))]
+        if music_muxed:
+            return [min(music_muxed, key=lambda f: (f.get("height") or 0, f.get("tbr") or float("inf")))]
     choices = muxed + (video if best_audio else [])
     if not choices:
         return []
     if kind == "video" and quality == "auto":
         # Keep a single stream for the whole session: switching requires restarting FFmpeg.
         best = min(choices, key=lambda f: (f["height"], f not in muxed,
-                   not f["vcodec"].startswith("avc1"), f.get("tbr") or float("inf")))
+                   not (f.get("vcodec") or "").lower().startswith(("avc1", "h264")), f.get("tbr") or float("inf")))
     else:
-        best = max(choices, key=lambda f: (f["vcodec"].startswith("avc1"), f["height"], f in muxed))
+        best = max(choices, key=lambda f: ((f.get("vcodec") or "").lower().startswith(("avc1", "h264")), f["height"], f in muxed))
     return [best] if best in muxed else [best, best_audio]
 
 

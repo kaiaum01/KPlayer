@@ -168,6 +168,11 @@ export const VideoScreen = forwardRef<
     return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
   }, [activeUrl]);
 
+  const [ytUseNocookie, setYtUseNocookie] = useState(false);
+  const [ytEmbedError, setYtEmbedError] = useState<string | null>(null);
+  const [ytReloadTick, setYtReloadTick] = useState(0);
+  const ytTriedNocookieRef = useRef<string | null>(null);
+
   useEffect(() => {
     setSourceIdx(0);
     setCurMs(0);
@@ -178,6 +183,9 @@ export const VideoScreen = forwardRef<
     setAbEndMs(null);
     setControlsLocked(false);
     setDockFocused(false);
+    setYtUseNocookie(false);
+    setYtEmbedError(null);
+    ytTriedNocookieRef.current = null;
     restoredPosRef.current = false;
   }, [src, fallbackUrls]);
 
@@ -268,26 +276,72 @@ export const VideoScreen = forwardRef<
     video.playbackRate = rate;
   }, [rate]);
 
+  const ytEmbedOrigin = ytUseNocookie ? 'https://www.youtube-nocookie.com' : 'https://www.youtube.com';
+
+  const sendYtCommand = useCallback((func: string, args: unknown[] = []) => {
+    const win = ytIframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(
+      JSON.stringify({ event: 'command', func, args }),
+      ytEmbedOrigin
+    );
+  }, [ytEmbedOrigin]);
+
   useEffect(() => {
-    if (youtubeVideoId) {
-      const win = ytIframeRef.current?.contentWindow;
-      if (win) {
-        win.postMessage(
-          JSON.stringify({
-            event: 'command',
-            func: paused ? 'pauseVideo' : 'playVideo',
-            args: [],
-          }),
-          'https://www.youtube.com'
+    if (!youtubeVideoId) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== 'https://www.youtube.com' && event.origin !== 'https://www.youtube-nocookie.com') return;
+      if (ytIframeRef.current?.contentWindow && event.source !== ytIframeRef.current.contentWindow) return;
+      let payload: unknown = event.data;
+      if (typeof payload === 'string') {
+        try {
+          payload = JSON.parse(payload);
+        } catch {
+          return;
+        }
+      }
+      if (!payload || typeof payload !== 'object') return;
+      const msg = payload as { event?: string; info?: unknown };
+      if (msg.event === 'onReady') {
+        setYtEmbedError(null);
+        sendYtCommand(pausedRef.current ? 'pauseVideo' : 'playVideo');
+      } else if (msg.event === 'onError') {
+        const code = Number(msg.info);
+        if (
+          (code === 150 || code === 152 || code === 153) &&
+          !ytUseNocookie &&
+          ytTriedNocookieRef.current !== youtubeVideoId
+        ) {
+          ytTriedNocookieRef.current = youtubeVideoId;
+          setYtUseNocookie(true);
+          setYtReloadTick((t) => t + 1);
+          return;
+        }
+        setYtEmbedError(
+          code === 101 || code === 150
+            ? 'Este vídeo não permite reprodução incorporada.'
+            : code === 152 || code === 153
+            ? 'Erro de configuração do player incorporado do YouTube.'
+            : code === 100
+            ? 'Vídeo indisponível ou privado.'
+            : 'Não foi possível reproduzir este vídeo aqui.'
         );
       }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [youtubeVideoId, ytUseNocookie, sendYtCommand]);
+
+  useEffect(() => {
+    if (youtubeVideoId) {
+      sendYtCommand(paused ? 'pauseVideo' : 'playVideo');
       return;
     }
     const video = localRef.current;
     if (!video) return;
     if (paused) video.pause();
     else video.play().catch(() => {});
-  }, [paused, youtubeVideoId]);
+  }, [paused, youtubeVideoId, sendYtCommand]);
 
   const seekAndFlash = useCallback(
     (deltaSec: number) => {
@@ -620,29 +674,89 @@ export const VideoScreen = forwardRef<
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onOpenOptions();
-                }}
-                className="text-[11px] font-semibold text-white/80 hover:text-white px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer shrink-0"
-              >
-                {tr('Opções', lang)}
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={`https://www.youtube.com/watch?v=${youtubeVideoId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-[11px] font-semibold text-white/85 hover:text-white px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  YouTube ↗
+                </a>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenOptions();
+                  }}
+                  className="text-[11px] font-semibold text-white/80 hover:text-white px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 cursor-pointer shrink-0"
+                >
+                  {tr('Opções', lang)}
+                </button>
+              </div>
             </div>
           )}
-          <iframe
-            ref={ytIframeRef}
-            key={youtubeVideoId}
-            title={title || 'YouTube'}
-            loading="eager"
-            src={`https://www.youtube.com/embed/${youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1${typeof window !== 'undefined' && window.location?.origin?.startsWith('http') ? `&origin=${encodeURIComponent(window.location.origin)}` : ''}`}
-            referrerPolicy="strict-origin-when-cross-origin"
-            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-            allowFullScreen
-            className="w-full flex-1 border-0 bg-black"
-          />
+          <div className="relative flex-1 min-h-0 bg-black">
+            <iframe
+              ref={ytIframeRef}
+              key={`${youtubeVideoId}-${ytUseNocookie ? 'nc' : 'yt'}-${ytReloadTick}`}
+              title={title || 'YouTube'}
+              loading="eager"
+              onLoad={() => {
+                try {
+                  ytIframeRef.current?.contentWindow?.postMessage(
+                    JSON.stringify({ event: 'listening', id: youtubeVideoId, channel: 'widget' }),
+                    ytEmbedOrigin
+                  );
+                } catch {
+                  // Ignore cross-origin frame errors
+                }
+              }}
+              src={`${ytEmbedOrigin}/embed/${youtubeVideoId}?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1${(() => {
+                try {
+                  return typeof window !== 'undefined' &&
+                    window.self === window.top &&
+                    window.location?.origin?.startsWith('http')
+                    ? `&origin=${encodeURIComponent(window.location.origin)}`
+                    : '';
+                } catch {
+                  return '';
+                }
+              })()}`}
+              referrerPolicy="strict-origin-when-cross-origin"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+              className="w-full h-full border-0 bg-black"
+            />
+            {ytEmbedError && !compact && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/90 px-6 text-center">
+                <div className="text-[15px] font-bold text-white max-w-md">{ytEmbedError}</div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setYtEmbedError(null);
+                      setYtUseNocookie((v) => !v);
+                      setYtReloadTick((t) => t + 1);
+                    }}
+                    className="px-3.5 py-2 rounded-lg text-xs font-bold cursor-pointer"
+                    style={{ backgroundColor: theme.accent, color: theme.accentFg ?? '#09090b' }}
+                  >
+                    {tr('Tentar novamente', lang)}
+                  </button>
+                  <a
+                    href={`https://www.youtube.com/watch?v=${youtubeVideoId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-white/15 hover:bg-white/25 cursor-pointer"
+                  >
+                    Abrir no YouTube ↗
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       ) : (
       <video

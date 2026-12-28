@@ -1001,6 +1001,13 @@ interface RedesignedMusicProps {
   onToggleFavorite: () => void;
   onPlayTrack: (t: MediaTrack) => void;
   onSearchYouTubeMusic?: (query: string) => void;
+  youtubeNotice?: {
+    kind: 'error' | 'blocked';
+    message: string;
+    videoId: string;
+    onPlay?: () => void;
+    onRetry: () => void;
+  } | null;
   toast: string | null;
 }
 
@@ -1031,6 +1038,7 @@ export function RedesignedMusicView({
   onToggleFavorite,
   onPlayTrack,
   onSearchYouTubeMusic,
+  youtubeNotice,
   toast,
 }: RedesignedMusicProps) {
   const [artistModalOpen, setArtistModalOpen] = useState(false);
@@ -1386,6 +1394,56 @@ export function RedesignedMusicView({
                   </button>
                 );
               })}
+            </div>
+          )}
+
+          {youtubeNotice && (
+            <div
+              className="shrink-0 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
+              style={{
+                backgroundColor: rgbToRgba(theme.accent, 0.14),
+                border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
+                color: theme.text,
+              }}
+            >
+              <span className="font-semibold min-w-0 flex-1">{youtubeNotice.message}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {youtubeNotice.kind === 'blocked' && youtubeNotice.onPlay && (
+                  <button
+                    type="button"
+                    onClick={youtubeNotice.onPlay}
+                    className="px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer"
+                    style={{ backgroundColor: theme.accent, color: accentFg }}
+                  >
+                    {tr('Tocar', language)}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={youtubeNotice.onRetry}
+                  className="px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer"
+                  style={{
+                    backgroundColor: theme.elevated,
+                    color: theme.text,
+                    border: `1px solid ${themeHairline(theme)}`,
+                  }}
+                >
+                  {tr('Tentar novamente', language)}
+                </button>
+                <a
+                  href={`https://www.youtube.com/watch?v=${youtubeNotice.videoId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer"
+                  style={{
+                    backgroundColor: theme.elevated,
+                    color: theme.text,
+                    border: `1px solid ${themeHairline(theme)}`,
+                  }}
+                >
+                  YouTube ↗
+                </a>
+              </div>
             </div>
           )}
 

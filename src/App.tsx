@@ -617,7 +617,11 @@ export default function App() {
     videoId: activeYtAudioId,
     volume: gameAudioDucked ? Math.max(10, Math.min(100, bgAudioVolume)) : 100,
     onEnded: () => ytAudioEndedRef.current(),
-    onError: () => notify(tr('Não foi possível reproduzir esta faixa do YouTube.', language)),
+    onError: () => {
+      setIsPlaying(false);
+      setIsPaused(true);
+      notify(tr('Não foi possível reproduzir esta faixa do YouTube.', language));
+    },
   });
   useEffect(() => {
     ytSbSegsRef.current = [];
@@ -672,10 +676,20 @@ export default function App() {
     if (ytAudioPlayer.isPlaying) {
       setIsPlaying(true);
       setIsPaused(false);
+    } else if (ytAudioPlayer.playerError || ytAudioPlayer.needsUserPlay) {
+      setIsPlaying(false);
+      setIsPaused(true);
     } else if (!ytAudioPlayer.isBuffering && ytAudioPlayer.currentSec > 0.3) {
       setIsPaused(true);
     }
-  }, [activeYtAudioId, ytAudioPlayer.isPlaying, ytAudioPlayer.isBuffering, ytAudioPlayer.currentSec]);
+  }, [
+    activeYtAudioId,
+    ytAudioPlayer.isPlaying,
+    ytAudioPlayer.isBuffering,
+    ytAudioPlayer.needsUserPlay,
+    ytAudioPlayer.playerError,
+    ytAudioPlayer.currentSec,
+  ]);
 
   // Music Screen Panel: 0=Lyrics, 1=Queue, 2=Folder
   const [audioPanel, setAudioPanel] = useState<0 | 1 | 2>(0);
@@ -1753,7 +1767,6 @@ export default function App() {
     }
     if (activeYtAudioId) {
       ytAudioPlayer.togglePlay();
-      setIsPaused((p) => !p);
       return;
     }
     const audio = audioRef.current;
@@ -3276,11 +3289,16 @@ export default function App() {
           e.target.value = '';
         }}
       />
-      {/* Persistent hidden YouTube Music audio engine powering the native Music Player */}
+      {/* Persistent YouTube Music engine: stays visible & clickable when active so browsers allow playback and users can tap Play if autoplay is blocked */}
       <div
         ref={ytAudioPlayer.containerRef}
-        aria-hidden
-        className="fixed -left-[9999px] top-0 w-[200px] h-[200px] opacity-0 pointer-events-none"
+        className={
+          activeYtAudioId
+            ? ytAudioPlayer.needsUserPlay || ytAudioPlayer.playerError
+              ? 'fixed bottom-14 right-4 z-[60] w-[280px] h-[158px] rounded-xl overflow-hidden shadow-2xl border border-white/25 bg-black'
+              : 'fixed bottom-12 right-3 z-[45] w-[224px] h-[126px] rounded-lg overflow-hidden shadow-xl border border-white/15 bg-black'
+            : 'hidden'
+        }
       />
       <audio
         ref={audioRef}
@@ -4700,6 +4718,24 @@ export default function App() {
                     setYtInitialSearch({ query, nonce: Date.now() });
                     setScreen('youtube');
                   }}
+                  youtubeNotice={
+                    activeYtAudioId && ytAudioPlayer.playerError
+                      ? {
+                          kind: 'error',
+                          message: ytAudioPlayer.playerError,
+                          videoId: activeYtAudioId,
+                          onRetry: ytAudioPlayer.retry,
+                        }
+                      : activeYtAudioId && ytAudioPlayer.needsUserPlay
+                      ? {
+                          kind: 'blocked',
+                          message: tr('Clique em Tocar (ou no player do YouTube) para iniciar o áudio.', language),
+                          videoId: activeYtAudioId,
+                          onPlay: ytAudioPlayer.play,
+                          onRetry: ytAudioPlayer.retry,
+                        }
+                      : null
+                  }
                   toast={toast}
                 />
               </div>
