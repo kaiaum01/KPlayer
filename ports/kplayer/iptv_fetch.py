@@ -1475,10 +1475,97 @@ def cmd_categories(source: str, out_path: Path, refresh: bool = False, preferred
     return True
 
 
+def catalog_key(title):
+    folded = unicodedata.normalize("NFKD", norm_title(title).casefold())
+    return " ".join(re.findall(r"[^\W_]+", "".join(c for c in folded if not unicodedata.combining(c))))
+
+
+def search_catalog(query, refresh=False, *, exact_title=False, failures=None):
+    """Search IPTV and VOD independently. Never include the locked providers."""
+    needle = catalog_key(query)
+    if not needle:
+        return []
+    matches = {}
+    if failures is None:
+        failures = set()
+
+    def add(row, priority):
+        name = catalog_key(row["name"])
+        if needle not in name or not row.get("url"):
+            return
+        rank = (name != needle, not name.startswith(needle), priority, name)
+        old = matches.get(row["url"])
+        if not old or rank < old[0]:
+            matches[row["url"]] = (rank, row)
+
+    def channels(loader, label):
+        return [dict(row, group=label + " • " + row.get("group", ""))
+                for row in loader(refresh) if needle in catalog_key(row["name"])]
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        tasks = [pool.submit(channels, loader, label) for loader, label in (
+            (load_user_entries, "Usuário"), (load_canais_entries, "Saimo TV"),
+            (load_iptv_org_index, "IPTV-Org"))]
+        try:
+            bases, letters = load_saimo_indice(refresh)
+        except (OSError, ValueError):
+            failures.add("VOD")
+            bases, letters = {}, []
+        first = letter_for_title(query)
+        # For a known title, read its bucket and additional matches from highlights.
+        wanted = {first}
+        if letters:
+            try:
+                wanted.update(d["letter"] for d in load_saimo_destaques(refresh)
+                              if needle in catalog_key(d["title"]))
+            except (OSError, ValueError):
+                pass
+            if not exact_title:
+                try:
+                    index = load_saimo_categorias(refresh)
+                    wanted.update(letter_for_title(title) for _, title, _ in index
+                                  if needle in catalog_key(title))
+                except (OSError, ValueError):
+                    wanted.update(letter for letter, _, _ in letters)
+        for letter, films, series in letters or [(first, 1, 1)]:
+            if letter not in wanted:
+                continue
+            if films:
+                try:
+                    for title, url, lang in load_movie_letter_file(letter, bases, refresh):
+                        add({"name": title, "url": url, "group": "Filmes", "id": "Filme • " + lang}, 0)
+                except (OSError, ValueError):
+                    failures.add("Filmes")
+            if series:
+                try:
+                    for title, year, shard, count in load_series_letter_file(letter, refresh):
+                        add({"name": title, "group": "Séries",
+                             "id": f"series:{letter}:{shard}:Série • {year} • {count} eps",
+                             "url": f"kplayer-series://{letter_slug(letter)}/{shard}"}, 1)
+                except (OSError, ValueError):
+                    failures.add("Séries")
+        for task in tasks:
+            try:
+                for row in task.result():
+                    add(row, 2)
+            except (OSError, ValueError):
+                failures.add("IPTV")
+    return [row for _, row in sorted(matches.values(), key=lambda pair: pair[0])[:150]]
+
+
 def cmd_list(source: str, cat_id: str, out_path: Path, refresh: bool = False) -> bool:
     entries: list[dict[str, str]] = []
 
-    if source == "saimo":
+    if source == "filmes" and cat_id.startswith(("catalog:", "title:")):
+        failures = set()
+        entries = search_catalog(cat_id.split(":", 1)[1], refresh, exact_title=cat_id.startswith("title:"),
+                                 failures=failures)
+        playlist = format_m3u_entries(entries)
+        if failures:
+            playlist = playlist.replace("#EXTM3U\n", "#EXTM3U\n#KPLAYER-PARTIAL\n", 1)
+        write_atomic(out_path, playlist)
+        return True
+    elif source == "saimo":
         entries = load_canais_entries(refresh)
         if cat_id.startswith("grp:"):
             target = cat_id[4:]

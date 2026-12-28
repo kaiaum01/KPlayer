@@ -8,7 +8,9 @@ typedef struct {
   char desc[1204];
 } DiscoverItemNative;
 
-enum { DISCOVER_LASTFM = 1, DISCOVER_TABS = 8, DISCOVER_MOVIE = 8, DISCOVER_HISTORY };
+enum { DISCOVER_LASTFM = 1, DISCOVER_TABS = 8, DISCOVER_MOVIE = 8, DISCOVER_HISTORY, DISCOVER_CINEMA };
+static void iptv_catalog_search(const char *title, bool known_title);
+static int cinema_parent;
 static char discover_artist_name[128], discover_movie_name[512];
 static FILE *discover_private;
 static SDL_Texture *discover_poster;
@@ -98,9 +100,10 @@ static void discover_fetch(bool force_refresh) {
     return;
   }
   const char *api = discover_tab == DISCOVER_MOVIE ? "tmdb" :
-                    discover_tab == DISCOVER_HISTORY ? "trakt" : DISCOVER_API_IDS[discover_tab];
+                    discover_tab == DISCOVER_HISTORY ? "trakt" :
+                    discover_tab == DISCOVER_CINEMA ? "cinema" : DISCOVER_API_IDS[discover_tab];
   const char *q = discover_tab == DISCOVER_MOVIE ? discover_movie_name :
-                  discover_tab == DISCOVER_HISTORY ? "" : DISCOVER_DEFAULT_QUERY[discover_tab];
+                  discover_tab >= DISCOVER_TABS ? "" : DISCOVER_DEFAULT_QUERY[discover_tab];
   if (discover_artist_name[0]) q = discover_artist_name;
   else if (discover_tab == DISCOVER_LASTFM) {
     if (!active || !playing_audio || playing_radio || playing_podcast || !artist[0]) {
@@ -136,6 +139,23 @@ static void discover_fetch(bool force_refresh) {
   }
 }
 
+static void discover_local_cinema(void) {
+  pthread_mutex_lock(&media_cache_mutex);
+  for (int i = 0; i < cached_media_total && discover_count < DISCOVER_MAX_ITEMS; i++) {
+    const char *name = cached_media[i].name;
+    if (!name || audio_file(name) || playlist_file(name) || !supported(name)) continue;
+    DiscoverItemNative *item = &discover_items[discover_count++];
+    snprintf(item->title, sizeof(item->title), "%.103s", name);
+    char *ext = strrchr(item->title, '.');
+    if (ext) *ext = 0;
+    for (char *p = item->title; *p; p++) if (*p == '.' || *p == '_') *p = ' ';
+    snprintf(item->subtitle, sizeof(item->subtitle), "%s", tr("Biblioteca de vídeos"));
+    snprintf(item->badge, sizeof(item->badge), "Local");
+    snprintf(item->desc, sizeof(item->desc), "%s", tr("No cartão • B procura no catálogo • X abre a ficha"));
+  }
+  pthread_mutex_unlock(&media_cache_mutex);
+}
+
 static void discover_on_done(int exit_code) {
   discover_loading = false;
   bool relevant = mode == DISCOVER_MODE && !discover_pending;
@@ -149,6 +169,16 @@ static void discover_on_done(int exit_code) {
     discover_private = NULL;
   }
   if (!relevant) return;
+  if (discover_tab == DISCOVER_CINEMA) {
+    if (!loaded) {
+      discover_count = discover_sel = 0;
+      snprintf(discover_source, sizeof(discover_source), "local");
+    }
+    discover_local_cinema();
+    if (discover_count) return;
+    snprintf(discover_error, sizeof(discover_error), "%s", tr("Sem destaques. Use a busca da IPTV ou adicione uma lista."));
+    return;
+  }
   if (exit_code == 3 && discover_tab >= DISCOVER_MOVIE) {
     discover_count = 0;
     snprintf(discover_error, sizeof(discover_error), "%s", discover_tab == DISCOVER_MOVIE ?
@@ -208,9 +238,15 @@ static void discover_video(bool history) {
   discover_open(0);
 }
 
+static void discover_iptv(int tab) {
+  discover_artist_name[0] = 0;
+  discover_tab = tab;
+  discover_open(8);
+}
+
 static void draw_discover_hub(void) {
   backdrop();
-  draw_header(discover_tab == DISCOVER_MOVIE ? tr("Cinema") :
+  draw_header(discover_tab == DISCOVER_MOVIE || discover_tab == DISCOVER_CINEMA ? tr("Cinema") :
               discover_tab == DISCOVER_HISTORY ? tr("Histórico") : tr("Explorar"));
 
   if (discover_tab == DISCOVER_MOVIE) {
@@ -232,14 +268,17 @@ static void draw_discover_hub(void) {
     label(discover_movie_name, 24, 386, 13, muted, 590);
     centered("This product uses the TMDB API but is not endorsed or certified by TMDB.",
              20, 415, 600, 11, muted);
-    const FooterHint hints[] = {{"B", "Reproduzir"}, {"Y", "Atualizar"}, {"A", "Voltar"}};
+    const FooterHint hints[] = {{"B", discover_return_mode == 8 ? "Buscar na IPTV" : "Reproduzir"},
+                                {"Y", "Atualizar"}, {"A", "Voltar"}};
     footer_hints(hints, 3);
     return;
   }
   if (discover_tab == DISCOVER_HISTORY)
     label(tr("Trakt  •  Assistidos recentemente"), 24, 49, 17, accent, 580);
+  if (discover_tab == DISCOVER_CINEMA)
+    label(tr("Em destaque no catálogo IPTV"), 24, 49, 17, accent, 580);
   if (discover_artist_name[0]) label(discover_artist_name, 185, 53, 15, accent, 420);
-  int tabs = discover_tab == DISCOVER_HISTORY ? 0 : discover_artist_name[0] ? 2 : DISCOVER_TABS;
+  int tabs = discover_tab >= DISCOVER_TABS ? 0 : discover_artist_name[0] ? 2 : DISCOVER_TABS;
   for (int i = 0; i < tabs; i++) {
     int tx = 20 + i * 75;
     bool active_tab = i == discover_tab;
@@ -280,7 +319,8 @@ static void draw_discover_hub(void) {
     if (discover_source[0]) {
       bool from_cache = !strcmp(discover_source, "cache");
       rounded(496, 356, 110, 20, 6, from_cache ? elevated : alpha(accent, 34));
-      centered(from_cache ? "CACHE OFFLINE" : "ONLINE", 496, 360, 110, 9, from_cache ? textc : accent);
+      centered(!strcmp(cur->badge, "Local") ? "NO CARTÃO" : from_cache ? "CACHE OFFLINE" : "ONLINE",
+               496, 360, 110, 9, from_cache ? textc : accent);
     }
     wrapped(cur->desc[0] ? cur->desc : cur->subtitle, 34, 380, 572, 12, 16, 3, textc);
   } else {
@@ -295,12 +335,33 @@ static void draw_discover_hub(void) {
        discover_tab == DISCOVER_LASTFM ? "Perfil" : "Lista"},
       {"Y", "Atualizar"},
       {"A", "Voltar"}};
-  if (discover_tab == DISCOVER_HISTORY) footer_hints(hints + 1, 3);
+  if (discover_tab == DISCOVER_CINEMA || discover_tab == DISCOVER_HISTORY) {
+    const FooterHint cinema_hints[] = {{"B", "Buscar na IPTV"}, {"X", "Ficha"}, {"Y", "Atualizar"}, {"A", "Voltar"}};
+    footer_hints(cinema_hints, 4);
+  }
   else footer_hints(hints, 4);
 }
 
 static void discover_key(SDL_Keycode keycode, bool repeat) {
+  if (!repeat && (discover_tab == DISCOVER_CINEMA || discover_tab == DISCOVER_HISTORY) &&
+      discover_sel < discover_count && (keycode == SDLK_RETURN || keycode == SDLK_SPACE)) {
+    const DiscoverItemNative *row = &discover_items[discover_sel];
+    if (keycode == SDLK_RETURN) {
+      iptv_catalog_search(row->title, true);
+    } else if (!strcmp(row->badge, "Série")) {
+      notify(tr("Use B para procurar os episódios na IPTV"));
+    } else {
+      cinema_parent = discover_tab;
+      snprintf(discover_movie_name, sizeof(discover_movie_name), "%s", row->title);
+      discover_iptv(DISCOVER_MOVIE);
+    }
+    return;
+  }
   if (!repeat && keycode == SDLK_RETURN && discover_tab == DISCOVER_MOVIE) {
+    if (discover_return_mode == 8) {
+      iptv_catalog_search(discover_count ? discover_items[0].title : discover_movie_name, true);
+      return;
+    }
     discover_clear_poster();
     mode = 0;
     if (selected < total && !strcmp(discover_movie_name, items[selected].name)) start_media();
@@ -313,6 +374,10 @@ static void discover_key(SDL_Keycode keycode, bool repeat) {
   }
   if (!repeat && keycode == SDLK_BACKSPACE) {
     discover_clear_poster();
+    if (discover_tab == DISCOVER_MOVIE && discover_return_mode == 8) {
+      discover_iptv(cinema_parent);
+      return;
+    }
     if (discover_tab == DISCOVER_HISTORY) {
       memset(discover_items, 0, sizeof(discover_items));
       discover_count = 0;

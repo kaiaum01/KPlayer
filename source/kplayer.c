@@ -2894,6 +2894,8 @@ int main(int argc, char **argv) {
     }
     radio_poll_play();
     online_poll();
+    music_pick_poll();
+    if (mode == MUSIC_HUB_MODE) music_pick_fetch(false);
     if (mode == DISCOVER_MODE && discover_pending && !online_job) discover_fetch(false);
     music_metadata_auto_tick(frame);
     youtube_poll();
@@ -3114,6 +3116,10 @@ int main(int argc, char **argv) {
   yd_close();
   chat_clear();
   youtube_shutdown();
+  if (music_pick_pid > 0) {
+    kill(music_pick_pid, SIGTERM);
+    while (waitpid(music_pick_pid, NULL, 0) < 0 && errno == EINTR) {}
+  }
   ports_shutdown();
   artist_shutdown();
   kp_hw_set_screen_off(false);

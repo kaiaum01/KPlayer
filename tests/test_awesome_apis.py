@@ -15,9 +15,61 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ports" / "kplayer"))
 
 import awesome_apis  # noqa: E402
+import iptv_fetch  # noqa: E402
 
 
 class AwesomeApisTests(unittest.TestCase):
+    def test_music_picks_merge_similar_tracks_without_duplicates_or_audio_urls(self):
+        response = {"similartracks": {"track": [
+            {"name": "Atual", "artist": {"name": "Banda"}},
+            {"name": "Outra", "artist": {"name": "Vizinha"}}]}}
+        deezer = {"items": [{"title": "outra", "subtitle": "vizinha"},
+                            {"title": "Nova", "subtitle": "Banda", "previewUrl": "unused"}]}
+        with patch.dict(os.environ, {"LASTFM_API_KEY": "mock"}), \
+             patch.object(awesome_apis, "_http_json", return_value=response) as fetch, \
+             patch.object(awesome_apis, "_fetch_deezer", return_value=deezer):
+            mix = awesome_apis._fetch_music_mix("Banda\tAtual")
+            self.assertIn("method=track.getsimilar", fetch.call_args.args[0])
+            self.assertEqual([r["title"] for r in mix["items"]], ["Outra", "Nova"])
+            self.assertNotIn("previewUrl", str(mix))
+            fetch.side_effect = OSError("offline")
+            self.assertEqual(awesome_apis._fetch_music_mix("Banda\tAtual")["items"][0]["badge"], "Deezer")
+
+    def test_cinema_uses_user_movies_when_highlights_unavailable(self):
+        with patch.object(iptv_fetch, "load_saimo_destaques", side_effect=OSError("522")), \
+             patch.object(iptv_fetch, "load_user_entries", return_value=[
+                 {"name": "Filme", "url": "https://example.invalid/movie.mp4"},
+                 {"name": "Notícias", "url": "https://example.invalid/live.m3u8"}]):
+            items = awesome_apis._fetch_cinema(False)["items"]
+            self.assertEqual([x["title"] for x in items], ["Filme"])
+            self.assertNotIn("url", items[0])
+
+    def test_catalog_combines_sources_partial_results_and_series(self):
+        movie = ("A Cidade", "https://example.invalid/movie", "PT")
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(iptv_fetch, "load_saimo_indice", return_value=({}, [("A", 1, 0), ("C", 0, 1)])), \
+             patch.object(iptv_fetch, "load_saimo_categorias", return_value=[("f", "A Cidade", ["drama"])]), \
+             patch.object(iptv_fetch, "load_saimo_destaques", return_value=[]), \
+             patch.object(iptv_fetch, "load_movie_letter_file", return_value=[movie]), \
+             patch.object(iptv_fetch, "load_series_letter_file", return_value=[("Cidade", "2020", "abc", 3)]), \
+             patch.object(iptv_fetch, "load_canais_entries", side_effect=OSError("offline")), \
+             patch.object(iptv_fetch, "load_iptv_org_index", return_value=[
+                 {"name": "Cidade TV", "url": "https://example.invalid/tv"}]), \
+             patch.object(iptv_fetch, "load_user_entries", return_value=[
+                 {"name": "A Cidade", "url": movie[1]}, {"name": "Outro", "url": "https://example.invalid/no"}]), \
+             patch.object(iptv_fetch, "load_adult_items") as locked:
+            path = Path(tmp) / "catalog.m3u8"
+            self.assertTrue(iptv_fetch.cmd_list("filmes", "catalog:CÍDADE", path))
+            playlist = path.read_text(encoding="utf8")
+            self.assertIn("#KPLAYER-PARTIAL", playlist)
+            self.assertEqual(playlist.count(movie[1]), 1)
+            self.assertIn("series:C:abc:", playlist)
+            self.assertIn("Cidade TV", playlist)
+            self.assertNotIn("Outro", playlist)
+            self.assertTrue(iptv_fetch.cmd_list("filmes", "title:A Cidade (2020)", path))
+            self.assertIn(movie[1], path.read_text(encoding="utf8"))
+            locked.assert_not_called()
+
     def test_cinema_uses_title_and_year_and_reopens_offline(self):
         movie = {"title": "Um Filme", "release_date": "2020-05-01", "vote_average": 8.1,
                  "vote_count": 40, "overview": "Resumo", "poster_path": "/abc.jpg"}

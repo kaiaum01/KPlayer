@@ -1,5 +1,69 @@
 /* Music landing page using the existing library and queue. */
 static int music_hub_focus;
+typedef struct { char name[128], singer[128], source[16]; } MusicPick;
+static MusicPick music_picks[12];
+static int music_pick_count, music_pick;
+static pid_t music_pick_pid;
+static char music_seed[512];
+static bool music_pick_ready;
+static bool music_pick_cache;
+#define MUSIC_PICKS_FILE "midias/.discover/music.tsv"
+
+static void music_pick_poll(void) {
+  bool ok;
+  int status;
+  if (!online_finished_with_status(&music_pick_pid, &ok, &status)) return;
+  FILE *fp = ok || status == 2 ? fopen(MUSIC_PICKS_FILE, "r") : NULL;
+  if (!fp) return;
+  char line[1024];
+  music_pick_count = music_pick = 0;
+  while (music_pick_count < 12 && fgets(line, sizeof(line), fp)) {
+    if (!strncmp(line, "#DISCOVER\t", 10)) {
+      music_pick_cache = strstr(line, "\tcache\t") != NULL;
+      continue;
+    }
+    char *p = strchr(line, '\t');
+    if (!p) continue;
+    *p++ = 0;
+    char *s = strchr(p, '\t');
+    if (!s || !*line || s == p) continue;
+    *s++ = 0;
+    s[strcspn(s, "\t\r\n")] = 0;
+    MusicPick *pick = &music_picks[music_pick_count++];
+    snprintf(pick->name, sizeof(pick->name), "%.127s", line);
+    snprintf(pick->singer, sizeof(pick->singer), "%.127s", p);
+    snprintf(pick->source, sizeof(pick->source), "%.15s", s);
+  }
+  fclose(fp);
+}
+
+static void music_pick_fetch(bool refresh) {
+  if (preview_mode || music_pick_pid) return;
+  char seed[512] = "--query=";
+  if (active && playing_audio && !playing_radio && !playing_podcast && artist[0])
+    snprintf(seed, sizeof(seed), "--query=%.240s\t%.240s", artist, title);
+  bool same = !strcmp(seed, music_seed);
+  if (!refresh && same && music_pick_ready) return;
+  if (!same) music_pick_count = music_pick = 0;
+  snprintf(music_seed, sizeof(music_seed), "%s", seed);
+  char *args[] = {"python3", "awesome_apis.py", "mix", seed, "--tsv", MUSIC_PICKS_FILE,
+                  refresh ? "--refresh" : NULL, NULL};
+  music_pick_ready = true;
+  online_spawn(&music_pick_pid, args);
+}
+
+static void music_pick_search(void) {
+  if (!music_pick_count) { music_pick_fetch(true); return; }
+  if (yt_job == YT_PLAY || yt_job == YT_LOGIN) { notify(tr("Aguarde o YouTube")); return; }
+  const MusicPick *pick = &music_picks[music_pick];
+  snprintf(yt_query, sizeof(yt_query), "%.124s %.124s", pick->name, pick->singer);
+  youtube_return_mode = MUSIC_HUB_MODE;
+  youtube_music_tab = true;
+  yt_setup = yt_typing = false;
+  yt_menu = yt_bar = youtube_selection = youtube_count = 0;
+  mode = YOUTUBE_MODE;
+  yt_start_search(false);
+}
 
 static void draw_music_hub(void) {
   static const char *names[] = {"Favoritas", "Mix do dia", "Músicas", "Playlists salvas"};
@@ -11,46 +75,76 @@ static void draw_music_hub(void) {
   if (!has_now && music_hub_focus == 4) music_hub_focus = 2;
   backdrop();
   draw_header(tr("Músicas"));
-  label(tr("Playlists inteligentes"), 24, 59, 25, textc, 592);
+  label(tr("Sua biblioteca"), 24, 46, 20, textc, 592);
   for (int i = 0; i < 4; i++) {
-    int x = 24 + (i % 2) * 302, y = 113 + (i / 2) * 90;
+    int x = 24 + (i % 2) * 302, y = 78 + (i / 2) * 72;
     bool focused = i == music_hub_focus;
-    card(x, y, 290, 76, 12, focused, panel);
-    rounded(x + 10, y + 10, 56, 56, 8, colors[i]);
-    vinyl(x + 38, y + 38, 18, false);
-    label(tr(names[i]), x + 78, y + 13, 17, focused ? accent : textc, 202);
-    label(tr(details[i]), x + 78, y + 44, 12, muted, 202);
+    card(x, y, 290, 64, 12, focused, panel);
+    rounded(x + 8, y + 8, 48, 48, 8, colors[i]);
+    vinyl(x + 32, y + 32, 17, false);
+    label(tr(names[i]), x + 66, y + 9, 16, focused ? accent : textc, 216);
+    label(tr(details[i]), x + 66, y + 36, 12, muted, 216);
+  }
+  label(music_seed[8] ? tr("Recomendadas para você") : tr("Descubra músicas"), 24, 224, 17, textc, 310);
+  if (music_pick_count) {
+    char page[48];
+    snprintf(page, sizeof(page), "%s%d / %d", music_pick_cache ? "Cache  •  " : "",
+             music_pick / 3 + 1, (music_pick_count + 2) / 3);
+    label(page, 350, 227, 12, muted, 150);
+  }
+  label(music_pick_pid ? tr("Buscando...") : tr("Y Atualizar"), 514, 227, 12, muted, 102);
+  if (!music_pick_count) {
+    card(24, 252, 592, 80, 12, music_hub_focus == 5, panel);
+    centered(music_pick_pid ? tr("Procurando músicas...") : tr("Sem sugestões • Y para tentar novamente"),
+             24, 282, 592, 14, muted);
+  }
+  for (int i = 0; i < 3 && i < music_pick_count; i++) {
+    int idx = (music_pick / 3) * 3 + i;
+    if (idx >= music_pick_count) break;
+    int x = 24 + 200 * i;
+    const MusicPick *pick = &music_picks[idx];
+    bool focus = music_hub_focus == 5 && idx == music_pick;
+    card(x, 252, 192, 80, 11, focus, panel);
+    label(pick->source, x + 10, 260, 11, accent, 172);
+    label(pick->name, x + 10, 280, 15, focus ? accent : textc, 172);
+    label(pick->singer, x + 10, 305, 12, muted, 172);
   }
   if (has_now) {
     bool np_focus = music_hub_focus == 4;
-    card(24, 304, 592, 82, 12, np_focus, panel);
-    label(tr("Tocando agora"), 39, 313, 12, accent, 380);
-    label(title, 39, 334, 17, np_focus ? accent : textc, 420);
-    if (artist[0]) label(artist, 39, 359, 12, muted, 420);
-    rounded(466, 332, 134, 26, 7, np_focus ? accent : elevated);
-    centered(tr("Ver artista"), 466, 338, 134, 11, np_focus ? accent_fg : textc);
+    card(24, 342, 592, 64, 12, np_focus, panel);
+    label(title, 39, 351, 16, np_focus ? accent : textc, 410);
+    label(artist[0] ? artist : tr("Tocando agora"), 39, 378, 12, muted, 410);
+    rounded(466, 361, 134, 26, 7, np_focus ? accent : elevated);
+    centered(tr("Ver artista"), 466, 367, 134, 11, np_focus ? accent_fg : textc);
   }
-  label(ab_hint(music_hub_focus == 4 ? tr("B Perfil do artista  •  A Voltar")
+  label(ab_hint(music_hub_focus == 5 ? tr("B Buscar no YouTube Music  •  A Voltar") :
+                 music_hub_focus == 4 ? tr("B Perfil do artista  •  A Voltar")
                                      : tr("B Abrir  •  A Voltar")),
-        24, 403, 13, muted, 592);
+        24, 416, 13, muted, 592);
   footer_hints(NULL, 0);
 }
 
 static void music_hub_key(SDL_Keycode keycode, bool repeat) {
   bool has_now = active && playing_audio && !playing_radio && !playing_podcast;
   if (!has_now && music_hub_focus == 4) music_hub_focus = 2;
+  if (!repeat && keycode == SDLK_m) { music_pick_fetch(true); return; }
   if (keycode == SDLK_LEFT || keycode == SDLK_RIGHT) {
+    if (music_hub_focus == 5 && music_pick_count)
+      music_pick = (music_pick + music_pick_count + (keycode == SDLK_RIGHT ? 1 : -1)) % music_pick_count;
     if (music_hub_focus < 4) music_hub_focus ^= 1;
   } else if (keycode == SDLK_UP) {
-    if (music_hub_focus == 4) music_hub_focus = 2;
+    if (music_hub_focus == 4) music_hub_focus = 5;
+    else if (music_hub_focus == 5) music_hub_focus = 2;
     else if (music_hub_focus >= 2) music_hub_focus -= 2;
   } else if (keycode == SDLK_DOWN) {
     if (music_hub_focus < 2) music_hub_focus += 2;
+    else if (music_hub_focus < 4) music_hub_focus = 5;
     else if (has_now) music_hub_focus = 4;
   } else if (keycode == SDLK_BACKSPACE && !repeat) {
     music_hub_library = music_daily_mix = false;
     mode = 3;
   } else if (keycode == SDLK_RETURN && !repeat) {
+    if (music_hub_focus == 5) { music_pick_search(); return; }
     if (music_hub_focus == 4 && has_now) {
       artist_profile_open(artist, MUSIC_HUB_MODE);
       return;

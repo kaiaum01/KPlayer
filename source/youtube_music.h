@@ -962,6 +962,8 @@ static void youtube_key(SDL_Keycode k, bool repeat) {
     else if (yt_tab == YT_LIBRARY && yt_library == YT_CONTENT) {
       yt_view(YT_LIBRARY,yt_parent);
       if (yt_parent_selection < youtube_count) youtube_selection = yt_parent_selection;
+    } else if (yt_tab == YT_SEARCH && youtube_return_mode == MUSIC_HUB_MODE) {
+      mode = MUSIC_HUB_MODE;
     } else if (yt_tab == YT_SEARCH) {
       yt_view(YT_HOME, YT_RECENT);
     } else mode = youtube_return_mode;

@@ -150,7 +150,8 @@ def _fetch_tmdb(query: str) -> dict[str, Any]:
     key = os.getenv("TMDB_API_KEY", "").strip()
     if not key:
         raise ValueError("Configure TMDB_API_KEY.")
-    name = Path(query).stem.replace(".", " ").replace("_", " ")
+    name = re.sub(r"\.(?:mp4|mkv|avi|mov|m4v|webm|ts|wmv|flv|mpg|mpeg)$", "", Path(query).name,
+                  flags=re.I).replace(".", " ").replace("_", " ")
     year = re.compile(r"(?<!\S)[(\[]?((?:19|20)\d{2})\b").search(name, 1)
     if year:
         name = name[:year.start()]
@@ -256,6 +257,76 @@ def _fetch_lastfm(query: str) -> dict[str, Any]:
     if not items:
         raise ValueError("Nenhum artista semelhante encontrado.")
     return {"ok": True, "kind": "lastfm", "query": artist, "items": items}
+
+
+def _fetch_music_mix(query: str) -> dict[str, Any]:
+    artist, _, current = query.partition("\t")
+    artist = artist.strip()
+    items, seen = [], set()
+    if artist and current and os.getenv("LASTFM_API_KEY", "").strip():
+        params = urlencode({"method": "track.getsimilar", "artist": artist, "track": current,
+                            "limit": 12, "api_key": os.environ["LASTFM_API_KEY"], "format": "json"})
+        try:
+            result = _http_json("https://ws.audioscrobbler.com/2.0/?" + params, timeout=6)
+            group = result.get("similartracks") if isinstance(result, dict) else None
+            tracks = group.get("track") if isinstance(group, dict) else None
+            for track in tracks if isinstance(tracks, list) else []:
+                if isinstance(track, dict) and isinstance(track.get("artist"), dict):
+                    items.append((track.get("name"), track["artist"].get("name"), "Last.fm"))
+        except (OSError, HTTPException, ValueError):
+            pass
+    if len(items) < 6:
+        try:
+            for row in _fetch_deezer(artist or "rock brasil")["items"]:
+                items.append((row["title"], row["subtitle"], "Deezer"))
+        except (OSError, HTTPException, ValueError):
+            pass
+    out = []
+    seen.add((current.casefold(), artist.casefold()))
+    for title, singer, source in items:
+        title, singer = _clean_tsv(title, 90), _clean_tsv(singer, 90)
+        key = title.casefold(), singer.casefold()
+        if title and singer and key not in seen:
+            seen.add(key)
+            out.append({"title": title, "subtitle": singer, "badge": source})
+    if not out:
+        raise ValueError("Sem sugestões disponíveis")
+    return {"ok": True, "kind": "mix", "items": out[:12]}
+
+
+def _fetch_cinema(refresh: bool) -> dict[str, Any]:
+    from iptv_fetch import load_saimo_destaques, load_user_entries
+    items, seen = [], set()
+    try:
+        rows = load_saimo_destaques(refresh)
+    except (OSError, ValueError):
+        rows = []
+    for row in rows:
+        name = row["title"]
+        if row["kind"] == "f" and name and name.casefold() not in seen:
+            seen.add(name.casefold())
+            items.append({"title": name, "subtitle": row["shelf"], "badge": row["year"],
+                          "desc": "Destaque no catálogo de filmes • X abre a ficha do TMDB"})
+        if len(items) == 24:
+            break
+    if len(items) < 24:
+        try:
+            for row in load_user_entries(refresh):
+                name = row["name"]
+                if not re.search(r"filme|cinema|movie|\bvod\b", row.get("group", ""), re.I) and not re.search(
+                        r"\.(mp4|mkv|avi|mov|webm)(?:[?#]|$)", row["url"], re.I):
+                    continue
+                if name and name.casefold() not in seen:
+                    items.append({"title": name, "subtitle": "Minhas listas", "badge": "IPTV",
+                                  "desc": "Filme da sua lista • X abre a ficha do TMDB"})
+                    seen.add(name.casefold())
+                if len(items) == 24:
+                    break
+        except (OSError, ValueError):
+            pass
+    if not items:
+        raise ValueError("Destaques indisponíveis")
+    return {"ok": True, "kind": "cinema", "items": items}
 
 
 def _fetch_deezer(query: str) -> dict[str, Any]:
@@ -546,6 +617,8 @@ def run_query(kind: str, query: str = "", refresh: bool = False, tsv_path: str =
     k = kind.strip().lower()
     fetchers = {
         "deezer": _fetch_deezer,
+        "mix": _fetch_music_mix,
+        "cinema": lambda _: _fetch_cinema(refresh),
         "lastfm": _fetch_lastfm,
         "tmdb": _fetch_tmdb,
         "tvmaze": _fetch_tvmaze,
@@ -590,7 +663,7 @@ def run_query(kind: str, query: str = "", refresh: bool = False, tsv_path: str =
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="KPlayer Awesome-APIs worker")
-    parser.add_argument("kind", choices=["deezer", "tvmaze", "anilist", "openf1", "games", "wiki", "currency", "lastfm", "tmdb", "trakt"])
+    parser.add_argument("kind", choices=["deezer", "tvmaze", "anilist", "openf1", "games", "wiki", "currency", "lastfm", "tmdb", "trakt", "mix", "cinema"])
     parser.add_argument("--query", default="")
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--tsv", default="")

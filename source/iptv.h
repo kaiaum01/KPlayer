@@ -16,6 +16,7 @@
 #define IPTV_VIEW_EPISODES 2
 #define IPTV_VIEW_KEYBOARD 3
 #define IPTV_VIEW_SEARCH_KB 4
+#define IPTV_VIEW_HOME 5
 
 #define IPTV_JOB_NONE 0
 #define IPTV_JOB_CATS 1
@@ -62,6 +63,9 @@ static int iptv_source = IPTV_SOURCE_SAIMO;
 static int iptv_adult_provider = 0; /* 0=escolher provedor, 1=PornHub, 2=XVideos */
 static int iptv_adult_prov_sel = 0; /* 0=PornHub, 1=XVideos */
 static int iptv_view = IPTV_VIEW_CATS;
+static int iptv_home_focus;
+static bool iptv_catalog_results;
+static bool iptv_catalog_partial;
 static char iptv_active_cat_id[160] = "";
 static char iptv_active_cat_name[160] = "";
 static char iptv_active_series_title[160] = "";
@@ -313,7 +317,7 @@ static void iptv_copy_str(char *dst, size_t cap, const char *src) {
   }
   size_t len = strlen(src);
   if (len >= cap) len = cap - 1;
-  memcpy(dst, src, len);
+  memmove(dst, src, len);
   dst[len] = 0;
 }
 
@@ -427,6 +431,7 @@ static int iptv_read_list_dyn(const char *path, IptvChannel **arr, int *cap) {
     char *p = line;
     if (n >= 3 && !memcmp(p, "\xef\xbb\xbf", 3)) p += 3;
     while (*p == ' ' || *p == '\t') p++;
+    if (!strcmp(p, "#KPLAYER-PARTIAL")) iptv_catalog_partial = true;
     if (!strncasecmp(p, "#EXTINF:", 8)) {
       const char *comma = strchr(p, ',');
       const char *raw_name = comma && comma[1] ? comma + 1 : "";
@@ -706,6 +711,16 @@ static void iptv_reload(void) {
 }
 
 static void iptv_open(void) {
+  iptv_view = IPTV_VIEW_HOME;
+  iptv_catalog_results = false;
+  iptv_search_query[0] = 0;
+  mode = 8;
+}
+
+static void iptv_open_source(int source) {
+  iptv_source = source;
+  iptv_catalog_results = false;
+  iptv_search_query[0] = 0;
   int max_src = iptv_source_count() - 1;
   if (iptv_source < 0 || iptv_source > max_src) iptv_source = 0;
   if (iptv_source == IPTV_SOURCE_ADULT) iptv_adult_provider = 0;
@@ -716,6 +731,7 @@ static void iptv_open(void) {
 }
 
 static void iptv_switch_source(int delta) {
+  iptv_catalog_results = false;
   int n = iptv_source_count();
   iptv_source = (iptv_source + delta + n) % n;
   if (iptv_source == IPTV_SOURCE_ADULT) {
@@ -732,6 +748,14 @@ static void iptv_switch_source(int delta) {
 static void iptv_play_channel(const IptvChannel *channel) {
   if (!channel || !channel->url[0]) {
     notify(tr("Canal sem fluxo direto compatível"));
+    return;
+  }
+  if (iptv_catalog_results && channel->url[0] == '/') {
+    char *path = strdup(channel->url);
+    if (!path) return;
+    clear_queue();
+    queue_paths[queue_count++] = path;
+    play_path(path);
     return;
   }
   RadioStation station = {0};
@@ -887,7 +911,76 @@ static void iptv_refresh_current(void) {
   }
 }
 
+static void iptv_add_local_movies(void) {
+  const char *title = strchr(iptv_active_cat_id, ':');
+  if (!title || !title[1]) return;
+  title++;
+  int limit = iptv_count + 50;
+  pthread_mutex_lock(&media_cache_mutex);
+  for (int i = 0; i < cached_media_total && iptv_count < limit; i++) {
+    const char *name = cached_media[i].name, *path = cached_media[i].path;
+    if (!name || !path || *path != '/' || strlen(path) >= sizeof(iptv_channels[0].url) ||
+        audio_file(name) || !supported(name) || playlist_file(name)) continue;
+    char clean[512];
+    iptv_copy_str(clean, sizeof(clean), name);
+    for (char *p = clean; *p; p++) if (*p == '.' || *p == '_') *p = ' ';
+    if (!iptv_contains_ci(clean, title) && !iptv_contains_ci(name, title)) continue;
+    if (!iptv_ensure_channels_cap(&iptv_channels, &iptv_cap, iptv_count + 1)) break;
+    IptvChannel *ch = &iptv_channels[iptv_count++];
+    memset(ch, 0, sizeof(*ch));
+    iptv_copy_str(ch->name, sizeof(ch->name), name);
+    iptv_copy_str(ch->url, sizeof(ch->url), path);
+    iptv_copy_str(ch->group, sizeof(ch->group), "No cartão");
+    iptv_copy_str(ch->id, sizeof(ch->id), "Vídeo local");
+  }
+  pthread_mutex_unlock(&media_cache_mutex);
+}
+
+static void iptv_catalog_search(const char *title, bool known_title) {
+  if (!title || !title[0]) { notify(tr("Digite um título")); return; }
+  pthread_mutex_lock(&iptv_fetch_mutex);
+  bool busy = iptv_fetch_busy;
+  pthread_mutex_unlock(&iptv_fetch_mutex);
+  if (busy) { notify(tr("Aguarde a consulta da IPTV")); return; }
+  char id[160], name[160];
+  snprintf(id, sizeof(id), "%s:%.145s", known_title ? "title" : "catalog", title);
+  snprintf(name, sizeof(name), "Busca • %.140s", title);
+  iptv_clear_search();
+  discover_clear_poster();
+  if (mode == DISCOVER_MODE && discover_tab == DISCOVER_HISTORY) {
+    memset(discover_items, 0, sizeof(discover_items));
+    discover_count = 0;
+  }
+  iptv_source = IPTV_SOURCE_FILMES;
+  iptv_catalog_results = true;
+  iptv_catalog_partial = false;
+  mode = 8;
+  iptv_fetch_items_start(id, name, false);
+  iptv_add_local_movies();
+}
+
+static void iptv_home_key(SDL_Keycode k) {
+  static const int sources[] = {IPTV_SOURCE_SAIMO, IPTV_SOURCE_ORG, IPTV_SOURCE_FILMES,
+                                IPTV_SOURCE_SERIES, IPTV_SOURCE_USER};
+  if (k == SDLK_BACKSPACE) mode = 3;
+  else if (k == SDLK_LEFT || k == SDLK_RIGHT) iptv_home_focus ^= 1;
+  else if (k == SDLK_UP || k == SDLK_DOWN)
+    iptv_home_focus = (iptv_home_focus + (k == SDLK_UP ? 6 : 2)) % 8;
+  else if (k == SDLK_q || (k == SDLK_RETURN && !iptv_home_focus)) {
+    iptv_clear_search();
+    iptv_open_search_kb();
+  } else if (k == SDLK_RETURN) {
+    if (iptv_home_focus == 1) discover_iptv(DISCOVER_CINEMA);
+    else if (iptv_home_focus == 2) discover_iptv(DISCOVER_HISTORY);
+    else iptv_open_source(sources[iptv_home_focus - 3]);
+  }
+}
+
 static void iptv_apply_search_submit(void) {
+  if (iptv_search_return_view == IPTV_VIEW_HOME) {
+    iptv_catalog_search(iptv_search_query, false);
+    return;
+  }
   iptv_selected = iptv_offset = 0;
   iptv_ep_selected = iptv_ep_offset = 0;
   if (iptv_source == IPTV_SOURCE_ADULT && iptv_search_query[0]) {
@@ -912,6 +1005,7 @@ static void iptv_apply_search_submit(void) {
 }
 
 static void iptv_key(SDL_Keycode k) {
+  if (iptv_view == IPTV_VIEW_HOME) { iptv_home_key(k); return; }
   if (iptv_view == IPTV_VIEW_SEARCH_KB) {
     int rlen = iptv_skb_row_len(iptv_skb_row);
     if (k == SDLK_UP) {
@@ -1000,7 +1094,7 @@ static void iptv_key(SDL_Keycode k) {
         iptv_clear_search();
         iptv_switch_source(1);
       } else if (k == SDLK_BACKSPACE && !radio_play_is_busy()) {
-        mode = 3;
+        iptv_open();
       }
       return;
     }
@@ -1035,7 +1129,7 @@ static void iptv_key(SDL_Keycode k) {
         iptv_adult_provider = 0;
         iptv_cat_count = iptv_cat_selected = iptv_cat_offset = 0;
       } else {
-        mode = 3;
+        iptv_open();
       }
     }
     return;
@@ -1069,6 +1163,8 @@ static void iptv_key(SDL_Keycode k) {
     } else if (k == SDLK_BACKSPACE && !radio_play_is_busy()) {
       if (iptv_search_query[0]) {
         iptv_clear_search();
+      } else if (iptv_catalog_results) {
+        iptv_open();
       } else {
         iptv_view = IPTV_VIEW_CATS;
       }
@@ -1129,7 +1225,9 @@ static void iptv_poll_worker_result(void) {
     else notify(tr("Lista indisponível; usando cache"));
   } else if (job == IPTV_JOB_ITEMS && src == iptv_source && iptv_view == IPTV_VIEW_ITEMS) {
     if (ok) {
+      iptv_catalog_partial = false;
       iptv_count = iptv_read_list_dyn(done_path, &iptv_channels, &iptv_cap);
+      if (iptv_catalog_results) iptv_add_local_movies();
       iptv_pin_favorites_first(iptv_channels, iptv_count);
       iptv_selected = iptv_offset = 0;
     } else {
@@ -1220,7 +1318,8 @@ static void draw_iptv_search_keyboard(void) {
   backdrop();
   draw_header(tr("PESQUISAR IPTV"));
   char ttl[96];
-  snprintf(ttl, sizeof(ttl), "Pesquisar em %s", iptv_source_label(iptv_source));
+  snprintf(ttl, sizeof(ttl), "Pesquisar em %s", iptv_search_return_view == IPTV_VIEW_HOME ?
+           "todo o catálogo" : iptv_source_label(iptv_source));
   label(ttl, 24, 42, 22, textc, 420);
   label("Digite o nome do canal, filme ou série e selecione BUSCAR", 24, 70, 12, muted, 580);
 
@@ -1255,8 +1354,47 @@ static void draw_iptv_search_keyboard(void) {
   footer_hints(hints, 5);
 }
 
+static void draw_iptv_home(void) {
+  static const char *titles[] = {"Buscar em tudo", "Cinema", "Trakt", "Saimo TV",
+                                 "IPTV-Org", "Filmes", "Séries", "Minhas listas"};
+  static const char *details[] = {"Canais, filmes e séries", "Destaques e fichas", "Seu histórico",
+                                  "Canais ao vivo", "Canais por idioma", "Gêneros e coleções",
+                                  "Temporadas e episódios", "Listas M3U e URLs"};
+  backdrop();
+  draw_header(tr("IPTV"));
+  label(tr("O que vamos assistir?"), 24, 49, 22, textc, 584);
+  for (int i = 0; i < 8; i++) {
+    int x = 20 + (i % 2) * 306, y = 90 + (i / 2) * 84;
+    bool focus = iptv_home_focus == i;
+    card(x, y, 294, 74, 12, focus, panel);
+    rounded(x + 10, y + 12, 50, 50, 11, alpha(accent, focus ? 68 : 28));
+    int cx = x + 35, cy = y + 37;
+    if (i == 0 || i == 2) {
+      ring(cx, cy, 13, 10, accent);
+      color(accent);
+      if (!i) {
+        for (int d = 0; d < 3; d++) SDL_RenderDrawLine(renderer, cx + 8, cy + 9 + d, cx + 16, cy + 17 + d);
+      } else {
+        rect(cx - 1, cy - 8, 2, 9, accent);
+        SDL_RenderDrawLine(renderer, cx, cy, cx + 6, cy + 4);
+      }
+    } else if (i == 7) icon(2, cx - 14, cy - 14, 28, accent);
+    else if (i == 6) {
+      for (int row = -1; row <= 1; row++) {
+        fill_circle(cx - 12, cy + row * 10, 2, accent);
+        rect(cx - 5, cy + row * 10 - 1, 20, 3, accent);
+      }
+    } else home_app_icon(i == 1 || i == 5 ? 1 : 3, cx - 18, cy - 18, accent);
+    label(tr(titles[i]), x + 72, y + 13, 17, focus ? accent : textc, 212);
+    label(tr(details[i]), x + 72, y + 42, 12, muted, 212);
+  }
+  const FooterHint hints[] = {{"DIR","Navegar"},{"B","Abrir"},{"L1","Buscar"},{"A","Voltar"}};
+  footer_hints(hints, 4);
+}
+
 static void draw_iptv(void) {
   iptv_poll_worker_result();
+  if (iptv_view == IPTV_VIEW_HOME) { draw_iptv_home(); return; }
   pthread_mutex_lock(&iptv_fetch_mutex);
   bool busy = iptv_fetch_busy;
   int fetching_source = iptv_fetch_source;
@@ -1273,8 +1411,9 @@ static void draw_iptv(void) {
 
   backdrop();
   draw_header(tr("IPTV"));
-  label(iptv_source_label(iptv_source), 18, 40, 22, textc, 220);
-  label(iptv_source_subtitle(iptv_source), 18, 66, 11, dim, 250);
+  label(iptv_catalog_results ? tr("Catálogo") : iptv_source_label(iptv_source), 18, 40, 22, textc, 220);
+  label(iptv_catalog_results ? (iptv_catalog_partial ? tr("Resultados parciais") : tr("Filmes, séries e canais"))
+                             : iptv_source_subtitle(iptv_source), 18, 66, 11, dim, 250);
 
   int n_tabs = iptv_source_count();
   if (iptv_source >= n_tabs) iptv_source = 0;
@@ -1286,7 +1425,7 @@ static void draw_iptv(void) {
   int tab_w = tab_step - 2;
   for (int s = 0; s < n_tabs; s++) {
     int tx = tab_bar_x + 4 + s * tab_step;
-    bool active_tab = (iptv_source == s);
+    bool active_tab = !iptv_catalog_results && (iptv_source == s);
     if (active_tab) {
       rounded(tx, tab_bar_y + 3, tab_w, tab_bar_h - 6, 7, accent);
     }
@@ -1393,7 +1532,7 @@ static void draw_iptv(void) {
 
   if (list_count == 0) {
     centered(busy ? (is_ep_view ? tr("Carregando episódios...") : tr("Carregando lista..."))
-                  : (iptv_search_query[0] ? "Nenhum resultado encontrado na busca"
+                  : (iptv_search_query[0] || iptv_catalog_results ? "Nenhum resultado encontrado na busca"
                                           : (is_ep_view ? tr("Nenhum episódio encontrado") : tr("Nenhum canal nesta categoria"))),
              25, 224, 590, 20, muted);
     centered(iptv_search_query[0] ? "Pressione R1 para limpar a busca ou L1 para editar"

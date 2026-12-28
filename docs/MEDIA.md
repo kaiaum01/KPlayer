@@ -4,6 +4,20 @@
 
 ## Português
 
+### Recomendações na entrada de Músicas
+
+Abaixo dos quatro atalhos, use **↓** para chegar às sugestões e **←/→** para percorrer até 12 faixas. **B** abre a pesquisa da faixa no YouTube Music. Escolha um resultado para ouvir. **Y** atualiza as sugestões.
+
+Com uma faixa identificada, o KPlayer pesquisa o artista no Deezer e, se houver `LASTFM_API_KEY`, consulta músicas parecidas pelo artista e título no Last.fm. Sem artista, a seleção inicial usa rock brasileiro. As listas ficam em `midias/.discover/` para consulta offline. A pesquisa no YouTube precisa de internet.
+
+### Painel IPTV no R36S
+
+**Buscar em tudo** ou **L1** abre o teclado. A pesquisa reúne filmes, séries, Saimo TV, IPTV-Org, listas pessoais e vídeos indexados no cartão. Os resultados mostram a origem de cada item. Uma fonte indisponível pode deixar a lista incompleta. **Y** tenta atualizar.
+
+Em **Cinema**, veja os destaques do catálogo e, quando houver espaço, filmes das suas listas e do cartão. Em **Trakt**, consulte seu histórico autorizado. Nas duas telas, pressione **B** sobre um título para procurar correspondências pelo nome no catálogo. Selecione um resultado para abrir os episódios ou reproduzir o vídeo. A existência de uma ficha ou de um registro no histórico não garante que a mídia esteja disponível. Tente também **Buscar em tudo** com o título traduzido ou parte do nome.
+
+**X** abre a ficha do TMDB para filmes. **B** nessa ficha procura o título na IPTV. O botão de voltar retorna ao painel. Os atalhos em **Vídeos** continuam disponíveis para a biblioteca local.
+
 ### Descobrir pelo artista no R36S
 
 Durante uma música, abra **Músicas → Tocando agora → Ver artista**. O perfil do TheAudioDB mostra a foto, a biografia e a discografia disponíveis. Use **X** para alternar as abas. Pressione **B** para consultar o catálogo do Deezer pelo nome desse artista. Use **L1/R1** para alternar entre o catálogo e as sugestões do Last.fm. Esse atalho consulta metadados. O áudio em reprodução continua sendo o da sua faixa.
