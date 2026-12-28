@@ -4,6 +4,14 @@
 
 ## Português
 
+### Artistas semelhantes no Last.fm
+
+No R36S, toque uma música com o nome do artista preenchido. Abra **Explorar** e use **L1/R1** para chegar a **Last.fm**. Confirme uma sugestão para abrir o perfil no TheAudioDB. Use **Y** para consultar novamente após trocar de faixa. Na Web, escolha a mesma aba e pesquise pelo nome do artista.
+
+As sugestões mostram a afinidade calculada pelo [Last.fm](https://www.last.fm/api/show/artist.getSimilar). O KPlayer envia o nome do artista ao serviço e guarda as respostas em `midias/.discover/` para uso offline.
+
+Para consultas online, configure `LASTFM_API_KEY` no ambiente que inicia o KPlayer no console ou o servidor Web. Cada instalação consulta o serviço por conta própria. Mantenha a chave fora do repositório e do pacote distribuído.
+
 ### Pastas de mídia
 
 Os atalhos **Músicas** e **Vídeos** indexam pastas dedicadas por tipo de arquivo:

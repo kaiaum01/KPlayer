@@ -1,4 +1,4 @@
-/* Native Explorar hub backed by keyless Awesome-APIs (awesome_apis.py). */
+/* Native Explorar hub backed by awesome_apis.py. */
 #define DISCOVER_MODE 27
 #define DISCOVER_MAX_ITEMS 24
 
@@ -9,17 +9,19 @@ typedef struct {
   char desc[248];
 } DiscoverItemNative;
 
-static const char *const DISCOVER_API_IDS[7] = {
-    "deezer", "tvmaze", "anilist", "openf1", "games", "wiki", "currency"};
-static const char *const DISCOVER_TAB_LABELS[7] = {
-    "Deezer", "Séries", "Animes", "F1", "Grátis", "Hoje", "Moedas"};
-static const char *const DISCOVER_DEFAULT_QUERY[7] = {
-    "rock brasil", "dark", "", "", "giveaways", "", "USD"};
+enum { DISCOVER_LASTFM = 1, DISCOVER_TABS = 8 };
+static const char *const DISCOVER_API_IDS[DISCOVER_TABS] = {
+    "deezer", "lastfm", "tvmaze", "anilist", "openf1", "games", "wiki", "currency"};
+static const char *const DISCOVER_TAB_LABELS[DISCOVER_TABS] = {
+    "Deezer", "Last.fm", "Séries", "Animes", "F1", "Grátis", "Hoje", "Moedas"};
+static const char *const DISCOVER_DEFAULT_QUERY[DISCOVER_TABS] = {
+    "rock brasil", "", "dark", "", "", "giveaways", "", "USD"};
 
 static int discover_return_mode = 3;
 static int discover_tab;
 static int discover_sel;
 static bool discover_loading;
+static bool discover_pending;
 static char discover_source[20];
 static char discover_error[160];
 static DiscoverItemNative discover_items[DISCOVER_MAX_ITEMS];
@@ -69,13 +71,27 @@ static bool discover_load_tsv(void) {
 }
 
 static void discover_fetch(bool force_refresh) {
+  discover_pending = online_job != 0;
+  if (discover_pending) {
+    discover_loading = true;
+    return;
+  }
+  discover_loading = false;
   if (preview_mode) {
     discover_loading = false;
     snprintf(discover_error, sizeof(discover_error), "Consulta indisponível no modo preview.");
     return;
   }
-  const char *api = DISCOVER_API_IDS[discover_tab % 7];
-  const char *q = DISCOVER_DEFAULT_QUERY[discover_tab % 7];
+  const char *api = DISCOVER_API_IDS[discover_tab];
+  const char *q = DISCOVER_DEFAULT_QUERY[discover_tab];
+  if (discover_tab == DISCOVER_LASTFM) {
+    if (!active || !playing_audio || playing_radio || playing_podcast || !artist[0]) {
+      discover_count = 0;
+      snprintf(discover_error, sizeof(discover_error), "%s", tr("Toque uma música com artista e pressione Y."));
+      return;
+    }
+    q = artist;
+  }
   char *args[9];
   int i = 0;
   args[i++] = "python3";
@@ -95,6 +111,12 @@ static void discover_fetch(bool force_refresh) {
 
 static void discover_on_done(int exit_code) {
   discover_loading = false;
+  if (mode != DISCOVER_MODE || discover_pending) return;
+  if (exit_code == 3 && discover_tab == DISCOVER_LASTFM) {
+    discover_count = 0;
+    snprintf(discover_error, sizeof(discover_error), "%s", tr("Configure LASTFM_API_KEY para usar o Last.fm."));
+    return;
+  }
   if (exit_code == 0 || exit_code == 2) {
     if (discover_load_tsv()) {
       if (exit_code == 2) notify(tr("Sem conexão • Exibindo cache offline"));
@@ -123,12 +145,11 @@ static void draw_discover_hub(void) {
   backdrop();
   draw_header(tr("Explorar"));
 
-  /* Tab strip (7 tabs switched with L1 / R1) */
-  for (int i = 0; i < 7; i++) {
-    int tx = 20 + i * 86;
+  for (int i = 0; i < DISCOVER_TABS; i++) {
+    int tx = 20 + i * 75;
     bool active_tab = i == discover_tab;
-    rounded(tx, 48, 82, 26, 7, active_tab ? accent : elevated);
-    centered(DISCOVER_TAB_LABELS[i], tx, 54, 82, 11, active_tab ? accent_fg : muted);
+    rounded(tx, 48, 72, 26, 7, active_tab ? accent : elevated);
+    centered(DISCOVER_TAB_LABELS[i], tx, 54, 72, 11, active_tab ? accent_fg : muted);
   }
 
   /* Main list panel */
@@ -168,30 +189,36 @@ static void draw_discover_hub(void) {
     }
     wrapped(cur->desc[0] ? cur->desc : cur->subtitle, 34, 380, 572, 12, 16, 3, textc);
   } else {
-    centered(tr("Deezer • TVmaze • AniList • OpenF1 • Jogos Grátis • Wikipédia • Moedas"),
+    centered(tr("Deezer • Last.fm • TVmaze • AniList • OpenF1 • Jogos • Wikipédia • Moedas"),
              34, 384, 572, 11, muted);
   }
 
   const FooterHint hints[] = {
       {"L1/R1", "Aba"},
-      {"DIR", "Lista"},
+      {discover_tab == DISCOVER_LASTFM ? "B" : "DIR",
+       discover_tab == DISCOVER_LASTFM ? "Perfil" : "Lista"},
       {"Y", "Atualizar"},
       {"A", "Voltar"}};
   footer_hints(hints, 4);
 }
 
 static void discover_key(SDL_Keycode keycode, bool repeat) {
+  if (!repeat && keycode == SDLK_RETURN && discover_tab == DISCOVER_LASTFM &&
+      discover_sel < discover_count && !online_job) {
+    artist_profile_open(discover_items[discover_sel].title, DISCOVER_MODE);
+    return;
+  }
   if (!repeat && keycode == SDLK_BACKSPACE) {
     mode = discover_return_mode;
     return;
   }
   if (!repeat && (keycode == SDLK_PAGEUP || keycode == SDLK_PAGEDOWN)) {
     int delta = keycode == SDLK_PAGEUP ? -1 : 1;
-    discover_tab = (discover_tab + 7 + delta) % 7;
+    discover_tab = (discover_tab + DISCOVER_TABS + delta) % DISCOVER_TABS;
     discover_sel = 0;
     discover_count = 0;
     discover_error[0] = 0;
-    if (!online_job) discover_fetch(false);
+    discover_fetch(false);
     return;
   }
   if (!repeat && keycode == SDLK_m) {

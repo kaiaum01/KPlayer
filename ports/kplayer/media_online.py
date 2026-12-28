@@ -721,7 +721,9 @@ def artist_profile(artist_name, force_refresh="0"):
         has_image = img_path.exists()
         if thumb and is_safe_http_url(thumb) and urlsplit(thumb).scheme == "https":
             try:
-                image_bytes, _ = read_http(thumb, limit=2 * 1024 * 1024)
+                if urlsplit(thumb).hostname in ("r2.theaudiodb.com", "www.theaudiodb.com"):
+                    thumb = thumb.rstrip("/") + "/small"
+                image_bytes, _ = read_http(thumb, limit=512 * 1024)
                 if detect_image_ext(image_bytes) in (".jpg", ".png"):
                     atomic_write(img_path, image_bytes)
                     has_image = True

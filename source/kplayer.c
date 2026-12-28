@@ -2884,6 +2884,7 @@ int main(int argc, char **argv) {
     }
     radio_poll_play();
     online_poll();
+    if (mode == DISCOVER_MODE && discover_pending && !online_job) discover_fetch(false);
     music_metadata_auto_tick(frame);
     youtube_poll();
     ports_poll();

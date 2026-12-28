@@ -15,6 +15,33 @@ import awesome_apis  # noqa: E402
 
 
 class AwesomeApisTests(unittest.TestCase):
+    def test_lastfm_cache_and_missing_key(self):
+        data = {"similarartists": {"artist": [
+            {"name": "Banda X"}, {"name": "Outra", "match": "0.83"},
+            {"name": "outra"}, {"name": "Terceira", "match": "invalid"}]}}
+        with tempfile.TemporaryDirectory() as td, patch.object(awesome_apis, "CACHE_DIR", Path(td)), \
+             patch.dict(awesome_apis.os.environ, {"LASTFM_API_KEY": ""}), \
+             patch.object(awesome_apis, "_http_json", return_value=data) as fetch:
+            tsv = Path(td) / "result.tsv"
+            code, result = awesome_apis.run_query("lastfm", "Banda X")
+            self.assertEqual(code, 1)
+            self.assertIn("LASTFM_API_KEY", result["error"])
+            fetch.assert_not_called()
+            with patch.dict(awesome_apis.os.environ, {"LASTFM_API_KEY": "fake-test-value"}):
+                code, result = awesome_apis.run_query("lastfm", "Banda X", tsv_path=str(tsv))
+                self.assertEqual(code, 0)
+                self.assertIn("artist=Banda+X", fetch.call_args.args[0])
+                self.assertEqual([i["badge"] for i in result["items"]], ["83%", ""])
+                self.assertIn("Outra\tSemelhante a Banda X\t83%", tsv.read_text(encoding="utf8"))
+                fetch.side_effect = OSError("fake-test-value")
+                code, failure = awesome_apis.run_query("lastfm", "Outra")
+                self.assertEqual(code, 1)
+                self.assertNotIn("fake-test-value", str(failure))
+            self.assertEqual(awesome_apis.run_query("lastfm", "Banda X")[1]["source"], "cache")
+            self.assertEqual(awesome_apis.run_query("lastfm", "Banda X", refresh=True)[0], 2)
+            for file in Path(td).iterdir():
+                self.assertNotIn("fake-test-value", file.read_text(encoding="utf8"))
+
     def test_deezer_tvmaze_anilist_strip_html_and_validate_urls(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             cdir = Path(td)

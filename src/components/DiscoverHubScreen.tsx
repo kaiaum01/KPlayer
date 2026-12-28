@@ -22,7 +22,7 @@ export interface DiscoverHubScreenHandle {
   handleButton: (btn: R36SButton) => void;
 }
 
-type DiscoverTab = 'deezer' | 'tvmaze' | 'anilist' | 'openf1' | 'games' | 'wiki' | 'currency';
+type DiscoverTab = 'deezer' | 'tvmaze' | 'anilist' | 'openf1' | 'games' | 'wiki' | 'currency' | 'lastfm';
 
 interface DiscoverItem {
   id: string;
@@ -57,6 +57,7 @@ interface DiscoverHubScreenProps {
 
 const TABS: { id: DiscoverTab; label: string; placeholder: string; icon: React.ReactNode }[] = [
   { id: 'deezer', label: 'Deezer', placeholder: 'Buscar música ou artista...', icon: <Music2 size={13} /> },
+  { id: 'lastfm', label: 'Last.fm', placeholder: 'Buscar artistas semelhantes a...', icon: <Music2 size={13} /> },
   { id: 'tvmaze', label: 'Séries', placeholder: 'Buscar série no TVmaze...', icon: <Tv size={13} /> },
   { id: 'anilist', label: 'Animes', placeholder: 'Buscar anime (vazio = em alta)...', icon: <Sparkles size={13} /> },
   { id: 'openf1', label: 'F1', placeholder: 'Ano da temporada (ex.: 2025)...', icon: <Flag size={13} /> },
@@ -80,6 +81,7 @@ export const DiscoverHubScreen = forwardRef<DiscoverHubScreenHandle, DiscoverHub
     const [selectedIdx, setSelectedIdx] = useState(0);
     const [previewingId, setPreviewingId] = useState<string | null>(null);
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    const requestId = useRef(0);
 
     const stopPreview = useCallback(() => {
       if (audioRef.current) {
@@ -102,15 +104,25 @@ export const DiscoverHubScreen = forwardRef<DiscoverHubScreenHandle, DiscoverHub
 
     const fetchTab = useCallback(
       async (activeTab: DiscoverTab, q: string, refresh: boolean) => {
+        const id = ++requestId.current;
         setLoading(true);
         setError(null);
         stopPreview();
+        setItems([]);
+        setSource(null);
+        setOfflineFallback(false);
+        if (activeTab === 'lastfm' && !q) {
+          setLoading(false);
+          setError('Informe um artista para descobrir nomes semelhantes.');
+          return;
+        }
         try {
           const params = new URLSearchParams();
           if (q) params.set('q', q);
           if (refresh) params.set('refresh', '1');
           const res = await fetch(`/api/discover/${activeTab}?${params.toString()}`);
           const body = (await res.json()) as DiscoverResponse;
+          if (id !== requestId.current) return;
           if (!res.ok || !body.ok) {
             setItems([]);
             setError(body.error || 'Não foi possível carregar dados deste serviço.');
@@ -126,12 +138,13 @@ export const DiscoverHubScreen = forwardRef<DiscoverHubScreenHandle, DiscoverHub
             }
           }
         } catch {
+          if (id !== requestId.current) return;
           setItems([]);
           setError('Falha de rede ao consultar o servidor.');
           setSource(null);
           setOfflineFallback(false);
         } finally {
-          setLoading(false);
+          if (id === requestId.current) setLoading(false);
         }
       },
       [onNotify, stopPreview],

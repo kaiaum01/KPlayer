@@ -173,6 +173,8 @@ class MediaOnlineTests(unittest.TestCase):
                 rc = media_online.artist_profile("Legiao Urbana", "0")
                 self.assertEqual(rc, 0)
                 self.assertEqual(fetch.call_count, 3)
+                self.assertTrue(fetch.call_args_list[1].args[0].endswith("/test.jpg/small"))
+                self.assertEqual(fetch.call_args_list[1].kwargs["limit"], 512 * 1024)
 
                 tsv = (cache / "current.tsv").read_text(encoding="utf-8").splitlines()
                 self.assertTrue(tsv[0].startswith("ARTIST\t"))

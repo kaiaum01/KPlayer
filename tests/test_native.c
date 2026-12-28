@@ -728,6 +728,22 @@ int main(void) {
   apply_theme(THEME_CONSOLE_BLADE);
   mode = 3;
   dash_focus = 0;
+  {
+    mode = DISCOVER_MODE;
+    discover_tab = 0;
+    discover_key(SDLK_PAGEDOWN, false);
+    assert(discover_tab == DISCOVER_LASTFM && !discover_count && !discover_loading);
+    discover_on_done(3);
+    assert(strstr(discover_error, "LASTFM_API_KEY"));
+    draw_discover_hub();
+    discover_pending = true;
+    discover_on_done(0);
+    assert(!discover_count && strstr(discover_error, "LASTFM_API_KEY"));
+    discover_pending = false;
+    discover_tab = 0;
+    discover_key(SDLK_BACKSPACE, false);
+    assert(mode == 3);
+  }
   key(SDLK_RETURN, false);
   assert(mode == MUSIC_HUB_MODE);
   draw_music_hub();

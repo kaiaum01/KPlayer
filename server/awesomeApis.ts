@@ -7,6 +7,7 @@ const execFileAsync = promisify(execFile);
 
 const ALLOWED_KINDS = new Set([
   'deezer',
+  'lastfm',
   'tvmaze',
   'anilist',
   'openf1',
@@ -68,6 +69,13 @@ export function registerAwesomeApiRoutes(app: Express, rootDir: string): void {
       const e = err as { code?: number | string; stdout?: string; stderr?: string };
       exitCode = typeof e.code === 'number' ? e.code : 1;
       stdout = typeof e.stdout === 'string' ? e.stdout : '';
+      if (kind === 'lastfm' && exitCode !== 2) {
+        return res.status(exitCode === 3 ? 503 : 502).json({
+          ok: false, kind, items: [], error: exitCode === 3
+            ? 'Configure LASTFM_API_KEY no servidor para usar o Last.fm.'
+            : 'O Last.fm não retornou sugestões. Confira o artista e a conexão.',
+        });
+      }
       if (exitCode !== 2 || !stdout) {
         return res.status(502).json({
           ok: false,

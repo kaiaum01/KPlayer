@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Keyless Awesome-APIs worker for KPlayer (R36S + Web).
+"""Awesome-APIs worker for KPlayer (R36S + Web).
 
-Integrates lightweight, zero-API-key public HTTPS services with smart offline
+Integrates lightweight HTTPS services with offline
 caching inside `midias/.discover/`:
   - deezer   : Artist/album/track search (with 30s preview URL on Web)
+  - lastfm   : Similar artists (requires LASTFM_API_KEY for online requests)
   - tvmaze   : TV series search & schedule metadata
   - anilist  : Trending & searched anime via GraphQL
   - openf1   : Formula 1 sessions & races
@@ -14,6 +15,7 @@ caching inside `midias/.discover/`:
 Exit codes:
   0 = ok (online or cache hit)
   2 = network/upstream failed, served offline cache fallback
+  3 = missing Last.fm API key and no cached results
   1 = error with no cache available
 """
 from __future__ import annotations
@@ -127,6 +129,48 @@ def _write_tsv(out_path: Path, kind: str, source: str, items: list[dict[str, Any
             _clean_tsv(item.get("desc"), 240),
         ]))
     _atomic_write(out_path, ("\n".join(lines) + "\n").encode("utf-8"))
+
+
+def _fetch_lastfm(query: str) -> dict[str, Any]:
+    artist = query.strip()
+    if not artist:
+        raise ValueError("Informe o nome de um artista.")
+    key = os.environ.get("LASTFM_API_KEY", "").strip()
+    if not key:
+        raise ValueError("Configure LASTFM_API_KEY para consultar o Last.fm.")
+    params = urlencode({"method": "artist.getsimilar", "artist": artist, "limit": 12,
+                        "api_key": key, "format": "json"})
+    try:
+        result = _http_json("https://ws.audioscrobbler.com/2.0/?" + params)
+    except (OSError, HTTPException, ValueError):
+        # URLs in transport errors may contain the API key.
+        raise ValueError("Falha na consulta ao Last.fm.") from None
+    similar = result.get("similarartists") if isinstance(result, dict) else None
+    rows = similar.get("artist") if isinstance(similar, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("O Last.fm não retornou sugestões. Verifique o artista e a chave.")
+    items = []
+    seen = {artist.casefold()}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = _clean_tsv(row.get("name"), 100)
+        if not name or name.casefold() in seen:
+            continue
+        seen.add(name.casefold())
+        try:
+            score = float(row.get("match"))
+        except (ValueError, TypeError):
+            score = -1
+        items.append({"id": name, "title": name, "subtitle": f"Semelhante a {artist}",
+                      "badge": f"{score:.0%}" if 0 <= score <= 1 else "",
+                      "desc": f"Recomendação do Last.fm para quem ouve {artist}.",
+                      "url": _safe_https_url(row.get("url"))})
+        if len(items) == 12:
+            break
+    if not items:
+        raise ValueError("Nenhum artista semelhante encontrado.")
+    return {"ok": True, "kind": "lastfm", "query": artist, "items": items}
 
 
 def _fetch_deezer(query: str) -> dict[str, Any]:
@@ -408,6 +452,7 @@ def run_query(kind: str, query: str = "", refresh: bool = False, tsv_path: str =
     k = kind.strip().lower()
     fetchers = {
         "deezer": _fetch_deezer,
+        "lastfm": _fetch_lastfm,
         "tvmaze": _fetch_tvmaze,
         "anilist": _fetch_anilist,
         "openf1": _fetch_openf1,
@@ -450,7 +495,7 @@ def run_query(kind: str, query: str = "", refresh: bool = False, tsv_path: str =
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="KPlayer Awesome-APIs worker")
-    parser.add_argument("kind", choices=["deezer", "tvmaze", "anilist", "openf1", "games", "wiki", "currency"])
+    parser.add_argument("kind", choices=["deezer", "tvmaze", "anilist", "openf1", "games", "wiki", "currency", "lastfm"])
     parser.add_argument("--query", default="")
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--tsv", default="")
@@ -465,6 +510,8 @@ def main() -> int:
 
     if args.json or not args.tsv:
         sys.stdout.write(json.dumps(result, ensure_ascii=False) + "\n")
+    if code == 1 and args.kind == "lastfm" and not os.environ.get("LASTFM_API_KEY", "").strip():
+        return 3
     return code
 
 
