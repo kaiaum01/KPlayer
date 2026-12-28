@@ -6,7 +6,7 @@
   "platform": "r36s",
   "releaseTag": "v3.5.4",
   "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.4",
-  "releasedAt": "2026-12-28T14:40:00Z",
+  "releasedAt": "2026-12-28T14:56:47Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -29,7 +29,7 @@
   "notes": [
     "Notícias e Placar da Bola foram integrados dentro do Explorar e removidos do menu principal (R36S e Web), mantendo todos os recursos e o retorno direto ao Explorar.",
     "O banner inicial agora exibe todas as seções do Explorar (Notícias, Placar da Bola, Deezer, Last.fm, Séries, Animes, Fórmula 1, Jogos Grátis, Hoje/Wikipédia e Moedas) com o Clima sempre em primeiro lugar.",
-    "Novos fundos temáticos escuros adicionados ao banner e sincronizados entre Web e R36S.",
+    "Novos fundos temáticos escuros adicionados ao banner e sincronizados entre Web (public/assets/banners/) e R36S (ports/kplayer/sprites/).",
     "Inclui Bluetooth no menu principal, botões interativos nas telas internas, APIs do Explorar adaptadas ao idioma do player e remoção dos limites de tempo no carregamento do YouTube."
   ],
   "r36s": {
@@ -38,8 +38,8 @@
     "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.4/KPlayer-v3.5.4-R36S.zip",
     "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.4/KPlayer-v3.5.4-R36S.zip",
     "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.4/KPlayer-v3.5.4-R36S.zip.sha256",
-    "sha256": "",
-    "sizeBytes": 0
+    "sha256": "e02acf432302fe8282dd5c18e2691ec5a1e44e4a4ba68bbdf2eafee0e40ddd72",
+    "sizeBytes": 70577955
   },
   "web": {
     "version": "3.5.4",
