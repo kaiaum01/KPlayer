@@ -728,7 +728,14 @@ int main(void) {
   mode = 3;
   dash_focus = 0;
   key(SDLK_RETURN, false);
+  assert(mode == MUSIC_HUB_MODE);
+  draw_music_hub();
+  key(SDLK_RIGHT, false);
+  key(SDLK_RETURN, false);
   assert(mode == 0 && category == 1 && automatic_view);
+  assert(music_daily_mix && total <= 25);
+  key(SDLK_BACKSPACE, false);
+  assert(mode == MUSIC_HUB_MODE && !automatic_view);
   key(SDLK_BACKSPACE, false);
   assert(mode == 3 && !automatic_view);
   key(SDLK_RIGHT, false);
