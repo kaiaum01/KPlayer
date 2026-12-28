@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "3.5.4",
+  "latest": "3.5.5",
   "releases": [
+    {
+      "version": "3.5.5",
+      "releaseTag": "v3.5.5",
+      "releasedAt": "2026-12-28T16:40:31Z",
+      "r36s": "updates/v3.5.5/KPlayer-v3.5.5-R36S.zip",
+      "sha256": "ae8bacf4809d171ad55a6078b22cc038d3cb0e245922d6673f14b16943142375",
+      "notes": [
+        "Web (YouTube Music): o player deixa de ficar oculto fora da tela e passa a aparecer de forma compacta e clicável, evitando bloqueio de autoplay nos navegadores e permitindo iniciar o áudio manualmente quando necessário.",
+        "Web (YouTube Music e Vídeo): adicionada política de referência strict-origin-when-cross-origin, fallback automático para youtube-nocookie.com em erros 150/152/153, remoção do conflito de origin em iframes aninhados e sincronização real de Play/Pause com o estado do player.",
+        "Web: botões inline de Tocar, Tentar novamente e Abrir no YouTube quando o autoplay é bloqueado ou o vídeo restringe incorporação.",
+        "R36S nativo: removido o corte de 35 segundos na inicialização do FFmpeg, ampliado o buffer de análise (probesize/analyzeduration) com reconexão automática HTTP e adicionado fallback de cliente (android,tv) e codecs no yt-dlp."
+      ]
+    },
     {
       "version": "3.5.4",
       "releaseTag": "v3.5.4",
@@ -375,19 +388,6 @@
         "Música, rádio e podcasts usam a cor da capa ou do logotipo no fundo do player.",
         "Capas e fotos com cantos arredondados. O banner mantém o enquadramento e as quebras de linha durante a transição.",
         "Oito paisagens para o clima e o horário. Sem previsão, o banner usa o relógio do aparelho."
-      ]
-    },
-    {
-      "version": "3.0.6",
-      "releaseTag": "v3.0.6",
-      "releasedAt": "2026-12-13T03:49:29Z",
-      "r36s": "updates/v3.0.6/KPlayer-v3.0.6-R36S.zip",
-      "sha256": "00409e7548fa21860e3b384177723371c25666a5d6c12e65ee543b000cc8403f",
-      "notes": [
-        "Catálogo inicial com 18 podcasts. Selecionar um programa abre a lista de episódios, inclusive a partir da busca no R36S.",
-        "Reprodução de podcasts na web com transmissão de áudio corrigida e consulta ao feed RSS quando a lista do catálogo externo falha.",
-        "Barra superior sem os nomes das seções e menu inicial sem números nos ícones.",
-        "Animação vertical rápida ao abrir ou voltar de uma tela."
       ]
     }
   ]

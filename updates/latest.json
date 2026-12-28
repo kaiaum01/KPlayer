@@ -6,7 +6,7 @@
   "platform": "r36s",
   "releaseTag": "v3.5.5",
   "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.5",
-  "releasedAt": "2026-12-28T16:31:00Z",
+  "releasedAt": "2026-12-28T16:40:31Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,10 +27,10 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "Web (YouTube Music): o player deixa de ficar invisível fora da tela e passa a aparecer de forma compacta e clicável, evitando bloqueio de reprodução automática nos navegadores.",
-    "Web (YouTube Music e Vídeo): política de referência strict-origin-when-cross-origin, fallback automático para youtube-nocookie.com em erros de incorporação (150/152/153), remoção do conflito de origin em iframes aninhados e sincronização real de Play/Pause.",
-    "Web: novos botões inline de Tocar, Tentar novamente e Abrir no YouTube quando o navegador bloqueia o autoplay ou o vídeo restringe incorporação.",
-    "R36S nativo: removido o corte de 35 segundos na inicialização do FFmpeg, ampliado o buffer de análise (probesize/analyzeduration) com reconexão automática HTTP e adicionado fallback de cliente/codec no yt-dlp."
+    "Web (YouTube Music): o player deixa de ficar oculto fora da tela e passa a aparecer de forma compacta e clicável, evitando bloqueio de autoplay nos navegadores e permitindo iniciar o áudio manualmente quando necessário.",
+    "Web (YouTube Music e Vídeo): adicionada política de referência strict-origin-when-cross-origin, fallback automático para youtube-nocookie.com em erros 150/152/153, remoção do conflito de origin em iframes aninhados e sincronização real de Play/Pause com o estado do player.",
+    "Web: botões inline de Tocar, Tentar novamente e Abrir no YouTube quando o autoplay é bloqueado ou o vídeo restringe incorporação.",
+    "R36S nativo: removido o corte de 35 segundos na inicialização do FFmpeg, ampliado o buffer de análise (probesize/analyzeduration) com reconexão automática HTTP e adicionado fallback de cliente (android,tv) e codecs no yt-dlp."
   ],
   "r36s": {
     "filename": "KPlayer-v3.5.5-R36S.zip",
@@ -38,8 +38,8 @@
     "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.5/KPlayer-v3.5.5-R36S.zip",
     "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.5/KPlayer-v3.5.5-R36S.zip",
     "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.5/KPlayer-v3.5.5-R36S.zip.sha256",
-    "sha256": "",
-    "sizeBytes": 0
+    "sha256": "ae8bacf4809d171ad55a6078b22cc038d3cb0e245922d6673f14b16943142375",
+    "sizeBytes": 70578417
   },
   "web": {
     "version": "3.5.5",
