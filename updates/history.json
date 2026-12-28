@@ -1,7 +1,19 @@
 {
   "schemaVersion": 2,
-  "latest": "3.5.5",
+  "latest": "3.5.6",
   "releases": [
+    {
+      "version": "3.5.6",
+      "releaseTag": "v3.5.6",
+      "releasedAt": "2026-12-28T18:15:40Z",
+      "r36s": "updates/v3.5.6/KPlayer-v3.5.6-R36S.zip",
+      "sha256": "e62649b29582c95b6f1bace230c0a3cfc4716b27498f42b4c7e01de680dbb01c",
+      "notes": [
+        "Etapa 1 — Base Preto OLED & acabamento de superfície: fundo preto puro (#000000), cartões obsidiana (#050609) com gradiente sutil, borda *hairline* com brilho especular superior de 1px, pills brilhantes e halo duplo verde esmeralda (#1dd760) nos itens em foco — sincronizado no…",
+        "Etapa 2 — Fontes com mais definição (2× PPX): text_texture() agora rasteriza com supersampling 2×, filtro de nitidez de borda, curva perceptual de contraste para textos grandes e pequenos (9px–16px), filtro de escala SDL 2 e cache ampliado para 128 entradas.",
+        "Etapa 3 — Botões e ícones vetorizados em 2× HD: novos atlases SDF anti-aliased (controles.png 96px, categorias.png 152px e botoes.png 128px) com bola de futebol em pentágono, D-pad com setas e keycaps do R36S, carregador compatível com 1×–4×, transporte com tint dinâmico, ícone…"
+      ]
+    },
     {
       "version": "3.5.5",
       "releaseTag": "v3.5.5",
@@ -375,19 +387,6 @@
         "Mais espaço para a capa, o visualizador e os controles de música e rádio. Capa maior nos podcasts.",
         "Novo banner de clima com mínima, máxima, umidade e chance de chuva quando há previsão.",
         "Placar da Bola mostra o resultado anterior de cada time nos detalhes da partida quando há histórico."
-      ]
-    },
-    {
-      "version": "3.0.7",
-      "releaseTag": "v3.0.7",
-      "releasedAt": "2026-12-13T08:12:19Z",
-      "r36s": "updates/v3.0.7/KPlayer-v3.0.7-R36S.zip",
-      "sha256": "185a4fae02c65d5e8ca8e58ab1ba42db074035b92e621e51e3f0986c4a62ae65",
-      "notes": [
-        "Fundo liso no Console Blade e sem linhas no HiFi Deck.",
-        "Música, rádio e podcasts usam a cor da capa ou do logotipo no fundo do player.",
-        "Capas e fotos com cantos arredondados. O banner mantém o enquadramento e as quebras de linha durante a transição.",
-        "Oito paisagens para o clima e o horário. Sem previsão, o banner usa o relógio do aparelho."
       ]
     }
   ]

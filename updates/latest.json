@@ -6,7 +6,7 @@
   "platform": "r36s",
   "releaseTag": "v3.5.6",
   "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.6",
-  "releasedAt": "2026-12-28T18:02:00Z",
+  "releasedAt": "2026-12-28T18:15:40Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,9 +27,9 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "Etapa 1 — Tema Preto OLED puro: fundo #000000, cartões obsidiana (#050609) com gradiente de profundidade, bisel especular superior de 1px, halo duplo verde esmeralda (#1dd760) no foco e sincronização completa na Web.",
-    "Etapa 2 — Fontes 2x PPX de alta definição: rasterização supersampled 2x no motor nativo com nitidez de borda, curva perceptual de contraste para textos pequenos e grandes, filtro de escala SDL qualidade 2 e cache ampliado (128 entradas).",
-    "Etapa 3 — Botões e ícones vetorizados em 2x HD: novos atlases SDF anti-aliased (controles 96px, categorias 152px, botões R36S 128px) com bola de futebol em pentágono e D-pad com setas, loader nativo compatível com escala 1x–4x, transporte com sprites tintados, ícone da marca em 64x64 suavizado e dock R36S vetorizado na Web."
+    "Etapa 1 — Base Preto OLED & acabamento de superfície: fundo preto puro (#000000), cartões obsidiana (#050609) com gradiente sutil, borda *hairline* com brilho especular superior de 1px, pills brilhantes e halo duplo verde esmeralda (#1dd760) nos itens em foco — sincronizado no…",
+    "Etapa 2 — Fontes com mais definição (2× PPX): text_texture() agora rasteriza com supersampling 2×, filtro de nitidez de borda, curva perceptual de contraste para textos grandes e pequenos (9px–16px), filtro de escala SDL 2 e cache ampliado para 128 entradas.",
+    "Etapa 3 — Botões e ícones vetorizados em 2× HD: novos atlases SDF anti-aliased (controles.png 96px, categorias.png 152px e botoes.png 128px) com bola de futebol em pentágono, D-pad com setas e keycaps do R36S, carregador compatível com 1×–4×, transporte com tint dinâmico, ícone…"
   ],
   "r36s": {
     "filename": "KPlayer-v3.5.6-R36S.zip",
@@ -37,8 +37,8 @@
     "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.6/KPlayer-v3.5.6-R36S.zip",
     "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.6/KPlayer-v3.5.6-R36S.zip",
     "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.6/KPlayer-v3.5.6-R36S.zip.sha256",
-    "sha256": "",
-    "sizeBytes": 0
+    "sha256": "e62649b29582c95b6f1bace230c0a3cfc4716b27498f42b4c7e01de680dbb01c",
+    "sizeBytes": 70686942
   },
   "web": {
     "version": "3.5.6",
