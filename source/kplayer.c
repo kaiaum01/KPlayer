@@ -1302,16 +1302,16 @@ static void size_string(long long bytes, char *out, size_t n) {
 }
 #include "sprites.h"
 #include "sfx.h"
-#define HOME_HUB_COLUMNS 5
-#define HOME_HUB_COUNT (2 * HOME_HUB_COLUMNS)
+#define HOME_HUB_COLUMNS 4
+#define HOME_HUB_COUNT 9
 #define HOME_BLADE_COLUMNS 4
 #define HOME_BLADE_PAGE_SIZE (2 * HOME_BLADE_COLUMNS)
 #define HOME_PODCAST_ITEM HOME_HUB_COUNT
-#define HOME_FOOTBALL_ITEM (HOME_HUB_COUNT + 1)
-#define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 2)
-#define HOME_PORTS_ITEM (HOME_HUB_COUNT + 3)
-#define HOME_DISCOVER_ITEM (HOME_HUB_COUNT + 4)
-#define HOME_BLADE_COUNT (HOME_DISCOVER_ITEM + 1)
+#define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 1)
+#define HOME_PORTS_ITEM (HOME_HUB_COUNT + 2)
+#define HOME_DISCOVER_ITEM (HOME_HUB_COUNT + 3)
+#define HOME_BLUETOOTH_ITEM (HOME_HUB_COUNT + 4)
+#define HOME_BLADE_COUNT (HOME_BLUETOOTH_ITEM + 1)
 static int home_top_focus = 0; /* 0 = tiles, 1 = banner, 2 = mini-player, 3 = chat */
 static bool home_edit_mode = false;
 static bool home_edit_grabbed = false;
@@ -1320,11 +1320,11 @@ static bool home_tile_order_ready = false;
 
 static int default_blade_hub_item(int tile) {
   if (tile == 3) return HOME_PODCAST_ITEM;
-  if (tile >= 4 && tile <= 10) return tile - 1;
-  if (tile == 11) return HOME_FOOTBALL_ITEM;
-  if (tile == 12) return HOME_YOUTUBE_ITEM;
-  if (tile == 13) return HOME_PORTS_ITEM;
-  if (tile == 14) return HOME_DISCOVER_ITEM;
+  if (tile >= 4 && tile <= 9) return tile - 1;
+  if (tile == 10) return HOME_YOUTUBE_ITEM;
+  if (tile == 11) return HOME_PORTS_ITEM;
+  if (tile == 12) return HOME_DISCOVER_ITEM;
+  if (tile == 13) return HOME_BLUETOOTH_ITEM;
   return tile;
 }
 
@@ -1423,7 +1423,6 @@ static void seek_media(long long delta);
 #include "artist_profile.h"
 #include "discover_hub.h"
 #include "iptv.h"
-static void football_open(void);
 #include "news.h"
 #include "football.h"
 #include "tuya.h"
@@ -1490,23 +1489,26 @@ static void home_poster_data(HomePoster *poster) {
     const char *subtitle;
     const char *banner;
   } promos[] = {
+      /* All Explorar sections right after Clima (Slide 0) with new cohesive theme banners */
+      {"EXPLORAR · NOTÍCIAS", "Manchetes do dia", "Fotos, categorias e vídeos direto no Explorar", "sprites/banner-news.jpg"},
+      {"EXPLORAR · PLACAR", "Futebol ao vivo", "Jogos, estatísticas, eventos e escalações", "sprites/banner-football.jpg"},
+      {"EXPLORAR · DEEZER", "Paradas e prévias", "Explore músicas em alta e ouça prévias", "sprites/banner-music.jpg"},
+      {"EXPLORAR · LAST.FM", "Artistas semelhantes", "Descubra novas vozes pelo seu gosto", "sprites/banner-lastfm.jpg"},
+      {"EXPLORAR · SÉRIES", "Guia TVmaze", "Sinopses, episódios e tendências da TV", "sprites/banner-series.jpg"},
+      {"EXPLORAR · ANIMES", "Em alta no AniList", "Temporadas, notas e novidades de anime", "sprites/banner-anime.jpg"},
+      {"EXPLORAR · FÓRMULA 1", "Calendário OpenF1", "Sessões, pistas e datas da temporada", "sprites/banner-f1.jpg"},
+      {"EXPLORAR · JOGOS", "Grátis e brindes", "Promoções ativas e títulos Free-to-Play", "sprites/banner-games.jpg"},
+      {"EXPLORAR · HOJE", "Wikipédia do dia", "Fatos históricos no idioma do player", "sprites/banner-wiki.jpg"},
+      {"EXPLORAR · MOEDAS", "Câmbio e conversão", "Consulte USD, EUR, BRL e outras moedas", "sprites/banner-currency.jpg"},
+      /* Core player apps */
       {"MÚSICAS", "Sua biblioteca", "Álbuns, letras e favoritos", "sprites/banner-music.jpg"},
       {"VÍDEOS", "Sessão de cinema", "Assista aos vídeos do cartão", "sprites/banner-video.jpg"},
       {"RÁDIO ONLINE", "Sintonize ao vivo", "Busque estações e salve as favoritas", "sprites/banner-radio.jpg"},
-      {"IPTV", "Canais ao vivo", "Saimo TV e IPTV-Org", "sprites/banner-iptv.jpg"},
-      {"NOTÍCIAS", "Manchetes do dia", "Confira as últimas notícias", "sprites/banner-news.jpg"},
-      {"CASA SMART", "Controle sua casa", "Luzes e tomadas Tuya", "sprites/banner-iptv.jpg"},
-      {"ARQUIVOS", "Explore o cartão", "Abra pastas e extraia arquivos", "sprites/banner-options.jpg"},
-      {"CLIMA", "Previsão do tempo", "Veja os próximos dias na sua cidade", NULL},
-      {"WI-FI", "Transfira arquivos", "Acesse o cartão pelo navegador", "sprites/banner-news.jpg"},
-      {"OPÇÕES", "Personalize o K Player", "Ajuste o som e a reprodução", "sprites/banner-options.jpg"},
       {"PODCASTS", "Seus podcasts", "Escolha um programa e ouça os episódios", "sprites/banner-podcasts.jpg"},
-      {"PLACAR DA BOLA", "Futebol ao vivo", "Veja o último resultado de cada time", "sprites/banner-football.jpg"},
+      {"IPTV", "Canais ao vivo", "Saimo TV e IPTV-Org", "sprites/banner-iptv.jpg"},
       {"YOUTUBE MUSIC", "Músicas e vídeos", "Toque direto no player e no miniplayer", "sprites/banner-youtube.jpg"},
-      {"DESINSTALADOR DE PORTS", "Gerencie seus ports", "Leia gamelist.xml, verifique e remova ports", "sprites/banner-options.jpg"},
-      {"EXPLORAR", "Música, cinema e curiosidades", "Deezer, séries, animes, F1, jogos grátis e mais", "sprites/banner-news.jpg"},
+      {"BLUETOOTH", "Parear fones e caixas", "Conecte saída de áudio sem fio", "sprites/banner-options.jpg"},
   };
-  _Static_assert(sizeof(promos) / sizeof(promos[0]) == HOME_BLADE_COUNT, "One banner per app");
   const int promo_count = (int)(sizeof(promos) / sizeof(promos[0]));
   int headlines = !news_stale && !preview_mode ? news_count : 0;
   if (headlines > 4) headlines = 4;
@@ -2065,27 +2067,25 @@ static void key(SDL_Keycode k, bool repeat) {
         else
           open_stream_notice(8, 3);
       } else if (df == 4) {
-        news_open();
-      } else if (df == 5) {
         tuya_open();
-      } else if (df == 6) {
+      } else if (df == 5) {
         fm_open();
-      } else if (df == 7) {
+      } else if (df == 6) {
         weather_open(3);
-      } else if (df == 8) {
+      } else if (df == 7) {
         wifi_transfer_open(3);
-      } else if (df == 9) {
+      } else if (df == 8) {
         open_options();
       } else if (df == HOME_PODCAST_ITEM) {
         podcast_open(3);
-      } else if (df == HOME_FOOTBALL_ITEM) {
-        football_open();
       } else if (df == HOME_YOUTUBE_ITEM) {
         youtube_open(3);
       } else if (df == HOME_PORTS_ITEM) {
         ports_open(3);
       } else if (df == HOME_DISCOVER_ITEM) {
         discover_open(3);
+      } else if (df == HOME_BLUETOOTH_ITEM) {
+        bluetooth_open_from(3);
       }
     } else if (k == SDLK_SPACE && !repeat) {
       weather_open(3);

@@ -96,6 +96,7 @@ interface Props {
   onOpenGlobalOptions?: () => void;
   onPlayMusic: (tracks: YtTrack[], startIndex: number) => void;
   onPlayVideo: (track: YtTrack) => void;
+  initialSearchQuery?: { query: string; nonce: number } | null;
 }
 
 const SB_CATEGORY_OPTIONS: Array<{ id: string; label: string }> = [
@@ -172,7 +173,7 @@ function YtThumb({
 }
 
 export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function YouTubeScreen(
-  { theme, language, locationLabel, toast, onBack, onOpenGlobalOptions, onPlayMusic, onPlayVideo },
+  { theme, language, locationLabel, toast, onBack, onOpenGlobalOptions, onPlayMusic, onPlayVideo, initialSearchQuery },
   ref
 ) {
   const [tab, setTab] = useState<YtTab>('home');
@@ -626,6 +627,16 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
     },
     [language, sessionToken, notify]
   );
+
+  const lastInitialNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!initialSearchQuery?.query?.trim()) return;
+    if (lastInitialNonceRef.current === initialSearchQuery.nonce) return;
+    lastInitialNonceRef.current = initialSearchQuery.nonce;
+    setTab('search');
+    setSearchMode('music');
+    void runSearch(initialSearchQuery.query, 'music', false);
+  }, [initialSearchQuery, runSearch]);
 
   const handleSearchSubmit = async (e?: React.FormEvent, overrideMode?: YtSearchMode, withAI = false) => {
     e?.preventDefault();
@@ -2039,7 +2050,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                   <div>
                     <div className="text-[13px] font-semibold">{tr('Qualidade preferida (R36S)', language)}</div>
                     <div className="text-[11.5px] mt-0.5" style={{ color: theme.muted }}>
-                      {tr('Limite de resolução aplicado ao exportar u_preferences.txt.', language)}
+                      {tr('Auto (mínima) escolhe a menor resolução compatível no R36S; selecione 360p ou 480p para priorizar imagem.', language)}
                     </div>
                   </div>
                   <div
@@ -2058,7 +2069,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                             : { color: theme.muted }
                         }
                       >
-                        {q === 'auto' ? 'Auto' : `${q}p`}
+                        {q === 'auto' ? 'Auto (mínima)' : `${q}p`}
                       </button>
                     ))}
                   </div>
@@ -2315,7 +2326,7 @@ export const YouTubeScreen = forwardRef<YouTubeScreenHandle, Props>(function You
                           : { color: theme.muted }
                       }
                     >
-                      {q === 'auto' ? 'Auto' : `${q}p`}
+                      {q === 'auto' ? 'Auto (mínima)' : `${q}p`}
                     </button>
                   ))}
                 </div>

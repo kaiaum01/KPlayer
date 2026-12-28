@@ -52,14 +52,9 @@ function loadYouTubeIframeApi(): Promise<YtNamespace> {
 
   ytApiPromise = new Promise<YtNamespace>((resolve, reject) => {
     const existing = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
-    const timeout = window.setTimeout(() => {
-      ytApiPromise = null;
-      reject(new Error('yt_api_timeout'));
-    }, 15_000);
 
     const prevReady = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
-      window.clearTimeout(timeout);
       if (prevReady) prevReady();
       if (window.YT?.Player) resolve(window.YT);
       else reject(new Error('yt_api_missing'));
@@ -70,7 +65,6 @@ function loadYouTubeIframeApi(): Promise<YtNamespace> {
       script.src = 'https://www.youtube.com/iframe_api';
       script.async = true;
       script.onerror = () => {
-        window.clearTimeout(timeout);
         ytApiPromise = null;
         reject(new Error('yt_api_error'));
       };

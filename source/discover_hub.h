@@ -8,8 +8,18 @@ typedef struct {
   char desc[1204];
 } DiscoverItemNative;
 
-enum { DISCOVER_LASTFM = 1, DISCOVER_TABS = 8, DISCOVER_MOVIE = 8, DISCOVER_HISTORY, DISCOVER_CINEMA };
+enum {
+  DISCOVER_LASTFM = 1,
+  DISCOVER_NEWS_TAB = 8,
+  DISCOVER_FOOTBALL_TAB = 9,
+  DISCOVER_TABS = 10,
+  DISCOVER_MOVIE = 10,
+  DISCOVER_HISTORY,
+  DISCOVER_CINEMA
+};
 static void iptv_catalog_search(const char *title, bool known_title);
+static void news_open_from(int return_mode);
+static void football_open_from(int return_mode);
 static int cinema_parent;
 static char discover_artist_name[128], discover_movie_name[512];
 static FILE *discover_private;
@@ -21,11 +31,15 @@ static void discover_clear_poster(void) {
   discover_poster = NULL;
 }
 static const char *const DISCOVER_API_IDS[DISCOVER_TABS] = {
-    "deezer", "lastfm", "tvmaze", "anilist", "openf1", "games", "wiki", "currency"};
+    "deezer", "lastfm", "tvmaze", "anilist", "openf1", "games", "wiki", "currency", "news", "football"};
 static const char *const DISCOVER_TAB_LABELS[DISCOVER_TABS] = {
-    "Deezer", "Last.fm", "Séries", "Animes", "F1", "Grátis", "Hoje", "Moedas"};
+    "Deezer", "Last.fm", "Séries", "Animes", "F1", "Grátis", "Hoje", "Moedas", "Notícias", "Placar"};
 static const char *const DISCOVER_DEFAULT_QUERY[DISCOVER_TABS] = {
-    "rock brasil", "", "dark", "", "", "giveaways", "", "USD"};
+    "", "", "dark", "", "", "giveaways", "", "USD", "", ""};
+static const char *discover_lang_tag(void) {
+  static const char *const tags[6] = {"pt-BR", "en-US", "es-ES", "ru-RU", "fr-FR", "de-DE"};
+  return (language >= 0 && language < 6) ? tags[language] : "pt-BR";
+}
 
 static int discover_return_mode = 3;
 static int discover_tab;
@@ -88,6 +102,14 @@ static bool discover_load_tsv(void) {
 }
 
 static void discover_fetch(bool force_refresh) {
+  if (discover_tab == DISCOVER_NEWS_TAB || discover_tab == DISCOVER_FOOTBALL_TAB) {
+    discover_loading = false;
+    discover_pending = false;
+    discover_count = 0;
+    discover_error[0] = 0;
+    discover_source[0] = 0;
+    return;
+  }
   discover_pending = online_job != 0;
   if (discover_pending) {
     discover_loading = true;
@@ -113,19 +135,21 @@ static void discover_fetch(bool force_refresh) {
     }
     q = artist;
   }
-  char private_path[64], query_arg[544];
+  char private_path[64], query_arg[544], lang_arg[24];
   if (discover_tab == DISCOVER_HISTORY) {
     discover_private = tmpfile();
     if (!discover_private) { notify(tr("Falha ao abrir histórico privado")); return; }
     snprintf(private_path, sizeof(private_path), "/proc/self/fd/%d", fileno(discover_private));
   }
   snprintf(query_arg, sizeof(query_arg), "--query=%.512s", q);
-  char *args[9];
+  snprintf(lang_arg, sizeof(lang_arg), "--lang=%s", discover_lang_tag());
+  char *args[10];
   int i = 0;
   args[i++] = "python3";
   args[i++] = "awesome_apis.py";
   args[i++] = (char *)api;
   args[i++] = query_arg;
+  args[i++] = lang_arg;
   args[i++] = "--tsv";
   args[i++] = discover_private ? private_path : "midias/.discover/current.tsv";
   if (force_refresh) args[i++] = "--refresh";
@@ -206,12 +230,10 @@ static void discover_on_done(int exit_code) {
   notify(tr("Falha ao consultar API"));
 }
 
-static void discover_open(int return_mode) {
+static void discover_open_tab(int return_mode, int tab) {
   discover_clear_poster();
-  if (return_mode == 3) {
-    discover_artist_name[0] = 0;
-    discover_tab = 0;
-  }
+  if (return_mode == 3) discover_artist_name[0] = 0;
+  discover_tab = (tab >= 0 && tab <= DISCOVER_CINEMA) ? tab : 0;
   discover_return_mode = return_mode;
   discover_sel = 0;
   discover_count = 0;
@@ -219,6 +241,10 @@ static void discover_open(int return_mode) {
   discover_source[0] = 0;
   mode = DISCOVER_MODE;
   discover_fetch(false);
+}
+
+static void discover_open(int return_mode) {
+  discover_open_tab(return_mode, return_mode == 3 ? 0 : discover_tab);
 }
 
 static void discover_artist(const char *name) {
@@ -279,21 +305,38 @@ static void draw_discover_hub(void) {
     label(tr("Em destaque no catálogo IPTV"), 24, 49, 17, accent, 580);
   if (discover_artist_name[0]) label(discover_artist_name, 185, 53, 15, accent, 420);
   int tabs = discover_tab >= DISCOVER_TABS ? 0 : discover_artist_name[0] ? 2 : DISCOVER_TABS;
-  for (int i = 0; i < tabs; i++) {
-    int tx = 20 + i * 75;
-    bool active_tab = i == discover_tab;
-    rounded(tx, 48, 72, 26, 7, active_tab ? accent : elevated);
-    centered(DISCOVER_TAB_LABELS[i], tx, 54, 72, 11, active_tab ? accent_fg : muted);
+  if (tabs > 0) {
+    int vis_tabs = tabs < 6 ? tabs : 6;
+    int start_tab = discover_tab >= vis_tabs ? discover_tab - vis_tabs + 1 : 0;
+    if (start_tab + vis_tabs > tabs) start_tab = tabs - vis_tabs;
+    int tw = (600 - (vis_tabs - 1) * 4) / vis_tabs;
+    for (int i = 0; i < vis_tabs; i++) {
+      int ti = start_tab + i;
+      int tx = 20 + i * (tw + 4);
+      bool active_tab = ti == discover_tab;
+      rounded(tx, 48, tw, 26, 7, active_tab ? accent : elevated);
+      centered(tr(DISCOVER_TAB_LABELS[ti]), tx + 2, 54, tw - 4, 11, active_tab ? accent_fg : muted);
+    }
   }
 
   /* Main list panel */
   panel_card(20, 82, 600, 260, 12);
-  if (discover_loading && !discover_count) {
+  if (discover_tab == DISCOVER_NEWS_TAB || discover_tab == DISCOVER_FOOTBALL_TAB) {
+    bool is_news = discover_tab == DISCOVER_NEWS_TAB;
+    centered(is_news ? tr("Notícias") : tr("Placar da Bola"), 40, 132, 560, 22, accent);
+    centered(is_news ? tr("Manchetes do dia, fotos e vídeos integrados ao Explorar.")
+                     : tr("Placares ao vivo, estatísticas, eventos e escalações."),
+             50, 168, 540, 13, muted);
+    rounded(200, 212, 240, 36, 9, accent);
+    centered(is_news ? tr("B  Abrir Notícias") : tr("B  Abrir Placar da Bola"),
+             200, 221, 240, 13, accent_fg);
+  } else if (discover_loading && !discover_count) {
     centered(tr("Consultando serviço..."), 40, 200, 560, 15, muted);
   } else if (!discover_count) {
     centered(discover_error[0] ? discover_error : tr("Nenhum resultado disponível."),
-             40, 190, 560, 14, textc);
-    centered(tr("Pressione Y para atualizar"), 40, 222, 560, 12, muted);
+             40, 184, 560, 14, textc);
+    rounded(242, 218, 156, 28, 8, accent);
+    centered(tr("Y  Atualizar"), 242, 225, 156, 12, accent_fg);
   } else {
     const int visible = 5;
     int start = discover_sel >= visible ? discover_sel - visible + 1 : 0;
@@ -325,14 +368,15 @@ static void draw_discover_hub(void) {
     wrapped(cur->desc[0] ? cur->desc : cur->subtitle, 34, 380, 572, 12, 16, 3, textc);
   } else {
     centered(discover_tab == DISCOVER_HISTORY ? tr("Somente leitura • Nenhum vídeo é enviado ao Trakt") :
-             tr("Deezer • Last.fm • TVmaze • AniList • OpenF1 • Jogos • Wikipédia • Moedas"),
+             tr("Notícias • Placar • Deezer • Last.fm • Séries • Animes • F1 • Grátis • Hoje • Moedas"),
              34, 384, 572, 11, muted);
   }
 
+  const bool is_integrated = discover_tab == DISCOVER_NEWS_TAB || discover_tab == DISCOVER_FOOTBALL_TAB;
   const FooterHint hints[] = {
       {"L1/R1", "Aba"},
-      {discover_tab == DISCOVER_LASTFM ? "B" : "DIR",
-       discover_tab == DISCOVER_LASTFM ? "Perfil" : "Lista"},
+      {is_integrated ? "B" : discover_tab == DISCOVER_LASTFM ? "B" : "DIR",
+       is_integrated ? "Abrir" : discover_tab == DISCOVER_LASTFM ? "Perfil" : "Lista"},
       {"Y", "Atualizar"},
       {"A", "Voltar"}};
   if (discover_tab == DISCOVER_CINEMA || discover_tab == DISCOVER_HISTORY) {
@@ -367,6 +411,14 @@ static void discover_key(SDL_Keycode keycode, bool repeat) {
     if (selected < total && !strcmp(discover_movie_name, items[selected].name)) start_media();
     return;
   }
+  if (!repeat && keycode == SDLK_RETURN && discover_tab == DISCOVER_NEWS_TAB) {
+    news_open_from(DISCOVER_MODE);
+    return;
+  }
+  if (!repeat && keycode == SDLK_RETURN && discover_tab == DISCOVER_FOOTBALL_TAB) {
+    football_open_from(DISCOVER_MODE);
+    return;
+  }
   if (!repeat && keycode == SDLK_RETURN && discover_tab == DISCOVER_LASTFM &&
       discover_sel < discover_count && !online_job) {
     artist_profile_open(discover_items[discover_sel].title, DISCOVER_MODE);
@@ -389,8 +441,10 @@ static void discover_key(SDL_Keycode keycode, bool repeat) {
     return;
   }
   if (!repeat && discover_tab < DISCOVER_TABS &&
-      (keycode == SDLK_PAGEUP || keycode == SDLK_PAGEDOWN || keycode == SDLK_q || keycode == SDLK_e)) {
-    int delta = keycode == SDLK_PAGEUP || keycode == SDLK_q ? -1 : 1;
+      (keycode == SDLK_PAGEUP || keycode == SDLK_PAGEDOWN || keycode == SDLK_q || keycode == SDLK_e ||
+       ((discover_tab == DISCOVER_NEWS_TAB || discover_tab == DISCOVER_FOOTBALL_TAB) &&
+        (keycode == SDLK_LEFT || keycode == SDLK_RIGHT)))) {
+    int delta = (keycode == SDLK_PAGEUP || keycode == SDLK_q || keycode == SDLK_LEFT) ? -1 : 1;
     int tabs = discover_artist_name[0] ? 2 : DISCOVER_TABS;
     discover_tab = (discover_tab + tabs + delta) % tabs;
     discover_sel = 0;
@@ -400,7 +454,9 @@ static void discover_key(SDL_Keycode keycode, bool repeat) {
     return;
   }
   if (!repeat && keycode == SDLK_m) {
-    if (!online_job) discover_fetch(true);
+    if (discover_tab == DISCOVER_NEWS_TAB) news_open_from(DISCOVER_MODE);
+    else if (discover_tab == DISCOVER_FOOTBALL_TAB) football_open_from(DISCOVER_MODE);
+    else if (!online_job) discover_fetch(true);
     return;
   }
   if ((keycode == SDLK_UP || keycode == SDLK_DOWN) && discover_count > 0) {

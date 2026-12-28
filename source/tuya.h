@@ -716,10 +716,15 @@ static void draw_tuya(void) {
     } else {
       centered(busy ? "Gerando QR Code oficial no servidor Smart Life (US)..."
                     : "Nao foi possivel gerar o QR Code",
-               36, 178, 568, 17, busy ? accent : textc);
-      centered(ab_hint("Pressione X para editar o Codigo do Usuario ou B para tentar novamente."),
-               36, 218, 568, 12, muted);
-      if (st_msg[0]) centered(st_msg, 36, 258, 568, 12, accent);
+               36, 174, 568, 17, busy ? accent : textc);
+      if (!busy) {
+        rounded(146, 216, 170, 30, 8, accent);
+        centered("X  Editar código", 146, 224, 170, 12, accent_fg);
+        rounded(328, 216, 166, 30, 8, elevated);
+        rounded_outline(328, 216, 166, 30, 8, hairline());
+        centered(ab_hint("B  Tentar novamente"), 328, 224, 166, 12, textc);
+      }
+      if (st_msg[0]) centered(st_msg, 36, 264, 568, 12, accent);
     }
     const FooterHint hints[] = {{"B", "Novo QR"}, {"Y", "Atualizar"}, {"X", "Trocar código"}, {"A", "Voltar"}};
     footer_hints(hints, 4);
@@ -786,13 +791,19 @@ static void draw_tuya(void) {
                   : (tuya_linked ? "Conta Smart Life (US) conectada — nenhum aparelho encontrado"
                                  : "Conecte sua conta Smart Life por QR Code (Regiao US)"),
              36, 160, 568, 16, busy ? accent : textc);
-    centered("Pressione X ou L2 para digitar seu Codigo do Usuario direto aqui no app e gerar o QR Code.",
-             36, 204, 568, 12, muted);
+    centered("Digite seu Código do Usuário e gere o QR Code:",
+             36, 200, 568, 12, muted);
     if (tuya_cloud_err[0]) {
-      centered(tuya_cloud_err, 36, 242, 568, 11, accent);
+      centered(tuya_cloud_err, 36, 228, 568, 11, accent);
     }
-    centered("X / L2: Entrar com QR Code   •   Y: Atualizar   •   A: Voltar",
-             36, 282, 568, 12, accent);
+    rounded(104, 266, 204, 32, 8, accent);
+    centered("X / L2  Entrar com QR", 104, 274, 204, 12, accent_fg);
+    rounded(320, 266, 114, 32, 8, elevated);
+    rounded_outline(320, 266, 114, 32, 8, hairline());
+    centered("Y  Atualizar", 320, 274, 114, 12, textc);
+    rounded(446, 266, 90, 32, 8, elevated);
+    rounded_outline(446, 266, 90, 32, 8, hairline());
+    centered(ab_hint("A  Voltar"), 446, 274, 90, 12, textc);
   } else {
     if (tuya_selected >= n) tuya_selected = n - 1;
     if (tuya_selected < tuya_offset) tuya_offset = tuya_selected;

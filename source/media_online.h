@@ -85,35 +85,68 @@ static void bluetooth_load(void) {
   fclose(list);
 }
 
-static void bluetooth_open(void) {
+static int bluetooth_return_mode = 2;
+
+static void bluetooth_open_from(int ret_mode) {
+  bluetooth_return_mode = ret_mode;
   bt_count = bt_selection = 0;
   mode = BLUETOOTH_MODE;
 }
 
+static void bluetooth_open(void) {
+  bluetooth_open_from(2);
+}
+
 static void draw_bluetooth(void) {
+  bool busy = (online_action == ONLINE_BT_SCAN || online_action == ONLINE_BT_PAIR);
   backdrop();
   draw_header("Bluetooth");
-  label("Parear saída Bluetooth", 24, 56, 24, textc, 592);
-  label(ab_hint("X Buscar  •  B Parear / Conectar  •  A Voltar"), 24, 96, 13, muted, 592);
-  if (online_action == ONLINE_BT_SCAN || online_action == ONLINE_BT_PAIR)
+  label("Parear saída Bluetooth", 24, 52, 22, textc, 592);
+
+  /* Visual action buttons matching KPlayer theme */
+  rounded(24, 84, 128, 30, 8, busy ? elevated : accent);
+  centered(busy ? "Buscando..." : "X  Buscar", 24, 92, 128, 12, busy ? muted : accent_fg);
+
+  bool can_pair = bt_count > 0 && !busy;
+  rounded(162, 84, 168, 30, 8, can_pair ? alpha(accent, 34) : elevated);
+  rounded_outline(162, 84, 168, 30, 8, can_pair ? accent : hairline());
+  centered(ab_hint("B  Parear / Conectar"), 162, 92, 168, 12, can_pair ? accent : muted);
+
+  rounded(340, 84, 108, 30, 8, elevated);
+  rounded_outline(340, 84, 108, 30, 8, hairline());
+  centered(ab_hint("A  Voltar"), 340, 92, 108, 12, textc);
+
+  if (busy)
     label("Aguarde o Bluetooth…", 24, 126, 13, accent, 592);
-  else if (!bt_count)
-    label("Coloque o fone em modo de pareamento e pressione X.", 24, 126, 13, textc, 592);
+  else if (!bt_count) {
+    panel_card(24, 128, 592, 290, 12);
+    centered("Coloque o fone ou caixa em modo de pareamento", 40, 228, 560, 16, textc);
+    rounded(224, 266, 192, 32, 8, accent);
+    centered("X  Buscar dispositivos", 224, 274, 192, 12, accent_fg);
+    centered("R36S: usa bluetoothctl + PulseAudio/PipeWire", 40, 316, 560, 11, muted);
+  }
   int first = bt_selection >= 6 ? bt_selection - 5 : 0;
   for (int i = first; i < bt_count && i < first + 6; i++) {
-    int y = 151 + (i - first) * 45;
-    card(24, y, 592, 41, 8, i == bt_selection, panel);
-    label(bt_names[i], 37, y + 10, 16, textc, 404);
-    label(bt_addresses[i], 449, y + 12, 11, muted, 153);
+    int y = 132 + (i - first) * 48;
+    bool sel = (i == bt_selection);
+    card(24, y, 592, 42, 8, sel, panel);
+    label(bt_names[i], 37, y + 11, 16, sel ? accent : textc, 340);
+    label(bt_addresses[i], 386, y + 13, 11, muted, 132);
+    if (sel) {
+      rounded(522, y + 8, 84, 26, 6, accent);
+      centered("Conectar", 522, y + 14, 84, 11, accent_fg);
+    }
   }
-  footer_hints(NULL, 0);
+  const FooterHint hints_list[] = {{"DIR", "Selecionar"}, {"X", "Buscar"}, {"B", "Conectar"}, {"A", "Voltar"}};
+  const FooterHint hints_empty[] = {{"X", "Buscar"}, {"A", "Voltar"}};
+  footer_hints(bt_count ? hints_list : hints_empty, bt_count ? 4 : 2);
 }
 
 static void bluetooth_key(SDL_Keycode keycode, bool repeat) {
   if (bt_count && (keycode == SDLK_UP || keycode == SDLK_DOWN)) {
     bt_selection = (bt_selection + bt_count + (keycode == SDLK_UP ? -1 : 1)) % bt_count;
   } else if (!repeat && keycode == SDLK_BACKSPACE) {
-    mode = 2;
+    mode = bluetooth_return_mode;
   } else if (!repeat && keycode == SDLK_SPACE) {
     char *args[] = {"python3", "media_online.py", "bluetooth-scan", NULL};
     if (online_start(ONLINE_BT_SCAN, args)) bt_count = bt_selection = 0;

@@ -13,6 +13,7 @@ static FootballMatch football_matches[150];
 static int football_count, football_selected, football_offset, football_filter;
 static bool football_detail_open;
 static int football_detail_tab, football_detail_scroll;
+static int football_return_mode = 3;
 static char fb_last_home[96], fb_last_away[96];
 static char fb_venue[80], fb_attendance[24], fb_referee[64];
 static char fb_home_form[24], fb_away_form[24], fb_home_tact[24], fb_away_tact[24];
@@ -189,7 +190,8 @@ static void football_start_job(int job, const char *lg, const char *eid) {
 
 static void football_refresh(void) { football_start_job(0, "", ""); }
 
-static void football_open(void) {
+static void football_open_from(int return_mode) {
+  football_return_mode = return_mode;
   football_detail_open = false;
   football_filter = 0;
   if (!football_count) {
@@ -244,8 +246,8 @@ static void football_key(SDL_Keycode k) {
 
   int vis[150];
   int n = football_visible_indices(vis, 150);
-  if (k == SDLK_BACKSPACE) mode = 3;
-  else if (k == SDLK_q || k == SDLK_e) news_open();
+  if (k == SDLK_BACKSPACE) mode = football_return_mode;
+  else if (k == SDLK_q || k == SDLK_e) news_open_from(football_return_mode);
   else if (k == SDLK_m) football_refresh();
   else if (k == SDLK_LEFT) { football_filter = (football_filter + 3) % 4; football_selected = football_offset = 0; }
   else if (k == SDLK_RIGHT || k == SDLK_SPACE) { football_filter = (football_filter + 1) % 4; football_selected = football_offset = 0; }

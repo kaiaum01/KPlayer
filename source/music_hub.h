@@ -92,11 +92,19 @@ static void draw_music_hub(void) {
              music_pick / 3 + 1, (music_pick_count + 2) / 3);
     label(page, 350, 227, 12, muted, 150);
   }
-  label(music_pick_pid ? tr("Buscando...") : tr("Y Atualizar"), 514, 227, 12, muted, 102);
+  rounded(498, 221, 118, 24, 7, music_pick_pid ? elevated : alpha(accent, 34));
+  rounded_outline(498, 221, 118, 24, 7, music_pick_pid ? hairline() : accent);
+  centered(music_pick_pid ? tr("Buscando...") : tr("Y  Atualizar"), 498, 227, 118, 11,
+           music_pick_pid ? muted : accent);
   if (!music_pick_count) {
     card(24, 252, 592, 80, 12, music_hub_focus == 5, panel);
-    centered(music_pick_pid ? tr("Procurando músicas...") : tr("Sem sugestões • Y para tentar novamente"),
-             24, 282, 592, 14, muted);
+    if (music_pick_pid) {
+      centered(tr("Procurando músicas..."), 24, 284, 592, 14, muted);
+    } else {
+      centered(tr("Sem sugestões no momento"), 24, 266, 592, 14, textc);
+      rounded(232, 294, 176, 26, 7, accent);
+      centered(tr("Y  Tentar novamente"), 232, 300, 176, 11, accent_fg);
+    }
   }
   for (int i = 0; i < 3 && i < music_pick_count; i++) {
     int idx = (music_pick / 3) * 3 + i;

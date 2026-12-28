@@ -30,8 +30,8 @@ if _SELF_DIR not in sys.path:
 import yt_extras  # noqa: E402
 import yt_account  # noqa: E402
 
-USER_AGENT = "KPlayer/3.2.4 (+https://github.com/kaiaum01/KPlayer)"
-TIMEOUT_SEC = 12
+USER_AGENT = "KPlayer/3.5.4 (+https://github.com/kaiaum01/KPlayer)"
+TIMEOUT_SEC = None
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 # Verified public official YouTube RSS feeds (HTTP 200, live entries)
@@ -146,12 +146,8 @@ def _first_catalog(path, fallback, *, grace=0.8, **params):
     except Empty:
         pass
     threading.Thread(target=run, args=(fallback,), daemon=True).start()
-    deadline = time.monotonic() + TIMEOUT_SEC
     for _ in range(waiting):
-        try:
-            rows = done.get(timeout=max(0, deadline - time.monotonic()))
-        except Empty:
-            break
+        rows = done.get()
         if rows:
             return rows
     return []
@@ -174,15 +170,9 @@ def _rss_catalog(mode):
     buckets = [[] for _ in feeds]
     for i, feed in enumerate(feeds):
         threading.Thread(target=request, args=(i, feed), daemon=True).start()
-    deadline = time.monotonic() + TIMEOUT_SEC
     for _ in feeds:
-        try:
-            index, bucket = done.get(timeout=max(0, deadline - time.monotonic()))
-        except Empty:
-            break
+        index, bucket = done.get()
         buckets[index] = bucket
-        if sum(map(len, buckets)) >= 6:
-            deadline = min(deadline, time.monotonic() + 0.45)
     max_len = max((len(b) for b in buckets), default=0)
     for idx in range(max_len):
         for channel_index, bucket in enumerate(buckets):
@@ -236,16 +226,13 @@ def ytdlp(*options):
         env.pop(key, None)
     for index, (name, launcher) in enumerate(launchers):
         diagnostic(name)
-        # Keep a second attempt within the original two-minute budget.
-        limit = 120 if len(launchers) == 1 else 60
         js_args = ["--js-runtimes", "quickjs:" + str(js)] if os.access(js, os.X_OK) else []
         command = launcher + ["--ignore-config", "--no-plugin-dirs", "--no-warnings",
                                "--no-progress", "--no-check-formats", "--no-call-home",
-                               *js_args, "--socket-timeout", "10",
-                               "--retries", "1", *options]
+                               *js_args, "--retries", "2", *options]
         try:
             proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=limit, check=True, env=env)
+                                  errors="replace", timeout=None, check=True, env=env)
             rows = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
             if "--dump-single-json" in options and not rows and index + 1 < len(launchers):
                 diagnostic("EMPTY")
@@ -262,7 +249,7 @@ def ytdlp(*options):
             if index + 1 == len(launchers) or category not in ("RESOLVER", "JS", "TLS", "PERMISSION", "FORMAT", "TIMEOUT", "HTTP"):
                 raise
         except subprocess.TimeoutExpired:
-            diagnostic("TIMEOUT", limit)
+            diagnostic("TIMEOUT", 0)
             if index + 1 == len(launchers):
                 raise
         except (OSError, ValueError):
@@ -330,7 +317,7 @@ def api(path, post=False, **params):
     token = session_file()
     if token.is_file() and not path.startswith("auth/device"):
         req.add_unredirected_header("Authorization", "Bearer " + token.read_text().strip())
-    with urllib.request.build_opener(NoRedirect).open(req, timeout=6 if path in ("home", "search") else 15) as resp:
+    with urllib.request.build_opener(NoRedirect).open(req, timeout=None) as resp:
         return json.loads(resp.read(2 * 1024 * 1024))
 
 
@@ -803,7 +790,7 @@ def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autopl
         existing = conns.get(key)
         if existing is not None:
             return existing, key, True
-        conn = http.client.HTTPSConnection(host, port, timeout=15, context=ssl_ctx)
+        conn = http.client.HTTPSConnection(host, port, timeout=None, context=ssl_ctx)
         conns[key] = conn
         with pool_lock:
             all_conns.append(conn)
@@ -1030,7 +1017,7 @@ def fetch_thumb(video_id: str, out_path: str) -> int:
 def fetch_image(url, out_path):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.build_opener(NoRedirect).open(req, timeout=5) as resp:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=None) as resp:
             data = resp.read(512 * 1024)
     except (urllib.error.URLError, TimeoutError, OSError):
         return 1

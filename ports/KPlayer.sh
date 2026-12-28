@@ -1,6 +1,6 @@
 #!/bin/bash
-# KPlayer v3.5.3 - dArkOS / Arch R / Debian 13 ARM64 / PortMaster
-KPLAYER_VERSION="3.5.3"
+# KPlayer v3.5.4 - dArkOS / Arch R / Debian 13 ARM64 / PortMaster
+KPLAYER_VERSION="3.5.4"
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)" || exit 1
 GAMEDIR="$script_dir/kplayer"
 cd "$GAMEDIR" || exit 1

@@ -25,6 +25,7 @@ export type ScreenMode =
   | 'ai'
   | 'ports'
   | 'discover'
+  | 'bluetooth'
   | 'options';
 
 export type OptionsContext = 'general' | 'video' | 'music' | 'iptv' | 'radio';

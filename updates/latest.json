@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.5.3",
-  "nextVersion": "3.5.4",
+  "version": "3.5.4",
+  "nextVersion": "3.5.5",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.5.3",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.3",
-  "releasedAt": "2026-12-28T13:57:28Z",
+  "releaseTag": "v3.5.4",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.4",
+  "releasedAt": "2026-12-28T14:40:00Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,23 +27,22 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "No R36S, a qualidade Auto (mínima) escolhe a menor resolução compatível disponível e a mantém durante o vídeo. Para priorizar a imagem, selecione 360p ou 480p.",
-    "O player encaminha os dados assim que chegam e reaproveita as faixas de áudio e vídeo identificadas na primeira consulta.",
-    "A capa e o histórico aguardam o início da reprodução. O SponsorBlock só inicia se estiver ativado e depois que o player estiver pronto.",
-    "A busca pode consultar uma fonte alternativa quando o servidor demora. As miniaturas aparecem conforme ficam prontas.",
-    "O diagnóstico local registra em milissegundos o tempo até o player ficar pronto (PLAY_MS) e o tempo de resolução de novos endereços (RESOLVE_MS)."
+    "Notícias e Placar da Bola foram integrados dentro do Explorar e removidos do menu principal (R36S e Web), mantendo todos os recursos e o retorno direto ao Explorar.",
+    "O banner inicial agora exibe todas as seções do Explorar (Notícias, Placar da Bola, Deezer, Last.fm, Séries, Animes, Fórmula 1, Jogos Grátis, Hoje/Wikipédia e Moedas) com o Clima sempre em primeiro lugar.",
+    "Novos fundos temáticos escuros adicionados ao banner e sincronizados entre Web e R36S.",
+    "Inclui Bluetooth no menu principal, botões interativos nas telas internas, APIs do Explorar adaptadas ao idioma do player e remoção dos limites de tempo no carregamento do YouTube."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.5.3-R36S.zip",
-    "path": "updates/v3.5.3/KPlayer-v3.5.3-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.3/KPlayer-v3.5.3-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.3/KPlayer-v3.5.3-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.3/KPlayer-v3.5.3-R36S.zip.sha256",
-    "sha256": "251138bc2c49724dc91fd1548f63fe70f874b61cffb0ee46c8774478ebefda63",
-    "sizeBytes": 70338506
+    "filename": "KPlayer-v3.5.4-R36S.zip",
+    "path": "updates/v3.5.4/KPlayer-v3.5.4-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.4/KPlayer-v3.5.4-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.4/KPlayer-v3.5.4-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.4/KPlayer-v3.5.4-R36S.zip.sha256",
+    "sha256": "",
+    "sizeBytes": 0
   },
   "web": {
-    "version": "3.5.3",
+    "version": "3.5.4",
     "reloadRequired": true
   }
 }

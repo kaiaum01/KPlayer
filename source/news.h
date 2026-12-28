@@ -31,6 +31,7 @@ static NewsArticle news_articles[NEWS_MAX_ITEMS];
 static int news_count, news_selected, news_offset, news_filter;
 static bool news_detail_open;
 static int news_detail_scroll;
+static int news_return_mode = 3;
 
 static NewsTexSlot news_tex_cache[NEWS_TEX_SLOTS];
 static uint32_t news_tex_clock = 1;
@@ -278,7 +279,8 @@ static void news_refresh_cat(const char *cat) {
   }
 }
 
-static void news_open(void) {
+static void news_open_from(int return_mode) {
+  news_return_mode = return_mode;
   news_detail_open = false;
   news_detail_scroll = 0;
   news_filter = 0;
@@ -322,11 +324,11 @@ static void news_key(SDL_Keycode k) {
   }
 
   if (k == SDLK_BACKSPACE) {
-    mode = 3;
+    mode = news_return_mode;
     return;
   }
   if (k == SDLK_q || k == SDLK_e) {
-    football_open();
+    football_open_from(news_return_mode);
     return;
   }
   if (k == SDLK_m) {

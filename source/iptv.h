@@ -1479,8 +1479,11 @@ static void draw_iptv(void) {
 
     if (total == 0) {
       centered(busy ? tr("Carregando categorias...") : tr("Nenhum item encontrado"),
-               25, 224, 590, 21, muted);
-      centered(tr("Pressione Y para atualizar"), 25, 262, 590, 15, muted);
+               25, 222, 590, 21, muted);
+      if (!busy) {
+        rounded(236, 260, 168, 30, 8, accent);
+        centered(tr("Y  Atualizar"), 236, 268, 168, 12, accent_fg);
+      }
     } else {
       for (int row = 0; row < 7 && iptv_cat_offset + row < total; row++) {
         int pos = iptv_cat_offset + row, y = 112 + row * 50;
@@ -1534,10 +1537,17 @@ static void draw_iptv(void) {
     centered(busy ? (is_ep_view ? tr("Carregando episódios...") : tr("Carregando lista..."))
                   : (iptv_search_query[0] || iptv_catalog_results ? "Nenhum resultado encontrado na busca"
                                           : (is_ep_view ? tr("Nenhum episódio encontrado") : tr("Nenhum canal nesta categoria"))),
-             25, 224, 590, 20, muted);
-    centered(iptv_search_query[0] ? "Pressione R1 para limpar a busca ou L1 para editar"
-                                  : tr("Pressione Y para atualizar"),
-             25, 262, 590, 14, muted);
+             25, 222, 590, 20, muted);
+    if (!busy && iptv_search_query[0]) {
+      rounded(170, 260, 146, 30, 8, accent);
+      centered("R1  Limpar busca", 170, 268, 146, 12, accent_fg);
+      rounded(328, 260, 142, 30, 8, elevated);
+      rounded_outline(328, 260, 142, 30, 8, hairline());
+      centered("L1  Editar busca", 328, 268, 142, 12, textc);
+    } else if (!busy) {
+      rounded(236, 260, 168, 30, 8, accent);
+      centered(tr("Y  Atualizar"), 236, 268, 168, 12, accent_fg);
+    }
   } else {
     if (*sel >= list_count) *sel = list_count - 1;
     if (*sel < *off) *off = *sel;

@@ -28,6 +28,7 @@ import {
   themeHairline,
 } from './R36SIcons';
 import type { R36SButton } from './R36SControls';
+import { CinemaModal } from './CinemaModal';
 
 export interface IptvScreenHandle {
   handleButton: (btn: R36SButton) => void;
@@ -186,6 +187,38 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
   // Safe in-app embed fallback for +18 videos when direct stream is blocked by browser CORS
   const [adultEmbedModal, setAdultEmbedModal] = useState<{ title: string; embedUrl: string } | null>(null);
   const [adultResolving, setAdultResolving] = useState<boolean>(false);
+
+  // Cinema highlights, TMDB movie sheet & read-only Trakt history (v3.5.2)
+  const [cinemaModal, setCinemaModal] = useState<{ mode: 'movie' | 'history'; title?: string } | null>(null);
+  const [cinemaHubOpen, setCinemaHubOpen] = useState<boolean>(false);
+  const [cinemaItems, setCinemaItems] = useState<Array<{ title: string; subtitle: string; badge: string; desc?: string }>>([]);
+  const [cinemaLoading, setCinemaLoading] = useState<boolean>(false);
+  const [cinemaError, setCinemaError] = useState<string | null>(null);
+
+  const openCinemaHub = useCallback(async (refresh = false) => {
+    setCinemaHubOpen(true);
+    setCinemaLoading(true);
+    setCinemaError(null);
+    try {
+      const res = await fetch(`/api/discover/cinema${refresh ? '?refresh=1' : ''}`);
+      const data = (await res.json()) as {
+        ok?: boolean;
+        items?: Array<{ title: string; subtitle: string; badge: string; desc?: string }>;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setCinemaItems([]);
+        setCinemaError(data.error || 'Sem destaques disponíveis no momento.');
+      } else {
+        setCinemaItems(Array.isArray(data.items) ? data.items : []);
+      }
+    } catch {
+      setCinemaItems([]);
+      setCinemaError('Falha de rede ao consultar destaques do Cinema.');
+    } finally {
+      setCinemaLoading(false);
+    }
+  }, []);
 
   // Persistent IPTV Favorites (top-pinned with ★ badge)
   const [iptvFavs, setIptvFavs] = useState<Record<string, boolean>>(() => {
@@ -603,6 +636,14 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
         setShowKbModal(true);
       },
       handleButton: (btn: R36SButton) => {
+        if (cinemaModal) {
+          if (btn === 'A') setCinemaModal(null);
+          return;
+        }
+        if (cinemaHubOpen) {
+          if (btn === 'A') setCinemaHubOpen(false);
+          return;
+        }
         if (adultEmbedModal) {
           if (btn === 'A') setAdultEmbedModal(null);
           return;
@@ -711,6 +752,8 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
     }),
     [
       adultEmbedModal,
+      cinemaModal,
+      cinemaHubOpen,
       adultProvider,
       adultProvSelected,
       isAdultChooser,
@@ -817,6 +860,35 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => void openCinemaHub(false)}
+            style={{
+              backgroundColor: 'transparent',
+              color: theme.accent,
+              height: 26,
+              paddingLeft: 10,
+              paddingRight: 10,
+              borderLeft: `1px solid ${themeHairline(theme)}`,
+            }}
+            className="text-[10.5px] @min-[520px]:text-[11px] font-extrabold cursor-pointer"
+          >
+            Cinema
+          </button>
+          <button
+            type="button"
+            onClick={() => setCinemaModal({ mode: 'history' })}
+            style={{
+              backgroundColor: 'transparent',
+              color: theme.muted,
+              height: 26,
+              paddingLeft: 10,
+              paddingRight: 10,
+            }}
+            className="text-[10.5px] @min-[520px]:text-[11px] font-extrabold cursor-pointer hover:underline"
+          >
+            Trakt
+          </button>
         </div>
       </div>
 
@@ -1062,16 +1134,58 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
                   </div>
                 </div>
               ) : categories.length === 0 || (activeSource.key === 'usuario' && totalSourceCount === 0) ? (
-                <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
-                  <div style={{ color: theme.text }} className="text-[16px] font-bold">
-                    {activeSource.key === 'usuario'
-                      ? 'Nenhuma lista do usuário carregada'
-                      : tr('Nenhum item encontrado', language)}
+                <div className="flex-1 flex flex-col items-center justify-center text-center px-6 gap-3">
+                  <div>
+                    <div style={{ color: theme.text }} className="text-[16px] font-bold">
+                      {activeSource.key === 'usuario'
+                        ? 'Nenhuma lista do usuário carregada'
+                        : tr('Nenhum item encontrado', language)}
+                    </div>
+                    <div style={{ color: theme.muted }} className="text-[12px] mt-1.5 max-w-[440px]">
+                      {activeSource.key === 'usuario'
+                        ? 'Adicione uma URL IPTV ou envie um arquivo .m3u / .m3u8.'
+                        : tr('Atualize a lista para carregar as categorias disponíveis.', language)}
+                    </div>
                   </div>
-                  <div style={{ color: theme.muted }} className="text-[12px] mt-1.5 max-w-[440px]">
-                    {activeSource.key === 'usuario'
-                      ? 'Use "+ Adicionar URL (Teclado)" acima ou coloque arquivos .m3u / .m3u8 na pasta ports/kplayer/iptv_usuario/.'
-                      : tr('Pressione Y para atualizar', language)}
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {activeSource.key === 'usuario' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKbError(null);
+                            setShowKbModal(true);
+                          }}
+                          style={{ ...modernPillStyle(theme, true), height: 34, paddingLeft: 14, paddingRight: 14 }}
+                          className="text-[12px] font-extrabold cursor-pointer"
+                        >
+                          + {tr('Adicionar URL (Teclado)', language)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => fileUploadRef.current?.click()}
+                          style={{
+                            ...modernCardStyle(theme, false, 10),
+                            height: 34,
+                            paddingLeft: 14,
+                            paddingRight: 14,
+                            color: theme.text,
+                          }}
+                          className="text-[12px] font-bold cursor-pointer"
+                        >
+                          + {tr('Arquivo (.m3u)', language)}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void loadCategories(effectiveSource, true)}
+                        style={{ ...modernPillStyle(theme, true), height: 34, paddingLeft: 16, paddingRight: 16 }}
+                        className="text-[12px] font-extrabold cursor-pointer"
+                      >
+                        {tr('Atualizar lista (Y)', language)}
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -1329,6 +1443,20 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
                         Guia EPG
                       </button>
                     )}
+                  {selectedItem && activeSource.key === 'filmes' && (
+                    <button
+                      type="button"
+                      onClick={() => setCinemaModal({ mode: 'movie', title: selectedItem.name })}
+                      style={{
+                        ...modernCardStyle(theme, false, 8),
+                        height: 26,
+                        color: theme.text,
+                      }}
+                      className="px-2.5 @min-[540px]:w-full text-[10.5px] font-bold cursor-pointer shrink-0"
+                    >
+                      Ficha TMDB
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1983,6 +2111,133 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
             </div>
           </div>
         )}
+
+      {cinemaHubOpen && (
+        <div
+          className="fixed inset-0 z-[85] flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.72)' }}
+          onClick={() => setCinemaHubOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cinema · Destaques IPTV"
+        >
+          <div
+            className="w-full max-w-[640px] max-h-[85vh] rounded-2xl flex flex-col overflow-hidden"
+            style={{ ...modernPanelStyle(theme, 14), color: theme.text }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className="px-4 py-3 flex items-center justify-between gap-2 shrink-0"
+              style={{ borderBottom: `1px solid ${themeHairline(theme)}` }}
+            >
+              <div>
+                <div style={{ color: theme.accent }} className="text-[10px] font-extrabold uppercase tracking-wider">
+                  Cinema
+                </div>
+                <div className="text-sm font-extrabold">Em destaque no catálogo IPTV</div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void openCinemaHub(true)}
+                  style={{ ...modernCardStyle(theme, false, 8), height: 26, color: theme.text }}
+                  className="px-2.5 text-[10.5px] font-bold cursor-pointer"
+                >
+                  Atualizar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCinemaHubOpen(false)}
+                  style={{ ...modernPillStyle(theme, true), height: 26, paddingLeft: 10, paddingRight: 10 }}
+                  className="text-[10.5px] font-extrabold cursor-pointer"
+                >
+                  A • {tr('Fechar', language)}
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 kp-scroll space-y-1.5">
+              {cinemaLoading ? (
+                <div className="py-10 text-center text-xs" style={{ color: theme.muted }}>
+                  Carregando destaques do catálogo...
+                </div>
+              ) : cinemaError ? (
+                <div className="py-10 text-center text-xs" style={{ color: theme.muted }}>
+                  {cinemaError}
+                </div>
+              ) : cinemaItems.length === 0 ? (
+                <div className="py-10 text-center text-xs" style={{ color: theme.muted }}>
+                  Nenhum destaque encontrado.
+                </div>
+              ) : (
+                cinemaItems.map((movie, idx) => (
+                  <div
+                    key={`${movie.title}-${idx}`}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl"
+                    style={{ ...modernCardStyle(theme, false, 10) }}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold truncate">{movie.title}</span>
+                        {movie.badge && (
+                          <span
+                            className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
+                            style={{ backgroundColor: rgbToRgba(theme.accent, 0.16), color: theme.accent }}
+                          >
+                            {movie.badge}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[10.5px] truncate" style={{ color: theme.muted }}>
+                        {movie.subtitle}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setCinemaModal({ mode: 'movie', title: movie.title })}
+                        style={{ ...modernCardStyle(theme, false, 8), color: theme.text }}
+                        className="px-2 py-1 text-[10px] font-bold cursor-pointer"
+                      >
+                        Ficha
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCinemaHubOpen(false);
+                          setSourceIdx(2);
+                          setCatSearchQuery(movie.title);
+                          setItemQuery(movie.title);
+                        }}
+                        style={{ ...modernPillStyle(theme, true) }}
+                        className="px-2.5 py-1 text-[10px] font-bold cursor-pointer"
+                      >
+                        Buscar
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {cinemaModal && (
+        <CinemaModal
+          theme={theme}
+          mode={cinemaModal.mode}
+          language={language}
+          movieTitle={cinemaModal.title}
+          onClose={() => setCinemaModal(null)}
+          onOpenMovie={(title) => setCinemaModal({ mode: 'movie', title })}
+          onSearchCatalog={(title) => {
+            setCinemaHubOpen(false);
+            setSourceIdx(2);
+            setCatSearchQuery(title);
+            setItemQuery(title);
+          }}
+        />
+      )}
 
       <FooterBar
         theme={theme}

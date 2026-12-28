@@ -102,12 +102,14 @@ import { SmartHomeScreen, type SmartHomeHandle } from './components/SmartHomeScr
 import { FileManagerScreen, type FileManagerScreenHandle } from './components/FileManagerScreen';
 import { GameTrainerDemoStage, TRAINER_ROW_COUNT } from './components/GameTrainerOverlay';
 import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
-import { BLADE_AI_INDEX, BLADE_COLUMNS, BLADE_DISCOVER_INDEX, BLADE_FOOTBALL_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_PORTS_INDEX, BLADE_YOUTUBE_INDEX, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import { BLADE_AI_INDEX, BLADE_BLUETOOTH_INDEX, BLADE_COLUMNS, BLADE_DISCOVER_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_PORTS_INDEX, BLADE_YOUTUBE_INDEX, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
+import type { DiscoverTab } from './components/DiscoverHubScreen';
 import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
 import { YouTubeScreen, type YouTubeScreenHandle } from './components/YouTubeScreen';
 import { AiConsoleScreen, type AiConsoleScreenHandle } from './components/AiConsoleScreen';
 import { PortsUninstallerScreen, type PortsUninstallerScreenHandle } from './components/PortsUninstallerScreen';
 import { DiscoverHubScreen, type DiscoverHubScreenHandle } from './components/DiscoverHubScreen';
+import { BluetoothScreen, type BluetoothScreenHandle } from './components/BluetoothScreen';
 import { useYouTubePlayer } from './youtube/useYouTubePlayer';
 import { fetchYtSponsorBlock } from './youtube/api';
 import { getYtResumeMs, loadYtPrefs, saveYtResumePosition } from './youtube/store';
@@ -556,7 +558,12 @@ export default function App() {
   const aiRef = useRef<AiConsoleScreenHandle | null>(null);
   const portsRef = useRef<PortsUninstallerScreenHandle | null>(null);
   const discoverRef = useRef<DiscoverHubScreenHandle | null>(null);
+  const bluetoothRef = useRef<BluetoothScreenHandle | null>(null);
   const openPodcastPlayerOnMountRef = useRef(false);
+  const [ytInitialSearch, setYtInitialSearch] = useState<{ query: string; nonce: number } | null>(null);
+  const [discoverInitialTab, setDiscoverInitialTab] = useState<DiscoverTab>('news');
+  const [newsReturn, setNewsReturn] = useState<'home' | 'discover'>('discover');
+  const [footballReturn, setFootballReturn] = useState<'home' | 'discover'>('discover');
 
   useEffect(() => {
     if (screen === 'podcast' && openPodcastPlayerOnMountRef.current) {
@@ -2178,10 +2185,6 @@ export default function App() {
         setScreen('podcast');
         return;
       }
-      if (focus === BLADE_FOOTBALL_INDEX) {
-        setScreen('football');
-        return;
-      }
       if (focus === BLADE_YOUTUBE_INDEX) {
         setScreen('youtube');
         return;
@@ -2195,7 +2198,12 @@ export default function App() {
         return;
       }
       if (focus === BLADE_DISCOVER_INDEX) {
+        setDiscoverInitialTab('news');
         setScreen('discover');
+        return;
+      }
+      if (focus === BLADE_BLUETOOTH_INDEX) {
+        setScreen('bluetooth');
         return;
       }
       const safe = focus > BLADE_PODCAST_INDEX ? focus - 1 : focus;
@@ -2216,17 +2224,15 @@ export default function App() {
       } else if (safe === 3) {
         openStreamingScreen('iptv', 'home');
       } else if (safe === 4) {
-        setScreen('news');
-      } else if (safe === 5) {
         setScreen('smarthome');
-      } else if (safe === 6) {
+      } else if (safe === 5) {
         setScreen('filemanager');
-      } else if (safe === 7) {
+      } else if (safe === 6) {
         openWeatherScreen('auto');
-      } else if (safe === 8) {
+      } else if (safe === 7) {
         setWifiReturn('home');
         setScreen('wifi');
-      } else if (safe === 9) {
+      } else if (safe === 8) {
         openOptionsScreen('root');
       }
     },
@@ -2878,6 +2884,10 @@ export default function App() {
       }
       if (screen === 'discover') {
         discoverRef.current?.handleButton(btn);
+        return;
+      }
+      if (screen === 'bluetooth') {
+        bluetoothRef.current?.handleButton(btn);
         return;
       }
 
@@ -4327,7 +4337,17 @@ export default function App() {
                       }}
                       onToggleMiniPlayback={togglePlayPause}
                       miniVideo={activeVideoSrc ? { title: activeVideoTitle, label: activeVideoSrc.startsWith('youtube://') ? 'YouTube' : activeVideoKind === 'iptv' ? 'IPTV' : tr('Vídeo', language) } : null}
-                      onOpenPoster={(section) => section === 'news' ? setScreen('news') : openWeatherScreen('auto')}
+                      onOpenPoster={(section, discoverTab) => {
+                        if (section === 'weather') {
+                          openWeatherScreen('auto');
+                        } else if (section === 'discover') {
+                          setDiscoverInitialTab(discoverTab ?? 'news');
+                          setScreen('discover');
+                        } else if (section === 'news') {
+                          setNewsReturn('home');
+                          setScreen('news');
+                        }
+                      }}
                       activeTrack={activeTrack}
                       activeRadio={activeRadio}
                       isPlaying={isPlaying}
@@ -4676,6 +4696,10 @@ export default function App() {
                     seekAudioMs(nextMs);
                   }}
                   onPlayTrack={playMediaTrack}
+                  onSearchYouTubeMusic={(query) => {
+                    setYtInitialSearch({ query, nonce: Date.now() });
+                    setScreen('youtube');
+                  }}
                   toast={toast}
                 />
               </div>
@@ -4748,6 +4772,7 @@ export default function App() {
                 language={language}
                 locationLabel={locationLabel}
                 toast={toast}
+                initialSearchQuery={ytInitialSearch}
                 onBack={() => setScreen('home')}
                 onOpenGlobalOptions={() => openOptionsScreen()}
                 onPlayMusic={(tracksList: YtTrack[], startIdx: number) => {
@@ -4814,7 +4839,29 @@ export default function App() {
                 ref={discoverRef}
                 theme={theme}
                 locationLabel={locationLabel}
+                language={language}
+                initialTab={discoverInitialTab}
+                onOpenNews={() => {
+                  setNewsReturn('discover');
+                  setScreen('news');
+                }}
+                onOpenFootball={() => {
+                  setFootballReturn('discover');
+                  setScreen('football');
+                }}
                 onBack={() => setScreen('home')}
+                onNotify={notify}
+              />
+            )}
+
+            {visualScreen === 'bluetooth' && (
+              <BluetoothScreen
+                ref={bluetoothRef}
+                theme={theme}
+                language={language}
+                locationLabel={locationLabel}
+                onBack={() => setScreen('home')}
+                onOpenOptions={() => openOptionsScreen('root')}
                 onNotify={notify}
               />
             )}
@@ -5194,9 +5241,12 @@ export default function App() {
                 language={language}
                 locationLabel={locationLabel}
                 toast={toast}
-                onBack={() => setScreen('home')}
+                onBack={() => setScreen(newsReturn)}
                 onPlayVideo={playNewsVideo}
-                onSwitchToPlacar={() => setScreen('football')}
+                onSwitchToPlacar={() => {
+                  setFootballReturn(newsReturn);
+                  setScreen('football');
+                }}
               />
             )}
 
@@ -5320,8 +5370,11 @@ export default function App() {
                 toast={toast}
                 initialMatches={preloadedMatches}
                 onMatchesLoaded={setPreloadedMatches}
-                onBack={() => setScreen('home')}
-                onSwitchToNews={() => setScreen('news')}
+                onBack={() => setScreen(footballReturn)}
+                onSwitchToNews={() => {
+                  setNewsReturn(footballReturn);
+                  setScreen('news');
+                }}
               />
             )}
 

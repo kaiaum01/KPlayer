@@ -190,16 +190,16 @@ class YouTubeTest(unittest.TestCase):
             run.side_effect = [yt.subprocess.TimeoutExpired("arm", 60),
                                yt.subprocess.CompletedProcess([], 0, stdout='{"id":"test"}')]
             self.assertEqual(yt.ytdlp("--no-playlist"), [{"id": "test"}])
-            self.assertEqual([c.kwargs["timeout"] for c in run.call_args_list], [60, 60])
+            self.assertEqual([c.kwargs["timeout"] for c in run.call_args_list], [None, None])
             self.assertTrue(run.call_args_list[0].args[0][0].endswith("yt-dlp"))
-            log.assert_any_call("TIMEOUT", 60)
+            log.assert_any_call("TIMEOUT", 0)
             log.assert_any_call("ARM")
             log.assert_any_call("PYZ")
             run.side_effect = [yt.subprocess.TimeoutExpired("arm", 60),
                                yt.subprocess.TimeoutExpired("pyz", 60)]
             with self.assertRaises(yt.subprocess.TimeoutExpired):
                 yt.ytdlp("--no-playlist")
-            log.assert_called_with("TIMEOUT", 60)
+            log.assert_called_with("TIMEOUT", 0)
 
     def test_interrupted_resolution_logs_elapsed_seconds(self):
         def stop(*args):

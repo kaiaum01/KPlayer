@@ -283,8 +283,9 @@ static void draw_artist_profile(void) {
   if (artist_loading && !artist_has_data) {
     centered(tr("Buscando foto, biografia e discografia..."), 40, 326, 560, 15, muted);
   } else if (!artist_has_data) {
-    centered(artist_error[0] ? artist_error : tr("Nenhum dado carregado."), 40, 312, 560, 15, textc);
-    centered(tr("Pressione Y para tentar novamente"), 40, 344, 560, 12, muted);
+    centered(artist_error[0] ? artist_error : tr("Nenhum dado carregado."), 40, 304, 560, 15, textc);
+    rounded(224, 338, 192, 28, 8, accent);
+    centered(tr("Y  Tentar novamente"), 224, 345, 192, 12, accent_fg);
   } else if (artist_tab == 0) {
     if (!artist_bio_line_count) {
       centered(tr("Biografia não disponível para este artista."), 40, 326, 560, 14, muted);

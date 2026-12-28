@@ -536,16 +536,20 @@ int main(void) {
   weather_mode = WEATHER_MODE_UNSET;
   dash_focus = 0;
   key(SDLK_DOWN, false);
-  key(SDLK_DOWN, false);
-  assert(dash_focus == 8);
+  key(SDLK_RIGHT, false);
+  key(SDLK_RIGHT, false);
+  key(SDLK_RIGHT, false);
+  assert(dash_focus == 7);
   key(SDLK_RETURN, false);
   assert(mode == 11 && weather_return_mode == 3 && weather_view == WEATHER_VIEW_SETUP);
   key(SDLK_BACKSPACE, false);
   assert(mode == 3);
   weather_mode = saved_weather_mode;
   wd_wifi_running = true;
-  key(SDLK_RIGHT, false);
-  assert(dash_focus == 9);
+  dash_focus = 0;
+  key(SDLK_DOWN, false);
+  key(SDLK_DOWN, false);
+  assert(dash_focus == 8);
   key(SDLK_RETURN, false);
   assert(mode == 17 && wd_wifi_return_mode == 3);
   wd_wifi_running = false;
@@ -555,9 +559,9 @@ int main(void) {
   assert(mode == PODCAST_MODE && podcast_return_mode == 3);
   key(SDLK_BACKSPACE, false);
   assert(mode == 3);
-  /* v3.1.1: Verify all 13 Console Blade tiles are unique (Podcasts at 3, Placar da Bola at 11, YouTube Music at 12) */
+  /* v3.5.4: Verify all 14 Console Blade tiles are unique (Notícias & Placar moved into Explorar) */
   {
-    assert(HOME_BLADE_COUNT == 15);
+    assert(HOME_BLADE_COUNT == 14);
     int seen[HOME_BLADE_COUNT] = {0};
     for (int t = 0; t < HOME_BLADE_COUNT; t++) {
       int item = blade_hub_item(t);
@@ -566,10 +570,32 @@ int main(void) {
       seen[item] = 1;
     }
     assert(blade_hub_item(3) == HOME_PODCAST_ITEM);
-    assert(blade_hub_item(11) == HOME_FOOTBALL_ITEM);
-    assert(blade_hub_item(12) == HOME_YOUTUBE_ITEM);
-    assert(blade_hub_item(13) == HOME_PORTS_ITEM);
-    assert(blade_hub_item(14) == HOME_DISCOVER_ITEM);
+    assert(blade_hub_item(10) == HOME_YOUTUBE_ITEM);
+    assert(blade_hub_item(11) == HOME_PORTS_ITEM);
+    assert(blade_hub_item(12) == HOME_DISCOVER_ITEM);
+    assert(blade_hub_item(13) == HOME_BLUETOOTH_ITEM);
+    /* Verify Explorar -> Notícias & Placar return straight back to Explorar */
+    discover_open_tab(3, DISCOVER_NEWS_TAB);
+    assert(mode == DISCOVER_MODE && discover_tab == DISCOVER_NEWS_TAB);
+    draw_discover_hub();
+    news_open_from(DISCOVER_MODE);
+    assert(mode == 15 && news_return_mode == DISCOVER_MODE);
+    key(SDLK_BACKSPACE, false);
+    assert(mode == DISCOVER_MODE);
+    discover_open_tab(3, DISCOVER_FOOTBALL_TAB);
+    assert(mode == DISCOVER_MODE && discover_tab == DISCOVER_FOOTBALL_TAB);
+    draw_discover_hub();
+    football_open_from(DISCOVER_MODE);
+    assert(mode == 9 && football_return_mode == DISCOVER_MODE);
+    key(SDLK_BACKSPACE, false);
+    assert(mode == DISCOVER_MODE);
+    mode = 3;
+    dash_focus = 13;
+    key(SDLK_RETURN, false);
+    assert(mode == BLUETOOTH_MODE && bluetooth_return_mode == 3);
+    draw_bluetooth();
+    key(SDLK_BACKSPACE, false);
+    assert(mode == 3);
     assert(youtube_valid_id("aZ-_3456789") && !youtube_valid_id("invalid"));
     int old_mode = mode;
     bool old_preview = preview_mode;
@@ -829,8 +855,8 @@ int main(void) {
   assert(mode == 0 && locations_view);
   key(SDLK_BACKSPACE, false);
   assert(mode == 3);
-  /* Verify Notícias tile (index 4, right before Placar da Bola) & renderer */
-  dash_focus = 4;
+  /* Verify Notícias (now inside Explorar) & renderer */
+  news_return_mode = DISCOVER_MODE;
   mode = 15;
   news_count = 1;
   news_filter = 0;
@@ -859,7 +885,7 @@ int main(void) {
   key(SDLK_BACKSPACE, false);
   assert(!news_detail_open);
   key(SDLK_BACKSPACE, false);
-  assert(mode == 3);
+  assert(mode == DISCOVER_MODE);
   news_clear_textures();
   /* Storage navigation uses actual temporary folders, never /roms on the host.
    */

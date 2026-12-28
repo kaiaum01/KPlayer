@@ -122,7 +122,7 @@ export function registerArtistProfileRoutes(app: Express, rootDir: string): void
         .slice(0, 16);
 
       const source: 'cache' | 'online' =
-        exitCode === 2 || refresh === '0' ? 'cache' : 'online';
+        exitCode === 2 ? 'cache' : refresh === '1' ? 'online' : 'cache';
 
       const payload: ArtistProfilePayload = {
         ok: true,
@@ -132,10 +132,10 @@ export function registerArtistProfileRoutes(app: Express, rootDir: string): void
         name: String(parsed.name ?? rawName),
         genre: String(parsed.genre ?? ''),
         style: String(parsed.style ?? ''),
-        formedYear: String(parsed.formedYear ?? ''),
+        formedYear: String(parsed.formedYear ?? parsed.year ?? ''),
         country: String(parsed.country ?? ''),
         bio: String(parsed.bio ?? ''),
-        bioLang: String(parsed.bioLang ?? ''),
+        bioLang: String(parsed.bioLang ?? parsed.bio_lang ?? ''),
         imageUrl: hasImage ? `/api/music/artist/image?key=${key}` : null,
         albums,
         cachedAt: Number(parsed.cachedAt ?? 0),

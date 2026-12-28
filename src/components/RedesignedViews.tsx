@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { HomeChat, type ChatControls } from './HomeChat';
 import { ArtistProfileModal } from './ArtistProfileModal';
 import {
+  Bluetooth,
   CloudSun,
   Film,
   FolderOpen,
@@ -33,31 +34,34 @@ import {
   Trash2,
   UserRound,
   Compass,
+  Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import type { KpTheme } from '../themes';
 import type { LanguageCode, MediaTrack, NewsArticle, RadioStation, RepeatMode, WeatherData } from '../types';
 import { tr } from '../i18n';
 import { getWeatherHomeHero } from '../utils/weatherMood';
 import { AudioVisualizer, rgbToRgba, themeHairline } from './R36SIcons';
+import type { DiscoverTab } from './DiscoverHubScreen';
 
 export interface HubAppItem {
   id: string;
   name: string;
   sub: string;
-  icon: 'music' | 'video' | 'radio' | 'podcast' | 'football' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'ai' | 'ports' | 'discover' | 'options';
+  icon: 'music' | 'video' | 'radio' | 'podcast' | 'football' | 'youtube' | 'iptv' | 'news' | 'smart' | 'files' | 'weather' | 'wifi' | 'ai' | 'ports' | 'discover' | 'bluetooth' | 'options';
 }
 
 export const HOME_HUB_COLUMNS = 5;
-export const HOME_HUB_COUNT = 2 * HOME_HUB_COLUMNS;
+export const HOME_HUB_COUNT = 9;
 export const BLADE_COLUMNS = 4;
 export const BLADE_PAGE_SIZE = 2 * BLADE_COLUMNS;
 export const BLADE_PODCAST_INDEX = 3;
-export const BLADE_FOOTBALL_INDEX = HOME_HUB_COUNT + 1;
-export const BLADE_YOUTUBE_INDEX = BLADE_FOOTBALL_INDEX + 1;
+export const BLADE_YOUTUBE_INDEX = HOME_HUB_COUNT + 1;
 export const BLADE_AI_INDEX = BLADE_YOUTUBE_INDEX + 1;
 export const BLADE_PORTS_INDEX = BLADE_AI_INDEX + 1;
 export const BLADE_DISCOVER_INDEX = BLADE_PORTS_INDEX + 1;
-export const BLADE_HUB_COUNT = BLADE_DISCOVER_INDEX + 1;
+export const BLADE_BLUETOOTH_INDEX = BLADE_DISCOVER_INDEX + 1;
+export const BLADE_HUB_COUNT = BLADE_BLUETOOTH_INDEX + 1;
 const POSTER_ROTATION_MS = 5 * 60_000;
 const POSTER_BACKGROUND = '/assets/previews/cinema_still.jpg';
 const BANNER_NEWS_FALLBACK = '/assets/banners/banner-news.jpg';
@@ -100,12 +104,6 @@ export function getRedesignedHubApps(language: LanguageCode, weatherTemp?: numbe
       name: 'IPTV',
       sub: 'Saimo TV · IPTV-Org',
       icon: 'iptv',
-    },
-    {
-      id: 'news',
-      name: tr('Notícias', language),
-      sub: tr('Manchetes do dia', language),
-      icon: 'news',
     },
     {
       id: 'smart',
@@ -165,6 +163,7 @@ function HubIcon({
   if (kind === 'ai') return <Terminal style={style} strokeWidth={2} />;
   if (kind === 'ports') return <Trash2 style={style} strokeWidth={2} />;
   if (kind === 'discover') return <Compass style={style} strokeWidth={2} />;
+  if (kind === 'bluetooth') return <Bluetooth style={style} strokeWidth={2} />;
   return <Sliders style={style} strokeWidth={2} />;
 }
 
@@ -214,7 +213,7 @@ interface RedesignedHomeProps {
   onOpenNowPlaying: () => void;
   onToggleMiniPlayback: () => void;
   miniVideo: { title: string; label: string } | null;
-  onOpenPoster?: (section: 'news' | 'weather') => void;
+  onOpenPoster?: (section: 'news' | 'weather' | 'discover', discoverTab?: DiscoverTab) => void;
   activeTrack: MediaTrack | null;
   activeRadio: RadioStation | null;
   isPlaying: boolean;
@@ -268,11 +267,11 @@ export function RedesignedHomeView({
     id: 'podcast', name: 'Podcasts', sub: tr('Episódios', language),
     icon: 'podcast',
   });
-  baseApps.push({ id: 'football', name: tr('Placar da Bola', language), sub: tr('Jogos ao vivo', language), icon: 'football' });
   baseApps.push({ id: 'youtube', name: 'YouTube Music', sub: tr('Músicas · Vídeos', language), icon: 'youtube' });
   baseApps.push({ id: 'ai', name: 'Console IA', sub: 'Nemotron 3 · Chat', icon: 'ai' });
   baseApps.push({ id: 'ports', name: 'Desinstalador de Ports', sub: 'gamelist.xml · .sh · pasta', icon: 'ports' });
-  baseApps.push({ id: 'discover', name: 'Explorar', sub: 'Deezer · TV · Anime · F1 · Jogos', icon: 'discover' });
+  baseApps.push({ id: 'discover', name: tr('Explorar', language), sub: 'Notícias · Placar · APIs', icon: 'discover' });
+  baseApps.push({ id: 'bluetooth', name: 'Bluetooth', sub: tr('Parear fones · Saída', language), icon: 'bluetooth' });
   const orderedSlots = React.useMemo(() => {
     const count = baseApps.length;
     if (tileOrder && tileOrder.length === count) {
@@ -363,86 +362,188 @@ export function RedesignedHomeView({
   const weatherCopy = getWeatherHomeHero(weatherData, weatherMoodSeed);
   const hour = new Date().getHours();
   const greeting = tr(hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite', language);
-  const welcomeSlide = {
-    tag: weatherCopy ? `${weatherCopy.headline} · ${weatherCopy.accentSuffix}` : 'K PLAYER',
+  type BannerSlide = {
+    tag: string;
+    title: string;
+    sub: string;
+    image: string;
+    section: 'weather' | 'discover' | 'news' | 'promo';
+    discoverTab?: DiscoverTab;
+  };
+  const welcomeSlide: BannerSlide = {
+    tag: weatherCopy ? `${weatherCopy.headline} · ${weatherCopy.accentSuffix}` : tr('CLIMA', language),
     title: greeting,
     sub: weatherCopy?.subtitle ?? `${tr('Seu som.', language)} ${tr('Sua tela.', language)}`,
     image: weatherBannerImage(weatherData, hour),
-    section: 'weather' as const,
+    section: 'weather',
   };
-  const promoSlides = [
+  const explorarSlides: BannerSlide[] = [
+    {
+      tag: `${tr('EXPLORAR', language)} · ${tr('NOTÍCIAS', language)}`,
+      title: tr('Manchetes do dia', language),
+      sub: tr('Fotos, categorias e vídeos direto no Explorar', language),
+      image: '/assets/banners/banner-news.jpg',
+      section: 'discover',
+      discoverTab: 'news',
+    },
+    {
+      tag: `${tr('EXPLORAR', language)} · ${tr('PLACAR DA BOLA', language)}`,
+      title: tr('Rodada e placares ao vivo', language),
+      sub: tr('Estatísticas, eventos e escalações no Explorar', language),
+      image: '/assets/banners/banner-football.jpg',
+      section: 'discover',
+      discoverTab: 'football',
+    },
+    {
+      tag: `${tr('EXPLORAR', language)} · DEEZER`,
+      title: tr('Paradas e prévias de 30s', language),
+      sub: tr('Descubra músicas em alta e ouça prévias', language),
+      image: '/assets/banners/banner-music.jpg',
+      section: 'discover',
+      discoverTab: 'deezer',
+    },
+    {
+      tag: `${tr('EXPLORAR', language)} · LAST.FM`,
+      title: tr('Artistas semelhantes', language),
+      sub: tr('Encontre novos artistas pelo seu gosto musical', language),
+      image: '/assets/banners/banner-lastfm.jpg',
+      section: 'discover',
+      discoverTab: 'lastfm',
+    },
+    {
+      tag: `${tr('EXPLORAR', language)} · SÉRIES`,
+      title: tr('Guia TVmaze', language),
+      sub: tr('Sinopses, episódios e tendências da TV', language),
+      image: '/assets/banners/banner-series.jpg',
+      section: 'discover',
+      discoverTab: 'tvmaze',
+    },
+    {
+      tag: `${tr('EXPLORAR', language)} · ANIMES`,
+      title: tr('Em alta no AniList', language),
+      sub: tr('Temporadas, notas e novidades de anime', language),
+      image: '/assets/banners/banner-anime.jpg',
+      section: 'discover',
+      discoverTab: 'anilist',
+    },
+    {
+      tag: `${tr('EXPLORAR', language)} · FÓRMULA 1`,
+      title: tr('Calendário OpenF1', language),
+      sub: tr('Sessões, circuitos e datas da temporada', language),
+      image: '/assets/banners/banner-f1.jpg',
+      section: 'discover',
+      discoverTab: 'openf1',
+    },
+    {
+      tag: `${tr('EXPLORAR', language)} · JOGOS`,
+      title: tr('Jogos grátis e brindes', language),
+      sub: tr('Promoções ativas e títulos Free-to-Play', language),
+      image: '/assets/banners/banner-games.jpg',
+      section: 'discover',
+      discoverTab: 'games',
+    },
+    {
+      tag: `${tr('EXPLORAR', language)} · HOJE`,
+      title: tr('Wikipédia do dia', language),
+      sub: tr('Fatos históricos no idioma do player', language),
+      image: '/assets/banners/banner-wiki.jpg',
+      section: 'discover',
+      discoverTab: 'wiki',
+    },
+    {
+      tag: `${tr('EXPLORAR', language)} · MOEDAS`,
+      title: tr('Câmbio e conversão', language),
+      sub: tr('Consulte USD, EUR, BRL e outras moedas', language),
+      image: '/assets/banners/banner-currency.jpg',
+      section: 'discover',
+      discoverTab: 'currency',
+    },
+  ];
+  const promoSlides: BannerSlide[] = [
     {
       tag: tr('MÚSICAS', language),
       title: tr('Sua biblioteca', language),
       sub: tr('Álbuns, letras e favoritos', language),
       image: '/assets/banners/banner-music.jpg',
-      section: 'promo' as const,
+      section: 'promo',
     },
     {
       tag: tr('VÍDEOS', language),
       title: tr('Sessão de cinema', language),
       sub: tr('Assista aos vídeos do cartão', language),
       image: POSTER_BACKGROUND,
-      section: 'promo' as const,
+      section: 'promo',
     },
     {
       tag: tr('RÁDIO ONLINE', language),
       title: tr('Sintonize ao vivo', language),
       sub: tr('Busque estações e salve as favoritas', language),
       image: '/assets/previews/radio_dial.jpg',
-      section: 'promo' as const,
+      section: 'promo',
     },
     {
       tag: 'PODCASTS',
       title: tr('Episódios sob demanda', language),
       sub: tr('Player completo igual ao de música', language),
       image: '/assets/banners/banner-podcasts.jpg',
-      section: 'promo' as const,
+      section: 'promo',
     },
     {
       tag: 'IPTV · SAIMO TV',
       title: tr('Canais ao vivo em primeiro lugar', language),
       sub: tr('Abra o IPTV direto pelo Console Blade', language),
       image: '/assets/banners/banner-iptv.jpg',
-      section: 'promo' as const,
-    },
-    {
-      tag: tr('PLACAR DA BOLA', language),
-      title: tr('Rodada e placares ao vivo', language),
-      sub: tr('Acompanhe os jogos sem sair do player', language),
-      image: '/assets/banners/banner-football.jpg',
-      section: 'promo' as const,
+      section: 'promo',
     },
     {
       tag: 'YOUTUBE MUSIC',
       title: tr('Músicas e vídeos', language),
       sub: tr('Toque direto no player e no miniplayer', language),
       image: '/assets/banners/banner-youtube.jpg',
-      section: 'promo' as const,
+      section: 'promo',
+    },
+    {
+      tag: 'BLUETOOTH',
+      title: tr('Parear fones e caixas', language),
+      sub: tr('Gerencie saída de áudio sem fio', language),
+      image: '/assets/banners/banner-options.jpg',
+      section: 'promo',
     },
   ];
-  const newsSlides = (online ? headlines : []).map((article) => ({
+  const newsSlides: BannerSlide[] = (online ? headlines : []).map((article) => ({
     tag: tr('Notícias', language), title: article.title, sub: article.source,
-    image: article.imageUrl || BANNER_NEWS_FALLBACK, section: 'news' as const,
+    image: article.imageUrl || BANNER_NEWS_FALLBACK, section: 'news',
   }));
-  const slides = [welcomeSlide, ...promoSlides, ...newsSlides];
-  const activeSlideIndex = posterStep % slides.length;
+  const slides: BannerSlide[] = [welcomeSlide, ...explorarSlides, ...promoSlides, ...newsSlides];
+  const activeSlideIndex = ((posterStep % slides.length) + slides.length) % slides.length;
   const currentPoster = slides[activeSlideIndex];
   const bannerImage = currentPoster.image;
   const posterBanner = (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => {
-        void onOpenPoster;
-        setPosterStep((step) => step + 1);
+        if (currentPoster.section === 'weather') onOpenPoster?.('weather');
+        else if (currentPoster.section === 'discover') onOpenPoster?.('discover', currentPoster.discoverTab);
+        else if (currentPoster.section === 'news') onOpenPoster?.('news');
+        else setPosterStep((step) => step + 1);
       }}
-      aria-label={tr('Próximo anúncio', language)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (currentPoster.section === 'weather') onOpenPoster?.('weather');
+          else if (currentPoster.section === 'discover') onOpenPoster?.('discover', currentPoster.discoverTab);
+          else if (currentPoster.section === 'news') onOpenPoster?.('news');
+          else setPosterStep((step) => step + 1);
+        }
+      }}
+      aria-label={currentPoster.title}
       style={{
         borderRadius: r,
         border: `1px solid ${themeHairline(theme)}`,
         background: `linear-gradient(112deg, ${theme.elevated}, ${theme.bg})`,
       }}
-      className="relative overflow-hidden text-left cursor-pointer transition-all hover:brightness-105 min-h-0"
+      className="group relative overflow-hidden text-left cursor-pointer transition-all hover:brightness-105 min-h-0"
     >
       <div key={`${currentPoster.section}-${activeSlideIndex}-${currentPoster.title}`} className="absolute inset-0 motion-safe:animate-[kp-banner-slide_360ms_ease-out]">
       {bannerImage && (
@@ -461,11 +562,11 @@ export function RedesignedHomeView({
             }}
             className="absolute inset-0 w-full h-full object-cover opacity-90"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/82 via-black/48 to-black/22" />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/72 via-transparent to-black/25" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/84 via-black/48 to-black/18" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/72 via-transparent to-black/22" />
         </>
       )}
-      <div className="relative z-10 h-full flex flex-col justify-center px-3 py-1.5">
+      <div className="relative z-10 h-full flex flex-col justify-center px-3 py-1.5 pr-12">
         <div style={{ color: theme.accent }} className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest shrink-0">
           {currentPoster.section === 'weather' && <CloudSun size={16} className="shrink-0" aria-hidden="true" />}
           <span className="truncate">{currentPoster.tag}</span>
@@ -473,25 +574,57 @@ export function RedesignedHomeView({
         <div style={{ color: bannerImage ? '#fff' : theme.text }} className="text-[17px] @min-[560px]:text-[21px] font-bold tracking-tight leading-tight mt-0.5 line-clamp-2">
           {currentPoster.title}
         </div>
-        <div style={{ color: bannerImage ? 'rgba(255,255,255,0.75)' : theme.muted }} className="text-[11px] mt-1 line-clamp-2 pr-12">{currentPoster.sub}</div>
+        <div style={{ color: bannerImage ? 'rgba(255,255,255,0.78)' : theme.muted }} className="text-[11px] mt-1 line-clamp-2 pr-8">{currentPoster.sub}</div>
       </div>
       </div>
       {slides.length > 1 && (
-        <div className="absolute bottom-2 right-2.5 z-20 flex items-center gap-1.5 pointer-events-none">
-          {slides.map((_, idx) => (
-            <span
-              key={idx}
-              className="rounded-full transition-all"
-              style={{
-                width: idx === activeSlideIndex ? 14 : 6,
-                height: 6,
-                backgroundColor: idx === activeSlideIndex ? theme.accent : 'rgba(255,255,255,0.38)',
+        <>
+          <div className="absolute top-2 right-2 z-20 flex items-center gap-1">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPosterStep((step) => step - 1);
               }}
-            />
-          ))}
-        </div>
+              aria-label={tr('Anterior', language)}
+              className="w-6 h-6 rounded-full flex items-center justify-center bg-black/55 hover:bg-black/80 text-white cursor-pointer"
+            >
+              <ChevronLeft size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPosterStep((step) => step + 1);
+              }}
+              aria-label={tr('Próximo anúncio', language)}
+              className="w-6 h-6 rounded-full flex items-center justify-center bg-black/55 hover:bg-black/80 text-white cursor-pointer"
+            >
+              <ChevronRight size={13} />
+            </button>
+          </div>
+          <div className="absolute bottom-2 right-2.5 z-20 flex items-center gap-1 max-w-[160px] overflow-hidden">
+            {slides.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPosterStep(idx);
+                }}
+                aria-label={`Slide ${idx + 1}`}
+                className="rounded-full transition-all cursor-pointer shrink-0"
+                style={{
+                  width: idx === activeSlideIndex ? 12 : 5,
+                  height: 5,
+                  backgroundColor: idx === activeSlideIndex ? theme.accent : 'rgba(255,255,255,0.38)',
+                }}
+              />
+            ))}
+          </div>
+        </>
       )}
-    </button>
+    </div>
   );
 
   const hints = [
@@ -867,6 +1000,7 @@ interface RedesignedMusicProps {
   onToggleShuffle: () => void;
   onToggleFavorite: () => void;
   onPlayTrack: (t: MediaTrack) => void;
+  onSearchYouTubeMusic?: (query: string) => void;
   toast: string | null;
 }
 
@@ -896,9 +1030,56 @@ export function RedesignedMusicView({
   onToggleShuffle,
   onToggleFavorite,
   onPlayTrack,
+  onSearchYouTubeMusic,
   toast,
 }: RedesignedMusicProps) {
   const [artistModalOpen, setArtistModalOpen] = useState(false);
+  const [showMixPanel, setShowMixPanel] = useState(false);
+  const [mixItems, setMixItems] = useState<Array<{ title: string; subtitle: string; badge: string }>>([]);
+  const [mixSource, setMixSource] = useState<'cache' | 'online' | null>(null);
+  const [mixLoading, setMixLoading] = useState(false);
+  const [mixError, setMixError] = useState<string | null>(null);
+  const [mixLoadedSeed, setMixLoadedSeed] = useState<string | null>(null);
+  const mixSeed = `${activeTrack?.artist ?? ''}\t${activeTrack?.title ?? ''}`;
+
+  const loadMix = useCallback(async (refresh = false) => {
+    setMixLoading(true);
+    setMixError(null);
+    try {
+      const params = new URLSearchParams();
+      if (activeTrack?.artist?.trim()) params.set('q', mixSeed);
+      if (refresh) params.set('refresh', '1');
+      const res = await fetch(`/api/discover/mix?${params.toString()}`);
+      const data = (await res.json()) as {
+        ok?: boolean;
+        source?: 'cache' | 'online';
+        items?: Array<{ title: string; subtitle: string; badge: string }>;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setMixItems([]);
+        setMixSource(null);
+        setMixError(data.error || 'Sem sugestões disponíveis.');
+      } else {
+        setMixItems(Array.isArray(data.items) ? data.items : []);
+        setMixSource(data.source ?? 'online');
+        setMixLoadedSeed(mixSeed);
+      }
+    } catch {
+      setMixItems([]);
+      setMixSource(null);
+      setMixError('Não foi possível consultar sugestões agora.');
+    } finally {
+      setMixLoading(false);
+    }
+  }, [activeTrack?.artist, mixSeed]);
+
+  useEffect(() => {
+    if (showMixPanel && mixLoadedSeed !== mixSeed) {
+      void loadMix(false);
+    }
+  }, [showMixPanel, mixLoadedSeed, mixSeed, loadMix]);
+
   const r = 10;
   const accentFg = theme.accentFg ?? theme.bg;
   const canOpenArtist = Boolean(activeTrack?.artist && activeTrack.artist.trim().length > 0);
@@ -1019,12 +1200,15 @@ export function RedesignedMusicView({
 
             <div className="flex items-center gap-1 shrink-0">
               {(['Letras', 'Fila', 'Pasta'] as const).map((tab, idx) => {
-                const active = audioPanel === idx;
+                const active = !showMixPanel && audioPanel === idx;
                 return (
                   <button
                     key={tab}
                     type="button"
-                    onClick={() => setAudioPanel(idx as 0 | 1 | 2)}
+                    onClick={() => {
+                      setShowMixPanel(false);
+                      setAudioPanel(idx as 0 | 1 | 2);
+                    }}
                     style={
                       active
                         ? {
@@ -1045,11 +1229,106 @@ export function RedesignedMusicView({
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => setShowMixPanel((v) => !v)}
+                style={
+                  showMixPanel
+                    ? {
+                        backgroundColor: theme.accent,
+                        color: accentFg,
+                        borderRadius: Math.max(4, r - 3),
+                      }
+                    : {
+                        backgroundColor: theme.elevated,
+                        color: theme.muted,
+                        border: `1px solid ${themeHairline(theme)}`,
+                        borderRadius: Math.max(4, r - 3),
+                      }
+                }
+                className="px-2 py-1 text-[10px] font-semibold cursor-pointer inline-flex items-center gap-1"
+                title="Sugestões Deezer / Last.fm"
+              >
+                <Sparkles size={10} />
+                Sugestões
+              </button>
             </div>
           </div>
 
-          {/* Center Panel: Synced 3-Line Lyrics OR Compact Queue/Folder */}
-          {audioPanel === 0 ? (
+          {/* Center Panel: Suggestions OR Synced 3-Line Lyrics OR Compact Queue/Folder */}
+          {showMixPanel ? (
+            <div
+              style={{
+                borderTop: `1px solid ${themeHairline(theme)}`,
+                borderBottom: `1px solid ${themeHairline(theme)}`,
+              }}
+              className="py-2 flex-1 min-h-0 flex flex-col gap-1.5"
+            >
+              <div className="flex items-center justify-between gap-2 px-1 shrink-0">
+                <span className="text-[11px] font-bold" style={{ color: theme.accent }}>
+                  {activeTrack?.artist ? 'Recomendadas para você' : 'Descubra músicas'}
+                  {mixSource === 'cache' ? ' · Cache' : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void loadMix(true)}
+                  disabled={mixLoading}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: theme.elevated,
+                    color: theme.text,
+                    border: `1px solid ${themeHairline(theme)}`,
+                  }}
+                >
+                  <RefreshCw size={10} className={mixLoading ? 'animate-spin' : ''} />
+                  Atualizar
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 overflow-y-auto kp-scroll space-y-1">
+                {mixLoading ? (
+                  <div className="py-6 text-center text-xs" style={{ color: theme.muted }}>
+                    Procurando sugestões...
+                  </div>
+                ) : mixError ? (
+                  <div className="py-6 text-center text-xs" style={{ color: theme.muted }}>
+                    {mixError}
+                  </div>
+                ) : (
+                  mixItems.map((pick, idx) => (
+                    <button
+                      key={`${pick.title}-${pick.subtitle}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        if (onSearchYouTubeMusic) {
+                          onSearchYouTubeMusic(`${pick.title} ${pick.subtitle}`.trim());
+                        }
+                      }}
+                      className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left text-[12px] cursor-pointer rounded-lg"
+                      style={{
+                        backgroundColor: theme.panel,
+                        border: `1px solid ${themeHairline(theme)}`,
+                        color: theme.text,
+                      }}
+                      title="Buscar no YouTube Music"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{pick.title}</span>
+                        <span className="block truncate text-[10.5px]" style={{ color: theme.muted }}>
+                          {pick.subtitle}
+                        </span>
+                      </span>
+                      <span
+                        className="text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0"
+                        style={{ backgroundColor: rgbToRgba(theme.accent, 0.16), color: theme.accent }}
+                      >
+                        {pick.badge}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : audioPanel === 0 ? (
             <div
               style={{
                 borderTop: `1px solid ${themeHairline(theme)}`,

@@ -42,7 +42,129 @@ from news_fetch import detect_image_ext, is_safe_http_url
 
 CACHE_DIR = Path("midias/.discover")
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-USER_AGENT = "KPlayer/3.5.3 (kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.5.4 (kaiaum01/KPlayer)"
+
+_LANG_MAP = {
+    "0": ("pt", "pt-BR"),
+    "pt": ("pt", "pt-BR"),
+    "pt-br": ("pt", "pt-BR"),
+    "1": ("en", "en-US"),
+    "en": ("en", "en-US"),
+    "en-us": ("en", "en-US"),
+    "2": ("es", "es-ES"),
+    "es": ("es", "es-ES"),
+    "es-es": ("es", "es-ES"),
+    "3": ("ru", "ru-RU"),
+    "ru": ("ru", "ru-RU"),
+    "ru-ru": ("ru", "ru-RU"),
+    "4": ("fr", "fr-FR"),
+    "fr": ("fr", "fr-FR"),
+    "fr-fr": ("fr", "fr-FR"),
+    "5": ("de", "de-DE"),
+    "de": ("de", "de-DE"),
+    "de-de": ("de", "de-DE"),
+}
+
+_DEEZER_DEFAULT = {
+    "pt": "rock brasil",
+    "en": "top hits",
+    "es": "rock español",
+    "ru": "русский рок",
+    "fr": "chanson française",
+    "de": "deutschrock",
+}
+
+_STR = {
+    "no_synopsis": {
+        "pt": "Sinopse indisponível.",
+        "en": "No synopsis available.",
+        "es": "Sinopsis no disponible.",
+        "ru": "Описание недоступно.",
+        "fr": "Synopsis indisponible.",
+        "de": "Keine Zusammenfassung verfügbar.",
+    },
+    "similar_to": {
+        "pt": "Semelhante a {artist}",
+        "en": "Similar to {artist}",
+        "es": "Similar a {artist}",
+        "ru": "Похоже на {artist}",
+        "fr": "Similaire à {artist}",
+        "de": "Ähnlich wie {artist}",
+    },
+    "lastfm_desc": {
+        "pt": "Recomendação do Last.fm para quem ouve {artist}.",
+        "en": "Last.fm recommendation for fans of {artist}.",
+        "es": "Recomendación de Last.fm para quienes escuchan {artist}.",
+        "ru": "Рекомендация Last.fm для слушателей {artist}.",
+        "fr": "Recommandation Last.fm pour les fans de {artist}.",
+        "de": "Last.fm-Empfehlung für Fans von {artist}.",
+    },
+    "movie": {"pt": "Filme", "en": "Movie", "es": "Película", "ru": "Фильм", "fr": "Film", "de": "Film"},
+    "series": {"pt": "Série", "en": "Series", "es": "Serie", "ru": "Сериал", "fr": "Série", "de": "Serie"},
+    "ep_prefix": {"pt": "T", "en": "S", "es": "T", "ru": "С", "fr": "S", "de": "S"},
+    "free_badge": {"pt": "GRÁTIS", "en": "FREE", "es": "GRATIS", "ru": "БЕСПЛ.", "fr": "GRATUIT", "de": "GRATIS"},
+    "today_hist": {
+        "pt": "Hoje na História",
+        "en": "On This Day",
+        "es": "Un día como hoy",
+        "ru": "В этот день",
+        "fr": "Ce jour dans l'histoire",
+        "de": "An diesem Tag",
+    },
+    "wiki_label": {
+        "pt": "Wikipédia (PT)",
+        "en": "Wikipedia (EN)",
+        "es": "Wikipedia (ES)",
+        "ru": "Википедия (RU)",
+        "fr": "Wikipédia (FR)",
+        "de": "Wikipedia (DE)",
+    },
+    "today": {"pt": "Hoje", "en": "Today", "es": "Hoy", "ru": "Сегодня", "fr": "Aujourd'hui", "de": "Heute"},
+    "f1_desc": {
+        "pt": "Corrida oficial F1 {yr} em {circuit} ({place}) — {date}.",
+        "en": "Official F1 {yr} race at {circuit} ({place}) — {date}.",
+        "es": "Carrera oficial de F1 {yr} en {circuit} ({place}) — {date}.",
+        "ru": "Официальная гонка F1 {yr} на {circuit} ({place}) — {date}.",
+        "fr": "Course officielle F1 {yr} à {circuit} ({place}) — {date}.",
+        "de": "Offizielles F1-{yr}-Rennen in {circuit} ({place}) — {date}.",
+    },
+    "rate_desc": {
+        "pt": "Cotação de referência ({api}) atualizada em {date}.",
+        "en": "Reference exchange rate ({api}) updated on {date}.",
+        "es": "Cotización de referencia ({api}) actualizada el {date}.",
+        "ru": "Справочный курс ({api}), обновлён {date}.",
+        "fr": "Taux de référence ({api}) mis à jour le {date}.",
+        "de": "Referenzkurs ({api}), aktualisiert am {date}.",
+    },
+}
+
+_CURRENCY_NAMES = {
+    "pt": {"BRL": "Real Brasileiro", "EUR": "Euro", "USD": "Dólar Americano", "GBP": "Libra Esterlina",
+           "CAD": "Dólar Canadense", "JPY": "Iene Japonês", "ARS": "Peso Argentino"},
+    "en": {"BRL": "Brazilian Real", "EUR": "Euro", "USD": "US Dollar", "GBP": "British Pound",
+           "CAD": "Canadian Dollar", "JPY": "Japanese Yen", "ARS": "Argentine Peso"},
+    "es": {"BRL": "Real Brasileño", "EUR": "Euro", "USD": "Dólar Estadounidense", "GBP": "Libra Esterlina",
+           "CAD": "Dólar Canadiense", "JPY": "Yen Japonés", "ARS": "Peso Argentino"},
+    "ru": {"BRL": "Бразильский реал", "EUR": "Евро", "USD": "Доллар США", "GBP": "Фунт стерлингов",
+           "CAD": "Канадский доллар", "JPY": "Японская иена", "ARS": "Аргентинское песо"},
+    "fr": {"BRL": "Réal Brésilien", "EUR": "Euro", "USD": "Dollar Américain", "GBP": "Livre Sterling",
+           "CAD": "Dollar Canadien", "JPY": "Yen Japonais", "ARS": "Peso Argentin"},
+    "de": {"BRL": "Brasilianischer Real", "EUR": "Euro", "USD": "US-Dollar", "GBP": "Britisches Pfund",
+           "CAD": "Kanadischer Dollar", "JPY": "Japanischer Yen", "ARS": "Argentinischer Peso"},
+}
+
+
+def _normalize_lang(raw: str | None) -> tuple[str, str]:
+    key = str(raw or "pt-BR").strip().lower().replace("_", "-")
+    if key in _LANG_MAP:
+        return _LANG_MAP[key]
+    short = key.split("-", 1)[0]
+    return _LANG_MAP.get(short, ("pt", "pt-BR"))
+
+
+def _s(key: str, lang_short: str) -> str:
+    table = _STR[key]
+    return table.get(lang_short, table["pt"])
 
 
 class _SafeRedirect(HTTPRedirectHandler):
@@ -72,10 +194,15 @@ def _safe_https_url(raw: Any) -> str:
 
 
 def _http_json(url: str, *, payload: dict | None = None, timeout: int = 10,
-               credentials: dict | None = None) -> Any:
+               credentials: dict | None = None, lang: str = "pt-BR") -> Any:
     if not url.startswith("https://") or not is_safe_http_url(url):
         raise ValueError("URL HTTPS inválida")
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    short, bcp47 = _normalize_lang(lang)
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json",
+        "Accept-Language": f"{bcp47},{short};q=0.9,en;q=0.8",
+    }
     if credentials:
         headers.update(credentials)
     body = None
@@ -105,8 +232,9 @@ def _atomic_write(path: Path, data: bytes) -> None:
             tmp_path.unlink(missing_ok=True)
 
 
-def _cache_path(kind: str, query: str) -> Path:
-    digest = hashlib.sha256(f"{kind}:{query.strip().casefold()}".encode("utf-8")).hexdigest()[:20]
+def _cache_path(kind: str, query: str, lang: str = "pt-BR") -> Path:
+    short, _ = _normalize_lang(lang)
+    digest = hashlib.sha256(f"{kind}:{short}:{query.strip().casefold()}".encode("utf-8")).hexdigest()[:20]
     safe_kind = re.sub(r"[^a-z0-9]+", "", kind.lower())[:16] or "api"
     return CACHE_DIR / f"{safe_kind}-{digest}.json"
 
@@ -146,7 +274,8 @@ def _write_tsv(out_path: Path, kind: str, source: str, items: list[dict[str, Any
         _atomic_write(out_path, content)
 
 
-def _fetch_tmdb(query: str) -> dict[str, Any]:
+def _fetch_tmdb(query: str, lang: str = "pt-BR") -> dict[str, Any]:
+    short, bcp47 = _normalize_lang(lang)
     key = os.getenv("TMDB_API_KEY", "").strip()
     if not key:
         raise ValueError("Configure TMDB_API_KEY.")
@@ -159,11 +288,11 @@ def _fetch_tmdb(query: str) -> dict[str, Any]:
     name = name.strip(" -([")
     if not name:
         raise ValueError("Título inválido")
-    params = {"query": name, "language": "pt-BR", "api_key": key}
+    params = {"query": name, "language": bcp47, "api_key": key}
     if year:
         params["primary_release_year"] = year.group(1)
     try:
-        data = _http_json("https://api.themoviedb.org/3/search/movie?" + urlencode(params))
+        data = _http_json("https://api.themoviedb.org/3/search/movie?" + urlencode(params), lang=bcp47)
     except (OSError, HTTPException, ValueError):
         raise ValueError("Falha ao consultar TMDB.") from None
     rows = data.get("results") if isinstance(data, dict) else None
@@ -173,7 +302,7 @@ def _fetch_tmdb(query: str) -> dict[str, Any]:
     vote = movie.get("vote_average")
     item = {"title": movie.get("title") or name, "subtitle": str(movie.get("release_date") or "")[:4],
             "badge": f"{vote:.1f}/10" if isinstance(vote, (int, float)) and movie.get("vote_count") else "",
-            "desc": movie.get("overview") or "Sinopse indisponível."}
+            "desc": movie.get("overview") or _s("no_synopsis", short)}
     poster = str(movie.get("poster_path") or "")
     if re.fullmatch(r"/[\w-]+\.(jpg|png)", poster):
         ident = hashlib.sha256(poster.encode()).hexdigest()[:24]
@@ -192,7 +321,8 @@ def _fetch_tmdb(query: str) -> dict[str, Any]:
     return {"ok": True, "kind": "tmdb", "query": name, "items": [item]}
 
 
-def _fetch_trakt() -> dict[str, Any]:
+def _fetch_trakt(lang: str = "pt-BR") -> dict[str, Any]:
+    short, _ = _normalize_lang(lang)
     client = os.getenv("TRAKT_CLIENT_ID", "").strip()
     token = os.getenv("TRAKT_ACCESS_TOKEN", "").strip()
     if not client or not token:
@@ -201,6 +331,7 @@ def _fetch_trakt() -> dict[str, Any]:
         "trakt-api-version": "2", "trakt-api-key": client, "Authorization": "Bearer " + token})
     if not isinstance(rows, list):
         raise ValueError("Resposta inválida do Trakt")
+    ep_prefix = _s("ep_prefix", short)
     items = []
     for row in rows[:24]:
         if not isinstance(row, dict):
@@ -211,13 +342,14 @@ def _fetch_trakt() -> dict[str, Any]:
         ep = row.get("episode")
         episode = isinstance(ep, dict)
         items.append({"title": title["title"], "subtitle": str(row.get("watched_at") or "")[:10],
-                      "badge": "Série" if episode else "Filme",
-                      "desc": f"T{ep.get('season')} E{ep.get('number')} • {ep.get('title') or ''}"
+                      "badge": _s("series", short) if episode else _s("movie", short),
+                      "desc": f"{ep_prefix}{ep.get('season')} E{ep.get('number')} • {ep.get('title') or ''}"
                               if episode else str(title.get("year") or "")})
     return {"ok": True, "kind": "trakt", "items": items}
 
 
-def _fetch_lastfm(query: str) -> dict[str, Any]:
+def _fetch_lastfm(query: str, lang: str = "pt-BR") -> dict[str, Any]:
+    short, bcp47 = _normalize_lang(lang)
     artist = query.strip()
     if not artist:
         raise ValueError("Informe o nome de um artista.")
@@ -227,7 +359,7 @@ def _fetch_lastfm(query: str) -> dict[str, Any]:
     params = urlencode({"method": "artist.getsimilar", "artist": artist, "limit": 12,
                         "api_key": key, "format": "json"})
     try:
-        result = _http_json("https://ws.audioscrobbler.com/2.0/?" + params)
+        result = _http_json("https://ws.audioscrobbler.com/2.0/?" + params, lang=bcp47)
     except (OSError, HTTPException, ValueError):
         # URLs in transport errors may contain the API key.
         raise ValueError("Falha na consulta ao Last.fm.") from None
@@ -248,9 +380,10 @@ def _fetch_lastfm(query: str) -> dict[str, Any]:
             score = float(row.get("match"))
         except (ValueError, TypeError):
             score = -1
-        items.append({"id": name, "title": name, "subtitle": f"Semelhante a {artist}",
+        items.append({"id": name, "title": name,
+                      "subtitle": _s("similar_to", short).format(artist=artist),
                       "badge": f"{score:.0%}" if 0 <= score <= 1 else "",
-                      "desc": f"Recomendação do Last.fm para quem ouve {artist}.",
+                      "desc": _s("lastfm_desc", short).format(artist=artist),
                       "url": _safe_https_url(row.get("url"))})
         if len(items) == 12:
             break
@@ -259,7 +392,8 @@ def _fetch_lastfm(query: str) -> dict[str, Any]:
     return {"ok": True, "kind": "lastfm", "query": artist, "items": items}
 
 
-def _fetch_music_mix(query: str) -> dict[str, Any]:
+def _fetch_music_mix(query: str, lang: str = "pt-BR") -> dict[str, Any]:
+    short, bcp47 = _normalize_lang(lang)
     artist, _, current = query.partition("\t")
     artist = artist.strip()
     items, seen = [], set()
@@ -267,7 +401,7 @@ def _fetch_music_mix(query: str) -> dict[str, Any]:
         params = urlencode({"method": "track.getsimilar", "artist": artist, "track": current,
                             "limit": 12, "api_key": os.environ["LASTFM_API_KEY"], "format": "json"})
         try:
-            result = _http_json("https://ws.audioscrobbler.com/2.0/?" + params, timeout=6)
+            result = _http_json("https://ws.audioscrobbler.com/2.0/?" + params, timeout=6, lang=bcp47)
             group = result.get("similartracks") if isinstance(result, dict) else None
             tracks = group.get("track") if isinstance(group, dict) else None
             for track in tracks if isinstance(tracks, list) else []:
@@ -277,7 +411,7 @@ def _fetch_music_mix(query: str) -> dict[str, Any]:
             pass
     if len(items) < 6:
         try:
-            for row in _fetch_deezer(artist or "rock brasil")["items"]:
+            for row in _fetch_deezer(artist or _DEEZER_DEFAULT.get(short, "rock brasil"), lang=bcp47)["items"]:
                 items.append((row["title"], row["subtitle"], "Deezer"))
         except (OSError, HTTPException, ValueError):
             pass
@@ -329,9 +463,10 @@ def _fetch_cinema(refresh: bool) -> dict[str, Any]:
     return {"ok": True, "kind": "cinema", "items": items}
 
 
-def _fetch_deezer(query: str) -> dict[str, Any]:
-    q = query.strip() or "rock brasil"
-    data = _http_json(f"https://api.deezer.com/search/track?{urlencode({'q': q, 'limit': 12})}")
+def _fetch_deezer(query: str, lang: str = "pt-BR") -> dict[str, Any]:
+    short, bcp47 = _normalize_lang(lang)
+    q = query.strip() or _DEEZER_DEFAULT.get(short, "rock brasil")
+    data = _http_json(f"https://api.deezer.com/search/track?{urlencode({'q': q, 'limit': 12})}", lang=bcp47)
     rows = data.get("data") if isinstance(data, dict) else []
     items: list[dict[str, Any]] = []
     for row in rows if isinstance(rows, list) else []:
@@ -354,7 +489,8 @@ def _fetch_deezer(query: str) -> dict[str, Any]:
     return {"ok": True, "kind": "deezer", "query": q, "items": items}
 
 
-def _fetch_tvmaze(query: str) -> dict[str, Any]:
+def _fetch_tvmaze(query: str, lang: str = "pt-BR") -> dict[str, Any]:
+    short, _ = _normalize_lang(lang)
     q = query.strip() or "dark"
     data = _http_json(f"https://api.tvmaze.com/search/shows?{urlencode({'q': q})}")
     items: list[dict[str, Any]] = []
@@ -374,14 +510,15 @@ def _fetch_tvmaze(query: str) -> dict[str, Any]:
             "title": str(show.get("name") or "").strip()[:120],
             "subtitle": " · ".join(sub_parts)[:120],
             "badge": f"★ {rating:.1f}" if isinstance(rating, (int, float)) else status[:16],
-            "desc": _strip_html(show.get("summary"), 360) or "Sem sinopse disponível.",
+            "desc": _strip_html(show.get("summary"), 360) or _s("no_synopsis", short),
             "image": _safe_https_url(img_obj.get("medium") or img_obj.get("original")),
             "url": _safe_https_url(show.get("url")),
         })
     return {"ok": True, "kind": "tvmaze", "query": q, "items": items}
 
 
-def _fetch_anilist(query: str) -> dict[str, Any]:
+def _fetch_anilist(query: str, lang: str = "pt-BR") -> dict[str, Any]:
+    short, _ = _normalize_lang(lang)
     q = query.strip()
     if q:
         gql = """query ($search: String) {
@@ -422,14 +559,15 @@ def _fetch_anilist(query: str) -> dict[str, Any]:
             "title": title[:120],
             "subtitle": " · ".join(sub_parts)[:120],
             "badge": f"{score}%" if isinstance(score, (int, float)) else str(m.get("format") or ""),
-            "desc": _strip_html(m.get("description"), 360) or "Sem sinopse disponível.",
+            "desc": _strip_html(m.get("description"), 360) or _s("no_synopsis", short),
             "image": _safe_https_url(cov.get("medium") or cov.get("large")),
             "url": _safe_https_url(m.get("siteUrl")),
         })
     return {"ok": True, "kind": "anilist", "query": q, "items": items}
 
 
-def _fetch_openf1(year: str) -> dict[str, Any]:
+def _fetch_openf1(year: str, lang: str = "pt-BR") -> dict[str, Any]:
+    short, _ = _normalize_lang(lang)
     yr_str = year.strip()
     if not re.fullmatch(r"\d{4}", yr_str):
         yr_str = str(datetime.now(timezone.utc).year)
@@ -442,7 +580,7 @@ def _fetch_openf1(year: str) -> dict[str, Any]:
     for row in reversed(rows if isinstance(rows, list) else []):
         if not isinstance(row, dict):
             continue
-        circuit = str(row.get("circuit_short_name") or row.get("location") or "Circuito").strip()
+        circuit = str(row.get("circuit_short_name") or row.get("location") or "Circuit").strip()
         country = str(row.get("country_name") or "").strip()
         date_raw = str(row.get("date_start") or "")[:10]
         loc = str(row.get("location") or "").strip()
@@ -451,7 +589,7 @@ def _fetch_openf1(year: str) -> dict[str, Any]:
             "title": f"GP {country or circuit}"[:120],
             "subtitle": " · ".join(p for p in (circuit, loc) if p)[:120],
             "badge": date_raw,
-            "desc": f"Corrida oficial F1 {yr_str} em {circuit} ({country or loc}) — {date_raw}.",
+            "desc": _s("f1_desc", short).format(yr=yr_str, circuit=circuit, place=country or loc, date=date_raw),
             "image": "",
             "url": "",
         })
@@ -460,7 +598,9 @@ def _fetch_openf1(year: str) -> dict[str, Any]:
     return {"ok": True, "kind": "openf1", "query": yr_str, "items": items}
 
 
-def _fetch_games(kind: str) -> dict[str, Any]:
+def _fetch_games(kind: str, lang: str = "pt-BR") -> dict[str, Any]:
+    short, _ = _normalize_lang(lang)
+    free_lbl = _s("free_badge", short)
     mode = "giveaways" if kind.strip().lower() == "giveaways" else "free"
     items: list[dict[str, Any]] = []
     if mode == "giveaways":
@@ -468,13 +608,13 @@ def _fetch_games(kind: str) -> dict[str, Any]:
         for row in (rows if isinstance(rows, list) else [])[:16]:
             if not isinstance(row, dict):
                 continue
-            worth = str(row.get("worth") or "Grátis")
+            worth = str(row.get("worth") or free_lbl)
             plat = str(row.get("platforms") or "")
             items.append({
                 "id": str(row.get("id") or ""),
                 "title": str(row.get("title") or "").strip()[:120],
                 "subtitle": plat[:100],
-                "badge": "GRÁTIS" if worth in ("N/A", "") else f"{worth} → 0",
+                "badge": free_lbl if worth in ("N/A", "") else f"{worth} → 0",
                 "desc": _strip_html(row.get("description"), 320),
                 "image": _safe_https_url(row.get("thumbnail") or row.get("image")),
                 "url": _safe_https_url(row.get("open_giveaway_url") or row.get("gamerpower_url")),
@@ -490,7 +630,7 @@ def _fetch_games(kind: str) -> dict[str, Any]:
                 "id": str(row.get("id") or ""),
                 "title": str(row.get("title") or "").strip()[:120],
                 "subtitle": " · ".join(p for p in (genre, plat) if p)[:100],
-                "badge": "FREE",
+                "badge": free_lbl,
                 "desc": _strip_html(row.get("short_description"), 320),
                 "image": _safe_https_url(row.get("thumbnail")),
                 "url": _safe_https_url(row.get("game_url")),
@@ -498,62 +638,90 @@ def _fetch_games(kind: str) -> dict[str, Any]:
     return {"ok": True, "kind": "games", "query": mode, "items": items}
 
 
-def _fetch_wiki(query: str) -> dict[str, Any]:
+def _fetch_wiki(query: str, lang: str = "pt-BR") -> dict[str, Any]:
+    short, bcp47 = _normalize_lang(lang)
     q = query.strip()
     items: list[dict[str, Any]] = []
     if q:
         slug = q.replace(" ", "_")
-        data = _http_json(f"https://pt.wikipedia.org/api/rest_v1/page/summary/{urlencode({'x': slug})[2:]}")
+        data = _http_json(
+            f"https://{short}.wikipedia.org/api/rest_v1/page/summary/{urlencode({'x': slug})[2:]}",
+            lang=bcp47,
+        )
         if isinstance(data, dict) and data.get("title"):
             thumb = (data.get("thumbnail") or {}).get("source") if isinstance(data.get("thumbnail"), dict) else ""
             urls = (data.get("content_urls") or {}).get("desktop") if isinstance(data.get("content_urls"), dict) else {}
             items.append({
                 "id": str(data.get("pageid") or q),
                 "title": str(data.get("title") or q)[:120],
-                "subtitle": str(data.get("description") or "Wikipédia (PT)")[:120],
-                "badge": "WIKI PT",
+                "subtitle": str(data.get("description") or _s("wiki_label", short))[:120],
+                "badge": f"WIKI {short.upper()}",
                 "desc": _strip_html(data.get("extract"), 520),
                 "image": _safe_https_url(thumb),
                 "url": _safe_https_url((urls or {}).get("page")),
             })
     else:
-        data = _http_json("https://history.muffinlabs.com/date")
-        date_lbl = str((data or {}).get("date") or "Hoje")
-        events = (((data or {}).get("data") or {}).get("Events")) or []
-        for idx, ev in enumerate((events if isinstance(events, list) else [])[:14]):
-            if not isinstance(ev, dict):
-                continue
-            yr = str(ev.get("year") or "")
-            txt = _strip_html(ev.get("text"), 320)
-            links = ev.get("links") if isinstance(ev.get("links"), list) else []
-            first_link = links[0].get("link") if links and isinstance(links[0], dict) else ""
-            items.append({
-                "id": f"{date_lbl}-{yr}-{idx}",
-                "title": f"{yr} — {txt[:70]}" if len(txt) > 70 else f"{yr} — {txt}",
-                "subtitle": f"Hoje na História · {date_lbl}",
-                "badge": yr,
-                "desc": txt,
-                "image": "",
-                "url": _safe_https_url(first_link),
-            })
+        now = datetime.now(timezone.utc)
+        date_lbl = f"{now.day:02d}/{now.month:02d}"
+        today_lbl = _s("today_hist", short)
+        events: list[dict[str, Any]] = []
+        try:
+            wm_url = f"https://api.wikimedia.org/feed/v1/wikipedia/{short}/onthisday/events/{now.month:02d}/{now.day:02d}"
+            wm_data = _http_json(wm_url, lang=bcp47)
+            raw_events = (wm_data or {}).get("events") if isinstance(wm_data, dict) else []
+            for idx, ev in enumerate((raw_events if isinstance(raw_events, list) else [])[:14]):
+                if not isinstance(ev, dict):
+                    continue
+                yr = str(ev.get("year") or "")
+                txt = _strip_html(ev.get("text"), 320)
+                pages = ev.get("pages") if isinstance(ev.get("pages"), list) else []
+                first_page = pages[0] if pages and isinstance(pages[0], dict) else {}
+                urls = (first_page.get("content_urls") or {}).get("desktop") if isinstance(first_page.get("content_urls"), dict) else {}
+                thumb = (first_page.get("thumbnail") or {}).get("source") if isinstance(first_page.get("thumbnail"), dict) else ""
+                events.append({
+                    "id": f"{short}-{date_lbl}-{yr}-{idx}",
+                    "title": f"{yr} — {txt[:70]}" if len(txt) > 70 else f"{yr} — {txt}",
+                    "subtitle": f"{today_lbl} · {date_lbl}",
+                    "badge": yr,
+                    "desc": txt,
+                    "image": _safe_https_url(thumb),
+                    "url": _safe_https_url((urls or {}).get("page")),
+                })
+        except (OSError, HTTPException, ValueError, json.JSONDecodeError):
+            events = []
+        if events:
+            items.extend(events)
+        else:
+            data = _http_json("https://history.muffinlabs.com/date", lang=bcp47)
+            date_lbl = str((data or {}).get("date") or _s("today", short))
+            raw_fb = (((data or {}).get("data") or {}).get("Events")) or []
+            for idx, ev in enumerate((raw_fb if isinstance(raw_fb, list) else [])[:14]):
+                if not isinstance(ev, dict):
+                    continue
+                yr = str(ev.get("year") or "")
+                txt = _strip_html(ev.get("text"), 320)
+                links = ev.get("links") if isinstance(ev.get("links"), list) else []
+                first_link = links[0].get("link") if links and isinstance(links[0], dict) else ""
+                items.append({
+                    "id": f"{date_lbl}-{yr}-{idx}",
+                    "title": f"{yr} — {txt[:70]}" if len(txt) > 70 else f"{yr} — {txt}",
+                    "subtitle": f"{today_lbl} · {date_lbl}",
+                    "badge": yr,
+                    "desc": txt,
+                    "image": "",
+                    "url": _safe_https_url(first_link),
+                })
     return {"ok": True, "kind": "wiki", "query": q, "items": items}
 
 
-def _fetch_currency(base: str) -> dict[str, Any]:
+def _fetch_currency(base: str, lang: str = "pt-BR") -> dict[str, Any]:
+    short, _ = _normalize_lang(lang)
     code = base.strip().upper()
     if not re.fullmatch(r"[A-Z]{3}", code):
         code = "USD"
     wanted = ["BRL", "EUR", "USD", "GBP", "CAD", "JPY", "ARS"]
     targets = [t for t in wanted if t != code]
-    names = {
-        "BRL": "Real Brasileiro",
-        "EUR": "Euro",
-        "USD": "Dólar Americano",
-        "GBP": "Libra Esterlina",
-        "CAD": "Dólar Canadense",
-        "JPY": "Iene Japonês",
-        "ARS": "Peso Argentino",
-    }
+    names = _CURRENCY_NAMES.get(short, _CURRENCY_NAMES["pt"])
     rates: dict[str, float] = {}
     ref_date = ""
     source_api = "frankfurter"
@@ -595,7 +763,7 @@ def _fetch_currency(base: str) -> dict[str, Any]:
             "title": f"1 {code} → {formatted} {t}",
             "subtitle": names.get(t, t),
             "badge": ref_date or source_api.upper(),
-            "desc": f"Cotação de referência ({source_api}) atualizada em {ref_date or 'hoje'}.",
+            "desc": _s("rate_desc", short).format(api=source_api, date=ref_date or _s("today", short).lower()),
             "rate": val,
             "code": t,
             "image": "",
@@ -604,11 +772,13 @@ def _fetch_currency(base: str) -> dict[str, Any]:
     return {"ok": True, "kind": "currency", "query": code, "date": ref_date, "rates": rates, "items": items}
 
 
-def run_query(kind: str, query: str = "", refresh: bool = False, tsv_path: str = "") -> tuple[int, dict[str, Any]]:
+def run_query(kind: str, query: str = "", refresh: bool = False, tsv_path: str = "",
+              lang: str = "pt-BR") -> tuple[int, dict[str, Any]]:
+    _, bcp47 = _normalize_lang(lang)
     if kind == "trakt":
         # Personal history must never enter the shared offline cache.
         try:
-            result = _fetch_trakt()
+            result = _fetch_trakt(lang=bcp47)
             if tsv_path:
                 _write_tsv(Path(tsv_path), kind, "online", result["items"])
             return 0, result
@@ -616,22 +786,22 @@ def run_query(kind: str, query: str = "", refresh: bool = False, tsv_path: str =
             return 1, {"ok": False, "kind": kind, "error": "Falha ao consultar Trakt.", "items": []}
     k = kind.strip().lower()
     fetchers = {
-        "deezer": _fetch_deezer,
-        "mix": _fetch_music_mix,
+        "deezer": lambda q: _fetch_deezer(q, lang=bcp47),
+        "mix": lambda q: _fetch_music_mix(q, lang=bcp47),
         "cinema": lambda _: _fetch_cinema(refresh),
-        "lastfm": _fetch_lastfm,
-        "tmdb": _fetch_tmdb,
-        "tvmaze": _fetch_tvmaze,
-        "anilist": _fetch_anilist,
-        "openf1": _fetch_openf1,
-        "games": _fetch_games,
-        "wiki": _fetch_wiki,
-        "currency": _fetch_currency,
+        "lastfm": lambda q: _fetch_lastfm(q, lang=bcp47),
+        "tmdb": lambda q: _fetch_tmdb(q, lang=bcp47),
+        "tvmaze": lambda q: _fetch_tvmaze(q, lang=bcp47),
+        "anilist": lambda q: _fetch_anilist(q, lang=bcp47),
+        "openf1": lambda q: _fetch_openf1(q, lang=bcp47),
+        "games": lambda q: _fetch_games(q, lang=bcp47),
+        "wiki": lambda q: _fetch_wiki(q, lang=bcp47),
+        "currency": lambda q: _fetch_currency(q, lang=bcp47),
     }
     if k not in fetchers:
         raise ValueError(f"Serviço desconhecido: {k}")
 
-    cpath = _cache_path(k, query)
+    cpath = _cache_path(k, query, bcp47)
     cached = _read_cache(cpath)
     if cached and not refresh:
         out = dict(cached)
@@ -665,13 +835,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="KPlayer Awesome-APIs worker")
     parser.add_argument("kind", choices=["deezer", "tvmaze", "anilist", "openf1", "games", "wiki", "currency", "lastfm", "tmdb", "trakt", "mix", "cinema"])
     parser.add_argument("--query", default="")
+    parser.add_argument("--lang", default="pt-BR")
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--tsv", default="")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
 
     try:
-        code, result = run_query(args.kind, args.query, refresh=args.refresh, tsv_path=args.tsv)
+        code, result = run_query(args.kind, args.query, refresh=args.refresh, tsv_path=args.tsv, lang=args.lang)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return 1

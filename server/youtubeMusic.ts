@@ -434,7 +434,6 @@ async function ensureFreshAccessToken(
         refresh_token: session.refreshToken,
         grant_type: 'refresh_token',
       }),
-      signal: AbortSignal.timeout(10_000),
     });
     const data = (await resp.json().catch(() => ({}))) as {
       access_token?: string;
@@ -464,7 +463,7 @@ async function ytFetchJson(
   req: Request,
   requireUserAuth = false,
   res?: Response,
-  timeoutMs = 12_000
+  _timeoutMs = 0
 ): Promise<{ status: number; data: Record<string, unknown> | null; error?: string }> {
   const url = new URL(`${YT_API_BASE}/${endpoint}`);
   for (const [k, v] of Object.entries(params)) {
@@ -506,7 +505,6 @@ async function ytFetchJson(
   try {
     const resp = await fetch(url.toString(), {
       headers,
-      signal: AbortSignal.timeout(timeoutMs),
     });
     const json = (await resp.json().catch(() => null)) as Record<string, unknown> | null;
     if (!resp.ok) {
@@ -531,7 +529,6 @@ async function fetchGoogleUserProfile(accessToken: string): Promise<YtUserProfil
   try {
     const infoResp = await fetch(GOOGLE_USERINFO_URL, {
       headers: { Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(8_000),
     });
     if (infoResp.ok) {
       const info = (await infoResp.json()) as { name?: string; picture?: string };
@@ -548,7 +545,6 @@ async function fetchGoogleUserProfile(accessToken: string): Promise<YtUserProfil
     chUrl.searchParams.set('mine', 'true');
     const chResp = await fetch(chUrl.toString(), {
       headers: { Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(8_000),
     });
     if (chResp.ok) {
       const chData = (await chResp.json()) as {
@@ -662,28 +658,16 @@ function sharedCatalog(key: string, load: () => Promise<YtTrack[]>): Promise<YtT
 
 async function fetchPublicRssHome(mode: 'music' | 'video'): Promise<YtTrack[]> {
   const channelIds = PUBLIC_RSS_CHANNELS[mode];
-  const controller = new AbortController();
-  const unique = new Set<string>();
-  const timer = setTimeout(() => controller.abort(), 7000);
-  let grace: ReturnType<typeof setTimeout> | undefined;
   const results = await Promise.allSettled(
     channelIds.map(async (cid) => {
       const resp = await fetch(`${YT_RSS_BASE}${cid}`, {
-        headers: { 'User-Agent': 'KPlayer/3.2.4' },
-        signal: controller.signal,
+        headers: { 'User-Agent': 'KPlayer/3.5.4' },
       });
       if (!resp.ok) return [] as YtTrack[];
       const xml = await resp.text();
-      const entries = parseYouTubeRssEntries(xml, cid).slice(0, 6);
-      for (const track of entries) unique.add(track.id);
-      if (!grace && unique.size >= 12) {
-        grace = setTimeout(() => controller.abort(), 450);
-      }
-      return entries;
+      return parseYouTubeRssEntries(xml, cid).slice(0, 6);
     })
   );
-  clearTimeout(timer);
-  clearTimeout(grace);
 
   const seen = new Set<string>();
   const combined: YtTrack[] = [];
@@ -737,7 +721,6 @@ async function fetchPublicYouTubeSearch(query: string): Promise<YtTrack[]> {
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
       'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
     },
-    signal: AbortSignal.timeout(10_000),
   });
   if (!resp.ok) return [];
   const html = await resp.text();
@@ -874,7 +857,6 @@ export function registerYouTubeRoutes(app: Express): void {
           client_id: getClientId(),
           scope: GOOGLE_SCOPES,
         }),
-        signal: AbortSignal.timeout(10_000),
       });
       const data = (await resp.json()) as {
         device_code?: string;
@@ -1016,7 +998,6 @@ export function registerYouTubeRoutes(app: Express): void {
           device_code: flow.deviceCode,
           grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
         }),
-        signal: AbortSignal.timeout(10_000),
       });
       const data = (await resp.json()) as {
         access_token?: string;
@@ -1094,7 +1075,6 @@ export function registerYouTubeRoutes(app: Express): void {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ token: auth.session.refreshToken || auth.session.accessToken }),
-          signal: AbortSignal.timeout(5_000),
         });
       } catch {
         // Ignore remote revoke error; local session is already removed
@@ -1113,7 +1093,7 @@ export function registerYouTubeRoutes(app: Express): void {
     try {
       const target = `https://www.youtube.com/watch?v=${id}`;
       const url = `${YT_OEMBED_URL}?url=${encodeURIComponent(target)}&format=json`;
-      const resp = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+      const resp = await fetch(url);
       if (!resp.ok) {
         return res.status(404).json({ ok: false, error: 'Não foi possível obter detalhes deste vídeo.' });
       }
@@ -1411,7 +1391,6 @@ export function registerYouTubeRoutes(app: Express): void {
           scope: GOOGLE_SCOPES,
         }),
         redirect: 'error',
-        signal: AbortSignal.timeout(12_000),
       });
       const data = (await upstream.json().catch(() => null)) as Record<string, unknown> | null;
       if (!data || typeof data !== 'object') return res.status(502).json({ error: 'unavailable' });
@@ -1453,7 +1432,6 @@ export function registerYouTubeRoutes(app: Express): void {
           [field]: tokenVal,
         }),
         redirect: 'error',
-        signal: AbortSignal.timeout(12_000),
       });
       const data = (await upstream.json().catch(() => null)) as Record<string, unknown> | null;
       if (!data || typeof data !== 'object') return res.status(502).json({ error: 'unavailable' });
@@ -1483,8 +1461,7 @@ export function registerYouTubeRoutes(app: Express): void {
       url.searchParams.set('gl', gl);
       url.searchParams.set('q', q);
       const resp = await fetch(url.toString(), {
-        headers: { 'User-Agent': 'KPlayer/3.2.4' },
-        signal: AbortSignal.timeout(4_500),
+        headers: { 'User-Agent': 'KPlayer/3.5.4' },
       });
       if (!resp.ok) return res.json({ ok: true, suggestions: [] });
       const data = (await resp.json().catch(() => null)) as unknown;
@@ -1523,8 +1500,7 @@ export function registerYouTubeRoutes(app: Express): void {
       url.searchParams.set('videoID', videoId);
       url.searchParams.set('categories', JSON.stringify(activeCats));
       const resp = await fetch(url.toString(), {
-        headers: { 'User-Agent': 'KPlayer/3.2.4', Accept: 'application/json' },
-        signal: AbortSignal.timeout(4_500),
+        headers: { 'User-Agent': 'KPlayer/3.5.4', Accept: 'application/json' },
       });
       if (resp.status === 404 || !resp.ok) {
         sbCache.set(cacheKey, { ts: Date.now(), segments: [] });
@@ -1563,8 +1539,7 @@ export function registerYouTubeRoutes(app: Express): void {
     }
     try {
       const resp = await fetch(`${YT_RSS_BASE}${channelId}`, {
-        headers: { 'User-Agent': 'KPlayer/3.2.4' },
-        signal: AbortSignal.timeout(7_000),
+        headers: { 'User-Agent': 'KPlayer/3.5.4' },
       });
       if (!resp.ok) return res.json({ ok: true, channelId, tracks: [] });
       const xml = await resp.text();

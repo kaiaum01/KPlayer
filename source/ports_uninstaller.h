@@ -392,9 +392,11 @@ static void draw_ports_uninstaller(void) {
   } else if (vis_count == 0) {
     panel_card(16, 112, 608, 286, 10);
     centered(ports_filter_issues ? "Nenhum port com pendências" : "Nenhum port encontrado na pasta ports",
-             16, 232, 608, 15, textc);
-    centered(ports_dir_label[0] ? ports_dir_label : "Pressione Y para verificar novamente",
-             16, 258, 608, 11, muted);
+             16, 218, 608, 15, textc);
+    if (ports_dir_label[0])
+      centered(ports_dir_label, 16, 244, 608, 11, muted);
+    rounded(224, 268, 192, 30, 8, accent);
+    centered("Y  Verificar novamente", 224, 276, 192, 12, accent_fg);
   } else {
     for (int slot = 0; slot < PORTS_VISIBLE; slot++) {
       int fidx = ports_offset + slot;

@@ -312,25 +312,17 @@ static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
     rounded_outline(ix + 2, iy + 10, 32, 22, 5, ic);
     rect(ix + 12, iy + 33, 12, 2, ic);
   } else if (i == 4) {
-    /* Newspaper */
-    rounded_outline(ix + 2, iy + 4, 32, 28, 4, ic);
-    rect(ix + 7, iy + 9, 10, 10, ic);
-    rect(ix + 20, iy + 10, 10, 2, ic);
-    rect(ix + 20, iy + 16, 10, 2, ic);
-    rect(ix + 7, iy + 23, 23, 2, ic);
-    rect(ix + 7, iy + 27, 17, 2, ic);
-  } else if (i == 5) {
     /* Lightbulb */
     ring(ix + 18, iy + 13, 10, 8, ic);
     rect(ix + 13, iy + 23, 10, 3, ic);
     rect(ix + 14, iy + 28, 8, 2, ic);
     rect(ix + 15, iy + 32, 6, 2, ic);
-  } else if (i == 6) {
+  } else if (i == 5) {
     /* FolderOpen */
     rounded(ix + 2, iy + 6, 13, 6, 2, ic);
     rounded_outline(ix + 2, iy + 10, 32, 21, 4, ic);
     rect(ix + 4, iy + 16, 28, 2, ic);
-  } else if (i == 7) {
+  } else if (i == 6) {
     /* CloudSun */
     ring(ix + 24, iy + 11, 7, 5, ic);
     color(ic);
@@ -340,7 +332,7 @@ static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
     rounded(ix + 3, iy + 18, 24, 12, 6, ic);
     fill_circle(ix + 11, iy + 18, 7, ic);
     fill_circle(ix + 19, iy + 20, 6, ic);
-  } else if (i == 8) {
+  } else if (i == 7) {
     /* Wifi: three clean upward arcs + dot */
     for (int b = 0; b < 3; b++) {
       int rad = 22 - b * 7;
@@ -353,7 +345,7 @@ static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
       }
     }
     fill_circle(ix + 18, iy + 28, 3, ic);
-  } else if (i == 9) {
+  } else if (i == 8) {
     /* Sliders */
     for (int r_i = 0; r_i < 3; r_i++) {
       int sy = iy + 7 + r_i * 10;
@@ -373,14 +365,6 @@ static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
         rect(px, py, 2, 2, ic);
       }
     }
-  } else if (i == HOME_FOOTBALL_ITEM) {
-    /* Trophy (Placar da Bola) */
-    rounded(ix + 10, iy + 5, 16, 15, 5, ic);
-    rect(ix + 10, iy + 5, 16, 6, ic);
-    rounded_outline(ix + 4, iy + 7, 7, 9, 3, ic);
-    rounded_outline(ix + 25, iy + 7, 7, 9, 3, ic);
-    rect(ix + 16, iy + 20, 4, 7, ic);
-    rounded(ix + 10, iy + 27, 16, 4, 2, ic);
   } else if (i == HOME_YOUTUBE_ITEM) {
     /* YouTube play badge */
     rounded_outline(ix + 3, iy + 7, 30, 22, 6, ic);
@@ -405,6 +389,17 @@ static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
       rect(ix + 18 + s, iy + 17 - s, 2, 2, ic);
       rect(ix + 16 - s, iy + 17 + s, 2, 2, ic);
     }
+  } else if (i == HOME_BLUETOOTH_ITEM) {
+    /* Crisp geometric Bluetooth rune icon */
+    rect(ix + 17, iy + 3, 2, 30, ic);
+    for (int s = 0; s < 8; s++) {
+      rect(ix + 18 + s, iy + 4 + s, 2, 2, ic);
+      rect(ix + 25 - s, iy + 11 + s, 2, 2, ic);
+      rect(ix + 18 + s, iy + 18 + s, 2, 2, ic);
+      rect(ix + 25 - s, iy + 25 + s, 2, 2, ic);
+      rect(ix + 10 + s, iy + 11 + s, 2, 2, ic);
+      rect(ix + 10 + s, iy + 24 - s, 2, 2, ic);
+    }
   }
 }
 
@@ -414,17 +409,17 @@ static void draw_home(void) {
 
   const char *hub_names[HOME_BLADE_COUNT] = {
       tr("Músicas"),     tr("Vídeos"),   tr("Rádio Online"), "IPTV",
-      tr("Notícias"),    tr("Casa Smart"), tr("Arquivos"),   tr("Clima"),
-      tr("Transferir via Wi-Fi"), tr("Opções"), tr("Podcasts"), tr("Placar da Bola"),
-      "YouTube Music", "Desinstalador de Ports", tr("Explorar")};
+      tr("Casa Smart"),  tr("Arquivos"), tr("Clima"),        tr("Transferir via Wi-Fi"),
+      tr("Opções"),      tr("Podcasts"), "YouTube Music",    "Desinstalador de Ports",
+      tr("Explorar"),    "Bluetooth"};
   const char *hub_subs[HOME_BLADE_COUNT] = {
       tr("FLAC • MP3 • Letras"),   tr("MP4 • MKV • Legendas"),
       tr("Estações ao vivo"),      "Saimo TV • IPTV-Org",
-      tr("Manchetes do dia"),      tr("Tuya • Luzes & Tomadas"),
-      tr("Raiz • Editor • 7-Zip"), "Open-Meteo", tr("Arquivos"), tr("Sistema"),
-      tr("Feeds e episódios"),     tr("Jogos ao vivo"),
+      tr("Tuya • Luzes & Tomadas"), tr("Raiz • Editor • 7-Zip"),
+      "Open-Meteo",                tr("Arquivos"),
+      tr("Sistema"),               tr("Feeds e episódios"),
       tr("Músicas • Vídeos"),      "gamelist.xml • .sh • pasta",
-      "Deezer • TV • Anime • F1"};
+      tr("Notícias • Placar • APIs"), tr("Parear fones • Saída")};
 
   int count = HOME_BLADE_COUNT;
   int fi = dash_focus % count;

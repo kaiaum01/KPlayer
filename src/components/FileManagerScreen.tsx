@@ -2541,10 +2541,42 @@ export const FileManagerScreen = forwardRef<FileManagerScreenHandle, FileManager
                   </>
                 )
               ) : entries.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center gap-1.5 text-[12px]" style={{ color: theme.muted }}>
+                <div className="h-full flex flex-col items-center justify-center gap-2.5 text-[12px] px-4" style={{ color: theme.muted }}>
                   <Folder className="w-6 h-6 opacity-50" />
                   <span>Pasta vazia</span>
-                  <span className="text-[10px]">Pressione X para criar uma pasta ou colar itens</span>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTextInput('NovaPasta');
+                        setModal({ kind: 'mkdir' });
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                      style={{
+                        backgroundColor: theme.accent,
+                        color: theme.accentFg ?? theme.bg,
+                      }}
+                    >
+                      <FolderPlus className="w-3.5 h-3.5" />
+                      <span>Nova pasta</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalFocusIdx(0);
+                        setModal({ kind: 'actions', target: currentEntry });
+                      }}
+                      className="px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                      style={{
+                        backgroundColor: rgbToRgba(theme.accent, 0.16),
+                        color: theme.accent,
+                        border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
+                      }}
+                    >
+                      <MoreHorizontal className="w-3.5 h-3.5" />
+                      <span>Ações (X)</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 entries.map((entry, idx) => {

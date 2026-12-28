@@ -969,11 +969,11 @@ static void draw_radio(void) {
     centered(tr("Buscando estações..."), list_x + 12, 250, 348, 18, accent);
   } else if (!count) {
     centered(tr(error[0] ? error : "Nenhuma estação encontrada"), list_x + 12,
-             230, 348, 15, textc);
-    centered(tr("Pressione Y para tentar novamente"), list_x + 12, 262, 348, 12,
-             muted);
+             226, 348, 15, textc);
+    rounded(list_x + 96, 258, 180, 28, 8, accent);
+    centered(tr("Y  Tentar novamente"), list_x + 96, 265, 180, 11, accent_fg);
     if (radio_filter == 5)
-      centered("ports/kplayer/radios_usuario", list_x + 12, 288, 348, 12, muted);
+      centered("ports/kplayer/radios_usuario", list_x + 12, 296, 348, 12, muted);
   } else {
     for (int row = 0; row < visible_count && row < 6; row++) {
       int actual = offset_station + row, y = 112 + row * 58;

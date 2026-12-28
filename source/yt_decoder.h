@@ -164,8 +164,6 @@ static bool yd_start_pair(const char *input, const char *audio_input, bool music
   int n = 7;
   for (int i = 0; i < (yd.audio_input[0] ? 2 : 1); i++) {
     if (yd.network) {
-      args[n++] = "-rw_timeout";
-      args[n++] = "12000000";
       args[n++] = "-probesize";
       args[n++] = music ? "131072" : "262144";
       args[n++] = "-analyzeduration";
