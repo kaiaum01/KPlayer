@@ -1,7 +1,21 @@
 {
   "schemaVersion": 2,
-  "latest": "3.5.6",
+  "latest": "3.5.7",
   "releases": [
+    {
+      "version": "3.5.7",
+      "releaseTag": "v3.5.7",
+      "releasedAt": "2026-12-29T04:30:35Z",
+      "r36s": "updates/v3.5.7/KPlayer-v3.5.7-R36S.zip",
+      "sha256": "f1d59f55e6ac9a02ceb4ff916e1b74012d657a01539748ce4edd91d820a68457",
+      "notes": [
+        "O novo painel de IPTV reúne oito atalhos e mantém o Saimo TV separado do IPTV-Org.",
+        "O guia do Saimo TV abre sem esperar pela rede. A lista brasileira inclui 355 entradas em 25 categorias. A reprodução requer internet e depende da disponibilidade de cada canal.",
+        "Para importar vídeos, salve uma lista M3U como ports/kplayer/iptv_usuario/Filmes e Series.m3u e atualize o guia com Y. Os catálogos existentes continuam disponíveis.",
+        "Podcasts ganha busca, downloads, fila para ouvir depois, controle de velocidade e retomada de episódios.",
+        "O banner inicial passa a mostrar destaques do Explorar."
+      ]
+    },
     {
       "version": "3.5.6",
       "releaseTag": "v3.5.6",
@@ -373,20 +387,6 @@
         "Miniplayer com ícones de reprodução, fonte Manrope e navegação pelo direcional. L2 e R2 continuam trocando de faixa.",
         "Correção de áudio do miniplayer para o VLC que acompanha o R36S. A saída usa SDL2 quando os módulos de áudio nativos estão ausentes.",
         "Reinicie o console após a atualização para recarregar o miniplayer do sistema, se estiver ativado."
-      ]
-    },
-    {
-      "version": "3.0.8",
-      "releaseTag": "v3.0.8",
-      "releasedAt": "2026-12-13T15:18:08Z",
-      "r36s": "updates/v3.0.8/KPlayer-v3.0.8-R36S.zip",
-      "sha256": "a362652468386cc2cacd0c4d2a886396716f4c9b695e6818df65e0b5d2913b3b",
-      "notes": [
-        "Console Blade com fundo e barra superior em preto puro, texto branco e seleção em verde. A cor das capas fica mais discreta nos players.",
-        "Ícones no menu inicial e fonte regular nos botões pequenos e nas legendas.",
-        "Mais espaço para a capa, o visualizador e os controles de música e rádio. Capa maior nos podcasts.",
-        "Novo banner de clima com mínima, máxima, umidade e chance de chuva quando há previsão.",
-        "Placar da Bola mostra o resultado anterior de cada time nos detalhes da partida quando há histórico."
       ]
     }
   ]
