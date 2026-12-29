@@ -362,10 +362,10 @@ static const char *iptv_source_label(int src) {
 
 static const char *iptv_source_subtitle(int src) {
   switch (src) {
-    case IPTV_SOURCE_SAIMO: return IPTV_CANAIS_URL;
+    case IPTV_SOURCE_SAIMO: return tr("Brasil • Guia de canais");
     case IPTV_SOURCE_ORG: return "iptv-org.github.io/iptv";
-    case IPTV_SOURCE_FILMES: return IPTV_FILMES_URL;
-    case IPTV_SOURCE_SERIES: return IPTV_FILMES_URL;
+    case IPTV_SOURCE_FILMES: return tr("Filmes • Catálogo");
+    case IPTV_SOURCE_SERIES: return tr("Séries • Episódios");
     case IPTV_SOURCE_USER: return tr("Pasta iptv_usuario/ + Teclado");
     case IPTV_SOURCE_ADULT:
       if (iptv_adult_provider == 1) return "PornHub • Derfirm/pornhub-api";
@@ -536,7 +536,7 @@ static int iptv_read_categories_tsv(const char *path) {
 }
 
 static void iptv_cats_cache_path(int src, char *out, size_t cap) {
-  snprintf(out, cap, "iptv/.cats-%s.tsv", iptv_source_slug(src));
+  snprintf(out, cap, "iptv/.cats-%s.tsv", src == IPTV_SOURCE_SAIMO ? "saimo-br" : iptv_source_slug(src));
 }
 
 static void iptv_reload_cats_cache(void) {
@@ -960,19 +960,19 @@ static void iptv_catalog_search(const char *title, bool known_title) {
 }
 
 static void iptv_home_key(SDL_Keycode k) {
-  static const int sources[] = {IPTV_SOURCE_SAIMO, IPTV_SOURCE_ORG, IPTV_SOURCE_FILMES,
-                                IPTV_SOURCE_SERIES, IPTV_SOURCE_USER};
+  static const int sources[] = {IPTV_SOURCE_SAIMO, IPTV_SOURCE_FILMES, IPTV_SOURCE_SERIES, -1,
+                                IPTV_SOURCE_ORG, -1, -1, IPTV_SOURCE_USER};
   if (k == SDLK_BACKSPACE) mode = 3;
-  else if (k == SDLK_LEFT || k == SDLK_RIGHT) iptv_home_focus ^= 1;
-  else if (k == SDLK_UP || k == SDLK_DOWN)
-    iptv_home_focus = (iptv_home_focus + (k == SDLK_UP ? 6 : 2)) % 8;
-  else if (k == SDLK_q || (k == SDLK_RETURN && !iptv_home_focus)) {
+  else if (k == SDLK_LEFT || k == SDLK_RIGHT)
+    iptv_home_focus = (iptv_home_focus & 4) + ((iptv_home_focus + (k == SDLK_LEFT ? 3 : 1)) % 4);
+  else if (k == SDLK_UP || k == SDLK_DOWN) iptv_home_focus ^= 4;
+  else if (k == SDLK_q || (k == SDLK_RETURN && iptv_home_focus == 3)) {
     iptv_clear_search();
     iptv_open_search_kb();
   } else if (k == SDLK_RETURN) {
-    if (iptv_home_focus == 1) discover_iptv(DISCOVER_CINEMA);
-    else if (iptv_home_focus == 2) discover_iptv(DISCOVER_HISTORY);
-    else iptv_open_source(sources[iptv_home_focus - 3]);
+    if (iptv_home_focus == 5) discover_iptv(DISCOVER_CINEMA);
+    else if (iptv_home_focus == 6) discover_iptv(DISCOVER_HISTORY);
+    else iptv_open_source(sources[iptv_home_focus]);
   }
 }
 
@@ -1355,41 +1355,78 @@ static void draw_iptv_search_keyboard(void) {
 }
 
 static void draw_iptv_home(void) {
-  static const char *titles[] = {"Buscar em tudo", "Cinema", "Trakt", "Saimo TV",
-                                 "IPTV-Org", "Filmes", "Séries", "Minhas listas"};
-  static const char *details[] = {"Canais, filmes e séries", "Destaques e fichas", "Seu histórico",
-                                  "Canais ao vivo", "Canais por idioma", "Gêneros e coleções",
-                                  "Temporadas e episódios", "Listas M3U e URLs"};
+  static const char *titles[] = {"Saimo TV", "Filmes", "Séries", "Buscar em tudo",
+                                 "IPTV-Org", "Cinema", "Trakt", "Minhas listas"};
+  static const char *details[] = {"TV brasileira", "Gêneros e A-Z", "Temporadas", "Busca geral",
+                                  "Por idioma", "Destaques", "Histórico", "M3U e URLs"};
+  static const char *about[] = {
+    "Abra o guia do Brasil por categoria ou consulte as listas online.",
+    "Navegue por filmes, coleções e gêneros do catálogo Saimo.",
+    "Escolha uma série e encontre as temporadas e os episódios.",
+    "Pesquise canais, filmes, séries e vídeos do cartão.",
+    "Encontre canais internacionais separados por idioma.",
+    "Veja os destaques e procure os títulos no catálogo.",
+    "Consulte seu histórico privado e encontre onde assistir.",
+    "Abra playlists do cartão ou cadastre o endereço de uma lista."
+  };
+  static const char *banners[] = {
+    "sprites/banner-iptv.jpg", "sprites/banner-video.jpg", "sprites/banner-series.jpg",
+    "sprites/banner-iptv.jpg", "sprites/banner-iptv.jpg", "sprites/banner.jpg",
+    "sprites/banner-video.jpg", "sprites/banner-options.jpg"
+  };
   backdrop();
   draw_header(tr("IPTV"));
-  label(tr("O que vamos assistir?"), 24, 49, 22, textc, 584);
+  iptv_fav_load();
+  int focus = iptv_home_focus;
+  rounded_gradient(14, 49, 612, 130, 14, mix(panel, accent, 0.18f), panel);
+  kp_load_banner(banners[focus]);
+  if (kp_banner_texture && kp_banner_width > 0 && kp_banner_height > 0) {
+    SDL_Rect src = {0, 0, kp_banner_width, kp_banner_height};
+    if (src.w * 112 > src.h * 222) {
+      src.w = src.h * 222 / 112;
+      src.x = (kp_banner_width - src.w) / 2;
+    } else {
+      src.h = src.w * 112 / 222;
+      src.y = (kp_banner_height - src.h) / 2;
+    }
+    rounded_image(kp_banner_texture, src, (SDL_Rect){395, 58, 222, 112}, 10);
+  }
+  char tag[80];
+  snprintf(tag, sizeof(tag), "IPTV    •    %d %s", iptv_fav_count, tr("favoritos"));
+  label(tag, 30, 62, 12, accent, 350);
+  label(tr(titles[focus]), 30, 83, 25, textc, 350);
+  wrapped(tr(about[focus]), 30, 121, 348, 14, 19, 2, muted);
   for (int i = 0; i < 8; i++) {
-    int x = 20 + (i % 2) * 306, y = 90 + (i / 2) * 84;
-    bool focus = iptv_home_focus == i;
-    card(x, y, 294, 74, 12, focus, panel);
-    rounded(x + 10, y + 12, 50, 50, 11, alpha(accent, focus ? 68 : 28));
-    int cx = x + 35, cy = y + 37;
-    if (i == 0 || i == 2) {
+    int x = 14 + (i % 4) * 155, y = 189 + (i / 4) * 125;
+    bool selected = i == focus;
+    card(x, y, 147, 116, 12, selected, panel);
+    int cx = x + 30, cy = y + 29;
+    if (i == 3 || i == 6) {
       ring(cx, cy, 13, 10, accent);
       color(accent);
-      if (!i) {
+      if (i == 3) {
         for (int d = 0; d < 3; d++) SDL_RenderDrawLine(renderer, cx + 8, cy + 9 + d, cx + 16, cy + 17 + d);
       } else {
         rect(cx - 1, cy - 8, 2, 9, accent);
         SDL_RenderDrawLine(renderer, cx, cy, cx + 6, cy + 4);
       }
     } else if (i == 7) icon(2, cx - 14, cy - 14, 28, accent);
-    else if (i == 6) {
-      for (int row = -1; row <= 1; row++) {
-        fill_circle(cx - 12, cy + row * 10, 2, accent);
-        rect(cx - 5, cy + row * 10 - 1, 20, 3, accent);
+    else if (i == 2) {
+      for (int j = -1; j <= 1; j++) {
+        fill_circle(cx - 12, cy + j * 10, 2, accent);
+        rect(cx - 5, cy + j * 10 - 1, 20, 3, accent);
       }
-    } else home_app_icon(i == 1 || i == 5 ? 1 : 3, cx - 18, cy - 18, accent);
-    label(tr(titles[i]), x + 72, y + 13, 17, focus ? accent : textc, 212);
-    label(tr(details[i]), x + 72, y + 42, 12, muted, 212);
+    } else if (i == 4) {
+      ring(cx, cy, 15, 13, accent);
+      rounded_outline(cx - 7, cy - 14, 14, 28, 7, accent);
+      rect(cx - 14, cy, 28, 2, accent);
+    } else if (i == 5) transport_icon(cx, cy, KP_PLAY, accent);
+    else home_app_icon(i == 1 ? 1 : 3, cx - 18, cy - 18, accent);
+    label(tr(titles[i]), x + 12, y + 57, 15, selected ? accent : textc, 125);
+    label(tr(details[i]), x + 12, y + 84, 12, muted, 125);
   }
-  const FooterHint hints[] = {{"DIR","Navegar"},{"B","Abrir"},{"L1","Buscar"},{"A","Voltar"}};
-  footer_hints(hints, 4);
+  label(ab_hint("B Abrir    •    L1 Buscar em tudo    •    A Voltar"), 18, 445, 13, muted, 600);
+  footer_hints(NULL, 0);
 }
 
 static void draw_iptv(void) {
@@ -1498,7 +1535,9 @@ static void draw_iptv(void) {
           int ci = iptv_source == IPTV_SOURCE_USER ? pos - 1 : pos;
           label(iptv_cats[ci].name, 36, y + 11, 17, focus ? accent : textc, 476);
           char n[32];
-          snprintf(n, sizeof(n), "%d", iptv_cats[ci].count);
+          if (!iptv_cats[ci].count && !strcmp(iptv_cats[ci].id, "br:saimo"))
+            snprintf(n, sizeof(n), "Online");
+          else snprintf(n, sizeof(n), "%d", iptv_cats[ci].count);
           rounded(528, y + 10, 78, 24, 7, focus ? accent : alpha(accent, 28));
           centered(n, 528, y + 16, 78, 12, focus ? accent_fg : accent);
         }

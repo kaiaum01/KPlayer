@@ -11,6 +11,7 @@ import {
   themeHairline,
 } from './R36SIcons';
 import podcastCatalog from '../../ports/kplayer/podcast_catalog.json';
+import { historyEpisodes, mergeEpisodes } from '../podcastSync';
 import { tr } from '../i18n';
 import { formatTime } from '../utils/media';
 import type { KpTheme } from '../themes';
@@ -79,10 +80,24 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
   const [playerOpen, setPlayerOpen] = useState(false);
   const [playerCtx, setPlayerCtx] = useState<ActivePlayerContext | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+  const [syncNote, setSyncNote] = useState('');
+  const openHistory = () => {
+    setTerm('');
+    setShow({ id: 'r36s-history', title: 'Continuar ouvindo', artist: 'KPlayer' });
+  };
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setSelection(0);
+    if (show?.id === 'r36s-history') {
+      setResults(historyEpisodes().map(ep => ({
+        id: 'history-' + ep.url, title: ep.title, artist: 'KPlayer', url: ep.url,
+        description: ep.ms < 0 ? 'Concluído' : 'Retomar em ' + Math.floor(ep.ms / 60000) + ' min',
+      })));
+      setStatus('ready');
+      return;
+    }
     if (!show && !term) {
       setResults(podcastCatalog);
       setStatus('ready');
@@ -467,6 +482,31 @@ export const PodcastScreen = forwardRef<PodcastScreenHandle, Props>(function Pod
             {tr('Buscar', language)}
           </button>
         </form>
+        {!show && !term && <div className="flex flex-wrap items-center gap-2 text-xs" style={{color: theme.accent}}>
+          <button onClick={openHistory}>Continuar ouvindo</button>
+          <button onClick={() => importRef.current?.click()}>Importar do R36S</button>
+          <input hidden type="file" ref={importRef} accept=".json" onChange={async e => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            try {
+              if (file.size > 1048576) throw new Error();
+              const data = JSON.parse(await file.text());
+              if (data?.version !== 1) throw new Error();
+              const count = mergeEpisodes(data.episodes);
+              setSyncNote(count + ' posições importadas');
+            } catch { setSyncNote('Confira o arquivo e o armazenamento do navegador.'); }
+          }} />
+          <button onClick={() => {
+            const data = JSON.stringify({version: 1, episodes: historyEpisodes()});
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([data], {type:'application/json'}));
+            link.download = 'kplayer-podcasts.json';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+          }}>Exportar para R36S</button>
+          <span role="status">{syncNote}</span>
+        </div>}
 
         <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[minmax(64px,1fr)_auto] @min-[540px]:grid-cols-[minmax(0,1fr)_clamp(168px,34%,248px)] @min-[540px]:grid-rows-[minmax(0,1fr)] gap-3">
           <div ref={listRef} className="flex-1 min-h-0 min-w-0 overflow-y-auto kp-scroll space-y-1.5 pr-0.5">

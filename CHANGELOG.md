@@ -1,5 +1,13 @@
 # Changelog
 
+## K Player v3.5.7 — Saimo TV, podcasts e Explorar
+
+- O novo painel de IPTV reúne oito atalhos e mantém o Saimo TV separado do IPTV-Org.
+- O guia do Saimo TV abre sem esperar pela rede. A lista brasileira inclui 355 entradas em 25 categorias. A reprodução requer internet e depende da disponibilidade de cada canal.
+- Para importar vídeos, salve uma lista M3U como `ports/kplayer/iptv_usuario/Filmes e Series.m3u` e atualize o guia com Y. Os catálogos existentes continuam disponíveis.
+- Podcasts ganha busca, downloads, fila para ouvir depois, controle de velocidade e retomada de episódios.
+- O banner inicial passa a mostrar destaques do Explorar.
+
 ## K Player v3.5.6 — Remaster Preto OLED, fontes 2x PPX e sprites vetoriais 2x HD
 
 - **Etapa 1 — Base Preto OLED & acabamento de superfície:** fundo preto puro (`#000000`), cartões obsidiana (`#050609`) com gradiente sutil, borda *hairline* com brilho especular superior de `1px` (`top_sheen`), pills brilhantes e halo duplo verde esmeralda (`#1dd760`) nos itens em foco — sincronizado no R36S nativo (`modern.h`, `kplayer.c`) e na Web (`src/themes.ts`, `src/components/R36SIcons.tsx`).

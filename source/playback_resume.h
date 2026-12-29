@@ -2,6 +2,7 @@
 #define KP_PLAYBACK_RESUME_H
 
 static void save_resume(void) {
+  if (playing_podcast) { podcast_save_progress(); return; }
   if (!active || playing_radio || playing_youtube || !current_path[0] || strchr(current_path, '\n') || strchr(current_path, '\r')) return;
   long long pos = now_ms();
   if (pos < 0) return;

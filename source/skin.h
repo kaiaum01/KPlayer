@@ -218,6 +218,7 @@ typedef struct {
   int image_width, image_height;
   int slide;
   int slide_count;
+  bool explore;
 } HomePoster;
 static void home_poster_data(HomePoster *poster);
 
@@ -261,7 +262,12 @@ static void draw_home_poster_text(int x, int y, int w, int h, int radius) {
     rounded_outline(tx, top + 8, 15, 7, 3, accent);
     tag_offset = 21;
   }
-  label(poster.tag, tx + tag_offset, top, 17, accent, text_width - tag_offset);
+  bool shortcut = poster.explore && home_top_focus == 1;
+  label(poster.tag, tx + tag_offset, top, 17, accent, text_width - tag_offset - (shortcut ? 70 : 0));
+  if (shortcut) {
+    rounded(tx + text_width - 64, top, 64, 20, 6, accent);
+    centered(tr("X Abrir"), tx + text_width - 64, top + 3, 64, 11, accent_fg);
+  }
   int lines = wrapped(poster.heading, tx, top + 25, text_width, 23, 25, 2, (SDL_Color){244, 246, 250, 255});
   wrapped(poster.subtitle, tx, top + 30 + lines * 25, text_width, 17, 18, 2, (SDL_Color){210, 216, 228, 255});
   if (poster.slide_count > 1) {

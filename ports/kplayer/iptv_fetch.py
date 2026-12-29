@@ -763,9 +763,9 @@ def parse_m3u_entries(text: str, default_group: str = "Geral") -> list[dict[str,
         if not line:
             continue
         if line.upper().startswith("#EXTINF:"):
-            comma = line.find(",")
-            name = line[comma + 1 :].strip() if comma >= 0 else ""
-            attrs = {k.lower(): v for k, v in ATTR_RE.findall(line)}
+            header = re.match(r'^(?:[^",]|"[^"]*")*,', line)
+            name = line[header.end():].strip() if header else ""
+            attrs = {k.lower(): v for k, v in ATTR_RE.findall(header.group() if header else line)}
             logo = attrs.get("tvg-logo", "")
             group = attrs.get("group-title", "")
             tvg_id = attrs.get("tvg-id", "")
@@ -930,37 +930,66 @@ def _clean_ramys_name(raw: str) -> str:
     return re.sub(r"\s+", " ", s).strip() or raw.strip()
 
 
+SAIMO_BR = Path(__file__).with_name("saimo-br.m3u")
+SAIMO_PRIVATE = Path("iptv/.saimo-private.m3u")
+
+
+def saimo_brasil(group: str = "") -> list[dict[str, str]]:
+    """Read the bundled guide before making any network request."""
+    seen = set()
+    channels = []
+    for path in (SAIMO_BR, SAIMO_PRIVATE):
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            continue
+        for item in parse_m3u_entries(text):
+            url = item["url"]
+            groups = [g.strip() for g in item["group"].split(";") if g.strip()]
+            if url in seen or not is_safe_url(url) or (group and group not in groups):
+                continue
+            seen.add(url)
+            item["group"] = group or ";".join(groups)
+            channels.append(item)
+    return sorted(channels, key=lambda item: item["name"].casefold())
+
+
+def saimo_vod() -> dict[str, list[dict[str, str]]]:
+    library = {"filmes": [], "series": []}
+    seen = set()
+    for ext in ("m3u", "m3u8", "txt"):
+        try:
+            content = (USER_DIR / f"Filmes e Series.{ext}").read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):
+            continue
+        if "#EXTINF" not in content:
+            continue
+        for item in parse_m3u_entries(content):
+            url = item["url"]
+            if url in seen or not is_safe_url(url) or re.search(r"/manifest\.json(?:[?#]|$)", url, re.I):
+                continue
+            seen.add(url)
+            group = item["group"].casefold()
+            episode = re.search(r"\b(?:[st]\d{1,3}[ ._-]*e\d{1,4}|\d{1,2}x\d{1,3}|temporada|epis[oó]dio)\b", item["name"], re.I)
+            series = episode or ("filme" not in group and re.search(r"\bs[eé]ries?\b", group))
+            library["series" if series else "filmes"].append(item)
+    return library
+
+
 def load_canais_entries(refresh: bool = False) -> list[dict[str, str]]:
-    catalogo_txt = ""
-    reserve_txt = ""
-    ramys_txt = ""
-    try:
-        catalogo_txt = fetch_text_cached(
-            CANAIS_BASE + "catalogo.txt",
-            "saimo_catalogo.txt",
-            ttl_seconds=900,
-            refresh=refresh,
-        )
-    except Exception:
-        pass
-    try:
-        reserve_txt = fetch_text_cached(
-            CANAIS_BASE + "canais.txt",
-            "saimo_canais.txt",
-            ttl_seconds=900,
-            refresh=refresh,
-        )
-    except Exception:
-        pass
-    try:
-        ramys_txt = fetch_text_cached(
-            RAMYS_CANAIS_URL,
-            "ramys_iptv_br_2026.m3u8",
-            ttl_seconds=900,
-            refresh=refresh,
-        )
-    except Exception:
-        pass
+    def fetch(pair):
+        url, key = pair
+        try:
+            return fetch_text_cached(url, key, ttl_seconds=900, refresh=refresh, timeout=6)
+        except Exception:
+            return ""
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        catalogo_txt, reserve_txt, ramys_txt = pool.map(fetch, [
+            (CANAIS_BASE + "catalogo.txt", "saimo_catalogo.txt"),
+            (CANAIS_BASE + "canais.txt", "saimo_canais.txt"),
+            (RAMYS_CANAIS_URL, "ramys_iptv_br_2026.m3u8"),
+        ])
 
     entries = parse_saimo_catalogo(catalogo_txt) if catalogo_txt else []
     seen_norm = {_norm_canais_key(e["name"]): e for e in entries}
@@ -995,7 +1024,9 @@ def load_canais_entries(refresh: bool = False) -> list[dict[str, str]]:
                 entries.append(r)
                 seen_norm[nk] = r
 
-    return entries
+    local = saimo_brasil()
+    urls = {item["url"] for item in local}
+    return local + [item for item in entries if item["url"] not in urls]
 
 
 IPTV_LANG_PT_NAMES: dict[str, str] = {
@@ -1216,6 +1247,8 @@ def load_user_entries(refresh: bool = False) -> list[dict[str, str]]:
                 continue
             default_grp = path.stem.replace("_", " ").strip() or "Minha Lista"
             for item in parse_m3u_entries(content, default_group=default_grp):
+                if re.search(r"/manifest\.json(?:[?#]|$)", item["url"], re.I):
+                    continue
                 if item["url"] not in seen_urls:
                     seen_urls.add(item["url"])
                     entries.append(item)
@@ -1398,10 +1431,26 @@ def cmd_categories(source: str, out_path: Path, refresh: bool = False, preferred
         rows.append(("org:all", "IPTV-Org • Mundial (index.m3u)", len(all_org)))
 
     if source in ("canais", "saimo"):
-        saimo_entries = load_canais_entries(refresh)
-        rows.append(("br:saimo", "Saimo TV • Lista completa", len(saimo_entries)))
+        local = saimo_brasil()
+        if local:
+            rows.append(("br:local", "Brasil • Todos os canais", len(local)))
+        vod = saimo_vod()
+        for key, title in (("filmes", "Meus filmes"), ("series", "Meus episódios")):
+            if vod[key]:
+                rows.append((f"br:vod:{key}", title, len(vod[key])))
+        saimo_entries = load_canais_entries(refresh) if refresh or not local or source == "canais" else []
+        rows.append(("br:saimo", "Saimo TV • Brasil + listas online", len(saimo_entries)))
         br_counts: dict[str, int] = {}
+        for item in local:
+            for g in set(item["group"].split(";")):
+                br_counts[g] = br_counts.get(g, 0) + 1
+        for grp in sorted(br_counts, key=str.casefold):
+            rows.append((f"br:local:{grp}", grp, br_counts[grp]))
+        br_counts.clear()
+        local_urls = {item["url"] for item in local}
         for item in saimo_entries:
+            if item["url"] in local_urls:
+                continue
             g = item["group"] or "Canais"
             br_counts[g] = br_counts.get(g, 0) + 1
         for grp in sorted(br_counts.keys(), key=lambda s: s.lower()):
@@ -1565,11 +1614,16 @@ def cmd_list(source: str, cat_id: str, out_path: Path, refresh: bool = False) ->
             playlist = playlist.replace("#EXTM3U\n", "#EXTM3U\n#KPLAYER-PARTIAL\n", 1)
         write_atomic(out_path, playlist)
         return True
+    elif source in ("saimo", "canais") and cat_id in ("br:vod:filmes", "br:vod:series"):
+        entries = saimo_vod()[cat_id[7:]]
+    elif source in ("saimo", "canais") and (cat_id == "br:local" or cat_id.startswith("br:local:")):
+        entries = saimo_brasil(cat_id[9:])
     elif source == "saimo":
         entries = load_canais_entries(refresh)
         if cat_id.startswith("grp:"):
             target = cat_id[4:]
-            entries = [entry for entry in entries if (entry["group"] or "Canais") == target]
+            local_urls = {item["url"] for item in saimo_brasil()}
+            entries = [entry for entry in entries if entry["url"] not in local_urls and (entry["group"] or "Canais") == target]
     elif source in ("canais", "org"):
         if cat_id == "lang:Portuguese":
             with ThreadPoolExecutor(max_workers=2) as ex:
@@ -1584,7 +1638,8 @@ def cmd_list(source: str, cat_id: str, out_path: Path, refresh: bool = False) ->
             entries = load_canais_entries(refresh)
         elif source == "canais" and cat_id.startswith("grp:"):
             target = cat_id[4:]
-            entries = [e for e in load_canais_entries(refresh) if (e["group"] or "") == target]
+            local_urls = {item["url"] for item in saimo_brasil()}
+            entries = [e for e in load_canais_entries(refresh) if e["url"] not in local_urls and (e["group"] or "") == target]
         elif cat_id == "org:all" or source == "org":
             entries = load_iptv_org_index(refresh)
         else:

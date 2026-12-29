@@ -19,6 +19,45 @@ import iptv_fetch  # noqa: E402
 
 
 class AwesomeApisTests(unittest.TestCase):
+    def test_banner_shares_cache_but_keeps_explore_list_and_private_data_separate(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(awesome_apis, "CACHE_DIR", Path(folder)):
+            banner = Path(folder) / "banner.tsv"
+            current = Path(folder) / "current.tsv"
+            current.write_text("open tab")
+            result = {"items": [{"title": "Café\tAzul", "subtitle": "Demo\nlive", "badge": "2:05",
+                                 "previewUrl": "private", "desc": "hidden"}]}
+            with patch.object(awesome_apis, "_fetch_deezer", return_value=result) as fetch:
+                for _ in range(2):
+                    self.assertEqual(awesome_apis.banner_query("deezer", "", "pt-BR", banner), 0)
+                fetch.assert_called_once()
+            self.assertEqual(banner.read_text(encoding="utf-8"), "deezer\tCafé Azul\t2:05 · Demo live\n")
+            self.assertEqual(current.read_text(), "open tab")
+            with patch.object(awesome_apis, "run_query") as run:
+                for kind in ("trakt", "lastfm", "tmdb"):
+                    self.assertEqual(awesome_apis.banner_query(kind, "", "pt-BR", banner), 1)
+                run.assert_not_called()
+
+    def test_banner_refreshes_expired_rates_and_flags_offline_fallback(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(awesome_apis, "CACHE_DIR", Path(folder)):
+            banner = Path(folder) / "banner.tsv"
+            cache = awesome_apis._cache_path("currency", "USD")
+            with patch.object(awesome_apis.time, "time", return_value=100):
+                awesome_apis._write_cache(cache, {"items": [{"title": "USD → BRL", "badge": "2026-05-01"}]})
+            with patch.object(awesome_apis, "_fetch_currency", side_effect=OSError("offline")) as fetch:
+                self.assertEqual(awesome_apis.banner_query("currency", "USD", "pt-BR", banner), 2)
+                fetch.assert_called_once()
+            self.assertIn("USD → BRL\t2026-05-01", banner.read_text(encoding="utf-8"))
+
+    def test_banner_selects_nearest_upcoming_race(self):
+        with tempfile.TemporaryDirectory() as folder:
+            banner = Path(folder) / "banner.tsv"
+            data = {"items": [{"title": "Final", "badge": "2099-10-01"},
+                              {"title": "Next", "badge": "2099-05-01"},
+                              {"title": "Past", "badge": "2000-01-01"}]}
+            with patch.object(awesome_apis, "run_query", return_value=(0, data)):
+                self.assertEqual(awesome_apis.banner_query("openf1", "", "pt-BR", banner), 0)
+            self.assertIn("Next", banner.read_text())
+
     def test_music_picks_merge_similar_tracks_without_duplicates_or_audio_urls(self):
         response = {"similartracks": {"track": [
             {"name": "Atual", "artist": {"name": "Banda"}},

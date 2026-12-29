@@ -1121,6 +1121,7 @@ extern char **environ;
 #include "music_browser.h"
 
 static void save_resume(void);
+static void podcast_save_progress(void);
 static void sfx_release_device(void);
 static void radio_record_stop(void);
 static bool playing_podcast;
@@ -1148,9 +1149,10 @@ static void stop_media(void) {
   crossfade_cancel();
   crossfade_attempted = false;
   radio_record_stop();
-  playing_podcast = false;
   if (playing_youtube) youtube_save_position_now();
   if (active && !playing_youtube && !preview_mode && resume_pending_ms < 0) save_resume();
+  if (playing_podcast) resume_pending_ms = -1;
+  playing_podcast = false;
   yd_close();
   yt_stop_relay();
   playing_youtube = false;
@@ -1453,6 +1455,7 @@ static void seek_media(long long delta);
 #include "bg_miniplayer.h"
 #include "updater.h"
 #include "weather.h"
+#include "home_discover.h"
 static int home_poster_manual_offset = 0;
 static int home_poster_slide_count = 4;
 static void home_poster_next_slide(void) {
@@ -1489,6 +1492,10 @@ static void home_poster_data(HomePoster *poster) {
   if (!preview_mode) {
     news_poll(false);
     if (!refreshed_at || ticks - refreshed_at >= rotation_ms) {
+      if (!refreshed_at && !news_count) {
+        news_read();
+        news_stale = true;
+      }
       if (refreshed_at) weather_refresh_configured();
       refreshed_at = ticks ? ticks : 1;
       news_refresh_cat("all");
@@ -1511,7 +1518,7 @@ static void home_poster_data(HomePoster *poster) {
   } promos[] = {
       /* All Explorar sections right after Clima (Slide 0) with new cohesive theme banners */
       {"EXPLORAR · NOTÍCIAS", "Manchetes do dia", "Fotos, categorias e vídeos direto no Explorar", "sprites/banner-news.jpg"},
-      {"EXPLORAR · PLACAR", "Futebol ao vivo", "Jogos, estatísticas, eventos e escalações", "sprites/banner-football.jpg"},
+      {"EXPLORAR · PLACAR", "Placar da Bola", "Jogos, estatísticas, eventos e escalações", "sprites/banner-football.jpg"},
       {"EXPLORAR · DEEZER", "Paradas e prévias", "Explore músicas em alta e ouça prévias", "sprites/banner-music.jpg"},
       {"EXPLORAR · LAST.FM", "Artistas semelhantes", "Descubra novas vozes pelo seu gosto", "sprites/banner-lastfm.jpg"},
       {"EXPLORAR · SÉRIES", "Guia TVmaze", "Sinopses, episódios e tendências da TV", "sprites/banner-series.jpg"},
@@ -1532,6 +1539,8 @@ static void home_poster_data(HomePoster *poster) {
   const int promo_count = (int)(sizeof(promos) / sizeof(promos[0]));
   int headlines = !news_stale && !preview_mode ? news_count : 0;
   if (headlines > 4) headlines = 4;
+  /* The first headline replaces the generic news promo. */
+  if (headlines > 0) headlines--;
   pthread_mutex_lock(&weather_mutex);
   WeatherState today = weather_data;
   pthread_mutex_unlock(&weather_mutex);
@@ -1542,7 +1551,18 @@ static void home_poster_data(HomePoster *poster) {
   poster->slide = (auto_step + home_poster_manual_offset) % total_slides;
   /* Alternate headlines with app banners while headlines are available. */
   int slot = poster->slide - promos_start;
-  int article_index = slot >= 0 && slot < 2 * headlines && slot % 2 ? slot / 2 : -1;
+  int article_index = slot >= 0 && slot < 2 * headlines && slot % 2 ? 1 + slot / 2 : -1;
+  int promo = slot < 0 || article_index >= 0 ? -1 :
+              slot < 2 * headlines ? slot / 2 : slot - headlines;
+  static const int tabs[] = {DISCOVER_NEWS_TAB, DISCOVER_FOOTBALL_TAB, 0, DISCOVER_LASTFM, 2, 3, 4, 5, 6, 7};
+  int tab = article_index >= 0 ? DISCOVER_NEWS_TAB :
+            promo >= 0 && promo < (int)(sizeof(tabs) / sizeof(tabs[0])) ? tabs[promo] : -1;
+  if (tab != banner_visible_tab) {
+    banner_visible_tab = tab;
+    banner_visible_since = ticks;
+  }
+  poster->explore = tab >= 0;
+  if (promo == 0 && news_count && !preview_mode) article_index = 0;
   int weather_code = have_weather ? today.code : -1;
   bool is_day = have_weather ? today.is_day : local.tm_hour >= 6 && local.tm_hour < 19;
   const char *path = weather_banner(weather_code, is_day, local.tm_hour);
@@ -1550,8 +1570,7 @@ static void home_poster_data(HomePoster *poster) {
     if (article_index >= 0) {
       path = "sprites/banner-news.jpg";
     } else {
-      int p = slot < 2 * headlines ? slot / 2 : slot - headlines;
-      if (p >= 0 && p < promo_count && promos[p].banner) path = promos[p].banner;
+      if (promo >= 0 && promo < promo_count && promos[promo].banner) path = promos[promo].banner;
     }
   }
   kp_load_banner(path);
@@ -1574,10 +1593,12 @@ static void home_poster_data(HomePoster *poster) {
       snprintf(poster->subtitle, sizeof(poster->subtitle), "Umidade %d%%  •  Vento %.15s km/h",
                today.humidity, today.wind);
   } else if (article_index < 0) {
-    int p = slot < 2 * headlines ? slot / 2 : slot - headlines;
+    int p = promo;
     snprintf(poster->tag, sizeof(poster->tag), "%s", promos[p].tag);
     snprintf(poster->heading, sizeof(poster->heading), "%s", tr(promos[p].heading));
     snprintf(poster->subtitle, sizeof(poster->subtitle), "%s", tr(promos[p].subtitle));
+    if (tab == DISCOVER_FOOTBALL_TAB) banner_football(poster, ticks);
+    else if (tab >= 0 && tab < DISCOVER_NEWS_TAB) banner_api(poster, tab, ticks);
   } else {
     const NewsArticle *article = &news_articles[article_index];
     news_tex_frame_budget = 1;
@@ -1589,7 +1610,7 @@ static void home_poster_data(HomePoster *poster) {
     }
     snprintf(poster->tag, sizeof(poster->tag), "%s", tr("Notícias"));
     snprintf(poster->heading, sizeof(poster->heading), "%s", article->title);
-    snprintf(poster->subtitle, sizeof(poster->subtitle), "%s", article->source);
+    snprintf(poster->subtitle, sizeof(poster->subtitle), "%s%.140s", news_stale ? "Cache · " : "", article->source);
   }
 }
 #include "screensaver.h"
@@ -2032,7 +2053,8 @@ static void key(SDL_Keycode k, bool repeat) {
         if (home_top_focus == 1) home_poster_next_slide();
         else home_open_active_player();
       } else if (k == SDLK_SPACE && !repeat) {
-        weather_open(3);
+        if (home_top_focus == 1) banner_open_section();
+        else weather_open(3);
       } else if (k == SDLK_TAB && !repeat && active) {
         toggle_pause();
       } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
@@ -2914,6 +2936,7 @@ int main(int argc, char **argv) {
     }
     radio_poll_play();
     online_poll();
+    banner_poll();
     music_pick_poll();
     if (mode == MUSIC_HUB_MODE) music_pick_fetch(false);
     if (mode == DISCOVER_MODE && discover_pending && !online_job) discover_fetch(false);
@@ -2928,6 +2951,7 @@ int main(int argc, char **argv) {
     if (active && (player || yd.active)) {
       if (playing_radio) radio_update_nowplaying();
       playback_resume_tick(frame);
+      if (playing_podcast) pc_clock_update(frame, now_ms(), !paused && resume_pending_ms < 0);
       if (mode == 1 && !paused && video_ab_a >= 0 && video_ab_b > video_ab_a) {
         long long cpos = now_ms();
         if (cpos >= video_ab_b) {
@@ -2971,9 +2995,7 @@ int main(int argc, char **argv) {
         else if (was_youtube) mode = YOUTUBE_MODE;
       } else if (state == libvlc_Ended) {
         if (playing_podcast) {
-          int previous_mode = mode;
-          stop_media();
-          mode = previous_mode;
+          podcast_finish();
         } else if (playing_youtube) {
           bool yt_audio = !playing_youtube_video;
           int prev_mode = mode;
@@ -3132,6 +3154,10 @@ int main(int argc, char **argv) {
   }
   wifi_transfer_stop();
   online_shutdown();
+  if (banner_pid > 0) {
+    kill(banner_pid, SIGTERM);
+    while (waitpid(banner_pid, NULL, 0) < 0 && errno == EINTR) {}
+  }
   if (playing_youtube) youtube_save_position_now();
   yd_close();
   chat_clear();

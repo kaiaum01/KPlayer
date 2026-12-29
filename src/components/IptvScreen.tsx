@@ -53,8 +53,8 @@ interface IptvScreenProps {
 const BASE_SOURCES: Array<{ key: IptvSourceKey | 'saimo'; label: string; subtitle: string }> = [
   { key: 'saimo', label: 'Saimo TV', subtitle: 'Canais brasileiros por categoria' },
   { key: 'canais', label: 'IPTV-Org', subtitle: 'Canais por idioma' },
-  { key: 'filmes', label: 'Filmes', subtitle: 'https://filmes-saimo.pages.dev/' },
-  { key: 'series', label: 'Séries', subtitle: 'https://filmes-saimo.pages.dev/' },
+  { key: 'filmes', label: 'Filmes', subtitle: 'Gêneros, coleções e destaques' },
+  { key: 'series', label: 'Séries', subtitle: 'Temporadas e episódios' },
   { key: 'usuario', label: 'Usuário', subtitle: 'ports/kplayer/iptv_usuario/ • Teclado' },
 ];
 
@@ -143,7 +143,7 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
   const catCacheRef = useRef<Map<string, CategoriesPayload>>(new Map());
   const [allCategories, setCategories] = useState<IptvCategory[]>([]);
   const categories = useMemo(() => effectiveSource === 'canais' ? allCategories.filter((category) => {
-    const saimo = category.id === 'br:saimo' || category.id.startsWith('grp:');
+    const saimo = category.id.startsWith('br:') || category.id.startsWith('grp:');
     return activeSource.key === 'saimo' ? saimo : !saimo;
   }) : allCategories, [activeSource.key, allCategories, effectiveSource]);
   const [totalSourceCount, setTotalSourceCount] = useState<number>(0);
@@ -275,9 +275,12 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
     }
   }, []);
 
+  const categoryRequest = useRef(0);
   const loadCategories = useCallback(async (src: IptvSourceKey, force = false) => {
+    const request = ++categoryRequest.current;
+    const provider = src === 'canais' && activeSource.key === 'saimo' ? 'saimo' : src;
     const apiLang = getRegionForLanguage(language).apiLang;
-    const cacheKey = src === 'canais' ? `${src}:${apiLang}` : src;
+    const cacheKey = src === 'canais' ? `${provider}:${apiLang}` : src;
     const cached = catCacheRef.current.get(cacheKey);
     if (!force && cached) {
       setCategories(cached.categories);
@@ -288,9 +291,10 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
     }
     setCatLoading(true);
     try {
-      const langParam = src === 'canais' ? `&lang=${apiLang}` : '';
-      const r = await fetch(`/api/iptv/categories?source=${src}${langParam}${force ? '&refresh=1' : ''}`);
+      const langParam = provider === 'canais' ? `&scope=org&lang=${apiLang}` : '';
+      const r = await fetch(`/api/iptv/categories?source=${provider}${langParam}${force ? '&refresh=1' : ''}`);
       const d = (await r.json()) as CategoriesPayload;
+      if (request !== categoryRequest.current) return;
       const payload: CategoriesPayload = {
         source: src,
         sourceUrl: d.sourceUrl || '',
@@ -303,12 +307,13 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
       setTotalSourceCount(payload.totalCount);
       setUserPlaylists(payload.userPlaylists ?? []);
     } catch {
+      if (request !== categoryRequest.current) return;
       setCategories([]);
       setTotalSourceCount(0);
     } finally {
-      setCatLoading(false);
+      if (request === categoryRequest.current) setCatLoading(false);
     }
-  }, [language]);
+  }, [language, activeSource.key]);
 
   const selectAdultProvider = useCallback((prov: 'pornhub' | 'xvideos') => {
     setAdultProvider(prov);
@@ -333,6 +338,7 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
 
   useEffect(() => {
     if (activeSource.key === 'adult18' && adultProvider === null) {
+      categoryRequest.current++;
       setCategories([]);
       setTotalSourceCount(0);
       setCatLoading(false);
@@ -1223,7 +1229,7 @@ export const IptvScreen = forwardRef<IptvScreenHandle, IptvScreenProps>(function
                           }}
                           className="text-[12px] font-extrabold px-2.5 py-0.5 rounded-md shrink-0"
                         >
-                          {cat.count.toLocaleString('pt-BR')}
+                          {cat.id === 'br:saimo' && !cat.count ? 'Online' : cat.count.toLocaleString('pt-BR')}
                         </span>
                       </button>
                     );

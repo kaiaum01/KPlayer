@@ -105,6 +105,7 @@ import { IptvScreen, type IptvScreenHandle } from './components/IptvScreen';
 import { BLADE_AI_INDEX, BLADE_BLUETOOTH_INDEX, BLADE_COLUMNS, BLADE_DISCOVER_INDEX, BLADE_HUB_COUNT, BLADE_PODCAST_INDEX, BLADE_PORTS_INDEX, BLADE_YOUTUBE_INDEX, RedesignedHomeView, RedesignedMusicView } from './components/RedesignedViews';
 import type { DiscoverTab } from './components/DiscoverHubScreen';
 import { PodcastScreen, type PodcastScreenHandle } from './components/PodcastScreen';
+import { episodeUrl, historyEpisodes, saveEpisode } from './podcastSync';
 import { YouTubeScreen, type YouTubeScreenHandle } from './components/YouTubeScreen';
 import { AiConsoleScreen, type AiConsoleScreenHandle } from './components/AiConsoleScreen';
 import { PortsUninstallerScreen, type PortsUninstallerScreenHandle } from './components/PortsUninstallerScreen';
@@ -1669,6 +1670,10 @@ export default function App() {
       const isPodcastProxy = track.id.startsWith('podcast-') && rawUrl.startsWith('/api/stream?url=');
       audio.crossOrigin = 'anonymous';
       audio.src = rawUrl;
+      if (isPodcastProxy) {
+        const saved = historyEpisodes().find(ep => ep.url === episodeUrl(rawUrl));
+        if (saved && saved.ms >= 5000) audio.currentTime = saved.ms / 1000;
+      }
       audio.playbackRate = playbackRate;
       recordHistory('audio', track.title, track.artist);
       setListeningStats((prev) => {
@@ -3303,9 +3308,15 @@ export default function App() {
       <audio
         ref={audioRef}
         crossOrigin="anonymous"
+        onPause={e => {
+          if (activeTrack?.id.startsWith('podcast-') && !e.currentTarget.ended)
+            saveEpisode(activeTrack.url, activeTrack.title, e.currentTarget.currentTime * 1000, true);
+        }}
         onTimeUpdate={(e) => {
           const a = e.currentTarget;
           const curMs = a.currentTime * 1000;
+          if (activeTrack?.id.startsWith('podcast-') && !a.paused && !a.seeking)
+            saveEpisode(activeTrack.url, activeTrack.title, curMs);
           setCurrentMs(curMs);
           if (Number.isFinite(a.duration) && a.duration > 0) {
             const durMs = a.duration * 1000;
@@ -3337,6 +3348,7 @@ export default function App() {
           }
         }}
         onEnded={() => {
+          if (activeTrack?.id.startsWith('podcast-')) saveEpisode(activeTrack.url, activeTrack.title, -1, true);
           if (sleepEndPending) {
             finishSleepTimer();
             return;

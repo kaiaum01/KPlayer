@@ -4,10 +4,11 @@
 #define PODCAST_DATA "midias/podcasts/"
 #define PODCAST_LIMIT 120
 
-enum { PODCAST_FEEDS, PODCAST_SEARCH, PODCAST_EPISODES, PODCAST_DOWNLOADS, PODCAST_DISCOVER };
+enum { PODCAST_FEEDS, PODCAST_SEARCH, PODCAST_EPISODES, PODCAST_DOWNLOADS, PODCAST_DISCOVER,
+       PODCAST_RECENT, PODCAST_LATER, PODCAST_SUGGESTED, PODCAST_NEW, PODCAST_HOME };
 enum { ONLINE_IDLE, ONLINE_SEARCH, ONLINE_FEED, ONLINE_DOWNLOAD, ONLINE_METADATA,
        ONLINE_DISCOVER, ONLINE_DISCOVER_OPEN, ONLINE_BT_SCAN, ONLINE_BT_PAIR,
-       ONLINE_ARTIST, ONLINE_DISCOVER_API };
+       ONLINE_ARTIST, ONLINE_DISCOVER_API, ONLINE_PODCAST_TOOLS };
 static pid_t online_job, radio_record_job;
 static int online_action;
 static bool radio_record_finishing;
@@ -17,6 +18,22 @@ static bool metadata_want_lyrics, metadata_want_cover;
 typedef struct {
   char name[512], source[2048], id[25], description[512];
 } PodcastRow;
+#include "podcast_library.h"
+
+static PodcastRow podcast_queue[PODCAST_LIMIT], podcast_show, podcast_current;
+static int podcast_queue_count, podcast_home_focus, podcast_queue_view;
+static float podcast_speed = 1.0f;
+static long long podcast_last_save;
+static bool podcast_ended, podcast_stop_after;
+
+static void pc_clock_save(void);
+static void podcast_save_progress(void) {
+  if (preview_mode || !active || !playing_podcast || resume_pending_ms >= 0) return;
+  pc_clock_save();
+  long long ms = podcast_ended ? -1 : now_ms();
+  if ((!podcast_ended && ms < 5000) || ms == podcast_last_save) return;
+  if (podcast_store_position(podcast_current.id, ms)) podcast_last_save = ms;
+}
 
 static PodcastRow podcast_rows[PODCAST_LIMIT], podcast_feed;
 static int podcast_view, podcast_count, podcast_selection;
@@ -158,6 +175,17 @@ static void bluetooth_key(SDL_Keycode keycode, bool repeat) {
 
 static bool podcast_feed_auto;
 
+static bool podcast_episode_list(void) {
+  return podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS ||
+         podcast_view == PODCAST_RECENT || podcast_view == PODCAST_LATER || podcast_view == PODCAST_NEW;
+}
+
+static void podcast_home(void) {
+  podcast_view = PODCAST_HOME;
+  podcast_count = podcast_selection = 0;
+  podcast_player_open = false;
+}
+
 static bool podcast_auto_marker(char *path, size_t size) {
   if (!podcast_feed.id[0]) return false;
   snprintf(path, size, PODCAST_DATA "auto-%s", podcast_feed.id);
@@ -175,6 +203,10 @@ static void podcast_load(void) {
   else
     snprintf(file, sizeof(file), PODCAST_DATA "%s.tsv",
              podcast_view == PODCAST_SEARCH ? "search" :
+             podcast_view == PODCAST_RECENT ? "recent" :
+             podcast_view == PODCAST_LATER ? "later" :
+             podcast_view == PODCAST_SUGGESTED ? "suggested" :
+             podcast_view == PODCAST_NEW ? "new" :
              podcast_view == PODCAST_DOWNLOADS ? "downloads" :
              podcast_view == PODCAST_DISCOVER ? "discover-v2" : "feeds");
   podcast_count = podcast_selection = 0;
@@ -189,7 +221,7 @@ static void podcast_load(void) {
     if (!id) continue;
     *id++ = 0;
     if (strspn(id, "0123456789abcdef") != 24 ||
-        (id[24] != '\n' && id[24] != '\t') || strlen(source) >= sizeof(podcast_rows[0].source))
+        (id[24] != '\n' && id[24] != '\r' && id[24] != '\t') || strlen(source) >= sizeof(podcast_rows[0].source))
       continue;
     PodcastRow *row = &podcast_rows[podcast_count++];
     snprintf(row->name, sizeof(row->name), "%.511s", line);
@@ -199,6 +231,14 @@ static void podcast_load(void) {
     if (id[24] == '\t')
       snprintf(row->description, sizeof(row->description), "%.*s",
                (int)strcspn(id + 25, "\r\n"), id + 25);
+    if (podcast_episode_list()) {
+      long long ms = podcast_position(row->id);
+      if (ms > 0) {
+        char stamp[32];
+        time_string(ms, stamp, sizeof(stamp));
+        snprintf(row->description, sizeof(row->description), "Continuar em %s", stamp);
+      } else snprintf(row->description, sizeof(row->description), "%s", ms < 0 ? "Concluído" : "Não ouvido");
+    }
   }
   fclose(listing);
 }
@@ -212,11 +252,17 @@ static void podcast_discover(void) {
   }
 }
 
+#include "podcast_tools.h"
+
 static void podcast_open(int return_mode) {
+  pc_layer = PC_CLOSED;
+  pc_confirm = false;
+  pc_check();
   podcast_return_mode = return_mode;
   podcast_typing = false;
   podcast_player_open = false;
-  podcast_discover();
+  podcast_home_focus = 0;
+  podcast_home();
   mode = PODCAST_MODE;
 }
 
@@ -259,22 +305,28 @@ static bool podcast_offline_path(const PodcastRow *row, char *path) {
   return false;
 }
 
-static void podcast_play(const PodcastRow *row) {
-  if (active && playing_podcast && !strcmp(current_path, row->source)) {
-    toggle_pause();
+static void podcast_select_queue(int index) {
+  podcast_queue_count = podcast_count;
+  podcast_queue_view = podcast_view;
+  podcast_playing_idx = index;
+  memcpy(podcast_queue, podcast_rows, (size_t)podcast_count * sizeof(PodcastRow));
+  podcast_show = podcast_view == PODCAST_EPISODES ? podcast_feed : (PodcastRow){0};
+}
+
+static void podcast_play(const PodcastRow *row, int index, bool from_queue) {
+  if (active && playing_podcast && !strcmp(podcast_current.id, row->id)) {
+    if (!from_queue) podcast_select_queue(index);
+    if (paused) toggle_pause();
+    podcast_player_open = true;
     return;
   }
   char local[PATH_MAX];
   if (podcast_offline_path(row, local)) {
-    if (active && playing_podcast && !strcmp(current_path, local)) {
-      toggle_pause();
-      return;
-    }
     clear_queue();
     play_path(local);
     if (!active || strcmp(current_path, local)) return;
   } else {
-    if (podcast_view == PODCAST_DOWNLOADS) {
+    if (strncmp(row->source, "https://", 8) && strncmp(row->source, "http://", 7)) {
       notify("Arquivo baixado não encontrado");
       return;
     }
@@ -315,25 +367,59 @@ static void podcast_play(const PodcastRow *row) {
     active = playing_audio = true;
   }
   snprintf(title, sizeof(title), "%s", row->name);
+  meta_pending = false;
+  if (!from_queue) podcast_select_queue(index);
+  podcast_current = *row;
+  podcast_playing_idx = index;
+  podcast_player_open = true;
+  podcast_ended = false;
+  podcast_stop_after = false;
+  podcast_last_save = 0;
   playing_podcast = true;
+  pc_clock_start();
+  if (!preview_mode) {
+    if (podcast_index_update(row, false) < 0) notify("Não foi possível gravar o histórico");
+    long long ms = podcast_position(row->id);
+    if (ms >= 5000) {
+      resume_pending_ms = ms;
+      resume_deadline = SDL_GetTicks() + 15000;
+    }
+    if (player && libvlc_media_player_set_rate(player, podcast_speed) != 0) podcast_speed = 1.0f;
+  }
   mode = PODCAST_MODE;
 }
 
 static void podcast_step_episode(int delta) {
-  if ((podcast_view != PODCAST_EPISODES && podcast_view != PODCAST_DOWNLOADS) || podcast_count <= 0)
-    return;
-  int base = podcast_playing_idx >= 0 && podcast_playing_idx < podcast_count
-                 ? podcast_playing_idx
-                 : podcast_selection;
-  int next = (base + delta + podcast_count) % podcast_count;
-  podcast_playing_idx = next;
-  podcast_selection = next;
-  podcast_play(&podcast_rows[next]);
+  if (podcast_queue_count < 2) return;
+  int next = (podcast_playing_idx + delta + podcast_queue_count) % podcast_queue_count;
+  podcast_play(&podcast_queue[next], next, true);
+  if (podcast_episode_list() && next < podcast_count &&
+      !strcmp(podcast_rows[next].id, podcast_current.id)) podcast_selection = next;
+}
+
+static void podcast_finish(void) {
+  int previous = mode;
+  bool opened = podcast_player_open;
+  podcast_ended = true;
+  stop_media();
+  if (!preview_mode && pc_cleanup)
+    snprintf(pc_pending_clean, sizeof(pc_pending_clean), "%.24s", podcast_current.id);
+  podcast_player_open = false;
+  if (podcast_episode_list()) {
+    for (int i = 0; i < podcast_count; i++)
+      if (!strcmp(podcast_rows[i].id, podcast_current.id))
+        snprintf(podcast_rows[i].description, sizeof(podcast_rows[i].description), "Concluído");
+  }
+  if (!podcast_stop_after && !sleep_eot_pending && podcast_queue_view == PODCAST_LATER &&
+      podcast_playing_idx + 1 < podcast_queue_count)
+    podcast_step_episode(1);
+  podcast_player_open = opened && playing_podcast;
+  mode = previous;
 }
 
 static void podcast_mouse_down(int mx, int my) {
-  if (podcast_typing) return;
-  if (podcast_player_open) {
+  if (podcast_typing || pc_layer) return;
+  if (podcast_player_open && playing_podcast) {
     /* ← Episódios back button */
     if (mx >= 20 && mx <= 138 && my >= 44 && my <= 70) {
       podcast_player_open = false;
@@ -407,17 +493,49 @@ static void draw_podcast_art(const PodcastRow *row, int x, int y, int size) {
   }
 }
 
+static void draw_podcast_home(void) {
+  static const char *names[] = {"Em destaque", "Meus programas", "Continuar ouvindo",
+                                "Ouvir depois", "Baixados", "Buscar / RSS"};
+  static const char *details[] = {"Descubra podcasts", "Programas salvos", "Histórico e progresso",
+                                  "Fila de reprodução", "Disponíveis offline", "Nome ou link do feed"};
+  static const int symbols[] = {3, 2, 0, 1, 7, 5};
+  label(tr("Podcasts"), 22, 48, 22, textc, 365);
+  label(tr("Y Ferramentas    L2 Rádios"), 425, 54, 12, accent, 195);
+  for (int i = 0; i < 6; ++i) {
+    int x = 20 + (i % 2) * 306, y = 86 + (i / 2) * 88;
+    bool selected = podcast_home_focus == i;
+    card(x, y, 294, 78, 12, selected, panel);
+    rounded(x + 10, y + 13, 52, 52, 11, alpha(accent, selected ? 64 : 28));
+    home_app_icon(symbols[i], x + 18, y + 21, accent);
+    label(tr(names[i]), x + 72, y + 15, 16, selected ? accent : textc, 212);
+    label(tr(details[i]), x + 72, y + 43, 12, muted, 212);
+  }
+  panel_card(20, 355, 600, 78, 12);
+  if (playing_podcast) {
+    draw_podcast_art(&podcast_show, 32, 365, 58);
+    label(podcast_current.name, 102, 368, 16, textc, 500);
+    label(ab_hint("START Abrir player   •   B Pausar / tocar no player"), 102, 400, 12, accent, 500);
+  } else {
+    label(tr("Monte sua fila"), 36, 368, 16, accent, 560);
+    label(tr("Abra um episódio e use Y para adicionar a Ouvir depois."), 36, 399, 13, muted, 564);
+  }
+  const FooterHint hints[] = {{"DIR","Navegar"},{"B","Abrir"},{"X","Buscar"},{"Y","Ferramentas"},{"A","Voltar"}};
+  footer_hints(hints, 5);
+}
+
 static void draw_podcasts(void) {
-  bool show_player = !podcast_typing && podcast_player_open && (playing_podcast ||
-      (podcast_count > 0 && (podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS)));
-  const PodcastRow *art_row = &podcast_feed;
+  if (pc_layer) { pc_draw(); footer_hints(NULL, 0); return; }
+  bool show_player = !podcast_typing && podcast_player_open && playing_podcast;
+  const PodcastRow *art_row = &podcast_show;
   if (show_player) {
-    if (!podcast_feed.id[0] && podcast_selection >= 0 && podcast_selection < podcast_count)
-      art_row = &podcast_rows[podcast_selection];
     load_podcast_art(art_row);
     player_backdrop(podcast_art, podcast_tint);
   } else backdrop();
   draw_header("PODCASTS");
+  if (!show_player && !podcast_typing && podcast_view == PODCAST_HOME) {
+    draw_podcast_home();
+    return;
+  }
   if (podcast_typing) {
     size_t len = strlen(podcast_input);
     label(tr("Digite o nome do podcast ou a URL do feed RSS"), 24, 49, 17, textc, 590);
@@ -444,7 +562,7 @@ static void draw_podcasts(void) {
 
   /* Dedicated Music-Player-style Episode Player (v3.0.4 Console Blade) */
   if (show_player) {
-    const char *show_lbl = podcast_feed.name[0] ? podcast_feed.name : tr("Episódios baixados");
+    const char *show_lbl = podcast_show.name[0] ? podcast_show.name : tr("Podcasts");
     bool on_air = playing_podcast && active && !paused;
     long long pos = now_ms(), len = duration_ms();
     double amt = len > 0 ? fmax(0.0, fmin(1.0, (double)pos / (double)len)) : 0.0;
@@ -457,9 +575,9 @@ static void draw_podcasts(void) {
     rounded(20, 44, 118, 26, 8, elevated);
     rounded_outline(20, 44, 118, 26, 8, hairline());
     centered("← Episódios", 20, 50, 118, 11, textc);
-    if (podcast_count > 0 && podcast_playing_idx >= 0) {
+    if (podcast_queue_count > 0 && podcast_playing_idx >= 0) {
       char ep_tag[40];
-      snprintf(ep_tag, sizeof(ep_tag), "EP %d / %d", podcast_playing_idx + 1, podcast_count);
+      snprintf(ep_tag, sizeof(ep_tag), "EP %d / %d", podcast_playing_idx + 1, podcast_queue_count);
       rounded(522, 44, 98, 26, 8, alpha(accent, 34));
       centered(ep_tag, 522, 50, 98, 11, accent);
     }
@@ -480,9 +598,13 @@ static void draw_podcasts(void) {
     centered(on_air ? "REPRODUZINDO" : tr("PAUSADO"), 260, 105, 118, 10, on_air ? accent : muted);
     const char *ep_title = title[0] ? title : (podcast_count ? podcast_rows[podcast_selection].name : show_lbl);
     wrapped(ep_title, 260, 138, 342, 20, 26, 4, textc);
-    if (podcast_feed.description[0])
-      wrapped(podcast_feed.description, 260, 262, 342, 13, 18, 4, muted);
-    label(ab_hint("DIR ←/→ ±10s   •   ↑/↓ Episódio   •   A Voltar"), 260, 352, 10, dim, 342);
+    if (podcast_show.description[0])
+      wrapped(podcast_show.description, 260, 252, 342, 13, 18, 3, muted);
+    char controls[96];
+    snprintf(controls, sizeof(controls), "X %.2fx   Y Fila   L2 Ferramentas   L1/R1 ±30s", podcast_speed);
+    label(controls, 260, 323, 12, accent, 342);
+    label(ab_hint(podcast_stop_after ? "R2 Cancelar pausa no fim   •   A Voltar" :
+                  "←/→ ±10s   ↑/↓ Episódio   R2 Parar no fim   A Voltar"), 260, 352, 10, dim, 342);
 
     /* Bottom Music-Player-style transport bar */
     rounded(20, 396, 600, 72, 14, mix(panel, bg, 0.14f));
@@ -514,7 +636,8 @@ static void draw_podcasts(void) {
   }
 
   const char *heading[] = {tr("Feeds salvos"), tr("Resultados da busca"), podcast_feed.name,
-                           tr("Episódios baixados"), tr("Em destaque")};
+                           tr("Episódios baixados"), tr("Em destaque"), tr("Continuar ouvindo"), tr("Ouvir depois"),
+                           tr("Descobrir programas"), tr("Novos episódios")};
   label(heading[podcast_view], 24, 51, 22, textc, 470);
   label(tr("L2 Rádios"), 525, 55, 13, accent, 92);
   if (playing_podcast)
@@ -529,7 +652,11 @@ static void draw_podcasts(void) {
                              ab_hint(tr("B Adicionar  •  X Nova busca")),
                              ab_hint(tr("B Ouvir  •  X Baixar  •  Y Atualizar")),
                              ab_hint(tr("B Ouvir  •  Y Destaques")),
-                             ab_hint(tr("B Abrir  •  X Buscar  •  Y Salvos"))};
+                             ab_hint(tr("B Abrir  •  X Buscar  •  Y Salvos")),
+                             ab_hint(tr("B Retomar  •  Y Ouvir depois")),
+                             ab_hint(tr("B Ouvir em sequência  •  Y Remover")),
+                             ab_hint(tr("B Abrir  •  X Buscar")),
+                             ab_hint(tr("B Ouvir  •  Y Ouvir depois"))};
   {
     int lx = 16, lw = 372, px = 400, pw = 224;
     panel_card(lx, 105, lw, 339, 12);
@@ -569,7 +696,7 @@ static void draw_podcasts(void) {
       visualizer(px + 12, 367, pw - 24, 19, 16, on_air);
       rounded(px + 12, 397, pw - 24, 32, 6, accent);
       transport_icon(px + 30, 413, KP_PLAY, accent_fg);
-      label(podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS ? ab_hint(tr("B Ouvir")) : ab_hint(tr("B Abrir")),
+      label(podcast_episode_list() ? ab_hint(tr("B Ouvir")) : ab_hint(tr("B Abrir")),
             px + 47, 405, 13, accent_fg, pw - 61);
     }
 
@@ -583,9 +710,10 @@ static void draw_podcasts(void) {
     }
     const FooterHint hints[] = {
         {"DIR", playing_podcast ? "Lista / ±10s" : "Navegar"},
-        {"B", podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_DOWNLOADS ? "Ouvir / Pausa" : "Abrir"},
+        {"B", podcast_episode_list() ? "Ouvir" : "Abrir"},
         {"X", podcast_view == PODCAST_EPISODES ? "Baixar" : "Buscar"},
-        {"Y", "Salvos / Baix."},
+        {"Y", podcast_view == PODCAST_LATER ? "Remover" : podcast_view == PODCAST_RECENT ? "Fila" :
+              podcast_view == PODCAST_EPISODES ? "Atualizar" : podcast_view == PODCAST_DOWNLOADS ? "Destaques" : "Salvos / Baix."},
         {"A", "Voltar"}};
     footer_hints(hints, 5);
   }
@@ -602,7 +730,42 @@ static void podcast_submit(void) {
   podcast_typing = false;
 }
 
+static void podcast_toggle_later(const PodcastRow *row) {
+  if (preview_mode) return;
+  int result = podcast_index_update(row, true);
+  if (result >= 0 && playing_podcast && podcast_queue_view == PODCAST_LATER) {
+    if (!result) {
+      for (int i = 0; i < podcast_queue_count; i++) {
+        if (strcmp(row->id, podcast_queue[i].id) || i == podcast_playing_idx) continue;
+        memmove(&podcast_queue[i], &podcast_queue[i + 1],
+                (size_t)(podcast_queue_count - i - 1) * sizeof(PodcastRow));
+        if (i < podcast_playing_idx) podcast_playing_idx--;
+        podcast_queue_count--;
+        break;
+      }
+    } else if (podcast_queue_count < PODCAST_LIMIT && strcmp(row->id, podcast_current.id)) {
+      podcast_queue[podcast_queue_count++] = *row;
+    }
+  }
+  notify(result < 0 ? "Não foi possível salvar a fila" :
+         result ? "Adicionado a Ouvir depois" : "Removido de Ouvir depois");
+  if (podcast_view == PODCAST_LATER && result >= 0) {
+    int selected = podcast_selection;
+    podcast_load();
+    if (selected < podcast_count) podcast_selection = selected;
+  }
+}
+
 static void podcast_key(SDL_Keycode key, bool repeat) {
+  if (pc_layer) { pc_key(key, repeat); return; }
+  if (!repeat && !podcast_typing &&
+      ((podcast_player_open && playing_podcast && key == SDLK_PAGEUP) ||
+       (!podcast_player_open && podcast_view == PODCAST_HOME && key == SDLK_m))) {
+    pc_choice = podcast_player_open ? 4 : 0;
+    pc_confirm = false;
+    pc_layer = PC_MENU;
+    return;
+  }
   if (podcast_typing) {
     size_t len = strlen(podcast_input);
     if (key == SDLK_UP || key == SDLK_DOWN) {
@@ -631,7 +794,7 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
     }
     return;
   }
-  if (podcast_player_open) {
+  if (podcast_player_open && playing_podcast) {
     if (repeat) {
       if (key == SDLK_LEFT || key == SDLK_RIGHT)
         seek_media(key == SDLK_LEFT ? -10000 : 10000);
@@ -639,6 +802,21 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
     }
     if (key == SDLK_BACKSPACE) {
       podcast_player_open = false;
+      if (podcast_episode_list()) {
+        int selected = podcast_selection;
+        podcast_save_progress();
+        podcast_load();
+        if (selected < podcast_count) podcast_selection = selected;
+      }
+    } else if (key == SDLK_PAGEDOWN) {
+      podcast_stop_after = !podcast_stop_after;
+      notify(podcast_stop_after ? "Parar no fim do episódio" : "Pausa no fim cancelada");
+    } else if (key == SDLK_SPACE) {
+      float speed = podcast_speed >= 2.0f ? 0.75f : podcast_speed + 0.25f;
+      if (player && libvlc_media_player_set_rate(player, speed) == 0) podcast_speed = speed;
+      else notify("Velocidade indisponível");
+    } else if (key == SDLK_m) {
+      podcast_toggle_later(&podcast_current);
     } else if (key == SDLK_RETURN || key == SDLK_TAB) {
       toggle_pause();
     } else if (key == SDLK_LEFT || key == SDLK_RIGHT) {
@@ -647,6 +825,29 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
       seek_media(key == SDLK_q ? -30000 : 30000);
     } else if (key == SDLK_UP || key == SDLK_DOWN) {
       podcast_step_episode(key == SDLK_UP ? -1 : 1);
+    }
+    return;
+  }
+  if (podcast_view == PODCAST_HOME) {
+    if (key == SDLK_LEFT || key == SDLK_RIGHT) podcast_home_focus ^= 1;
+    else if (key == SDLK_UP || key == SDLK_DOWN)
+      podcast_home_focus = (podcast_home_focus + (key == SDLK_UP ? 4 : 2)) % 6;
+    else if (!repeat && key == SDLK_BACKSPACE) mode = podcast_return_mode;
+    else if (!repeat && key == SDLK_PAGEUP) mode = 7;
+    else if (!repeat && key == SDLK_TAB && playing_podcast) podcast_player_open = true;
+    else if (!repeat && (key == SDLK_RETURN || key == SDLK_SPACE)) {
+      if (key == SDLK_SPACE || podcast_home_focus == 5) {
+        podcast_input[0] = 0;
+        podcast_keyboard_row = podcast_keyboard_col = 0;
+        podcast_symbols = false;
+        podcast_typing = true;
+      } else if (!podcast_home_focus) podcast_discover();
+      else {
+        const int views[] = {PODCAST_DISCOVER, PODCAST_FEEDS, PODCAST_RECENT, PODCAST_LATER, PODCAST_DOWNLOADS};
+        podcast_view = views[podcast_home_focus];
+        podcast_save_progress();
+        podcast_load();
+      }
     }
     return;
   }
@@ -669,12 +870,11 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
   } else if (key == SDLK_PAGEDOWN && podcast_view == PODCAST_EPISODES) {
     podcast_toggle_auto();
   } else if (key == SDLK_BACKSPACE) {
-    if (podcast_view == PODCAST_DISCOVER) mode = podcast_return_mode;
-    else if (podcast_view == PODCAST_EPISODES) {
+    if (podcast_view == PODCAST_EPISODES) {
       podcast_view = podcast_episode_return;
       podcast_load();
     }
-    else podcast_discover();
+    else podcast_home();
   } else if (key == SDLK_TAB && playing_podcast) {
     toggle_pause();
   } else if (key == SDLK_RETURN && row) {
@@ -683,26 +883,25 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
       podcast_episode_return = PODCAST_FEEDS;
       podcast_view = PODCAST_EPISODES;
       podcast_load();
-      if (!online_job && !preview_mode && podcast_feed_auto)
+      if (!online_job && !preview_mode && (podcast_feed_auto || !podcast_count))
         podcast_add(podcast_feed.source, ONLINE_FEED);
-    } else if (podcast_view == PODCAST_DISCOVER || podcast_view == PODCAST_SEARCH) {
+    } else if (podcast_view == PODCAST_DISCOVER || podcast_view == PODCAST_SEARCH || podcast_view == PODCAST_SUGGESTED) {
       if (online_job) notify("Aguarde a operação em andamento");
       else {
         podcast_feed = *row;
         podcast_add(row->source, ONLINE_DISCOVER_OPEN);
       }
     } else {
-      podcast_playing_idx = podcast_selection;
-      podcast_player_open = true;
-      podcast_play(row);
+      podcast_play(row, podcast_selection, false);
     }
   } else if (key == SDLK_SPACE) {
-    if (podcast_view == PODCAST_EPISODES && row) {
+    if ((podcast_view == PODCAST_EPISODES || podcast_view == PODCAST_NEW) && row) {
       char local[PATH_MAX];
       if (podcast_offline_path(row, local)) notify("Episódio já baixado");
       else {
         char *args[] = {"python3", "media_online.py", "download", row->source, row->name, NULL};
-        online_start(ONLINE_DOWNLOAD, args);
+        if (pc_clean_pid) notify("Aguarde a limpeza do download");
+        else online_start(ONLINE_DOWNLOAD, args);
       }
     } else if (podcast_view != PODCAST_EPISODES) {
       podcast_input[0] = 0;
@@ -711,7 +910,9 @@ static void podcast_key(SDL_Keycode key, bool repeat) {
       podcast_typing = true;
     }
   } else if (key == SDLK_m) {
-    if (podcast_view == PODCAST_EPISODES) podcast_add(podcast_feed.source, ONLINE_FEED);
+    if (podcast_view == PODCAST_RECENT || podcast_view == PODCAST_LATER || podcast_view == PODCAST_NEW) {
+      if (row) podcast_toggle_later(row);
+    } else if (podcast_view == PODCAST_EPISODES) podcast_add(podcast_feed.source, ONLINE_FEED);
     else if (podcast_view == PODCAST_DOWNLOADS) podcast_discover();
     else {
       podcast_view = podcast_view == PODCAST_DISCOVER ? PODCAST_FEEDS : PODCAST_DOWNLOADS;
@@ -817,11 +1018,13 @@ static void artist_profile_on_done(int exit_code);
 static void discover_on_done(int exit_code);
 
 static void online_poll(void) {
+  pc_poll();
   bool ok;
   int exit_code;
   if (online_finished_with_status(&online_job, &ok, &exit_code)) {
     int action = online_action;
     online_action = ONLINE_IDLE;
+    if (action == ONLINE_PODCAST_TOOLS) { pc_done(exit_code); return; }
     if (action == ONLINE_ARTIST) {
       artist_profile_on_done(exit_code);
       return;
@@ -870,7 +1073,7 @@ static void online_poll(void) {
     if (ok && mode == PODCAST_MODE && action == ONLINE_DISCOVER && podcast_view == PODCAST_DISCOVER)
       podcast_load();
     if (ok && mode == PODCAST_MODE && action == ONLINE_DISCOVER_OPEN &&
-        (podcast_view == PODCAST_DISCOVER || podcast_view == PODCAST_SEARCH)) {
+        (podcast_view == PODCAST_DISCOVER || podcast_view == PODCAST_SEARCH || podcast_view == PODCAST_SUGGESTED)) {
       podcast_episode_return = podcast_view;
       podcast_view = PODCAST_EPISODES;
       podcast_load();
@@ -887,7 +1090,7 @@ static void online_poll(void) {
 }
 
 static void online_shutdown(void) {
-  pid_t jobs[] = {online_job, radio_record_job};
+  pid_t jobs[] = {online_job, radio_record_job, pc_check_pid, pc_clean_pid};
   for (size_t i = 0; i < sizeof(jobs) / sizeof(*jobs); i++) {
     pid_t pid = jobs[i];
     if (!pid) continue;

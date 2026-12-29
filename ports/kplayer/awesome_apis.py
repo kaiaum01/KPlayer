@@ -42,7 +42,7 @@ from news_fetch import detect_image_ext, is_safe_http_url
 
 CACHE_DIR = Path("midias/.discover")
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-USER_AGENT = "KPlayer/3.5.6 (kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.5.7 (kaiaum01/KPlayer)"
 
 _LANG_MAP = {
     "0": ("pt", "pt-BR"),
@@ -831,6 +831,46 @@ def run_query(kind: str, query: str = "", refresh: bool = False, tsv_path: str =
         return 1, {"ok": False, "kind": k, "error": str(exc), "items": []}
 
 
+def banner_query(kind: str, query: str, lang: str, path: Path) -> int:
+    """Only public Explorar tabs can publish to the shared home banner."""
+    ttl = {"deezer": 3600, "lastfm": 21600, "tvmaze": 21600, "anilist": 3600,
+           "openf1": 21600, "games": 1800, "wiki": 21600, "currency": 3600}
+    if kind not in ttl or (kind == "lastfm" and not query.strip()):
+        return 1
+    now = time.time()
+    cached = _read_cache(_cache_path(kind, query, lang)) or {}
+    stamp = cached.get("cachedAt")
+    valid = isinstance(stamp, (int, float)) and 0 <= now - stamp < ttl[kind]
+    if valid and kind == "wiki":
+        valid = time.localtime(stamp)[:3] == time.localtime(now)[:3]
+    code, result = run_query(kind, query, refresh=not valid or not cached.get("items"), lang=lang)
+    items = [item for item in (result.get("items") or [])[:24]
+             if isinstance(item, dict) and _clean_tsv(item.get("title"), 100)]
+    if not items or code not in (0, 2):
+        return 1
+    if kind == "openf1":
+        today = datetime.now(timezone.utc).date().isoformat()
+        upcoming = [it for it in items if str(it.get("badge") or "") >= today]
+        item = min(upcoming, key=lambda it: it["badge"]) if upcoming else items[0]
+    elif kind == "currency":
+        item = items[0]
+    else:
+        item = items[int(now // 300) % len(items)]
+    title = _clean_tsv(item["title"], 64)
+    subtitle = _clean_tsv(item.get("subtitle"), 54)
+    badge = _clean_tsv(item.get("badge"), 22)
+    if kind == "wiki":
+        badge = ""
+    details = " · ".join(s for s in (badge, subtitle) if s)
+    if not details:
+        details = _clean_tsv(item.get("desc"), 52)
+    def fit(value, limit):
+        return value.encode("utf-8")[:limit].decode("utf-8", "ignore")
+    line = f"{kind}\t{fit(title, 220)}\t{fit(details, 136)}\n"
+    _atomic_write(path, line.encode("utf-8"))
+    return code
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="KPlayer Awesome-APIs worker")
     parser.add_argument("kind", choices=["deezer", "tvmaze", "anilist", "openf1", "games", "wiki", "currency", "lastfm", "tmdb", "trakt", "mix", "cinema"])
@@ -839,9 +879,12 @@ def main() -> int:
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--tsv", default="")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--banner", action="store_true")
     args = parser.parse_args()
 
     try:
+        if args.banner:
+            return banner_query(args.kind, args.query, args.lang, CACHE_DIR / "banner.tsv")
         code, result = run_query(args.kind, args.query, refresh=args.refresh, tsv_path=args.tsv, lang=args.lang)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)

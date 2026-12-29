@@ -17,6 +17,9 @@
 /ports/kplayer/radio-favorites.tmp
 /ports/kplayer/iptv/*.m3u
 /ports/kplayer/iptv/*.m3u8
+/ports/kplayer/iptv_usuario/*.m3u
+/ports/kplayer/iptv_usuario/*.m3u8
+/ports/kplayer/iptv_usuario/Filmes e Series.txt
 /output/
 *.bmp
 .*.tar.xz.*

@@ -818,8 +818,8 @@ function parseIptvM3u(content: string, defaultGroup = ''): IptvChannel[] {
     const line = rawLine.replace(/^\ufeff/, '').trim();
     if (!line) continue;
     if (line.toUpperCase().startsWith('#EXTINF:')) {
-      const comma = line.indexOf(',');
-      name = comma >= 0 ? line.slice(comma + 1).trim() : '';
+      const header = line.match(/^(?:[^",]|"[^"]*")*,/);
+      name = header ? line.slice(header[0].length).trim() : '';
       logo = attr(line, 'tvg-logo');
       group = attr(line, 'group-title');
       id = attr(line, 'tvg-id');
@@ -1072,6 +1072,7 @@ async function loadUserIptvAll(force = false): Promise<{
         const content = await fs.readFile(full, 'utf8');
         const defaultGroup = file.replace(/\.(m3u8?|txt)$/i, '').replace(/_/g, ' ').trim() || 'Minha Lista';
         for (const ch of parseIptvM3u(content, defaultGroup)) {
+          if (/\/manifest\.json(?:[?#]|$)/i.test(ch.url)) continue;
           if (!seenUrls.has(ch.url)) {
             seenUrls.add(ch.url);
             channels.push(ch);
@@ -1298,15 +1299,72 @@ function cleanRamysChannelName(raw: string): string {
   );
 }
 
+async function saimoBrasil(group = ''): Promise<IptvChannel[]> {
+  const file = path.resolve(__dirname, 'ports', 'kplayer', 'saimo-br.m3u');
+  const text = await fs.readFile(file, 'utf8').catch(() => '');
+  const seen = new Set<string>();
+  return parseIptvM3u(text, 'Variedades').filter(ch => {
+    if (!isSafeExternalUrl(ch.url) || seen.has(ch.url)) return false;
+    seen.add(ch.url);
+    return !group || ch.group.split(';').includes(group);
+  }).sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+async function saimoVod() {
+  const library: Record<'filmes' | 'series', IptvChannel[]> = {filmes: [], series: []};
+  const seen = new Set<string>();
+  for (const ext of ['m3u', 'm3u8', 'txt']) {
+    const file = path.join(USER_IPTV_DIR, 'Filmes e Series.' + ext);
+    const content = await fs.readFile(file, 'utf8').catch(() => '');
+    if (!content.includes('#EXTINF')) continue;
+    for (const ch of parseIptvM3u(content)) {
+      if (!isSafeExternalUrl(ch.url) || seen.has(ch.url) || /\/manifest\.json(?:[?#]|$)/i.test(ch.url)) continue;
+      seen.add(ch.url);
+      const episode = /\b(?:[st]\d{1,3}[ ._-]*e\d{1,4}|\d{1,2}x\d{1,3}|temporada|epis[oó]dio)\b/i.test(ch.name);
+      const series = episode || (!/filme/i.test(ch.group) && /\bs[eé]ries?\b/i.test(ch.group));
+      library[series ? 'series' : 'filmes'].push({...ch, mediaType: series ? 'series' : 'movie'});
+    }
+  }
+  return library;
+}
+
+async function saimoGuide(force: boolean) {
+  const local = await saimoBrasil();
+  const online = force || !local.length ? await loadSaimoCanais(force) : [];
+  const categories: IptvCategory[] = [];
+  if (local.length) categories.push({id:'br:local', name:'Brasil • Todos os canais', count:local.length, section:'Saimo TV'});
+  const vod = await saimoVod();
+  for (const key of ['filmes', 'series'] as const) {
+    const count = vod[key].length;
+    if (count) categories.push({id:'br:vod:' + key, name:key === 'series' ? 'Meus episódios' : 'Meus filmes', count, section:'Saimo TV'});
+  }
+  categories.push({id:'br:saimo', name:'Brasil + listas online', count:online.length, section:'Saimo TV'});
+  const counts = new Map<string, number>();
+  for (const ch of local) {
+    for (const g of new Set(ch.group.split(';'))) counts.set(g, (counts.get(g) || 0) + 1);
+  }
+  for (const [name, count] of [...counts].sort((a,b) => a[0].localeCompare(b[0], 'pt-BR'))) {
+    categories.push({id:'br:local:' + name, name, count, section:'Saimo TV • Brasil'});
+  }
+  const localUrls = new Set(local.map(c => c.url));
+  counts.clear();
+  for (const ch of online) {
+    if (!localUrls.has(ch.url)) counts.set(ch.group, (counts.get(ch.group) || 0) + 1);
+  }
+  for (const [name, count] of counts) categories.push({id:'grp:' + name, name, count, section:'Saimo TV • Online'});
+  return {source:'canais', sourceUrl:SAIMO_CANAIS_BASE, totalCount:(online.length || local.length) + vod.filmes.length + vod.series.length, categories};
+}
+
 async function loadSaimoCanais(force = false): Promise<IptvChannel[]> {
   const cached = iptvCache.get('canais');
   if (!force && cached && Date.now() - cached.ts < 10 * 60_000) {
     return cached.data;
   }
-  const [catalogoText, reserveText, ramysText] = await Promise.all([
+  const [catalogoText, reserveText, ramysText, local] = await Promise.all([
     fetchTextTimeout(`${SAIMO_CANAIS_BASE}catalogo.txt`, 18_000).catch(() => ''),
     fetchTextTimeout(`${SAIMO_CANAIS_BASE}canais.txt`, 12_000).catch(() => ''),
     fetchTextTimeout(RAMYS_IPTV_BR_URL, 14_000).catch(() => ''),
+    saimoBrasil(),
   ]);
 
   const channels = catalogoText ? parseSaimoCatalogo(catalogoText) : [];
@@ -1374,10 +1432,11 @@ async function loadSaimoCanais(force = false): Promise<IptvChannel[]> {
     }
   }
 
-  if (channels.length > 0) {
-    iptvCache.set('canais', { ts: Date.now(), data: channels });
-  }
-  return channels.length > 0 ? channels : cached?.data ?? [];
+  if (!channels.length && cached) return cached.data;
+  const localUrls = new Set(local.map(ch => ch.url));
+  const merged = [...local, ...channels.filter(ch => !localUrls.has(ch.url))];
+  if (merged.length) iptvCache.set('canais', { ts: Date.now(), data: merged });
+  return merged;
 }
 
 const IPTV_ORG_INDEX_URL = 'https://iptv-org.github.io/iptv/index.m3u';
@@ -2147,7 +2206,8 @@ async function loadSaimoSeriesShard(
 async function getIptvCategories(
   source: 'canais' | 'filmes' | 'series' | 'usuario',
   force = false,
-  preferredLang = 'pt'
+  preferredLang = 'pt',
+  orgOnly = false
 ): Promise<{
   source: string;
   sourceUrl: string;
@@ -2156,8 +2216,8 @@ async function getIptvCategories(
   userPlaylists?: UserPlaylistSource[];
 }> {
   if (source === 'canais') {
-    const [saimoEntries, orgLang, portugueseChannels] = await Promise.all([
-      loadSaimoCanais(force),
+    const [guide, orgLang, portugueseChannels] = await Promise.all([
+      orgOnly ? null : saimoGuide(force),
       loadIptvOrgByLanguage(force),
       loadIptvOrgPortuguese(force),
     ]);
@@ -2227,26 +2287,7 @@ async function getIptvCategories(
       });
     }
 
-    categories.push({
-      id: 'br:saimo',
-      name: 'Lista completa',
-      count: saimoEntries.length,
-      section: 'Saimo TV',
-    });
-
-    const brCounts = new Map<string, number>();
-    for (const ch of saimoEntries) {
-      const g = ch.group || 'Canais';
-      brCounts.set(g, (brCounts.get(g) ?? 0) + 1);
-    }
-    for (const [g, count] of Array.from(brCounts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))) {
-      categories.push({
-        id: `grp:${g}`,
-        name: g,
-        count,
-        section: 'Saimo TV',
-      });
-    }
+    if (guide) categories.push(...guide.categories);
 
     // 3) Global IPTV-Org repository (https://iptv-org.github.io/iptv/index.m3u)
     const orgTotal = orgLang.all.length;
@@ -2260,7 +2301,7 @@ async function getIptvCategories(
     return {
       source,
       sourceUrl: IPTV_ORG_INDEX_URL,
-      totalCount: saimoEntries.length + orgTotal,
+      totalCount: (guide?.totalCount ?? 0) + orgTotal,
       categories,
     };
   }
@@ -2359,13 +2400,17 @@ async function getIptvCategoryItems(
       const langIdx = await loadIptvOrgByLanguage(force);
       return langIdx.byLang.get(targetLang) ?? [];
     }
+    if (catId === 'br:vod:filmes') return (await saimoVod()).filmes;
+    if (catId === 'br:vod:series') return (await saimoVod()).series;
+    if (catId === 'br:local' || catId.startsWith('br:local:')) return saimoBrasil(catId.slice(9));
     if (catId === 'br:saimo') {
       return loadSaimoCanais(force);
     }
     if (catId.startsWith('grp:')) {
       const target = catId.slice(4);
       const saimo = await loadSaimoCanais(force);
-      return saimo.filter((c) => (c.group || 'Canais') === target);
+      const localUrls = new Set((await saimoBrasil()).map(ch => ch.url));
+      return saimo.filter((c) => !localUrls.has(c.url) && (c.group || 'Canais') === target);
     }
     return loadIptvOrgIndex(force);
   }
@@ -3433,7 +3478,8 @@ async function createServer() {
         const payload = await getXVideosCategories(force);
         return res.json(payload);
       }
-      const payload = await getIptvCategories(source, force, preferredLang);
+      if (rawSource === 'saimo') return res.json(await saimoGuide(force));
+      const payload = await getIptvCategories(source, force, preferredLang, req.query.scope === 'org');
       if (source === 'canais' || source === 'usuario') {
         // Warm XMLTV EPG index in background so live channel items resolve instantly
         void loadEpgIndex(false).catch(() => {});
@@ -3522,7 +3568,7 @@ async function createServer() {
         );
       }
       if (source === 'canais' || source === 'usuario') {
-        const epg = await Promise.race([
+        const epg = /^br:(local|vod)/.test(category) ? epgIndexCache : await Promise.race([
           loadEpgIndex(false).catch(() => null),
           new Promise<EpgIndex | null>((resolve) => setTimeout(() => resolve(epgIndexCache), 2600)),
         ]);
