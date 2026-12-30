@@ -70,10 +70,14 @@ static void open_current_music_folder(void) {
       *slash = 0;
   } else {
     static const char *const fallback_dirs[] = {
+#ifdef _WIN32
+        win_music, win_portable,
+#else
         "/storage/roms/bgmusic",
         "/storage/roms/music",
         "/roms/bgmusic",
         "/roms2/bgmusic",
+#endif
     };
     bool found_dir = false;
     for (size_t i = 0; i < sizeof(fallback_dirs) / sizeof(fallback_dirs[0]); i++) {

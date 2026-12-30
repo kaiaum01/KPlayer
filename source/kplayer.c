@@ -834,7 +834,11 @@ static void boot_scan_tree_into(Item *dst, int *dst_total, uint16_t *index, cons
         (int)sizeof(path))
       continue;
     struct stat st;
+#ifdef _WIN32
+    if (win_scan_stat(path, &st))
+#else
     if (lstat(path, &st) || S_ISLNK(st.st_mode))
+#endif
       continue;
     if (S_ISDIR(st.st_mode)) {
       boot_scan_tree_into(dst, dst_total, index, path, depth + 1, media_filter, capped);
@@ -1081,7 +1085,11 @@ static unsigned format_video(void **opaque, char *chroma, unsigned *width,
     return 0;
   memset(p, 0, (size_t)pitch * h);
   pthread_mutex_lock(&video.mutex);
+#ifdef _WIN32
+  _aligned_free(video.pixels);
+#else
   free(video.pixels);
+#endif
   video.pixels = p;
   video.width = w;
   video.height = h;
@@ -1453,7 +1461,11 @@ static void seek_media(long long delta);
 #include "youtube_music.h"
 #include "ports_uninstaller.h"
 #include "home_chat.h"
+#ifdef _WIN32
+
+#else
 #include "bg_miniplayer.h"
+#endif
 #include "updater.h"
 #include "weather.h"
 #include "home_discover.h"
@@ -2547,16 +2559,44 @@ int main(int argc, char **argv) {
        check = argc > 1 && !strcmp(argv[1], "--check");
   signal(SIGINT, stop_signal);
   signal(SIGTERM, stop_signal);
+#ifdef _WIN32
+  char opened[MAX_PATH]={0};
+  int smoke=argc>1 && !strcmp(argv[1],"--desktop-test");
+  if(argc>1 && argv[1][0]!='-' && supported(argv[1]))realpath(argv[1],opened);
+  if (!win_paths()) {
+    MessageBoxA(NULL, "Falha ao abrir a pasta local do KPlayer.", "K PLAYER", MB_ICONERROR);
+    return 1;
+#else
   signal(SIGPIPE, SIG_IGN);
   if (argc > 2 && !strcmp(argv[1], "--bg-audio")) {
     pid_t gpid = (argc > 3) ? (pid_t)strtol(argv[3], NULL, 10) : 0;
     return bg_miniplayer_main(argv[2], gpid);
+#endif
   }
+#ifdef _WIN32
+  if(argc>1 && !strcmp(argv[1],"--check-folders")) {
+    printf("Music=%s\nVideos=%s\nDownloads=%s\nDocuments=%s\nPictures=%s\nData=%s\n",
+           win_music,win_videos,win_downloads,win_documents,win_pictures,win_data);
+    return 0;
+#else
   if (argc > 1 && !strcmp(argv[1], "--bg-ctl")) {
     return bg_ctl_main(argc, argv);
+#endif
   }
+#ifdef _WIN32
+  SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+  setenv("KPLAYER_WINDOWED","1",1);
+  setenv("KPLAYER_NO_REBOOT","1",1);
+  setenv("KPLAYER_NO_POWEROFF","1",1);
+  setenv("KPLAYER_CFW","Windows",1);
+  setenv("KPLAYER_DISPLAY_W","960",0);
+  setenv("KPLAYER_DISPLAY_H","720",0);
+#endif
   if (!load_sdl())
     return 1;
+#ifdef _WIN32
+  ((void (*)(void))GetProcAddress(playerSDL,"SDL_SetMainReady"))();
+#endif
   bool vlc_loaded = false;
   if (!preview)
     vlc_loaded = (load_vlc() != 0);
@@ -2576,7 +2616,11 @@ int main(int argc, char **argv) {
     return 1;
   }
   SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "2");
+#ifdef _WIN32
+  SDL_ShowCursor(SDL_ENABLE);
+#else
   SDL_ShowCursor(SDL_DISABLE);
+#endif
   display_preview_lock = preview;
   int win_w = W, win_h = H;
   Uint32 win_flags = preview ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -2595,10 +2639,18 @@ int main(int argc, char **argv) {
       win_h = dm.h;
     }
   }
+#ifdef _WIN32
+  window = SDL_CreateWindow("K PLAYER 3.5.8 | Windows Alpha 2", SDL_WINDOWPOS_CENTERED,
+#else
   window = SDL_CreateWindow("K PLAYER", SDL_WINDOWPOS_CENTERED,
+#endif
                             SDL_WINDOWPOS_CENTERED, win_w, win_h, win_flags);
   if (!window && !preview && (win_flags & SDL_WINDOW_FULLSCREEN_DESKTOP)) {
+#ifdef _WIN32
+    window = SDL_CreateWindow("K PLAYER 3.5.8 | Windows Alpha 2", SDL_WINDOWPOS_CENTERED,
+#else
     window = SDL_CreateWindow("K PLAYER", SDL_WINDOWPOS_CENTERED,
+#endif
                               SDL_WINDOWPOS_CENTERED, win_w, win_h,
                               SDL_WINDOW_SHOWN | SDL_WINDOW_BORDERLESS);
   }
@@ -2772,6 +2824,11 @@ int main(int argc, char **argv) {
     return ok ? 0 : 1;
   }
   if (vlc_loaded) {
+#ifdef _WIN32
+    bool use_amem=false;
+    const char *args[]={"--no-video-title-show","--quiet","--ignore-config","--no-media-library","--no-plugins-cache"};
+    engine=libvlc_new(5,args);
+#else
     const char *env_aout = getenv("KPLAYER_AOUT");
     const char *aout_arg = "--aout=alsa";
     bool use_amem = false;
@@ -2799,6 +2856,7 @@ int main(int argc, char **argv) {
       use_amem = false;
       engine = libvlc_new(5, args);
     }
+#endif
     if (!engine) {
       const char *err = p_libvlc_errmsg ? libvlc_errmsg() : NULL;
       fprintf(stderr, "Aviso libvlc_new: %s (iniciando interface sem motor de mídia)\n",
@@ -2824,13 +2882,18 @@ int main(int argc, char **argv) {
   }
   load_preferences();
   load_settings();
+#ifdef _WIN32
+  mode = 3;
+#else
   kp_sys_inject_detect();
   mode = !onboarding_done ? 5
        : (!tutorial_done ? 12
        : (strcmp(seen_version, KPLAYER_VERSION) != 0 ? 14 : 3));
+#endif
   load_favorites();
   run_boot_splash();
   sfx_set_boot_ready(true);
+#ifndef _WIN32
   weather_boot_refresh();
   updater_start_check(false);
   BgJackWatcher ui_jack;
@@ -2842,9 +2905,20 @@ int main(int argc, char **argv) {
   bg_bt_start(&ui_bt, !preview_mode && (getenv("PULSE_SERVER") ||
               (ui_backend && !strcmp(ui_backend, "pulse"))), ui_audio_cfg.bt_watch_enabled);
   int64_t route_check_ms = 0;
+#endif
   bool first_frame = true;
+#ifdef _WIN32
+  if(opened[0])play_path(opened);
+  unsigned smoke_frames=0;
+  WORD previous=0;
+  uint32_t pad_next=0;
+  HMODULE xi=LoadLibraryExW(L"xinput1_4.dll",NULL,LOAD_LIBRARY_SEARCH_SYSTEM32);
+  DWORD (WINAPI *pollpad)(DWORD,XINPUT_STATE*)=xi?(void*)GetProcAddress(xi,"XInputGetState"):NULL;
+
+#endif
   ss_touch_activity();
   while (running) {
+#ifndef _WIN32
     int64_t route_now = kp_ov_now_ms();
     if (!preview_mode && route_now >= route_check_ms) {
       route_check_ms = route_now + 500;
@@ -2852,6 +2926,7 @@ int main(int argc, char **argv) {
       kp_output_route = ui_bt.bt_active ? "Bluetooth" :
           ui_jack.fd < 0 ? "Padrão" : ui_jack.headphones_in ? "Fone P2" : "Alto-falante";
     }
+#endif
     uint32_t frame = SDL_GetTicks();
     sfx_poll(frame, active || radio_play_is_busy());
     media_library_poll();
@@ -2925,8 +3000,28 @@ int main(int argc, char **argv) {
         }
       }
     }
+#ifdef _WIN32
+    if(pollpad && SDL_GetTicks()>=pad_next){
+      XINPUT_STATE pad={0};
+      if(!pollpad(0,&pad)){
+        WORD buttons=pad.Gamepad.wButtons;
+        SDL_Keycode keys[16]={SDLK_UP,SDLK_DOWN,SDLK_LEFT,SDLK_RIGHT,SDLK_TAB,SDLK_F1,0,0,SDLK_q,SDLK_e,0,0,SDLK_RETURN,SDLK_BACKSPACE,SDLK_SPACE,SDLK_m};
+        for(int i=0;i<16;i++)if(keys[i] && ((buttons&~previous)&(1<<i)))key(keys[i],false);
+        previous=buttons;
+      }else{previous=0;pad_next=SDL_GetTicks()+1200;}
+    }
+#endif
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
+#ifdef _WIN32
+      if(e.type==SDL_DROPFILE && e.drop.file){
+        char path[MAX_PATH];
+        if(supported(e.drop.file) && realpath(e.drop.file,path))play_path(path);
+        else notify("Arquivo incompatível");
+        ((void (*)(void*))GetProcAddress(playerSDL,"SDL_free"))(e.drop.file);
+        continue;
+      }
+#endif
       if (e.type == SDL_QUIT) {
         if (!radio_play_is_busy()) running = 0;
       } else if (e.type == SDL_WINDOWEVENT &&
@@ -2944,7 +3039,22 @@ int main(int argc, char **argv) {
           }
           continue;
         }
+#ifdef _WIN32
+        SDL_Keycode sym=e.key.keysym.sym;
+        if(sym==SDLK_F11){
+          static int fullscreen;
+          int (*toggle)(SDL_Window*,Uint32)=(void*)GetProcAddress(playerSDL,"SDL_SetWindowFullscreen");
+          if(toggle && toggle(window,fullscreen?0:SDL_WINDOW_FULLSCREEN_DESKTOP)==0)fullscreen=!fullscreen;
+          refresh_device_display(); continue;
+        }
+        if(sym==SDLK_z || sym==SDLK_ESCAPE) sym=SDLK_BACKSPACE;
+        else if(sym==SDLK_x) sym=SDLK_RETURN;
+        else if(sym==SDLK_a) sym=SDLK_SPACE;
+        else if(sym==SDLK_s) sym=SDLK_m;
+        key(sym, e.key.repeat != 0);
+#else
         key(e.key.keysym.sym, e.key.repeat != 0);
+#endif
       } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         int mx = e.button.x, my = e.button.y;
         if (mode == 3 && !home_edit_mode) {
@@ -3169,6 +3279,18 @@ int main(int argc, char **argv) {
       draw_menu();
     kp_pin_draw_modal();
     ui_trans_overlay();
+#ifdef _WIN32
+    if(smoke){
+      if(smoke_frames==5) key(SDLK_RIGHT,false);
+      if(smoke_frames==10) key(SDLK_m,false);
+      if(smoke_frames==25){if(mode!=2)return 5;key(SDLK_BACKSPACE,false);}
+      if(smoke_frames==45){
+        if(mode!=3 || !player)return 6;
+        running=0;
+      }
+      smoke_frames++;
+    }
+#endif
     SDL_RenderPresent(renderer);
     if (first_frame) {
       first_frame = false;
@@ -3211,6 +3333,7 @@ int main(int argc, char **argv) {
   kp_hw_set_screen_off(false);
   save_settings();
   save_resume();
+#ifndef _WIN32
   bool handoff_ready = false;
   bg_bt_stop(&ui_bt);
   bg_jack_close(&ui_jack);
@@ -3225,13 +3348,18 @@ int main(int argc, char **argv) {
       (void)kp_sys_inject_run("sync-audio", "system-audio.json");
     }
   }
+#endif
   stop_media();
   if (player)
     libvlc_media_player_release(player);
   if (engine)
     libvlc_release(engine);
   kp_amem_shutdown();
+#ifdef _WIN32
+  _aligned_free(video.pixels);
+#else
   free(video.pixels);
+#endif
   clear_items();
   for (int i = 0; i < CACHE; i++) {
     free(cache[i].s);
@@ -3260,6 +3388,7 @@ int main(int argc, char **argv) {
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);
   SDL_Quit();
+#ifndef _WIN32
   if (handoff_ready) {
     return 43;
   }
@@ -3306,5 +3435,6 @@ int main(int argc, char **argv) {
     }
     return 0;
   }
+#endif
   return kp_upd_exit_code ? kp_upd_exit_code : 0;
 }

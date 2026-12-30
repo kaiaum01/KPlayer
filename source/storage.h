@@ -3,6 +3,13 @@ static bool locations_view = false;
 static bool automatic_view = false;
 static int location_selected = 0;
 static char location_root[PATH_MAX], folder_error[160];
+#ifdef _WIN32
+#define LOCATION_COUNT 4
+static const char *location_names[]={"Músicas","Vídeos","Downloads","Mídias portáteis"};
+static const char *location_paths[]={win_music,win_videos,win_downloads,win_portable};
+typedef struct {const char *path;int kind;} AutoMediaRoot;
+static AutoMediaRoot automatic_roots[]={{win_music,1},{win_videos,2},{win_portable,0}};
+#else
 #define LOCATION_COUNT 5
 static const char *location_names[] = {"Músicas (SD1)", "Músicas (SD2)",
                                        "Vídeos (SD1)", "Vídeos (SD2)",
@@ -25,9 +32,11 @@ static AutoMediaRoot automatic_roots[] = {
     {"/roms/mplayer", 2},
     {"/roms2/videos", 2},
 };
+#endif
 static bool location_available[LOCATION_COUNT];
 static void scan(void);
 static void refresh_locations(void) {
+#ifndef _WIN32
   bool p0_default = !strcmp(location_paths[0], "/roms/bgmusic") ||
                     !strcmp(location_paths[0], "/storage/roms/bgmusic") ||
                     !strcmp(location_paths[0], "/storage/roms/music");
@@ -56,6 +65,7 @@ static void refresh_locations(void) {
     if (p0_default) location_paths[0] = "/roms/bgmusic";
     if (p2_default) location_paths[2] = "/roms/videos";
   }
+#endif
   for (int i = 0; i < LOCATION_COUNT; i++) {
     DIR *d = opendir(location_paths[i]);
     location_available[i] = d != NULL;

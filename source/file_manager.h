@@ -88,7 +88,11 @@ static bool fm_exec_is_script = false;
 static bool fm_exec_use_handoff = false;
 static bool fm_exec_keep_bg_audio = false;
 
+#ifdef _WIN32
+static char fm_cwd[PATH_MAX] = "";
+#else
 static char fm_cwd[PATH_MAX] = "/";
+#endif
 static char fm_app_dir[PATH_MAX] = ".";
 static FmEntry *fm_entries = NULL;
 static int fm_count = 0;
@@ -225,6 +229,16 @@ typedef struct {
 } FmQuickRoot;
 
 static const FmQuickRoot fm_quick_roots[] = {
+#ifdef _WIN32
+    {"Músicas", win_music},
+    {"Vídeos", win_videos},
+    {"Downloads", win_downloads},
+    {"Documentos", win_documents},
+    {"Imagens", win_pictures},
+    {"Pasta do usuário", win_profile},
+    {"Mídias portáteis", win_portable},
+    {"Dados do KPlayer", win_data},
+#else
     {"Raiz do console (/)", "/"},
     {"Arch R (/storage/roms)", "/storage/roms"},
     {"Ports Arch R (/storage/roms/ports)", "/storage/roms/ports"},
@@ -234,6 +248,7 @@ static const FmQuickRoot fm_quick_roots[] = {
     {"Ports SD2 (/roms2/ports)", "/roms2/ports"},
     {"Pasta do usuário (/home)", "/home"},
     {"Pasta do KPlayer", ""},
+#endif
 };
 #define FM_QUICK_ROOT_COUNT ((int)(sizeof(fm_quick_roots) / sizeof(fm_quick_roots[0])))
 
@@ -479,13 +494,22 @@ static bool fm_scan_dir(const char *path) {
   fm_error[0] = 0;
   fm_count = 0;
 
+#ifdef _WIN32
+  if (strlen(fm_cwd) > 3) {
+#else
   if (strcmp(fm_cwd, "/") != 0) {
+#endif
     FmEntry *up = &fm_entries[fm_count++];
     memset(up, 0, sizeof(*up));
     snprintf(up->name, sizeof(up->name), "..");
     snprintf(up->path, sizeof(up->path), "%s", fm_cwd);
     char *sl = strrchr(up->path, '/');
+#ifdef _WIN32
+    if (sl == up->path + 2 && up->path[1] == ':') sl[1] = 0;
+    else if (sl && sl > up->path) *sl = 0;
+#else
     if (sl && sl > up->path) *sl = 0;
+#endif
     else snprintf(up->path, sizeof(up->path), "/");
     up->is_dir = true;
   }
@@ -553,8 +577,13 @@ static void fm_open(void) {
   fm_modal = FM_MODAL_NONE;
   fm_cursor = 0;
   fm_scroll = 0;
+#ifdef _WIN32
+  if (!fm_scan_dir(fm_cwd[0] ? fm_cwd : win_profile))
+    fm_scan_dir(win_data);
+#else
   if (!fm_scan_dir(fm_cwd[0] ? fm_cwd : "/"))
     fm_scan_dir("/");
+#endif
   mode = 16;
   menu_dirty = true;
 }
@@ -2234,7 +2263,11 @@ static void fm_key(SDL_Keycode k, bool repeat) {
       fm_modal = FM_MODAL_NONE;
     else if (k == SDLK_RETURN && !repeat) {
       const char *target = fm_quick_roots[fm_root_cursor].path;
+#ifdef _WIN32
+      if (!target[0]) { notify("Pasta indisponível"); return; }
+#else
       if (!target[0]) target = fm_app_dir;
+#endif
       fm_modal = FM_MODAL_NONE;
       fm_view = FM_VIEW_BROWSE;
       fm_cursor = 0;
