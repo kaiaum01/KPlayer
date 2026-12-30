@@ -16,7 +16,7 @@ static void media_ui_circle(int cx, int cy, int radius, SDL_Color c) {
     SDL_RenderDrawLine(renderer, cx - dx, cy + y, cx + dx, cy + y);
   }
 }
-static void media_ui_skip(int cx, int cy, bool next) {
+static __attribute__((unused)) void media_ui_skip(int cx, int cy, bool next) {
   if (kp_sprite(KP_SPR_CONTROLS, next ? KP_NEXT : KP_PREV,
                 cx - 8, cy - 8, 16, 16))
     return;

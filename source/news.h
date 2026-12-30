@@ -146,21 +146,29 @@ static void news_draw_thumb(NewsTexSlot *slot, int x, int y, int w, int h, bool 
   SDL_Rect dst = {x, y, w, h};
   rounded_image(slot->tex, src, dst, 8);
 
-  /* Crisp 1px border frame around the image */
-  SDL_Color brd = alpha(textc, 65);
-  rect(x, y, w, 1, brd);
-  rect(x, y + h - 1, w, 1, brd);
-  rect(x, y, 1, h, brd);
-  rect(x + w - 1, y, 1, h, brd);
+  /* Subtle OLED bottom vignette for crisp badge readability */
+  int vig_h = h / 3;
+  if (vig_h > 26) vig_h = 26;
+  for (int s = 0; s < vig_h; s += 2) {
+    int va = (s * 180) / (vig_h > 1 ? vig_h : 1);
+    rect(x, y + h - vig_h + s, w, 2, (SDL_Color){0, 0, 0, (Uint8)va});
+  }
+
+  /* Crisp 1px rounded border frame with top specular sheen */
+  rounded_outline(x, y, w, h, 8, alpha(textc, 72));
+  top_sheen(x + 1, y + 1, w - 2, 8, alpha(textc, 95));
 
   if (has_video) {
-    int bw = w >= 160 ? 78 : 54;
+    int bw = w >= 160 ? 78 : 50;
     int bh = w >= 160 ? 20 : 16;
     int bx = x + 6;
     int by = y + h - bh - 5;
-    rounded(bx, by, bw, bh, 6, (SDL_Color){10, 14, 20, 225});
-    rounded_outline(bx, by, bw, bh, 6, alpha(accent, 190));
-    centered(w >= 160 ? "▶ VÍDEO" : "▶ VID", bx, by + (w >= 160 ? 3 : 2), bw, w >= 160 ? 10 : 9, accent);
+    rounded_gradient(bx, by, bw, bh, 6, (SDL_Color){10, 12, 16, 238}, (SDL_Color){0, 0, 0, 238});
+    rounded_outline(bx, by, bw, bh, 6, alpha(accent, 210));
+    kp_sprite_tinted(KP_SPR_CONTROLS, KP_PLAY, bx + (w >= 160 ? 8 : 6), by + (w >= 160 ? 5 : 4),
+                     w >= 160 ? 10 : 8, w >= 160 ? 10 : 8, accent);
+    label(w >= 160 ? "VÍDEO" : "VID", bx + (w >= 160 ? 22 : 17), by + (w >= 160 ? 3 : 2),
+          w >= 160 ? 10 : 9, accent, bw - 20);
   }
 }
 
@@ -354,11 +362,11 @@ static void news_key(SDL_Keycode k) {
   }
 }
 
-/* Draws wrapped text starting at line offset skip_lines inside a box. */
-static void news_draw_wrapped_scroll(const char *text, int x, int y, int width,
-                                     int size, int step, int max_visible,
-                                     int skip_lines, SDL_Color c) {
-  if (!text || !text[0]) return;
+/* Draws wrapped text starting at line offset skip_lines inside a box. Returns total wrapped lines. */
+static int news_draw_wrapped_scroll(const char *text, int x, int y, int width,
+                                    int size, int step, int max_visible,
+                                    int skip_lines, SDL_Color c) {
+  if (!text || !text[0]) return 0;
   char copy[2048];
   snprintf(copy, sizeof(copy), "%s", text);
   char *save = NULL, *word = strtok_r(copy, " ", &save);
@@ -383,9 +391,13 @@ static void news_draw_wrapped_scroll(const char *text, int x, int y, int width,
     }
     word = strtok_r(NULL, " ", &save);
   }
-  if (*line && line_idx >= skip_lines && drawn < max_visible) {
-    label(line, x, y + drawn * step, size, c, width);
+  if (*line) {
+    if (line_idx >= skip_lines && drawn < max_visible) {
+      label(line, x, y + drawn * step, size, c, width);
+    }
+    line_idx++;
   }
+  return line_idx;
 }
 
 static void draw_news_detail(NewsArticle *a, int cur_idx, int total_n) {
@@ -395,16 +407,18 @@ static void draw_news_detail(NewsArticle *a, int cur_idx, int total_n) {
   int cw = (int)measure(a->cat_label, 11) + 22;
   if (cw < 72) cw = 72;
   if (cw > 140) cw = 140;
-  rounded_gradient(30, 52, cw, 22, 10, alpha(accent, 58), alpha(accent, 26));
-  rounded_outline(30, 52, cw, 22, 10, alpha(accent, 130));
+  rounded_gradient(30, 52, cw, 22, 10, mix(elevated, accent, 0.24f), panel);
+  rounded_outline(30, 52, cw, 22, 10, alpha(accent, 150));
+  top_sheen(32, 53, cw - 4, 9, alpha(accent, 140));
   centered(a->cat_label, 30, 56, cw, 11, accent);
 
   bool has_video = news_valid_http_url(a->video_url);
   int meta_x = 38 + cw;
   if (has_video) {
-    int vw = 122;
-    rounded_gradient(meta_x, 52, vw, 22, 10, accent, mix(accent, bg, 0.25));
-    centered("▶ X: Assistir vídeo", meta_x, 56, vw, 10, bg);
+    int vw = 126;
+    glass_btn(meta_x, 52, vw, 22, 10, true, false, false);
+    kp_sprite_tinted(KP_SPR_CONTROLS, KP_PLAY, meta_x + 10, 58, 10, 10, accent_fg);
+    label("X: Assistir vídeo", meta_x + 24, 56, 10, accent_fg, vw - 28);
     meta_x += vw + 8;
   }
 
@@ -442,7 +456,8 @@ static void draw_news_detail(NewsArticle *a, int cur_idx, int total_n) {
   int body_y = div_y + 10;
   int max_vis = (428 - body_y) / 21;
   if (max_vis < 3) max_vis = 3;
-  news_draw_wrapped_scroll(full_txt, 30, body_y, 580, 14, 21, max_vis, news_detail_scroll, muted);
+  int total_lines = news_draw_wrapped_scroll(full_txt, 30, body_y, 566, 14, 21, max_vis, news_detail_scroll, muted);
+  draw_scrollbar(607, body_y, max_vis * 21 - 4, news_detail_scroll, max_vis, total_lines);
 
   /* Bottom reader footer with controller button badges */
   if (has_video) {
@@ -508,6 +523,7 @@ static void draw_news(void) {
     if (news_selected < news_offset) news_offset = news_selected;
     if (news_selected >= news_offset + 5) news_offset = news_selected - 4;
 
+    int card_w = n > 5 ? 600 : 608;
     for (int row = 0; row < 5 && news_offset + row < n; row++) {
       int actual = news_offset + row;
       int y = 72 + row * 75;
@@ -515,39 +531,42 @@ static void draw_news(void) {
       bool focus = actual == news_selected;
       bool has_video = news_valid_http_url(a->video_url);
 
-      card(16, y, 608, 69, 13, focus, panel);
+      card(16, y, card_w, 69, 13, focus, panel);
 
       NewsTexSlot *thumb = news_get_thumb(a->image_path);
-      int tx = 28, tw = 584;
+      int tx = 28, tw = card_w - 24;
       if (thumb) {
         news_draw_thumb(thumb, 24, y + 7, 94, 57, has_video);
         tx = 128;
-        tw = 484;
+        tw = card_w - 124;
       }
 
       /* Category badge + optional video badge (if no thumb) + source + date */
       int cw = (int)measure(a->cat_label, 10) + 18;
       if (cw < 62) cw = 62;
       if (cw > 112) cw = 112;
-      rounded(tx, y + 6, cw, 18, 8, focus ? accent : alpha(accent, 38));
-      centered(a->cat_label, tx, y + 9, cw, 10, focus ? bg : accent);
+      pill(tx, y + 6, cw, 18, focus);
+      centered(a->cat_label, tx, y + 9, cw, 10, focus ? accent_fg : accent);
 
       int sx = tx + cw + 8;
       if (has_video && !thumb) {
-        rounded(sx, y + 6, 56, 18, 8, alpha(accent, 52));
-        centered("▶ VÍDEO", sx, y + 9, 56, 9, accent);
-        sx += 62;
+        rounded_gradient(sx, y + 6, 58, 18, 8, mix(elevated, accent, 0.24f), panel);
+        rounded_outline(sx, y + 6, 58, 18, 8, alpha(accent, 140));
+        kp_sprite_tinted(KP_SPR_CONTROLS, KP_PLAY, sx + 7, y + 10, 9, 9, accent);
+        label("VÍDEO", sx + 19, y + 9, 9, accent, 38);
+        sx += 64;
       }
 
-      int src_w = 486 - sx;
+      int src_w = (16 + card_w - 124) - sx;
       if (src_w > 30) label(a->source[0] ? a->source : "Brasil", sx, y + 8, 11, muted, src_w);
-      if (a->date[0]) label(a->date, 494, y + 8, 10, dim, 118);
+      if (a->date[0]) label(a->date, 16 + card_w - 120, y + 8, 10, dim, 112);
 
       /* Headline & preview */
       label(a->title, tx, y + 28, 15, textc, tw);
       label(a->summary[0] ? a->summary : ab_hint("B para ler a matéria completa"),
             tx, y + 49, 11, muted, tw);
     }
+    draw_scrollbar(621, 74, 368, news_offset, 5, n);
   }
 
   if (busy)

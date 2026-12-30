@@ -1378,7 +1378,9 @@ static void draw_iptv_home(void) {
   draw_header(tr("IPTV"));
   iptv_fav_load();
   int focus = iptv_home_focus;
-  rounded_gradient(14, 49, 612, 130, 14, mix(panel, accent, 0.18f), panel);
+  rounded_gradient(14, 49, 612, 130, 14, mix(elevated, accent, 0.22f), panel);
+  rounded_outline(14, 49, 612, 130, 14, alpha(accent, 95));
+  top_sheen(16, 50, 608, 12, alpha(mix(accent, textc, 0.45f), 150));
   kp_load_banner(banners[focus]);
   if (kp_banner_texture && kp_banner_width > 0 && kp_banner_height > 0) {
     SDL_Rect src = {0, 0, kp_banner_width, kp_banner_height};
@@ -1390,6 +1392,7 @@ static void draw_iptv_home(void) {
       src.y = (kp_banner_height - src.h) / 2;
     }
     rounded_image(kp_banner_texture, src, (SDL_Rect){395, 58, 222, 112}, 10);
+    rounded_outline(395, 58, 222, 112, 10, alpha(textc, 65));
   }
   char tag[80];
   snprintf(tag, sizeof(tag), "IPTV    •    %d %s", iptv_fav_count, tr("favoritos"));
@@ -1456,15 +1459,18 @@ static void draw_iptv(void) {
   if (iptv_source >= n_tabs) iptv_source = 0;
   /* Console Blade segmented source tabs bar */
   int tab_bar_x = 206, tab_bar_w = 418, tab_bar_y = 40, tab_bar_h = 32;
-  rounded(tab_bar_x, tab_bar_y, tab_bar_w, tab_bar_h, 9, mix(panel, bg, 0.25f));
+  rounded_gradient(tab_bar_x, tab_bar_y, tab_bar_w, tab_bar_h, 9, mix(elevated, panel, 0.35f), panel);
   rounded_outline(tab_bar_x, tab_bar_y, tab_bar_w, tab_bar_h, 9, hairline());
+  top_sheen(tab_bar_x + 1, tab_bar_y + 1, tab_bar_w - 2, 8, alpha(hairline_top(), 120));
   int tab_step = (tab_bar_w - 6) / n_tabs;
   int tab_w = tab_step - 2;
   for (int s = 0; s < n_tabs; s++) {
     int tx = tab_bar_x + 4 + s * tab_step;
     bool active_tab = !iptv_catalog_results && (iptv_source == s);
     if (active_tab) {
-      rounded(tx, tab_bar_y + 3, tab_w, tab_bar_h - 6, 7, accent);
+      rounded_gradient(tx, tab_bar_y + 3, tab_w, tab_bar_h - 6, 7,
+                       mix(accent, textc, 0.16f), mix(accent, bg, 0.10f));
+      top_sheen(tx + 1, tab_bar_y + 4, tab_w - 2, 6, alpha(textc, 115));
     }
     centered(iptv_source_label(s), tx + 2, tab_bar_y + 9, tab_w - 4, 11,
              active_tab ? accent_fg : muted);
@@ -1522,26 +1528,28 @@ static void draw_iptv(void) {
         centered(tr("Y  Atualizar"), 236, 268, 168, 12, accent_fg);
       }
     } else {
+      int row_w = total > 7 ? 596 : 604;
       for (int row = 0; row < 7 && iptv_cat_offset + row < total; row++) {
         int pos = iptv_cat_offset + row, y = 112 + row * 50;
         bool focus = pos == iptv_cat_selected;
-        card(18, y, 604, 44, 10, focus, panel);
+        card(18, y, row_w, 44, 10, focus, panel);
         if (focus) rounded(20, y + 8, 4, 28, 2, accent);
         if (iptv_source == IPTV_SOURCE_USER && pos == 0) {
           label(tr("+ Adicionar URL pelo teclado"), 36, y + 11, 16, accent, 470);
-          rounded(514, y + 10, 92, 24, 7, alpha(accent, 34));
-          centered(tr("Teclado"), 514, y + 16, 92, 11, accent);
+          rounded(row_w - 90, y + 10, 92, 24, 7, alpha(accent, 34));
+          centered(tr("Teclado"), row_w - 90, y + 16, 92, 11, accent);
         } else {
           int ci = iptv_source == IPTV_SOURCE_USER ? pos - 1 : pos;
-          label(iptv_cats[ci].name, 36, y + 11, 17, focus ? accent : textc, 476);
+          label(iptv_cats[ci].name, 36, y + 11, 17, focus ? accent : textc, row_w - 128);
           char n[32];
           if (!iptv_cats[ci].count && !strcmp(iptv_cats[ci].id, "br:saimo"))
             snprintf(n, sizeof(n), "Online");
           else snprintf(n, sizeof(n), "%d", iptv_cats[ci].count);
-          rounded(528, y + 10, 78, 24, 7, focus ? accent : alpha(accent, 28));
-          centered(n, 528, y + 16, 78, 12, focus ? accent_fg : accent);
+          rounded(row_w - 76, y + 10, 78, 24, 7, focus ? accent : alpha(accent, 28));
+          centered(n, row_w - 76, y + 16, 78, 12, focus ? accent_fg : accent);
         }
       }
+      draw_scrollbar(619, 114, 340, iptv_cat_offset, 7, total);
     }
     if (radio_play_is_busy()) label(tr("Conectando canal..."), 18, 464, 11, accent, 500);
     else if (busy && fetching_source == iptv_source)
@@ -1597,9 +1605,10 @@ static void draw_iptv(void) {
     if (is_live_src) iptv_epg_maybe_fetch(channel);
 
     /* Console Blade modern channel/movie detail card */
-    rounded(18, 112, 208, 350, 14, mix(panel, bg, 0.20f));
-    rounded_outline(18, 112, 208, 350, 14, alpha(accent, 52));
-    rounded(36, 126, 172, 102, 10, elevated);
+    panel_card(18, 112, 208, 350, 14);
+    rounded_outline(18, 112, 208, 350, 14, alpha(accent, 75));
+    rounded_gradient(36, 126, 172, 102, 10, elevated, bg);
+    rounded_outline(36, 126, 172, 102, 10, hairline());
     radio_update_art(channel->logo);
     if (radio_art_texture && channel->logo[0] && !strcmp(radio_art_display_url, channel->logo)) {
       SDL_Rect dst = {42, 132, 160, 90};
@@ -1644,32 +1653,34 @@ static void draw_iptv(void) {
     }
 
     /* Modern Blade primary Assistir button */
-    rounded(30, 418, 184, 32, 8, accent);
+    glass_btn(30, 418, 184, 32, 8, true, false, false);
     transport_icon(54, 434, KP_PLAY, accent_fg);
     label(!strncmp(channel->id, "series:", 7) ? tr("Episódios") : tr("Assistir"),
           74, 426, 13, accent_fg, 126);
 
+    int row_w = list_count > 7 ? 378 : 386;
     for (int row = 0; row < 7 && *off + row < list_count; row++) {
       int pos = *off + row, y = 112 + row * 50;
       int idx = iptv_filtered_index(list, raw_count, pos);
       if (idx < 0) continue;
       bool focus = pos == *sel;
       bool is_fav = !is_ep_view && iptv_fav_is(list[idx].url);
-      card(236, y, 386, 44, 10, focus, panel);
+      card(236, y, row_w, 44, 10, focus, panel);
       if (focus) rounded(238, y + 8, 4, 28, 2, accent);
       char number[24];
       snprintf(number, sizeof(number), is_fav ? "★" : "%d", pos + 1);
       label(number, 249, y + 12, 14, (focus || is_fav) ? accent : muted, 42);
-      label(list[idx].name, 294, y + 5, 16, focus ? accent : textc, 318);
+      label(list[idx].name, 294, y + 5, 16, focus ? accent : textc, row_w - 68);
       if (list[idx].group[0]) {
         char meta_line[160];
         snprintf(meta_line, sizeof(meta_line), is_fav ? "★ Favorito  •  %.120s" : "%.120s",
                  list[idx].group);
-        label(meta_line, 294, y + 25, 11, is_fav ? accent : muted, 318);
+        label(meta_line, 294, y + 25, 11, is_fav ? accent : muted, row_w - 68);
       } else if (is_fav) {
-        label("★ Favorito fixado (X remove)", 294, y + 25, 11, accent, 318);
+        label("★ Favorito fixado (X remove)", 294, y + 25, 11, accent, row_w - 68);
       }
     }
+    draw_scrollbar(619, 114, 340, *off, 7, list_count);
   }
 
   if (radio_play_is_busy()) label(tr("Conectando canal..."), 18, 464, 11, accent, 500);

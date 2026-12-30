@@ -1,4 +1,16 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  Download,
+  Gamepad2,
+  LayoutGrid,
+  LogOut,
+  Music,
+  Sun,
+  Wifi,
+} from 'lucide-react';
 import type { KpTheme } from '../themes';
 import { LANGUAGE_NAMES, tr } from '../i18n';
 import type {
@@ -19,7 +31,6 @@ import {
   modernCardStyle,
   modernPanelStyle,
   modernPillStyle,
-  R36SButtonIcon,
   rgbToRgba,
   themeHairline,
 } from './R36SIcons';
@@ -59,6 +70,12 @@ export interface OptionsMenuHandle {
 
 export type OptionSectionId =
   | 'root'
+  | 'cat_controls'
+  | 'cat_audio'
+  | 'cat_display'
+  | 'cat_home'
+  | 'cat_network'
+  | 'cat_system'
   | 'video_opts'
   | 'music_opts'
   | 'iptv_opts'
@@ -154,6 +171,8 @@ export interface OptionsMenuProps {
   connectivity?: ConnectivitySettings;
   onStepLyricOffset?: (deltaMs: number) => void;
   onToggleAutoCover?: () => void;
+  dynamicCoverTheme?: boolean;
+  onToggleDynamicCoverTheme?: () => void;
   onToggleAutoLyrics?: () => void;
   onToggleWebRemote?: () => void;
   onCyclePeerMode?: () => void;
@@ -216,20 +235,23 @@ export interface OptionsMenuProps {
   onClose: () => void;
 }
 
-type RootCategoryId = 'all' | 'controls' | 'audio' | 'system';
+type RootCategoryId = 'controls' | 'audio' | 'display' | 'home' | 'network' | 'system';
 
-const ROOT_CATEGORIES: ReadonlyArray<{ id: RootCategoryId; label: string }> = [
-  { id: 'all', label: 'Todas' },
-  { id: 'controls', label: 'Comandos' },
-  { id: 'audio', label: 'Áudio' },
-  { id: 'system', label: 'Sistema' },
-];
+const CAT_SECTIONS: ReadonlySet<OptionSectionId> = new Set([
+  'cat_controls',
+  'cat_audio',
+  'cat_display',
+  'cat_home',
+  'cat_network',
+  'cat_system',
+]);
 
 interface MenuEntry {
   id: string;
   label: string;
   group?: RootCategoryId;
   value?: string;
+  subtitle?: string;
   badge?: string;
   leadingTag?: string;
   accentDot?: string;
@@ -331,6 +353,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     connectivity,
     onStepLyricOffset,
     onToggleAutoCover,
+    dynamicCoverTheme = true,
+    onToggleDynamicCoverTheme,
     onToggleAutoLyrics,
     onToggleWebRemote,
     onCyclePeerMode,
@@ -400,7 +424,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
 
   const [section, setSection] = useState<OptionSectionId>(entrySection);
   const [returnSection, setReturnSection] = useState<OptionSectionId>(entrySection);
-  const [rootCategory, setRootCategory] = useState<RootCategoryId>('all');
   const [cursor, setCursor] = useState<number>(0);
   const [repoInput, setRepoInput] = useState<string>(updateStatus?.repository ?? '');
   const [repoSaving, setRepoSaving] = useState<boolean>(false);
@@ -411,7 +434,6 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     const safeSec = entrySection;
     setSection(safeSec);
     setReturnSection(safeSec);
-    setRootCategory('all');
     setCursor(0);
     setReinstallArmed(false);
   }, [entrySection]);
@@ -442,20 +464,40 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
       onClose();
       return;
     }
+    if (CAT_SECTIONS.has(section)) {
+      goSection('root');
+      return;
+    }
     if (
       section === 'playback_rate' ||
       section === 'playback_eq' ||
       section === 'playback_repeat' ||
-      section === 'playback_fit'
+      section === 'playback_fit' ||
+      section === 'bookmarks' ||
+      section === 'stats' ||
+      section === 'game_playlists'
     ) {
-      goSection(returnSection);
+      goSection(CAT_SECTIONS.has(returnSection) ? returnSection : returnSection);
       return;
     }
     if (
-      (section === 'sleep' || section === 'screensaver') &&
-      (returnSection === 'music_opts' || returnSection === 'radio_opts')
+      section === 'sleep' ||
+      section === 'screensaver' ||
+      section === 'weather' ||
+      section === 'displayMode' ||
+      section === 'language' ||
+      section === 'update'
     ) {
-      goSection(returnSection);
+      if (
+        CAT_SECTIONS.has(returnSection) ||
+        returnSection === 'music_opts' ||
+        returnSection === 'radio_opts' ||
+        returnSection === 'root'
+      ) {
+        goSection(returnSection);
+        return;
+      }
+      goSection('root');
       return;
     }
     if (section === 'root' && entrySection !== 'root') {
@@ -496,6 +538,12 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
   const sectionTitle = useMemo(() => {
     const titles: Record<OptionSectionId, string> = {
       root: tr('Opções', language),
+      cat_controls: 'Opções › Controles e Botões',
+      cat_audio: 'Opções › Áudio e Música',
+      cat_display: 'Opções › Tela e Aparência',
+      cat_home: 'Opções › Menu Principal',
+      cat_network: 'Opções › Rede e Dispositivos',
+      cat_system: 'Opções › Sistema e Bateria',
       video_opts: 'Opções do Player de Vídeo',
       music_opts: 'Opções de Música',
       iptv_opts: 'Opções de TV e Séries',
@@ -518,7 +566,13 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
   }, [section, language]);
 
   const sectionSubtitle = useMemo(() => {
-    if (section === 'root') return 'Use L1/R1 para alternar categorias';
+    if (section === 'root') return 'Entre em uma categoria para ajustar';
+    if (section === 'cat_controls') return 'Troca A/B, modo bolso e guia de comandos';
+    if (section === 'cat_audio') return 'Crossfade, capas, letras, sono e mixer de jogos';
+    if (section === 'cat_display') return 'Cor dinâmica da capa, brilho, protetor e idioma';
+    if (section === 'cat_home') return 'Organize ou restaure os blocos da tela inicial';
+    if (section === 'cat_network') return 'Wi-Fi, controle QR, clima e backup';
+    if (section === 'cat_system') return 'Economia de bateria, diagnóstico e termos';
     if (section === 'video_opts') return 'Controles da reprodução de vídeo';
     if (section === 'music_opts') return 'Controles da reprodução de música';
     if (section === 'iptv_opts') return 'Pesquisa, abas, EPG e links M3U';
@@ -527,7 +581,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     if (section === 'bookmarks') return 'Repita um trecho (A-B) ou salve pontos da faixa';
     if (section === 'stats') return 'Histórico local do que você mais ouviu';
     if (section === 'game_playlists') return 'Trilha e volume sugeridos por gênero ou jogo';
-    return 'B para confirmar · A para voltar';
+    return 'B para alterar · A para voltar';
   }, [section]);
 
   const entries: MenuEntry[] = useMemo(() => {
@@ -756,6 +810,17 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                       selected: connectivity.autoFetchCover,
                       onSelect: () => onToggleAutoCover?.(),
                     },
+                    ...(onToggleDynamicCoverTheme
+                      ? [
+                          {
+                            id: 'mus-dyn-cover',
+                            label: 'Cor da capa no tema',
+                            value: dynamicCoverTheme ? 'Ativada' : 'Desativada',
+                            selected: dynamicCoverTheme,
+                            onSelect: () => onToggleDynamicCoverTheme(),
+                          },
+                        ]
+                      : []),
                     {
                       id: 'mus-lrc-auto',
                       label: 'Sincronizar letras (.lrc) auto',
@@ -923,18 +988,16 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
       ];
     }
 
-    // 5. General Root Options categorized into Comandos / Áudio / Sistema
-    // Penultimate: [A/B] Verificar atualizações · Last: Sair
-    if (section === 'root') {
+    // 5. General Root Options: Main-menu style submenu grid (6 categories + Update + Exit)
+    if (section === 'root' || CAT_SECTIONS.has(section)) {
       const updBadge = updateStatus?.updateAvailable
         ? `v${updateStatus.latestVersion}`
         : undefined;
       const updValue = updateStatus?.updateAvailable
         ? `Nova v${updateStatus.latestVersion}`
-        : `v${updateStatus?.currentVersion ?? '3.5.7'}`;
+        : `v${updateStatus?.currentVersion ?? '3.5.8'}`;
 
-      const allItems: MenuEntry[] = [
-        // Comandos & Interface
+      const controlsItems: MenuEntry[] = [
         ...(onToggleSwapAb
           ? [
               {
@@ -948,6 +1011,34 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
               },
             ]
           : []),
+        ...(gamerMode
+          ? [
+              {
+                id: 'gamer-hold',
+                group: 'controls' as RootCategoryId,
+                label: 'Modo Bolso / Trava de Botões',
+                value: holdLocked ? 'Travado' : gamerMode.holdCombo,
+                selected: holdLocked,
+                badge: 'HOLD',
+                onSelect: () => onToggleHoldLock?.(),
+              },
+              {
+                id: 'gamer-hold-combo',
+                group: 'controls' as RootCategoryId,
+                label: 'Combo para destravar',
+                value: gamerMode.holdCombo,
+                onSelect: () => onToggleHoldCombo?.(),
+              },
+              {
+                id: 'gamer-hold-dim',
+                group: 'controls' as RootCategoryId,
+                label: 'Apagar tela ao travar',
+                value: gamerMode.holdDimToMin ? 'Ativo' : 'Desativado',
+                selected: gamerMode.holdDimToMin,
+                onSelect: () => onToggleHoldDim?.(),
+              },
+            ]
+          : []),
         {
           id: 'commands',
           group: 'controls',
@@ -955,52 +1046,9 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           value: 'Tutorial do controle',
           onSelect: onOpenCommandsTutorial,
         },
-        {
-          id: 'ui-sfx',
-          group: 'controls',
-          label: tr('Sons das teclas', language),
-          value: tr(uiSfxEnabled ? 'Ativada' : 'Desativada', language),
-          selected: uiSfxEnabled,
-          onSelect: onToggleUiSfx,
-        },
-        ...(onStartEditHomeBlocks
-          ? [
-              {
-                id: 'home-organize-blocks',
-                group: 'controls' as RootCategoryId,
-                label: 'Organizar blocos da tela inicial',
-                value: 'Mover ›',
-                onSelect: onStartEditHomeBlocks,
-              },
-            ]
-          : []),
-        ...(onResetHomeBlocks
-          ? [
-              {
-                id: 'home-reset-blocks',
-                group: 'controls' as RootCategoryId,
-                label: 'Restaurar ordem dos blocos',
-                value: 'Padrão',
-                onSelect: onResetHomeBlocks,
-              },
-            ]
-          : []),
-        {
-          id: 'screensaver',
-          group: 'controls',
-          label: 'Protetor de tela',
-          value: formatScreensaverTimeout(screensaverTimeoutSec),
-          onSelect: () => goSection('screensaver', 'root'),
-        },
-        {
-          id: 'language',
-          group: 'controls',
-          label: tr('Idioma', language),
-          value: LANGUAGE_NAMES[language],
-          onSelect: () => goSection('language', 'root'),
-        },
+      ];
 
-        // Áudio & Reprodução
+      const audioItems: MenuEntry[] = [
         ...(onMinimizeBg
           ? [
               {
@@ -1021,6 +1069,33 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           selected: bgAudioPreview,
           onSelect: onToggleBgAudioPreview,
         },
+        ...(gamerMode
+          ? [
+              {
+                id: 'gamer-duck',
+                group: 'audio' as RootCategoryId,
+                label: 'Mixer Jogo + Música (reduzir)',
+                value: gameAudioDucked ? `Ativo (${gameMixPct}%)` : '100% música',
+                selected: gameAudioDucked,
+                onSelect: () => onToggleGameDuck?.(),
+              },
+              {
+                id: 'gamer-mix-pct',
+                group: 'audio' as RootCategoryId,
+                label: 'Volume da música no jogo',
+                value: `${gameMixPct}%`,
+                onSelect: () => onStepGameMix?.(gameMixPct >= 100 ? -90 : 10),
+                onStep: (d: number) => onStepGameMix?.(d * 10),
+              },
+              {
+                id: 'gamer-playlists',
+                group: 'audio' as RootCategoryId,
+                label: 'Playlists por jogo / gênero',
+                value: `${gamerMode.gamePlaylistRules.filter((r) => r.enabled).length} ativas`,
+                onSelect: () => goSection('game_playlists', 'cat_audio'),
+              },
+            ]
+          : []),
         ...(audioLab
           ? [
               {
@@ -1052,133 +1127,19 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 group: 'audio' as RootCategoryId,
                 label: 'Marcadores & Loop A-B',
                 value: `${bookmarks.length} salvo(s)`,
-                onSelect: () => goSection('bookmarks', 'root'),
+                onSelect: () => goSection('bookmarks', 'cat_audio'),
               },
               {
                 id: 'audio-stats',
                 group: 'audio' as RootCategoryId,
                 label: 'Retrospectiva K Player',
                 value: listeningStats ? formatDurationCompact(listeningStats.totalSeconds) : '0s',
-                onSelect: () => goSection('stats', 'root'),
+                onSelect: () => goSection('stats', 'cat_audio'),
               },
             ]
           : []),
-        {
-          id: 'sleep',
-          group: 'audio',
-          label: tr('Timer de sono', language),
-          value: sleepIdx === 0 ? tr('Desativada', language) : `${sleepOptions[sleepIdx]} min`,
-          onSelect: () => goSection('sleep', 'root'),
-        },
-        {
-          id: 'sleep-action',
-          group: 'audio',
-          label: 'Ação do timer de sono',
-          value: sleepAction === 'poweroff' ? 'Desligar console' : 'Pausar',
-          onSelect: onToggleSleepAction,
-        },
-        ...(gamerMode
-          ? [
-              {
-                id: 'gamer-duck',
-                group: 'audio' as RootCategoryId,
-                label: 'Mixer Jogo + Música (reduzir)',
-                value: gameAudioDucked ? `Ativo (${gameMixPct}%)` : '100% música',
-                selected: gameAudioDucked,
-                onSelect: () => onToggleGameDuck?.(),
-              },
-              {
-                id: 'gamer-mix-pct',
-                group: 'audio' as RootCategoryId,
-                label: 'Volume da música no jogo',
-                value: `${gameMixPct}%`,
-                onSelect: () => onStepGameMix?.(gameMixPct >= 100 ? -90 : 10),
-                onStep: (d: number) => onStepGameMix?.(d * 10),
-              },
-              {
-                id: 'gamer-playlists',
-                group: 'audio' as RootCategoryId,
-                label: 'Playlists por jogo / gênero',
-                value: `${gamerMode.gamePlaylistRules.filter((r) => r.enabled).length} ativas`,
-                onSelect: () => goSection('game_playlists', 'root'),
-              },
-              {
-                id: 'gamer-hold',
-                group: 'controls' as RootCategoryId,
-                label: 'Modo Bolso / Trava de Botões',
-                value: holdLocked ? 'Travado' : gamerMode.holdCombo,
-                selected: holdLocked,
-                badge: 'HOLD',
-                onSelect: () => onToggleHoldLock?.(),
-              },
-              {
-                id: 'gamer-hold-combo',
-                group: 'controls' as RootCategoryId,
-                label: 'Combo para destravar',
-                value: gamerMode.holdCombo,
-                onSelect: () => onToggleHoldCombo?.(),
-              },
-              {
-                id: 'gamer-hold-dim',
-                group: 'controls' as RootCategoryId,
-                label: 'Apagar tela ao travar',
-                value: gamerMode.holdDimToMin ? 'Ativo' : 'Desativado',
-                selected: gamerMode.holdDimToMin,
-                onSelect: () => onToggleHoldDim?.(),
-              },
-              {
-                id: 'gamer-battery',
-                group: 'system' as RootCategoryId,
-                label: 'Perfil de economia de bateria',
-                value: BATTERY_PROFILE_LABELS[gamerMode.batteryProfile],
-                onSelect: () => onCycleBatteryProfile?.(),
-              },
-              {
-                id: 'gamer-auto-eco',
-                group: 'system' as RootCategoryId,
-                label: 'Economia automática (<20%)',
-                value: gamerMode.autoEcoBelow20 ? 'Ativada' : 'Desativada',
-                selected: gamerMode.autoEcoBelow20,
-                onSelect: () => onToggleAutoEco?.(),
-              },
-            ]
-          : []),
-        {
-          id: 'brightness',
-          group: 'audio',
-          label: 'Brilho da tela',
-          value: `${brightnessPct}%`,
-          onSelect: () => onStepBrightness(brightnessPct >= 100 ? -80 : 10),
-          onStep: (d) => onStepBrightness(d * 10),
-        },
-
-        // Rede & Sistema
-        {
-          id: 'wifi-transfer',
-          group: 'system',
-          label: 'Transferir via Wi-Fi',
-          value: 'QR Code + PIN',
-          onSelect: onOpenWifiTransfer,
-        },
         ...(connectivity
           ? [
-              {
-                id: 'conn-remote',
-                group: 'system' as RootCategoryId,
-                label: 'Controle remoto pelo celular',
-                value: connectivity.webRemoteEnabled ? 'Wi-Fi /remote' : 'Desativado',
-                selected: connectivity.webRemoteEnabled,
-                badge: 'QR',
-                onSelect: () => onToggleWebRemote?.(),
-              },
-              {
-                id: 'conn-peer',
-                group: 'system' as RootCategoryId,
-                label: 'Transferir entre R36S (LAN)',
-                value: formatPeerMode(connectivity.peerMode, connectivity.peerPin),
-                selected: connectivity.peerMode !== 'off',
-                onSelect: () => onCyclePeerMode?.(),
-              },
               {
                 id: 'conn-cover-auto',
                 group: 'audio' as RootCategoryId,
@@ -1206,19 +1167,163 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
             ]
           : []),
         {
-          id: 'weather',
-          group: 'system',
-          label: 'Clima e Localização',
-          value: weatherSummary,
-          onSelect: () => goSection('weather', 'root'),
+          id: 'sleep',
+          group: 'audio',
+          label: tr('Timer de sono', language),
+          value: sleepIdx === 0 ? tr('Desativada', language) : `${sleepOptions[sleepIdx]} min`,
+          onSelect: () => goSection('sleep', 'cat_audio'),
+        },
+        {
+          id: 'sleep-action',
+          group: 'audio',
+          label: 'Ação do timer de sono',
+          value: sleepAction === 'poweroff' ? 'Desligar console' : 'Pausar',
+          onSelect: onToggleSleepAction,
+        },
+      ];
+
+      const displayItems: MenuEntry[] = [
+        ...(onToggleDynamicCoverTheme
+          ? [
+              {
+                id: 'conn-dyn-cover',
+                group: 'display' as RootCategoryId,
+                label: 'Cor da capa no tema',
+                value: dynamicCoverTheme ? 'Ativada' : 'Desativada',
+                selected: dynamicCoverTheme,
+                onSelect: () => onToggleDynamicCoverTheme(),
+              },
+            ]
+          : []),
+        {
+          id: 'brightness',
+          group: 'display',
+          label: 'Brilho da tela',
+          value: `${brightnessPct}%`,
+          onSelect: () => onStepBrightness(brightnessPct >= 100 ? -80 : 10),
+          onStep: (d) => onStepBrightness(d * 10),
         },
         {
           id: 'displayMode',
-          group: 'system',
+          group: 'display',
           label: tr('Adaptação de tela', language),
           value: activeDisplayLabel,
-          onSelect: () => goSection('displayMode', 'root'),
+          onSelect: () => goSection('displayMode', 'cat_display'),
         },
+        {
+          id: 'screensaver',
+          group: 'display',
+          label: 'Protetor de tela',
+          value: formatScreensaverTimeout(screensaverTimeoutSec),
+          onSelect: () => goSection('screensaver', 'cat_display'),
+        },
+        {
+          id: 'ui-sfx',
+          group: 'display',
+          label: tr('Sons das teclas', language),
+          value: tr(uiSfxEnabled ? 'Ativada' : 'Desativada', language),
+          selected: uiSfxEnabled,
+          onSelect: onToggleUiSfx,
+        },
+        {
+          id: 'language',
+          group: 'display',
+          label: tr('Idioma', language),
+          value: LANGUAGE_NAMES[language],
+          onSelect: () => goSection('language', 'cat_display'),
+        },
+      ];
+
+      const homeItems: MenuEntry[] = [
+        ...(onStartEditHomeBlocks
+          ? [
+              {
+                id: 'home-organize-blocks',
+                group: 'home' as RootCategoryId,
+                label: 'Organizar blocos da tela inicial',
+                value: 'Mover ›',
+                onSelect: onStartEditHomeBlocks,
+              },
+            ]
+          : []),
+        ...(onResetHomeBlocks
+          ? [
+              {
+                id: 'home-reset-blocks',
+                group: 'home' as RootCategoryId,
+                label: 'Restaurar ordem dos blocos',
+                value: 'Padrão',
+                onSelect: onResetHomeBlocks,
+              },
+            ]
+          : []),
+      ];
+
+      const networkItems: MenuEntry[] = [
+        {
+          id: 'wifi-transfer',
+          group: 'network',
+          label: 'Transferir via Wi-Fi',
+          value: 'QR Code + PIN',
+          onSelect: onOpenWifiTransfer,
+        },
+        ...(connectivity
+          ? [
+              {
+                id: 'conn-remote',
+                group: 'network' as RootCategoryId,
+                label: 'Controle remoto pelo celular',
+                value: connectivity.webRemoteEnabled ? 'Wi-Fi /remote' : 'Desativado',
+                selected: connectivity.webRemoteEnabled,
+                badge: 'QR',
+                onSelect: () => onToggleWebRemote?.(),
+              },
+              {
+                id: 'conn-peer',
+                group: 'network' as RootCategoryId,
+                label: 'Transferir entre R36S (LAN)',
+                value: formatPeerMode(connectivity.peerMode, connectivity.peerPin),
+                selected: connectivity.peerMode !== 'off',
+                onSelect: () => onCyclePeerMode?.(),
+              },
+            ]
+          : []),
+        {
+          id: 'weather',
+          group: 'network',
+          label: 'Clima e Localização',
+          value: weatherSummary,
+          onSelect: () => goSection('weather', 'cat_network'),
+        },
+        {
+          id: 'backup',
+          group: 'network',
+          label: 'Backup e restauração',
+          value: onExportBackup ? 'Exportar .json' : 'Exportar / Importar',
+          onSelect: () => (onExportBackup ? onExportBackup() : onOpenDiagnostics()),
+        },
+      ];
+
+      const systemItems: MenuEntry[] = [
+        ...(gamerMode
+          ? [
+              {
+                id: 'gamer-battery',
+                group: 'system' as RootCategoryId,
+                label: 'Perfil de economia de bateria',
+                value: BATTERY_PROFILE_LABELS[gamerMode.batteryProfile],
+                onSelect: () => onCycleBatteryProfile?.(),
+              },
+              {
+                id: 'gamer-auto-eco',
+                group: 'system' as RootCategoryId,
+                label: 'Economia automática (<20%)',
+                value: gamerMode.autoEcoBelow20 ? 'Ativada' : 'Desativada',
+                selected: gamerMode.autoEcoBelow20,
+                onSelect: () => onToggleAutoEco?.(),
+              },
+            ]
+          : []),
         {
           id: 'diagnostics',
           group: 'system',
@@ -1227,49 +1332,97 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           onSelect: onOpenDiagnostics,
         },
         {
-          id: 'backup',
-          group: 'system',
-          label: 'Backup e restauração',
-          value: onExportBackup ? 'Exportar .json' : 'Exportar / Importar',
-          onSelect: () => (onExportBackup ? onExportBackup() : onOpenDiagnostics()),
-        },
-        {
           id: 'terms',
           group: 'system',
           label: tr('Termos de uso', language),
           value: tr('Abrir', language),
           onSelect: onOpenTerms,
         },
-        {
-          id: 'update',
-          group: 'system',
-          leadingTag: swapAb ? 'A' : 'B',
-          label: 'Verificar atualizações',
-          value: updValue,
-          badge: updBadge,
-          onSelect: () => goSection('update', 'root'),
-        },
-        {
-          id: 'exit',
-          group: 'system',
-          label: 'Sair',
-          danger: true,
-          hideChevron: true,
-          onSelect: onExitApp,
-        },
       ];
 
-      if (rootCategory === 'all') {
-        if (openedFromHome) {
-          const orgIdx = allItems.findIndex((item) => item.id === 'home-organize-blocks');
-          if (orgIdx > 0) {
-            const [org] = allItems.splice(orgIdx, 1);
-            allItems.unshift(org);
-          }
-        }
-        return allItems;
+      if (section === 'root') {
+        return [
+          {
+            id: 'go-controls',
+            group: 'controls',
+            label: 'Controles e Botões',
+            subtitle: 'A/B, modo bolso e guia',
+            value: `${controlsItems.length} itens`,
+            onSelect: () => goSection('cat_controls', 'root'),
+          },
+          {
+            id: 'go-audio',
+            group: 'audio',
+            label: 'Áudio e Música',
+            subtitle: 'Crossfade, letras e mixer',
+            value: `${audioItems.length} itens`,
+            onSelect: () => goSection('cat_audio', 'root'),
+          },
+          {
+            id: 'go-display',
+            group: 'display',
+            label: 'Tela e Aparência',
+            subtitle: 'Cor da capa, brilho e idioma',
+            value: `${displayItems.length} itens`,
+            onSelect: () => goSection('cat_display', 'root'),
+          },
+          {
+            id: 'go-home',
+            group: 'home',
+            label: 'Menu Principal',
+            subtitle: 'Organizar blocos da Home',
+            value: `${homeItems.length} itens`,
+            onSelect: () => goSection('cat_home', 'root'),
+          },
+          {
+            id: 'go-network',
+            group: 'network',
+            label: 'Rede e Dispositivos',
+            subtitle: 'Wi-Fi, QR, clima e backup',
+            value: `${networkItems.length} itens`,
+            onSelect: () => goSection('cat_network', 'root'),
+          },
+          {
+            id: 'go-system',
+            group: 'system',
+            label: 'Sistema e Bateria',
+            subtitle: 'Energia, diag. e termos',
+            value: `${systemItems.length} itens`,
+            onSelect: () => goSection('cat_system', 'root'),
+          },
+          {
+            id: 'update',
+            group: 'system',
+            label: 'Verificar atualizações',
+            subtitle: 'Auto-update seguro',
+            value: updValue,
+            badge: updBadge,
+            onSelect: () => goSection('update', 'root'),
+          },
+          {
+            id: 'exit',
+            group: 'system',
+            label: 'Sair',
+            subtitle: 'Encerrar K Player',
+            danger: true,
+            hideChevron: true,
+            onSelect: onExitApp,
+          },
+        ];
       }
-      return allItems.filter((item) => item.group === rootCategory);
+
+      const backEntry: MenuEntry = {
+        id: 'back-root',
+        label: '← Voltar às Opções',
+        hideChevron: true,
+        onSelect: () => goSection('root'),
+      };
+      if (section === 'cat_controls') return [...controlsItems, backEntry];
+      if (section === 'cat_audio') return [...audioItems, backEntry];
+      if (section === 'cat_display') return [...displayItems, backEntry];
+      if (section === 'cat_home') return [...homeItems, backEntry];
+      if (section === 'cat_network') return [...networkItems, backEntry];
+      return [...systemItems, backEntry];
     }
 
     if (section === 'weather') {
@@ -1721,7 +1874,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     brightnessPct,
     sleepAction,
     savedPlaylistsCount,
-    rootCategory,
+    dynamicCoverTheme,
+    onToggleDynamicCoverTheme,
     swapAb,
     onToggleSwapAb,
     onMinimizeBg,
@@ -1796,20 +1950,34 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           goBack();
           return;
         }
+        if (section === 'root' && entries.length === 8) {
+          if (btn === 'LEFT') {
+            setCursor((c) => (c < 6 ? Math.floor(c / 3) * 3 + ((c % 3) + 2) % 3 : c === 6 ? 7 : 6));
+            return;
+          }
+          if (btn === 'RIGHT') {
+            setCursor((c) => (c < 6 ? Math.floor(c / 3) * 3 + ((c % 3) + 1) % 3 : c === 6 ? 7 : 6));
+            return;
+          }
+          if (btn === 'UP') {
+            setCursor((c) => (c < 3 ? (c === 2 ? 7 : 6) : c < 6 ? c - 3 : c === 6 ? 3 : 5));
+            return;
+          }
+          if (btn === 'DOWN') {
+            setCursor((c) => (c < 3 ? c + 3 : c < 6 ? (c >= 5 ? 7 : 6) : c === 6 ? 0 : 2));
+            return;
+          }
+          if (btn === 'B' && entries[cursor]) {
+            entries[cursor].onSelect();
+          }
+          return;
+        }
         if (btn === 'UP' && entries.length > 0) {
           setCursor((c) => (c + entries.length - 1) % entries.length);
           return;
         }
         if (btn === 'DOWN' && entries.length > 0) {
           setCursor((c) => (c + 1) % entries.length);
-          return;
-        }
-        if (section === 'root' && (btn === 'L1' || btn === 'R1')) {
-          const curIdx = ROOT_CATEGORIES.findIndex((c) => c.id === rootCategory);
-          const nextIdx =
-            (curIdx + (btn === 'R1' ? 1 : ROOT_CATEGORIES.length - 1)) % ROOT_CATEGORIES.length;
-          setRootCategory(ROOT_CATEGORIES[nextIdx].id);
-          setCursor(0);
           return;
         }
         if (btn === 'LEFT' || btn === 'RIGHT') {
@@ -1819,7 +1987,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         }
       },
     }),
-    [entries, cursor, goBack, section, rootCategory]
+    [entries, cursor, goBack, section]
   );
 
   const handleRepoSubmit = async (e: React.FormEvent) => {
@@ -1833,479 +2001,554 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     }
   };
 
+  const rootTileIcons: Record<string, React.ReactNode> = {
+    'go-controls': <Gamepad2 size={18} strokeWidth={2.1} />,
+    'go-audio': <Music size={18} strokeWidth={2.1} />,
+    'go-display': <Sun size={18} strokeWidth={2.1} />,
+    'go-home': <LayoutGrid size={18} strokeWidth={2.1} />,
+    'go-network': <Wifi size={18} strokeWidth={2.1} />,
+    'go-system': <Cpu size={18} strokeWidth={2.1} />,
+    update: <Download size={18} strokeWidth={2.1} />,
+    exit: <LogOut size={18} strokeWidth={2.1} />,
+  };
+
   return (
     <div
-      className="absolute inset-0 z-50 flex items-center justify-center p-3 @min-[540px]:p-5 kp-screen-enter"
-      style={{ backgroundColor: 'rgba(0, 0, 0, 0.58)', backdropFilter: 'blur(3px)' }}
-      onClick={onClose}
+      className="absolute inset-0 z-50 flex flex-col kp-screen-enter overflow-hidden"
+      style={{
+        backgroundColor: theme.bg,
+        backgroundImage: `radial-gradient(ellipse 92% 56% at 50% 0%, ${rgbToRgba(theme.accent, 0.14)} 0%, ${theme.bg} 74%)`,
+      }}
     >
+      {/* Full-screen Console Blade Header */}
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={sectionTitle}
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: `linear-gradient(180deg, ${rgbToRgba(theme.panel, 0.96)} 0%, ${rgbToRgba(theme.bg, 0.98)} 100%)`,
-          border: `1px solid ${rgbToRgba(theme.accent, 0.36)}`,
-          boxShadow: `0 20px 55px rgba(0,0,0,0.72), 0 0 0 1px ${themeHairline(theme)}`,
-        }}
-        className={`relative w-full rounded-2xl overflow-hidden flex flex-col ${
-          section === 'update' ? 'max-w-[530px] max-h-[90%]' : 'max-w-[490px] max-h-[82%]'
-        }`}
+        className="px-4 py-2.5 flex items-center justify-between gap-2 shrink-0"
+        style={{ borderBottom: `1px solid ${themeHairline(theme)}` }}
       >
-        {/* Compact Popup Header */}
-        <div
-          className="px-4 pt-3 pb-2.5 flex items-center justify-between gap-2 shrink-0"
-          style={{ borderBottom: `1px solid ${themeHairline(theme)}` }}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            {section !== entrySection && (
-              <button
-                type="button"
-                onClick={goBack}
-                style={{
-                  backgroundColor: rgbToRgba(theme.elevated, 0.92),
-                  border: `1px solid ${themeHairline(theme)}`,
-                  color: theme.text,
-                }}
-                className="h-[26px] px-2 rounded-md text-[11px] font-bold cursor-pointer shrink-0"
+        <div className="flex items-center gap-2.5 min-w-0">
+          {section !== entrySection && (
+            <button
+              type="button"
+              onClick={goBack}
+              aria-label="Voltar"
+              style={{
+                backgroundColor: rgbToRgba(theme.elevated, 0.92),
+                border: `1px solid ${themeHairline(theme)}`,
+                color: theme.text,
+              }}
+              className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer shrink-0 hover:brightness-110"
+            >
+              <ChevronLeft size={15} />
+            </button>
+          )}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2
+                style={{ color: theme.text }}
+                className="text-[16px] @min-[540px]:text-[18px] font-extrabold leading-tight truncate"
               >
-                ←
-              </button>
-            )}
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2
-                  style={{ color: theme.text }}
-                  className="text-[16px] @min-[540px]:text-[18px] font-extrabold leading-tight truncate"
-                >
-                  {sectionTitle}
-                </h2>
-                <span
-                  style={{ color: theme.accent }}
-                  className="text-[10px] font-bold tabular-nums shrink-0"
-                >
-                  v{updateStatus?.currentVersion ?? '3.3.0'}
-                </span>
-              </div>
-              <p style={{ color: theme.muted }} className="text-[10.5px] truncate">
-                {sectionSubtitle}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar opções"
-            style={{
-              backgroundColor: rgbToRgba(theme.elevated, 0.9),
-              border: `1px solid ${themeHairline(theme)}`,
-              color: theme.muted,
-            }}
-            className="h-[28px] px-2.5 rounded-lg text-[11px] font-bold cursor-pointer shrink-0 hover:brightness-110"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* Category Tabs for Root Popup with L1/R1 button icons */}
-        {section === 'root' && (
-          <div className="px-3.5 pt-2.5 pb-1 flex items-center gap-1.5 shrink-0">
-            <R36SButtonIcon btn="L1" theme={theme} size={15} />
-            <div className="flex-1 grid grid-cols-4 gap-1.5 min-w-0">
-              {ROOT_CATEGORIES.map((cat) => {
-                const active = cat.id === rootCategory;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => {
-                      setRootCategory(cat.id);
-                      setCursor(0);
-                    }}
-                    style={{
-                      backgroundColor: active
-                        ? rgbToRgba(theme.accent, 0.2)
-                        : rgbToRgba(theme.elevated, 0.72),
-                      border: `1px solid ${
-                        active ? rgbToRgba(theme.accent, 0.8) : themeHairline(theme)
-                      }`,
-                      color: active ? theme.accent : theme.muted,
-                    }}
-                    className="h-[26px] rounded-lg text-[11px] font-bold cursor-pointer transition-colors truncate"
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-            </div>
-            <R36SButtonIcon btn="R1" theme={theme} size={15} />
-          </div>
-        )}
-
-        <div className="flex-1 min-h-0 px-3.5 py-2 flex flex-col">
-        {/* Dedicated Auto-Update Info Panel when 'update' is selected */}
-        {section === 'update' && (
-          <div
-            style={{ ...modernPanelStyle(theme, 11) }}
-            className="mb-2 p-2.5 space-y-1.5 shrink-0"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div style={{ color: theme.accent }} className="text-[12px] font-extrabold">
-                  {updateStatus?.updateAvailable
-                    ? `Nova versão disponível: v${updateStatus.latestVersion}`
-                    : `Versão instalada: v${updateStatus?.currentVersion ?? '3.5.7'} (atualizada)`}
-                </div>
-                <div style={{ color: theme.muted }} className="text-[10.5px] mt-0.5">
-                  {updateStatus?.updateAvailable
-                    ? 'Pronta para baixar da pasta updates/ do GitHub e reiniciar automaticamente.'
-                    : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.5.7'} e próximas versões.`}
-                </div>
-              </div>
+                {sectionTitle}
+              </h2>
               <span
-                style={{ color: updateStatus?.updateAvailable ? theme.accent : theme.muted }}
+                style={{ color: theme.accent }}
                 className="text-[10.5px] font-bold tabular-nums shrink-0"
               >
-                {updateStatus?.source === 'github'
-                  ? 'GitHub Online'
-                  : updateStatus?.source === 'github-release'
-                    ? 'GitHub Releases'
-                    : 'Manifesto Local'}
+                v{updateStatus?.currentVersion ?? '3.5.8'}
               </span>
             </div>
-
-            {!updateStatus?.updateAvailable && !updateApplying && (
-              <div
-                style={{
-                  backgroundColor: reinstallArmed
-                    ? 'rgba(245, 158, 11, 0.22)'
-                    : 'rgba(245, 158, 11, 0.12)',
-                  border: `1px solid ${
-                    reinstallArmed
-                      ? 'rgba(251, 191, 36, 0.85)'
-                      : 'rgba(245, 158, 11, 0.42)'
-                  }`,
-                  color: '#fde68a',
-                }}
-                className="px-2 py-1.5 rounded-lg text-[10.5px] leading-snug font-semibold"
-              >
-                {reinstallArmed
-                  ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.5.7'}. Pressione B novamente para reinstalar preservando dados.`
-                  : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.5.7'}). Atualizar reinstala preservando seus dados.`}
-              </div>
-            )}
-
-            {updateStatus?.remoteStatus && updateStatus.remoteStatus !== 'ok' && updateStatus.lastError && (
-              <div
-                style={{
-                  backgroundColor: rgbToRgba(theme.elevated, 0.7),
-                  border: `1px solid ${themeHairline(theme)}`,
-                  color: theme.muted,
-                }}
-                className="px-2.5 py-1.5 rounded-lg text-[11px] leading-snug"
-              >
-                Usando manifesto local: {updateStatus.lastError}
-              </div>
-            )}
-
-            {updateStatus?.notes && updateStatus.notes.length > 0 && (
-              <div
-                style={{
-                  backgroundColor: rgbToRgba(theme.elevated, 0.65),
-                  border: `1px solid ${themeHairline(theme)}`,
-                }}
-                className="p-2.5 rounded-lg space-y-0.5"
-              >
-                {updateStatus.notes.slice(0, 3).map((note, idx) => (
-                  <div key={idx} style={{ color: theme.text }} className="text-[11px] leading-snug">
-                    • {note}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Live KPlayer Update Loading Progress Bar */}
-            <div
-              style={{
-                backgroundColor: rgbToRgba(theme.elevated, 0.72),
-                border: `1px solid ${
-                  updateChecking || updateApplying
-                    ? rgbToRgba(theme.accent, 0.48)
-                    : themeHairline(theme)
-                }`,
-              }}
-              className="p-2.5 rounded-xl space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2 text-[11.5px] font-bold">
-                <span
-                  style={{
-                    color:
-                      updateChecking || updateApplying || updateStatus?.updateAvailable
-                        ? theme.accent
-                        : theme.text,
-                  }}
-                  className="truncate"
-                >
-                  {updateStage ||
-                    (updateApplying
-                      ? 'Atualizando KPlayer...'
-                      : updateChecking
-                      ? 'Verificando atualizações...'
-                      : updateStatus?.updateAvailable
-                      ? `Atualização v${updateStatus.latestVersion} pronta para baixar`
-                      : 'Sistema pronto para atualizar')}
-                </span>
-                <span
-                  style={{
-                    color:
-                      updateChecking || updateApplying || updateProgress === 100
-                        ? theme.accent
-                        : theme.muted,
-                  }}
-                  className="tabular-nums shrink-0 font-extrabold"
-                >
-                  {Math.max(0, Math.min(100, Math.round(updateProgress)))}%
-                </span>
-              </div>
-
-              <div
-                style={{ backgroundColor: rgbToRgba(theme.bg, 0.9) }}
-                className="w-full h-3 rounded-full overflow-hidden relative border border-white/10"
-              >
-                <div
-                  style={{
-                    width: `${Math.max(
-                      updateChecking || updateApplying ? 8 : 0,
-                      Math.min(100, updateProgress)
-                    )}%`,
-                    background: `linear-gradient(90deg, ${theme.accent}, ${rgbToRgba(theme.accent, 0.72)})`,
-                    boxShadow: `0 0 14px ${rgbToRgba(theme.accent, 0.65)}`,
-                  }}
-                  className="h-full rounded-full transition-all duration-300 relative overflow-hidden"
-                >
-                  {(updateChecking || updateApplying) && (
-                    <div
-                      className="absolute inset-0 animate-pulse"
-                      style={{
-                        background:
-                          'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.42) 50%, transparent 100%)',
-                      }}
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div style={{ color: theme.muted }} className="text-[11px] leading-snug truncate">
-                {updateDetail ||
-                  updateMessage ||
-                  `Dados protegidos no update: favoritos (${favoriteTrackIds.length}), histórico (${history.length}), listas IPTV/Rádio, clima, idioma e tema.`}
-              </div>
-            </div>
-
-            <form onSubmit={handleRepoSubmit} className="flex items-center gap-1.5 pt-0.5">
-              <input
-                type="text"
-                value={repoInput}
-                onChange={(e) => setRepoInput(e.target.value)}
-                placeholder="GitHub: usuario/KPlayer (pasta updates/)"
-                style={{
-                  backgroundColor: theme.elevated,
-                  color: theme.text,
-                  border: `1px solid ${themeHairline(theme)}`,
-                }}
-                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-[11.5px] outline-none"
-              />
-              <button
-                type="submit"
-                disabled={repoSaving}
-                style={{ ...modernPillStyle(theme, true), height: 30, paddingLeft: 12, paddingRight: 12 }}
-                className="text-[11px] font-extrabold cursor-pointer shrink-0 disabled:opacity-60"
-              >
-                {repoSaving ? '...' : 'Salvar repo'}
-              </button>
-            </form>
+            <p style={{ color: theme.muted }} className="text-[10.5px] truncate">
+              {sectionSubtitle}
+            </p>
           </div>
-        )}
+        </div>
 
-        {/* Compact Vertical Select-First Menu List with Category Headers in 'Todas' */}
-        <div key={`${section}-${rootCategory}`} className="flex-1 min-h-0 overflow-y-auto kp-scroll pr-1 space-y-1.5">
-          {entries.map((entry, idx) => {
-            const focused = idx === cursor;
-            const prevGroup = idx > 0 ? entries[idx - 1].group : undefined;
-            const showGroupHeader =
-              section === 'root' && rootCategory === 'all' && entry.group && entry.group !== prevGroup;
-            const groupLabel =
-              entry.group === 'controls'
-                ? 'COMANDOS & INTERFACE'
-                : entry.group === 'audio'
-                ? 'ÁUDIO & REPRODUÇÃO'
-                : 'REDE & SISTEMA';
-            return (
-              <React.Fragment key={entry.id}>
-                {showGroupHeader && (
-                  <div
-                    style={{ color: theme.dim }}
-                    className={`text-[9.5px] font-extrabold tracking-wider px-1 ${idx > 0 ? 'pt-2' : 'pt-0.5'}`}
-                  >
-                    {groupLabel}
-                  </div>
-                )}
-                <div className="flex items-stretch gap-1">
-                  {entry.onStep && (
-                    <button
-                      type="button"
-                      className="px-1.5 rounded-lg text-[13px] font-bold cursor-pointer"
-                      style={{ color: theme.muted }}
-                      aria-label={tr('Anterior', language)}
-                      onClick={() => {
-                        setCursor(idx);
-                        entry.onStep?.(-1);
-                      }}
-                    >
-                      ‹
-                    </button>
-                  )}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar opções"
+          style={{
+            backgroundColor: rgbToRgba(theme.elevated, 0.9),
+            border: `1px solid ${themeHairline(theme)}`,
+            color: theme.muted,
+          }}
+          className="h-[28px] px-2.5 rounded-lg text-[11px] font-bold cursor-pointer shrink-0 hover:brightness-110"
+        >
+          ✕
+        </button>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex-1 min-h-0 px-4 py-3 flex flex-col">
+        {section === 'root' ? (
+          <div className="flex-1 min-h-0 flex flex-col justify-between gap-3">
+            {/* 3x2 Main Menu Style Category Grid */}
+            <div className="grid grid-cols-3 gap-2.5 flex-1 min-h-0">
+              {entries.slice(0, 6).map((entry, idx) => {
+                const focused = idx === cursor;
+                return (
                   <button
+                    key={entry.id}
                     type="button"
                     onMouseEnter={() => setCursor(idx)}
                     onClick={entry.onSelect}
                     style={{
-                      ...(entry.danger && focused
-                        ? {
-                            backgroundColor: 'rgba(190, 56, 72, 0.25)',
-                            border: '1px solid rgba(244, 102, 118, 0.85)',
-                            borderRadius: 9,
-                          }
-                        : modernCardStyle(theme, focused, 9, theme.elevated)),
-                      minHeight: 35,
+                      ...modernCardStyle(theme, focused, 12, theme.panel),
                     }}
-                    className={`min-w-0 flex-1 px-3 py-1.5 flex items-center justify-between gap-2.5 text-left cursor-pointer kp-tile-anim active:scale-[0.99] ${
-                      focused ? 'translate-x-[1px]' : ''
-                    }`}
+                    className="p-3 flex flex-col justify-between text-left cursor-pointer kp-tile-anim active:scale-[0.98] min-w-0"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      {entry.leadingTag && (
-                        <span
-                          style={{
-                            backgroundColor: rgbToRgba(theme.accent, focused ? 0.25 : 0.14),
-                            color: theme.accent,
-                            border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
-                          }}
-                          className="w-5 h-5 rounded text-[11px] font-extrabold flex items-center justify-center shrink-0"
-                        >
-                          {entry.leadingTag}
-                        </span>
-                      )}
-                      {entry.accentDot && (
-                        <span
-                          style={{ backgroundColor: entry.accentDot }}
-                          className="w-3 h-3 rounded-full shrink-0 border border-white/25"
-                        />
-                      )}
+                    <div className="flex items-start justify-between gap-2 w-full">
                       <span
                         style={{
-                          color: entry.danger
-                            ? focused
-                              ? '#fda4af'
-                              : '#f87171'
-                            : focused || entry.selected
-                            ? theme.accent
-                            : theme.text,
+                          backgroundColor: focused
+                            ? rgbToRgba(theme.accent, 0.2)
+                            : rgbToRgba(theme.elevated, 0.9),
+                          border: `1px solid ${
+                            focused ? rgbToRgba(theme.accent, 0.72) : themeHairline(theme)
+                          }`,
+                          color: focused ? theme.accent : theme.text,
                         }}
-                        className="text-[13px] @min-[520px]:text-[13.5px] font-bold truncate"
+                        className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
                       >
-                        {entry.label}
+                        {rootTileIcons[entry.id]}
                       </span>
-                      {entry.badge && (
-                        <span
-                          style={{
-                            backgroundColor: theme.accent,
-                            color: theme.bg,
-                          }}
-                          className="px-1.5 py-0.5 rounded text-[9px] font-extrabold shrink-0"
-                        >
-                          {entry.badge}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0 max-w-[44%]">
                       {entry.value && (
                         <span
-                          style={{ color: entry.selected ? theme.accent : theme.muted }}
-                          className="text-[11px] @min-[520px]:text-[11.5px] font-medium truncate text-right"
+                          style={{ color: focused ? theme.accent : theme.dim }}
+                          className="text-[10px] font-semibold tabular-nums shrink-0"
                         >
                           {entry.value}
                         </span>
                       )}
-                      {!entry.hideChevron && (
-                        <span
-                          style={{ color: focused ? theme.accent : theme.dim }}
-                          className="text-[13px] font-bold shrink-0"
+                    </div>
+                    <div className="min-w-0 pt-2">
+                      <div
+                        style={{ color: focused ? theme.accent : theme.text }}
+                        className="text-[12.5px] @min-[540px]:text-[13.5px] font-extrabold leading-tight truncate"
+                      >
+                        {entry.label}
+                      </div>
+                      {entry.subtitle && (
+                        <div
+                          style={{ color: theme.muted }}
+                          className="text-[10px] leading-snug truncate mt-0.5"
                         >
-                          {entry.selected ? '✓' : '›'}
-                        </span>
+                          {entry.subtitle}
+                        </div>
                       )}
                     </div>
                   </button>
-                  {entry.onStep && (
+                );
+              })}
+            </div>
+
+            {/* Bottom Row: Update & Exit Tiles */}
+            <div className="grid grid-cols-2 gap-2.5 shrink-0">
+              {entries.slice(6, 8).map((entry, j) => {
+                const idx = 6 + j;
+                const focused = idx === cursor;
+                const isExit = Boolean(entry.danger);
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onMouseEnter={() => setCursor(idx)}
+                    onClick={entry.onSelect}
+                    style={
+                      isExit && focused
+                        ? {
+                            borderRadius: 12,
+                            background: 'linear-gradient(180deg, rgba(68,22,28,0.95) 0%, rgba(30,10,14,0.98) 100%)',
+                            border: '1.5px solid rgba(244, 102, 118, 0.85)',
+                            boxShadow: '0 0 14px rgba(244, 102, 118, 0.25)',
+                          }
+                        : modernCardStyle(theme, focused, 12, theme.panel)
+                    }
+                    className="px-3.5 py-2.5 flex items-center gap-3 text-left cursor-pointer kp-tile-anim active:scale-[0.98] min-w-0"
+                  >
+                    <span
+                      style={{
+                        backgroundColor: isExit
+                          ? focused
+                            ? 'rgba(190, 56, 72, 0.35)'
+                            : 'rgba(40, 18, 22, 0.9)'
+                          : focused
+                          ? rgbToRgba(theme.accent, 0.2)
+                          : rgbToRgba(theme.elevated, 0.9),
+                        border: `1px solid ${
+                          isExit
+                            ? focused
+                              ? 'rgba(244, 102, 118, 0.8)'
+                              : 'rgba(244, 102, 118, 0.3)'
+                            : focused
+                            ? rgbToRgba(theme.accent, 0.72)
+                            : themeHairline(theme)
+                        }`,
+                        color: isExit ? '#f87171' : focused ? theme.accent : theme.text,
+                      }}
+                      className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
+                    >
+                      {rootTileIcons[entry.id]}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          style={{
+                            color: isExit ? '#fca5a5' : focused ? theme.accent : theme.text,
+                          }}
+                          className="text-[13px] font-extrabold truncate"
+                        >
+                          {entry.label}
+                        </span>
+                        {entry.badge && (
+                          <span
+                            style={{ backgroundColor: theme.accent, color: theme.accentFg ?? theme.bg }}
+                            className="px-1.5 py-0.5 rounded text-[9px] font-extrabold shrink-0"
+                          >
+                            {entry.badge}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ color: theme.muted }} className="text-[10px] truncate">
+                        {entry.subtitle}
+                      </div>
+                    </div>
+                    {entry.value && !isExit && (
+                      <span
+                        style={{ color: focused ? theme.accent : theme.muted }}
+                        className="text-[10.5px] font-bold tabular-nums shrink-0"
+                      >
+                        {entry.value}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Dedicated Auto-Update Info Panel when 'update' is selected */}
+            {section === 'update' && (
+              <div
+                style={{ ...modernPanelStyle(theme, 12) }}
+                className="mb-2.5 p-2.5 space-y-1.5 shrink-0"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div style={{ color: theme.accent }} className="text-[12px] font-extrabold">
+                      {updateStatus?.updateAvailable
+                        ? `Nova versão disponível: v${updateStatus.latestVersion}`
+                        : `Versão instalada: v${updateStatus?.currentVersion ?? '3.5.8'} (atualizada)`}
+                    </div>
+                    <div style={{ color: theme.muted }} className="text-[10.5px] mt-0.5">
+                      {updateStatus?.updateAvailable
+                        ? 'Pronta para baixar da pasta updates/ do GitHub e reiniciar automaticamente.'
+                        : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.5.9'} e próximas versões.`}
+                    </div>
+                  </div>
+                  <span
+                    style={{ color: updateStatus?.updateAvailable ? theme.accent : theme.muted }}
+                    className="text-[10.5px] font-bold tabular-nums shrink-0"
+                  >
+                    {updateStatus?.source === 'github'
+                      ? 'GitHub Online'
+                      : updateStatus?.source === 'github-release'
+                        ? 'GitHub Releases'
+                        : 'Manifesto Local'}
+                  </span>
+                </div>
+
+                {!updateStatus?.updateAvailable && !updateApplying && (
+                  <div
+                    style={{
+                      backgroundColor: reinstallArmed
+                        ? 'rgba(245, 158, 11, 0.22)'
+                        : 'rgba(245, 158, 11, 0.12)',
+                      border: `1px solid ${
+                        reinstallArmed
+                          ? 'rgba(251, 191, 36, 0.85)'
+                          : 'rgba(245, 158, 11, 0.42)'
+                      }`,
+                      color: '#fde68a',
+                    }}
+                    className="px-2 py-1.5 rounded-lg text-[10.5px] leading-snug font-semibold"
+                  >
+                    {reinstallArmed
+                      ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.5.8'}. Pressione B novamente para reinstalar preservando dados.`
+                      : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.5.8'}). Atualizar reinstala preservando seus dados.`}
+                  </div>
+                )}
+
+                {updateStatus?.remoteStatus && updateStatus.remoteStatus !== 'ok' && updateStatus.lastError && (
+                  <div
+                    style={{
+                      backgroundColor: rgbToRgba(theme.elevated, 0.7),
+                      border: `1px solid ${themeHairline(theme)}`,
+                      color: theme.muted,
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] leading-snug"
+                  >
+                    Usando manifesto local: {updateStatus.lastError}
+                  </div>
+                )}
+
+                {updateStatus?.notes && updateStatus.notes.length > 0 && (
+                  <div
+                    style={{
+                      backgroundColor: rgbToRgba(theme.elevated, 0.65),
+                      border: `1px solid ${themeHairline(theme)}`,
+                    }}
+                    className="p-2.5 rounded-lg space-y-0.5"
+                  >
+                    {updateStatus.notes.slice(0, 3).map((note, idx) => (
+                      <div key={idx} style={{ color: theme.text }} className="text-[11px] leading-snug">
+                        • {note}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    backgroundColor: rgbToRgba(theme.elevated, 0.72),
+                    border: `1px solid ${
+                      updateChecking || updateApplying
+                        ? rgbToRgba(theme.accent, 0.48)
+                        : themeHairline(theme)
+                    }`,
+                  }}
+                  className="p-2.5 rounded-xl space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11.5px] font-bold">
+                    <span
+                      style={{
+                        color:
+                          updateChecking || updateApplying || updateStatus?.updateAvailable
+                            ? theme.accent
+                            : theme.text,
+                      }}
+                      className="truncate"
+                    >
+                      {updateStage ||
+                        (updateApplying
+                          ? 'Atualizando KPlayer...'
+                          : updateChecking
+                          ? 'Verificando atualizações...'
+                          : updateStatus?.updateAvailable
+                          ? `Atualização v${updateStatus.latestVersion} pronta para baixar`
+                          : 'Sistema pronto para atualizar')}
+                    </span>
+                    <span
+                      style={{
+                        color:
+                          updateChecking || updateApplying || updateProgress === 100
+                            ? theme.accent
+                            : theme.muted,
+                      }}
+                      className="tabular-nums shrink-0 font-extrabold"
+                    >
+                      {Math.max(0, Math.min(100, Math.round(updateProgress)))}%
+                    </span>
+                  </div>
+
+                  <div
+                    style={{ backgroundColor: rgbToRgba(theme.bg, 0.9) }}
+                    className="w-full h-3 rounded-full overflow-hidden relative border border-white/10"
+                  >
+                    <div
+                      style={{
+                        width: `${Math.max(
+                          updateChecking || updateApplying ? 8 : 0,
+                          Math.min(100, updateProgress)
+                        )}%`,
+                        background: `linear-gradient(90deg, ${theme.accent}, ${rgbToRgba(theme.accent, 0.72)})`,
+                        boxShadow: `0 0 14px ${rgbToRgba(theme.accent, 0.65)}`,
+                      }}
+                      className="h-full rounded-full transition-all duration-300 relative overflow-hidden"
+                    />
+                  </div>
+
+                  <div style={{ color: theme.muted }} className="text-[11px] leading-snug truncate">
+                    {updateDetail ||
+                      updateMessage ||
+                      `Dados protegidos no update: favoritos (${favoriteTrackIds.length}), histórico (${history.length}), listas IPTV/Rádio, clima, idioma e tema.`}
+                  </div>
+                </div>
+
+                <form onSubmit={handleRepoSubmit} className="flex items-center gap-1.5 pt-0.5">
+                  <input
+                    type="text"
+                    value={repoInput}
+                    onChange={(e) => setRepoInput(e.target.value)}
+                    placeholder="GitHub: usuario/KPlayer (pasta updates/)"
+                    style={{
+                      backgroundColor: theme.elevated,
+                      color: theme.text,
+                      border: `1px solid ${themeHairline(theme)}`,
+                    }}
+                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-[11.5px] outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={repoSaving}
+                    style={{ ...modernPillStyle(theme, true), height: 30, paddingLeft: 12, paddingRight: 12 }}
+                    className="text-[11px] font-extrabold cursor-pointer shrink-0 disabled:opacity-60"
+                  >
+                    {repoSaving ? '...' : 'Salvar repo'}
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* Submenu Card List */}
+            <div key={section} className="flex-1 min-h-0 overflow-y-auto kp-scroll pr-1 space-y-1.5">
+              {entries.map((entry, idx) => {
+                const focused = idx === cursor;
+                return (
+                  <div key={entry.id} className="flex items-stretch gap-1">
+                    {entry.onStep && (
+                      <button
+                        type="button"
+                        className="px-2 rounded-lg text-[13px] font-bold cursor-pointer"
+                        style={{ color: theme.muted }}
+                        aria-label={tr('Anterior', language)}
+                        onClick={() => {
+                          setCursor(idx);
+                          entry.onStep?.(-1);
+                        }}
+                      >
+                        ‹
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="px-1.5 rounded-lg text-[13px] font-bold cursor-pointer"
-                      style={{ color: theme.muted }}
-                      aria-label={tr('Próximo', language)}
-                      onClick={() => {
-                        setCursor(idx);
-                        entry.onStep?.(1);
+                      onMouseEnter={() => setCursor(idx)}
+                      onClick={entry.onSelect}
+                      style={{
+                        ...(entry.danger && focused
+                          ? {
+                              backgroundColor: 'rgba(190, 56, 72, 0.25)',
+                              border: '1px solid rgba(244, 102, 118, 0.85)',
+                              borderRadius: 10,
+                            }
+                          : modernCardStyle(theme, focused, 10, theme.panel)),
+                        minHeight: 40,
                       }}
+                      className={`min-w-0 flex-1 px-3.5 py-2 flex items-center justify-between gap-2.5 text-left cursor-pointer kp-tile-anim active:scale-[0.99] ${
+                        focused ? 'translate-x-[1px]' : ''
+                      }`}
                     >
-                      ›
-                    </button>
-                  )}
-                </div>
-              </React.Fragment>
-            );
-          })}
-        </div>
-        </div>
+                      <div className="flex items-center gap-2 min-w-0">
+                        {entry.leadingTag && (
+                          <span
+                            style={{
+                              backgroundColor: rgbToRgba(theme.accent, focused ? 0.25 : 0.14),
+                              color: theme.accent,
+                              border: `1px solid ${rgbToRgba(theme.accent, 0.45)}`,
+                            }}
+                            className="w-5 h-5 rounded text-[11px] font-extrabold flex items-center justify-center shrink-0"
+                          >
+                            {entry.leadingTag}
+                          </span>
+                        )}
+                        {entry.accentDot && (
+                          <span
+                            style={{ backgroundColor: entry.accentDot }}
+                            className="w-3 h-3 rounded-full shrink-0 border border-white/25"
+                          />
+                        )}
+                        <span
+                          style={{
+                            color: entry.danger
+                              ? focused
+                                ? '#fda4af'
+                                : '#f87171'
+                              : focused || entry.selected
+                              ? theme.accent
+                              : theme.text,
+                          }}
+                          className="text-[13px] @min-[520px]:text-[13.5px] font-bold truncate"
+                        >
+                          {entry.label}
+                        </span>
+                        {entry.badge && (
+                          <span
+                            style={{
+                              backgroundColor: theme.accent,
+                              color: theme.accentFg ?? theme.bg,
+                            }}
+                            className="px-1.5 py-0.5 rounded text-[9px] font-extrabold shrink-0"
+                          >
+                            {entry.badge}
+                          </span>
+                        )}
+                      </div>
 
-        {/* Inline Popup Command Bar with R36S Button Icons */}
-        <div
-          className="px-3 py-2 flex items-center justify-center shrink-0"
-          style={{
-            borderTop: `1px solid ${themeHairline(theme)}`,
-            color: theme.muted,
-          }}
-        >
-          {toast ? (
-            <span style={{ color: theme.accent }} className="text-[10.5px] font-semibold truncate">
-              {toast}
-            </span>
-          ) : (
-            <CommandHintStrip
-              theme={theme}
-              swapAb={swapAb}
-              hints={
-                section === 'root'
-                  ? [
-                      { key: 'DIR', label: 'Navegar' },
-                      { key: 'L1/R1', label: 'Categoria' },
-                      { key: 'B', label: 'OK' },
-                      { key: 'A', label: 'Voltar' },
-                      { key: 'SELECT', label: 'Fechar' },
-                    ]
-                  : [
-                      { key: 'DIR', label: 'Navegar' },
-                      { key: 'B', label: 'OK' },
-                      { key: 'A', label: 'Voltar' },
-                      { key: 'SELECT', label: 'Fechar' },
-                    ]
-              }
-            />
-          )}
-        </div>
+                      <div className="flex items-center gap-1.5 shrink-0 max-w-[46%]">
+                        {entry.value && (
+                          <span
+                            style={{ color: entry.selected ? theme.accent : theme.muted }}
+                            className="text-[11px] @min-[520px]:text-[11.5px] font-medium truncate text-right"
+                          >
+                            {entry.value}
+                          </span>
+                        )}
+                        {!entry.hideChevron && (
+                          <span
+                            style={{ color: focused ? theme.accent : theme.dim }}
+                            className="shrink-0 flex items-center"
+                          >
+                            {entry.selected ? '✓' : <ChevronRight size={14} />}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                    {entry.onStep && (
+                      <button
+                        type="button"
+                        className="px-2 rounded-lg text-[13px] font-bold cursor-pointer"
+                        style={{ color: theme.muted }}
+                        aria-label={tr('Próximo', language)}
+                        onClick={() => {
+                          setCursor(idx);
+                          entry.onStep?.(1);
+                        }}
+                      >
+                        ›
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Inline Bottom Command Bar with R36S Button Icons (no L1/R1) */}
+      <div
+        className="px-4 py-2 flex items-center justify-center shrink-0"
+        style={{
+          borderTop: `1px solid ${themeHairline(theme)}`,
+          color: theme.muted,
+        }}
+      >
+        {toast ? (
+          <span style={{ color: theme.accent }} className="text-[10.5px] font-semibold truncate">
+            {toast}
+          </span>
+        ) : (
+          <CommandHintStrip
+            theme={theme}
+            swapAb={swapAb}
+            hints={[
+              { key: 'DIR', label: 'Navegar' },
+              { key: 'B', label: section === 'root' ? 'Entrar' : 'Alterar' },
+              { key: 'A', label: 'Voltar' },
+              { key: 'SELECT', label: 'Fechar' },
+            ]}
+          />
+        )}
       </div>
     </div>
   );

@@ -261,11 +261,19 @@ static void draw_football_detail(FootballMatch *m, bool busy) {
   label(m->league, 30, 48, 12, accent, 370);
   bool live = !strcmp(m->state, "in");
   pill(496, 46, 114, 22, live);
-  centered(m->status[0] ? m->status : tr("AO VIVO"), 498, 51, 110, 11, live ? bg : muted);
+  if (live) fill_circle(508, 57, 3, accent_fg);
+  centered(m->status[0] ? m->status : tr("AO VIVO"), live ? 514 : 498, 51, live ? 92 : 110, 11, live ? accent_fg : muted);
 
   label(m->home, 30, 76, 18, textc, 224);
-  rounded(262, 72, 116, 36, 10, live ? accent : elevated);
-  centered(m->score, 264, 79, 112, 21, live ? bg : textc);
+  if (live) {
+    glow_rect(262, 72, 116, 36, 10, alpha(accent, 145), 2);
+    rounded_gradient(262, 72, 116, 36, 10, mix(accent, textc, 0.16f), mix(accent, bg, 0.12f));
+    top_sheen(264, 73, 112, 9, alpha(textc, 130));
+  } else {
+    rounded_gradient(262, 72, 116, 36, 10, mix(elevated, textc, 0.08f), panel);
+    rounded_outline(262, 72, 116, 36, 10, hairline());
+  }
+  centered(m->score, 264, 79, 112, 21, live ? accent_fg : textc);
   label(m->away, 388, 76, 18, textc, 224);
 
   char sub[192];
@@ -301,10 +309,15 @@ static void draw_football_detail(FootballMatch *m, bool busy) {
         label(s->away, 540, y, 14, muted, 68);
         double hv = atof(s->home), av = atof(s->away), tot = hv + av;
         double ratio = tot > 0.01 ? hv / tot : 0.5;
-        int bar_w = 572, left_w = (int)(bar_w * ratio);
+        int bar_w = 564, left_w = (int)(bar_w * ratio);
         rounded(34, y + 22, bar_w, 7, 3, track_color());
-        if (left_w > 3) rounded(34, y + 22, left_w, 7, 3, accent);
+        if (left_w > 3)
+          rounded_gradient(34, y + 22, left_w, 7, 3, mix(accent, textc, 0.20f), accent);
+        if (left_w < bar_w - 4)
+          rounded(34 + left_w + 2, y + 22, bar_w - left_w - 2, 7, 3, alpha(muted, 110));
+        rect(34 + bar_w / 2, y + 20, 1, 11, alpha(textc, 75));
       }
+      draw_scrollbar(611, 250, 206, football_detail_scroll, 6, fb_stat_count);
     }
   } else if (football_detail_tab == 1) {
     if (!fb_event_count) {
@@ -313,13 +326,22 @@ static void draw_football_detail(FootballMatch *m, bool busy) {
       for (int row = 0; row < 7 && football_detail_scroll + row < fb_event_count; row++) {
         FootballEvent *e = &fb_events[football_detail_scroll + row];
         int y = 200 + row * 37;
-        rounded(28, y + 3, 50, 24, 8, !strcmp(e->kind, "GOL") ? accent : elevated);
-        centered(e->minute, 30, y + 8, 46, 11, !strcmp(e->kind, "GOL") ? bg : textc);
-        rounded(84, y + 3, 44, 24, 8, elevated);
-        centered(e->kind, 86, y + 8, 40, 11, !strcmp(e->kind, "GOL") ? accent : muted);
-        label(e->desc, 136, y + 1, 14, textc, 476);
-        label(e->team, 136, y + 19, 11, muted, 476);
+        bool is_gol = !strcmp(e->kind, "GOL");
+        if (is_gol) {
+          glow_rect(28, y + 3, 50, 24, 8, alpha(accent, 140), 2);
+          rounded_gradient(28, y + 3, 50, 24, 8, mix(accent, textc, 0.16f), mix(accent, bg, 0.12f));
+        } else {
+          rounded(28, y + 3, 50, 24, 8, elevated);
+          rounded_outline(28, y + 3, 50, 24, 8, hairline());
+        }
+        centered(e->minute, 30, y + 8, 46, 11, is_gol ? accent_fg : textc);
+        rounded(84, y + 3, 44, 24, 8, is_gol ? mix(elevated, accent, 0.22f) : elevated);
+        rounded_outline(84, y + 3, 44, 24, 8, is_gol ? alpha(accent, 140) : hairline());
+        centered(e->kind, 86, y + 8, 40, 11, is_gol ? accent : muted);
+        label(e->desc, 136, y + 1, 14, textc, 468);
+        label(e->team, 136, y + 19, 11, muted, 468);
       }
+      draw_scrollbar(611, 202, 256, football_detail_scroll, 7, fb_event_count);
     }
   } else {
     int max_xi = fb_home_xi_count > fb_away_xi_count ? fb_home_xi_count : fb_away_xi_count;
@@ -331,14 +353,15 @@ static void draw_football_detail(FootballMatch *m, bool busy) {
         if (idx < fb_home_xi_count) {
           char line[96];
           snprintf(line, sizeof(line), "#%.7s %.47s (%.15s)", fb_home_xi[idx].jersey, fb_home_xi[idx].name, fb_home_xi[idx].pos);
-          label(line, 30, y + 6, 14, textc, 284);
+          label(line, 30, y + 6, 14, textc, 276);
         }
         if (idx < fb_away_xi_count) {
           char line[96];
           snprintf(line, sizeof(line), "#%.7s %.47s (%.15s)", fb_away_xi[idx].jersey, fb_away_xi[idx].name, fb_away_xi[idx].pos);
-          label(line, 326, y + 6, 14, muted, 284);
+          label(line, 326, y + 6, 14, muted, 276);
         }
       }
+      draw_scrollbar(611, 204, 254, football_detail_scroll, 7, max_xi);
     }
   }
   const FooterHint hints[] = {{"DIR", "Rolar"}, {"L1", "Aba ant."}, {"R1", "Próx. aba"}, {"Y", "Atualizar"}, {"A", "Voltar"}};
@@ -388,41 +411,55 @@ static void draw_football(void) {
     return;
   }
 
-  label("Placar da Bola", 18, 40, 23, textc, 250);
+  kp_sprite_tinted(KP_SPR_CATEGORIES, 5, 18, 43, 24, 24, accent);
+  label("Placar da Bola", 48, 41, 22, textc, 222);
   const char *fnames[] = {tr("Todos"), tr("Ao vivo"), "Brasil", "Europa"};
   for (int i = 0; i < 4; i++) {
     int x = 280 + i * 86;
     pill(x, 42, 80, 25, i == football_filter);
-    centered(fnames[i], x + 2, 48, 76, 12, i == football_filter ? bg : muted);
+    centered(fnames[i], x + 2, 48, 76, 12, i == football_filter ? accent_fg : muted);
   }
 
   if (!n) {
+    panel_card(24, 146, 592, 160, 16);
+    kp_sprite_tinted(KP_SPR_CATEGORIES, 5, 302, 164, 36, 36, alpha(accent, 210));
     centered(busy ? tr("Carregando placares...") : football_stale ? tr("Sem dados atualizados") : tr("Nenhum jogo ao vivo"),
-             24, 220, 592, 20, muted);
+             36, 214, 568, 19, busy ? accent : textc);
+    centered("Y: Atualizar agora   •   Esq/Dir: Filtrar liga   •   A: Voltar",
+             36, 252, 568, 12, muted);
   } else {
     if (football_selected >= n) football_selected = n - 1;
     if (football_selected < football_offset) football_offset = football_selected;
     if (football_selected >= football_offset + 5) football_offset = football_selected - 4;
+    int card_w = n > 5 ? 600 : 608;
     for (int row = 0; row < 5 && football_offset + row < n; row++) {
       int actual = football_offset + row;
       int y = 74 + row * 74;
       FootballMatch *m = &football_matches[vis[actual]];
       bool focus = actual == football_selected;
       bool live = !strcmp(m->state, "in");
-      card(16, y, 608, 69, 13, focus, panel);
-      label(m->league, 30, y + 6, 12, accent, 270);
-      if (m->venue[0]) label(m->venue, 306, y + 6, 11, dim, 182);
-      rounded(498, y + 5, 114, 20, 9, live ? accent : elevated);
-      centered(m->status, 500, y + 9, 110, 11, live ? bg : muted);
+      card(16, y, card_w, 69, 13, focus, panel);
+      label(m->league, 30, y + 6, 12, accent, 266);
+      if (m->venue[0]) label(m->venue, 300, y + 6, 11, dim, 178);
+      pill(16 + card_w - 122, y + 5, 112, 20, live);
+      if (live) fill_circle(16 + card_w - 111, y + 15, 2, accent_fg);
+      centered(m->status, 16 + card_w - (live ? 105 : 120), y + 9, live ? 90 : 108, 11, live ? accent_fg : muted);
 
-      label(m->home, 30, y + 27, 16, textc, 212);
-      rounded(248, y + 23, 102, 26, 9, live ? mix(elevated, accent, 0.25f) : elevated);
-      centered(m->score, 250, y + 27, 98, 17, live ? accent : textc);
-      label(m->away, 358, y + 27, 16, textc, 254);
+      label(m->home, 30, y + 27, 16, textc, 210);
+      if (live) {
+        rounded_gradient(246, y + 23, 102, 26, 9, mix(elevated, accent, 0.28f), mix(panel, accent, 0.12f));
+        rounded_outline(246, y + 23, 102, 26, 9, alpha(accent, 175));
+      } else {
+        rounded_gradient(246, y + 23, 102, 26, 9, mix(elevated, textc, 0.06f), panel);
+        rounded_outline(246, y + 23, 102, 26, 9, hairline());
+      }
+      centered(m->score, 248, y + 27, 98, 17, live ? accent : textc);
+      label(m->away, 356, y + 27, 16, textc, card_w - 354);
 
       label(m->preview[0] ? m->preview : ab_hint(tr("B para estatísticas, eventos e escalações")),
-            30, y + 52, 11, muted, 580);
+            30, y + 52, 11, muted, card_w - 28);
     }
+    draw_scrollbar(621, 76, 364, football_offset, 5, n);
   }
 
   if (busy) label(tr("Atualizando placares..."), 18, 434, 11, accent, 380);

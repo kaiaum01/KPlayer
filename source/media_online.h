@@ -118,19 +118,24 @@ static void draw_bluetooth(void) {
   bool busy = (online_action == ONLINE_BT_SCAN || online_action == ONLINE_BT_PAIR);
   backdrop();
   draw_header("Bluetooth");
-  label("Parear saída Bluetooth", 24, 52, 22, textc, 592);
+  color(accent);
+  SDL_RenderDrawLine(renderer, 32, 54, 32, 74);
+  SDL_RenderDrawLine(renderer, 33, 54, 33, 74);
+  SDL_RenderDrawLine(renderer, 32, 54, 39, 60);
+  SDL_RenderDrawLine(renderer, 39, 60, 26, 70);
+  SDL_RenderDrawLine(renderer, 32, 74, 39, 68);
+  SDL_RenderDrawLine(renderer, 39, 68, 26, 58);
+  label("Parear saída Bluetooth", 46, 52, 22, textc, 570);
 
-  /* Visual action buttons matching KPlayer theme */
-  rounded(24, 84, 128, 30, 8, busy ? elevated : accent);
+  /* Visual action buttons matching OLED obsidian theme */
+  glass_btn(24, 84, 128, 30, 8, !busy, false, busy);
   centered(busy ? "Buscando..." : "X  Buscar", 24, 92, 128, 12, busy ? muted : accent_fg);
 
   bool can_pair = bt_count > 0 && !busy;
-  rounded(162, 84, 168, 30, 8, can_pair ? alpha(accent, 34) : elevated);
-  rounded_outline(162, 84, 168, 30, 8, can_pair ? accent : hairline());
+  glass_btn(162, 84, 168, 30, 8, false, false, can_pair);
   centered(ab_hint("B  Parear / Conectar"), 162, 92, 168, 12, can_pair ? accent : muted);
 
-  rounded(340, 84, 108, 30, 8, elevated);
-  rounded_outline(340, 84, 108, 30, 8, hairline());
+  glass_btn(340, 84, 108, 30, 8, false, false, false);
   centered(ab_hint("A  Voltar"), 340, 92, 108, 12, textc);
 
   if (busy)
@@ -138,22 +143,24 @@ static void draw_bluetooth(void) {
   else if (!bt_count) {
     panel_card(24, 128, 592, 290, 12);
     centered("Coloque o fone ou caixa em modo de pareamento", 40, 228, 560, 16, textc);
-    rounded(224, 266, 192, 32, 8, accent);
+    glass_btn(224, 266, 192, 32, 8, true, false, false);
     centered("X  Buscar dispositivos", 224, 274, 192, 12, accent_fg);
     centered("R36S: usa bluetoothctl + PulseAudio/PipeWire", 40, 316, 560, 11, muted);
   }
   int first = bt_selection >= 6 ? bt_selection - 5 : 0;
+  int row_w = bt_count > 6 ? 584 : 592;
   for (int i = first; i < bt_count && i < first + 6; i++) {
     int y = 132 + (i - first) * 48;
     bool sel = (i == bt_selection);
-    card(24, y, 592, 42, 8, sel, panel);
-    label(bt_names[i], 37, y + 11, 16, sel ? accent : textc, 340);
-    label(bt_addresses[i], 386, y + 13, 11, muted, 132);
+    card(24, y, row_w, 42, 8, sel, panel);
+    label(bt_names[i], 37, y + 11, 16, sel ? accent : textc, row_w - 256);
+    label(bt_addresses[i], 24 + row_w - 216, y + 13, 11, muted, 126);
     if (sel) {
-      rounded(522, y + 8, 84, 26, 6, accent);
-      centered("Conectar", 522, y + 14, 84, 11, accent_fg);
+      glass_btn(24 + row_w - 92, y + 8, 84, 26, 6, true, false, false);
+      centered("Conectar", 24 + row_w - 92, y + 14, 84, 11, accent_fg);
     }
   }
+  draw_scrollbar(615, 134, 282, first, 6, bt_count);
   const FooterHint hints_list[] = {{"DIR", "Selecionar"}, {"X", "Buscar"}, {"B", "Conectar"}, {"A", "Voltar"}};
   const FooterHint hints_empty[] = {{"X", "Buscar"}, {"A", "Voltar"}};
   footer_hints(bt_count ? hints_list : hints_empty, bt_count ? 4 : 2);
@@ -461,6 +468,7 @@ static void load_podcast_art(const PodcastRow *row) {
   if (strcmp(row->id, podcast_art_id)) {
     if (podcast_art) SDL_DestroyTexture(podcast_art);
     podcast_art = NULL;
+    podcast_tint = (SDL_Color){0, 0, 0, 0};
     snprintf(podcast_art_id, sizeof(podcast_art_id), "%s", row->id);
     char file[128];
     snprintf(file, sizeof(file), PODCAST_DATA "art-%s", row->id);
@@ -584,18 +592,18 @@ static void draw_podcasts(void) {
     label(show_lbl, 150, 50, 12, muted, 360);
 
     /* Left artwork hero card */
-    rounded(20, 82, 206, 300, 16, mix(panel, bg, 0.22f));
-    rounded_outline(20, 82, 206, 300, 16, alpha(accent, 52));
+    panel_card(20, 82, 206, 300, 14);
+    rounded_outline(20, 82, 206, 300, 12, alpha(accent, 80));
     draw_podcast_art(art_row, 30, 92, 186);
+    rounded_outline(30, 92, 186, 186, 10, alpha(textc, 45));
     centered(show_lbl, 30, 286, 186, 13, accent);
     centered(on_air ? "NO AR" : tr("PAUSADO"), 30, 312, 186, 11, on_air ? accent : muted);
     visualizer(46, 338, 154, 24, 18, on_air);
 
     /* Right episode metadata card */
-    rounded(242, 82, 378, 300, 16, mix(panel, bg, 0.22f));
-    rounded_outline(242, 82, 378, 300, 16, hairline());
-    rounded(260, 100, 118, 22, 6, on_air ? alpha(accent, 40) : elevated);
-    centered(on_air ? "REPRODUZINDO" : tr("PAUSADO"), 260, 105, 118, 10, on_air ? accent : muted);
+    panel_card(242, 82, 378, 300, 14);
+    pill(260, 100, 118, 22, on_air);
+    centered(on_air ? "REPRODUZINDO" : tr("PAUSADO"), 260, 105, 118, 10, on_air ? accent_fg : muted);
     const char *ep_title = title[0] ? title : (podcast_count ? podcast_rows[podcast_selection].name : show_lbl);
     wrapped(ep_title, 260, 138, 342, 20, 26, 4, textc);
     if (podcast_show.description[0])
@@ -607,31 +615,32 @@ static void draw_podcasts(void) {
                   "←/→ ±10s   ↑/↓ Episódio   R2 Parar no fim   A Voltar"), 260, 352, 10, dim, 342);
 
     /* Bottom Music-Player-style transport bar */
-    rounded(20, 396, 600, 72, 14, mix(panel, bg, 0.14f));
-    rounded_outline(20, 396, 600, 72, 14, alpha(accent, 68));
+    panel_card(20, 396, 600, 72, 12);
+    rounded_outline(20, 396, 600, 72, 12, alpha(accent, 95));
     const int bx = 86, bw = 468, by = 414;
-    rounded(bx, by, bw, 5, 3, track_color());
-    int fill = (int)(bw * amt);
-    if (fill > 0) rounded(bx, by, fill > 5 ? fill : 5, 5, 3, accent);
-    media_ui_circle(bx + fill, by + 2, 5, textc);
+    draw_progress_bar(bx, by, bw, 5, amt, false);
     label(cur_s, 30, 409, 11, muted, 50);
     label(dur_s, 562, 409, 11, dim, 50);
 
     int cx = 320, cy = 445;
     /* Prev episode */
-    fill_circle(cx - 102, cy, 14, mix(elevated, textc, 0.06f));
-    media_ui_skip(cx - 102, cy, false);
+    fill_circle(cx - 102, cy, 14, elevated);
+    ring(cx - 102, cy, 14, 13, hairline());
+    transport_icon(cx - 102, cy, KP_PREV, textc);
     /* -10s */
-    rounded(cx - 68, cy - 12, 38, 24, 8, mix(elevated, textc, 0.06f));
-    centered("-10s", cx - 68, cy - 6, 38, 10, textc);
+    glass_btn(cx - 72, cy - 12, 44, 24, 8, false, false, false);
+    kp_sprite_tinted(KP_SPR_CONTROLS, KP_REWIND, cx - 68, cy - 6, 12, 12, textc);
+    label("10s", cx - 53, cy - 6, 10, textc, 24);
     /* Play / Pause glowing disc */
     play_disc(cx, cy, 18, on_air);
     /* +10s */
-    rounded(cx + 30, cy - 12, 38, 24, 8, mix(elevated, textc, 0.06f));
-    centered("+10s", cx + 30, cy - 6, 38, 10, textc);
+    glass_btn(cx + 28, cy - 12, 44, 24, 8, false, false, false);
+    label("10s", cx + 33, cy - 6, 10, textc, 24);
+    kp_sprite_tinted(KP_SPR_CONTROLS, KP_FORWARD, cx + 55, cy - 6, 12, 12, textc);
     /* Next episode */
-    fill_circle(cx + 102, cy, 14, mix(elevated, textc, 0.06f));
-    media_ui_skip(cx + 102, cy, true);
+    fill_circle(cx + 102, cy, 14, elevated);
+    ring(cx + 102, cy, 14, 13, hairline());
+    transport_icon(cx + 102, cy, KP_NEXT, textc);
     return;
   }
 
@@ -678,36 +687,37 @@ static void draw_podcasts(void) {
       else snprintf(dur_s, sizeof(dur_s), "--:--");
       label(title[0] ? title : media_name, px + 12, 336, 12, textc, pw - 24);
       const int bx = px + 12, bw = pw - 24, by = 358;
-      rounded(bx, by, bw, 4, 2, track_color());
-      int fill = (int)(bw * amt);
-      if (fill > 0) rounded(bx, by, fill > 4 ? fill : 4, 4, 2, accent);
-      media_ui_circle(bx + fill, by + 2, 4, textc);
+      draw_progress_bar(bx, by, bw, 4, amt, false);
       label(cur_s, bx, 366, 9, muted, 52);
       label(dur_s, bx + bw - 42, 366, 9, dim, 42);
       visualizer(px + 12, 381, pw - 24, 14, 16, on_air);
       int cx = px + pw / 2, cy = 416;
-      fill_circle(cx - 46, cy, 13, mix(elevated, textc, 0.06f));
-      media_ui_skip(cx - 46, cy, false);
-      fill_circle(cx + 46, cy, 13, mix(elevated, textc, 0.06f));
-      media_ui_skip(cx + 46, cy, true);
+      fill_circle(cx - 46, cy, 13, elevated);
+      ring(cx - 46, cy, 13, 12, hairline());
+      transport_icon(cx - 46, cy, KP_PREV, textc);
+      fill_circle(cx + 46, cy, 13, elevated);
+      ring(cx + 46, cy, 13, 12, hairline());
+      transport_icon(cx + 46, cy, KP_NEXT, textc);
       play_disc(cx, cy, 17, on_air);
       centered(ab_hint("B  Abrir player completo"), px + 12, 434, pw - 24, 9, accent);
     } else {
       visualizer(px + 12, 367, pw - 24, 19, 16, on_air);
-      rounded(px + 12, 397, pw - 24, 32, 6, accent);
+      glass_btn(px + 12, 397, pw - 24, 32, 7, true, false, false);
       transport_icon(px + 30, 413, KP_PLAY, accent_fg);
       label(podcast_episode_list() ? ab_hint(tr("B Ouvir")) : ab_hint(tr("B Abrir")),
             px + 47, 405, 13, accent_fg, pw - 61);
     }
 
     int first = podcast_selection >= 6 ? podcast_selection - 5 : 0;
+    int row_w = podcast_count > 6 ? lw - 32 : lw - 24;
     for (int i = first; i < podcast_count && i < first + 6; i++) {
       int y = 138 + (i - first) * 49;
       bool focus = i == podcast_selection;
-      card(lx + 12, y, lw - 24, 43, 8, focus, panel);
-      label(podcast_rows[i].name, lx + 24, y + 7, 17, focus ? accent : textc, lw - 48);
-      label(podcast_rows[i].description, lx + 24, y + 26, 11, muted, lw - 48);
+      card(lx + 12, y, row_w, 43, 8, focus, panel);
+      label(podcast_rows[i].name, lx + 24, y + 7, 17, focus ? accent : textc, row_w - 24);
+      label(podcast_rows[i].description, lx + 24, y + 26, 11, muted, row_w - 24);
     }
+    draw_scrollbar(lx + lw - 10, 140, 290, first, 6, podcast_count);
     const FooterHint hints[] = {
         {"DIR", playing_podcast ? "Lista / ±10s" : "Navegar"},
         {"B", podcast_episode_list() ? "Ouvir" : "Abrir"},

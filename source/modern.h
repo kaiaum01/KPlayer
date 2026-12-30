@@ -236,35 +236,205 @@ static void pill(int x, int y, int w, int h, bool on) {
     top_sheen(x + 1, y + 1, w - 2, rr, alpha(hairline_top(), 100));
   }
 }
+/* Sleek vertical scrollbar for OLED lists & readers. */
+static void draw_scrollbar(int x, int y, int h, int offset, int visible, int total) {
+  if (total <= visible || visible <= 0 || h <= 16) return;
+  rounded(x, y, 3, h, 1, alpha(textc, 28));
+  int thumb_h = (h * visible) / total;
+  if (thumb_h < 18) thumb_h = 18;
+  if (thumb_h > h) thumb_h = h;
+  int max_off = total - visible;
+  int thumb_y = y + (max_off > 0 ? (int)((long long)(h - thumb_h) * offset / max_off) : 0);
+  if (thumb_y < y) thumb_y = y;
+  if (thumb_y + thumb_h > y + h) thumb_y = y + h - thumb_h;
+  rounded(x, thumb_y, 3, thumb_h, 1, alpha(accent, 215));
+  rect(x, thumb_y, 3, 2, alpha(textc, 120));
+}
+/* Luminous seek/progress bar with obsidian track and specular knob tip. */
+static void draw_progress_bar(int x, int y, int w, int h, double pct, bool focused) {
+  if (w <= 4 || h <= 1) return;
+  if (pct < 0.0) pct = 0.0;
+  if (pct > 1.0) pct = 1.0;
+  int rr = h / 2;
+  if (focused)
+    rounded_outline(x - 3, y - 4, w + 6, h + 8, rr + 4, alpha(accent, 110));
+  rounded(x, y, w, h, rr, track_color());
+  int fill = (int)(w * pct);
+  if (fill > 0) {
+    int fw = fill > h ? fill : h;
+    if (fw > w) fw = w;
+    rounded_gradient(x, y, fw, h, rr, mix(accent, textc, 0.22f), accent);
+  }
+  int kx = x + fill;
+  int kr = h >= 5 ? 5 : 4;
+  glow_circle(kx, y + h / 2, kr, alpha(accent, 195), 3);
+  fill_circle(kx, y + h / 2, kr, textc);
+  fill_circle(kx, y + h / 2, kr > 2 ? kr - 2 : 1, accent);
+}
+/* Obsidian beveled glass button with optional primary accent fill & focus halo. */
+static void glass_btn(int x, int y, int w, int h, int r, bool primary, bool focus, bool active_state) {
+  int rr = r > 12 ? 12 : r;
+  int ir = rr > 1 ? rr - 1 : 0;
+  if (primary || focus) {
+    glow_rect(x, y, w, h, rr, alpha(accent, focus ? 170 : 120), 2);
+    rounded_gradient(x, y, w, h, rr, mix(accent, textc, 0.16f), mix(accent, bg, 0.14f));
+    rounded_outline(x, y, w, h, rr, focus ? mix(accent, textc, 0.42f) : mix(accent, textc, 0.18f));
+    top_sheen(x + 1, y + 1, w - 2, rr, alpha(textc, 130));
+  } else {
+    SDL_Color top = active_state ? mix(elevated, accent, 0.20f) : mix(elevated, textc, 0.08f);
+    SDL_Color bot = active_state ? mix(panel, accent, 0.08f) : panel;
+    rounded_gradient(x + 1, y + 1, w - 2, h - 2, ir, top, bot);
+    rounded_outline(x, y, w, h, rr, active_state ? accent : hairline());
+    top_sheen(x + 1, y + 1, w - 2, rr, alpha(active_state ? accent : hairline_top(), active_state ? 175 : 135));
+  }
+}
 
-/* Solid background for Console Blade. */
+static bool kp_dyn_accent_active = false;
+static SDL_Color kp_dyn_raw_tint = {0, 0, 0, 0};
+
+/* Ambient pure OLED black backdrop with subtle top wash of playing cover color. */
 static void backdrop(void) {
   begin_full_screen_pass();
   color(bg);
   SDL_RenderClear(renderer);
+  int fw = display_adaptive_active ? dev_w : W;
+  int fh = display_adaptive_active ? dev_h : H;
+  if (kp_dyn_accent_active && kp_dyn_raw_tint.a) {
+    int wash_h = fh * 44 / 100;
+    int band = 4;
+    for (int y = 0; y < wash_h; y += band) {
+      float t = 1.0f - (float)y / (float)(wash_h > 1 ? wash_h : 1);
+      int a = (int)(26.0f * t * t);
+      if (a > 0) rect(0, y, fw, band, alpha(accent, a));
+    }
+  }
   begin_ui_pass();
 }
 
-/* Sample once on decode. Prefer saturated pixels over white logo backgrounds. */
+/* Sample once on decode. Strongly prefer vivid saturated pixels over white/black borders. */
 static SDL_Color artwork_color(const Uint8 *rgba, int w, int h) {
-  unsigned sum[3] = {0}, weight = 0;
-  for (int y = 0; y < h; y += h / 32 + 1)
-    for (int x = 0; x < w; x += w / 32 + 1) {
+  double sum[3] = {0.0, 0.0, 0.0}, weight = 0.0;
+  int sy = h / 32 + 1, sx = w / 32 + 1;
+  for (int y = 0; y < h; y += sy) {
+    for (int x = 0; x < w; x += sx) {
       const Uint8 *p = rgba + 4 * (y * w + x);
       if (p[3] < 128) continue;
-      unsigned k = 8 + abs(p[0]-p[1]) + abs(p[1]-p[2]) + abs(p[2]-p[0]);
-      for (int c = 0; c < 3; c++) sum[c] += p[c] * k;
+      int mx = p[0] > p[1] ? (p[0] > p[2] ? p[0] : p[2]) : (p[1] > p[2] ? p[1] : p[2]);
+      int mn = p[0] < p[1] ? (p[0] < p[2] ? p[0] : p[2]) : (p[1] < p[2] ? p[1] : p[2]);
+      int chroma = mx - mn;
+      /* Deprioritize near-black / near-white neutral pixels unless whole image is monochrome */
+      double k = (chroma > 28 && mx > 36 && mn < 232)
+                     ? (12.0 + (double)chroma * (double)chroma / 6.0)
+                     : (0.4 + (double)chroma * 0.15);
+      sum[0] += p[0] * k;
+      sum[1] += p[1] * k;
+      sum[2] += p[2] * k;
       weight += k;
     }
-  if (!weight) return (SDL_Color){0};
-  return (SDL_Color){sum[0]/weight, sum[1]/weight, sum[2]/weight, 255};
+  }
+  if (weight <= 0.0) return (SDL_Color){0};
+  int r = (int)lround(sum[0] / weight);
+  int g = (int)lround(sum[1] / weight);
+  int b = (int)lround(sum[2] / weight);
+  return (SDL_Color){(Uint8)(r < 0 ? 0 : r > 255 ? 255 : r),
+                     (Uint8)(g < 0 ? 0 : g > 255 ? 255 : g),
+                     (Uint8)(b < 0 ? 0 : b > 255 ? 255 : b), 255};
+}
+
+static float kp_hue_to_rgb(float p, float q, float t) {
+  if (t < 0.0f) t += 1.0f;
+  if (t > 1.0f) t -= 1.0f;
+  if (t < 1.0f / 6.0f) return p + (q - p) * 6.0f * t;
+  if (t < 0.5f) return q;
+  if (t < 2.0f / 3.0f) return p + (q - p) * (2.0f / 3.0f - t) * 6.0f;
+  return p;
+}
+
+static SDL_Color kp_accent_fg_for(SDL_Color c) {
+  float lum = 0.299f * c.r + 0.587f * c.g + 0.114f * c.b;
+  return lum > 142.0f ? (SDL_Color){0, 0, 0, 255} : (SDL_Color){255, 255, 255, 255};
+}
+
+/* Clamp extracted artwork RGB in HSL space so every cover gives a vivid, high-contrast OLED accent. */
+static SDL_Color kp_normalize_accent(SDL_Color raw, SDL_Color fallback) {
+  if (!raw.a) return fallback;
+  float r = raw.r / 255.0f, g = raw.g / 255.0f, b = raw.b / 255.0f;
+  float mx = fmaxf(r, fmaxf(g, b)), mn = fminf(r, fminf(g, b));
+  float d = mx - mn;
+  float l = (mx + mn) * 0.5f;
+  float s = 0.0f;
+  if (d > 0.0001f) s = l > 0.5f ? d / (2.0f - mx - mn) : d / (mx + mn);
+  if (s < 0.14f) return mix(fallback, raw, 0.22f);
+  float h = 0.0f;
+  if (mx == r) h = (g - b) / d + (g < b ? 6.0f : 0.0f);
+  else if (mx == g) h = (b - r) / d + 2.0f;
+  else h = (r - g) / d + 4.0f;
+  h /= 6.0f;
+  /* Keep vivid jewel saturation and bright OLED legibility */
+  if (s < 0.62f) s = 0.62f;
+  if (s > 0.92f) s = 0.92f;
+  if (l < 0.54f) l = 0.54f;
+  if (l > 0.66f) l = 0.66f;
+  float q = l < 0.5f ? l * (1.0f + s) : l + s - l * s;
+  float p = 2.0f * l - q;
+  return (SDL_Color){
+      (Uint8)lroundf(kp_hue_to_rgb(p, q, h + 1.0f / 3.0f) * 255.0f),
+      (Uint8)lroundf(kp_hue_to_rgb(p, q, h) * 255.0f),
+      (Uint8)lroundf(kp_hue_to_rgb(p, q, h - 1.0f / 3.0f) * 255.0f), 255};
+}
+
+static void kp_step_dynamic_accent(bool enabled, SDL_Color target_raw, bool has_art,
+                                   SDL_Color base_accent, SDL_Color base_fg) {
+  static bool initialized = false;
+  static float cur_r = 29.0f, cur_g = 215.0f, cur_b = 96.0f;
+  static Uint32 last_ms = 0;
+
+  bool use_art = enabled && has_art && target_raw.a > 0;
+  SDL_Color target = use_art ? kp_normalize_accent(target_raw, base_accent) : base_accent;
+  kp_dyn_accent_active = use_art;
+  kp_dyn_raw_tint = use_art ? target_raw : (SDL_Color){0, 0, 0, 0};
+
+  Uint32 now = SDL_GetTicks();
+  if (!initialized || preview_mode) {
+    cur_r = target.r;
+    cur_g = target.g;
+    cur_b = target.b;
+    initialized = true;
+  } else {
+    float dt = last_ms ? fminf(0.10f, (float)(now - last_ms) / 1000.0f) : 0.016f;
+    float k = 1.0f - expf(-dt * 7.5f);
+    cur_r += (target.r - cur_r) * k;
+    cur_g += (target.g - cur_g) * k;
+    cur_b += (target.b - cur_b) * k;
+    float err = fabsf(target.r - cur_r) + fabsf(target.g - cur_g) + fabsf(target.b - cur_b);
+    if (err < 2.0f) {
+      cur_r = target.r;
+      cur_g = target.g;
+      cur_b = target.b;
+    } else {
+      ui_anim_kick(220);
+    }
+  }
+  last_ms = now;
+
+  accent = (SDL_Color){(Uint8)lroundf(cur_r), (Uint8)lroundf(cur_g), (Uint8)lroundf(cur_b), 255};
+  accent_fg = use_art ? kp_accent_fg_for(accent) : base_fg;
 }
 
 static void player_backdrop(SDL_Texture *artwork, SDL_Color tint) {
   if (!artwork || !tint.a) { backdrop(); return; }
   begin_full_screen_pass();
-  color(mix(bg, tint, 0.14f));
+  color(bg);
   SDL_RenderClear(renderer);
+  int fw = display_adaptive_active ? dev_w : W;
+  int fh = display_adaptive_active ? dev_h : H;
+  SDL_Color wash = kp_normalize_accent(tint, accent);
+  int band = 4;
+  for (int y = 0; y < fh; y += band) {
+    float t = 1.0f - (float)y / (float)(fh > 1 ? fh : 1);
+    int a = (int)(58.0f * t * t);
+    if (a > 0) rect(0, y, fw, band, alpha(wash, a));
+  }
   begin_ui_pass();
 }
 
@@ -318,11 +488,17 @@ static void pulse(int cx, int cy, int radius, bool on) {
     ring(cx, cy, r, r - 2, alpha(accent, (int)(155 * (1 - t))));
   }
 }
-/* Synthetic spectrum bars with glowing tips; follows playback state smoothly. */
+/* Synthetic spectrum bars with smooth peak-hold caps; follows playback state. */
 static void visualizer(int x, int y, int w, int h, int bars, bool on) {
+  static double peaks[32];
+  static Uint32 last_tick = 0;
+  Uint32 now_t = SDL_GetTicks();
+  double dt = last_tick ? fmin(0.12, (double)(now_t - last_tick) / 1000.0) : 0.016;
+  last_tick = now_t;
+  if (bars > 32) bars = 32;
   int gap = 2, bw = (w - gap * (bars - 1)) / bars;
   if (bw < 2) bw = 2;
-  double t = SDL_GetTicks() / 1000.0;
+  double t = now_t / 1000.0;
   for (int i = 0; i < bars; i++) {
     double v = 0.08;
     if (on) {
@@ -330,13 +506,19 @@ static void visualizer(int x, int y, int w, int h, int bars, bool on) {
       v += 0.18 * fabs(sin(t * 5.3 + i * 1.7));
       if (v > 1) v = 1;
     }
+    if (v >= peaks[i]) peaks[i] = v;
+    else peaks[i] = fmax(0.08, peaks[i] - dt * (on ? 0.42 : 0.85));
     int bh = (int)(v * h);
     if (bh < 2) bh = 2;
     int bx = x + i * (bw + gap);
     rounded(bx, y + h - bh, bw, bh, bw >= 4 ? 2 : 0,
-            alpha(accent, (int)(90 + v * 165)));
+            alpha(accent, (int)(92 + v * 163)));
     if (on && bh >= 5)
-      rect(bx, y + h - bh, bw, 2, alpha(textc, (int)(85 + v * 140)));
+      rect(bx, y + h - bh, bw, 2, alpha(textc, (int)(95 + v * 140)));
+    int ph = (int)(peaks[i] * h);
+    if (ph < 2) ph = 2;
+    if (ph > bh + 1)
+      rect(bx, y + h - ph, bw, 2, alpha(mix(accent, textc, 0.55f), on ? 225 : 90));
   }
 }
 /* Accent play/pause button with halo, icon drawn in background color. */

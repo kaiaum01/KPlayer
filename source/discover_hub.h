@@ -314,7 +314,7 @@ static void draw_discover_hub(void) {
       int ti = start_tab + i;
       int tx = 20 + i * (tw + 4);
       bool active_tab = ti == discover_tab;
-      rounded(tx, 48, tw, 26, 7, active_tab ? accent : elevated);
+      pill(tx, 48, tw, 26, active_tab);
       centered(tr(DISCOVER_TAB_LABELS[ti]), tx + 2, 54, tw - 4, 11, active_tab ? accent_fg : muted);
     }
   }
@@ -323,35 +323,52 @@ static void draw_discover_hub(void) {
   panel_card(20, 82, 600, 260, 12);
   if (discover_tab == DISCOVER_NEWS_TAB || discover_tab == DISCOVER_FOOTBALL_TAB) {
     bool is_news = discover_tab == DISCOVER_NEWS_TAB;
-    centered(is_news ? tr("Notícias") : tr("Placar da Bola"), 40, 132, 560, 22, accent);
+    if (is_news) {
+      rounded_gradient(298, 98, 44, 44, 12, mix(elevated, accent, 0.22f), panel);
+      rounded_outline(298, 98, 44, 44, 12, alpha(accent, 140));
+      top_sheen(300, 99, 40, 10, alpha(accent, 130));
+      rounded_outline(308, 108, 24, 24, 3, accent);
+      rect(312, 113, 16, 3, accent);
+      rect(312, 119, 12, 2, muted);
+      rect(312, 124, 14, 2, muted);
+    } else {
+      glow_circle(320, 120, 22, alpha(accent, 110), 4);
+      kp_sprite_tinted(KP_SPR_CATEGORIES, 5, 298, 98, 44, 44, accent);
+    }
+    centered(is_news ? tr("Notícias") : tr("Placar da Bola"), 40, 152, 560, 22, textc);
     centered(is_news ? tr("Manchetes do dia, fotos e vídeos integrados ao Explorar.")
                      : tr("Placares ao vivo, estatísticas, eventos e escalações."),
-             50, 168, 540, 13, muted);
-    rounded(200, 212, 240, 36, 9, accent);
+             50, 184, 540, 13, muted);
+    glass_btn(200, 226, 240, 36, 9, true, false, false);
     centered(is_news ? tr("B  Abrir Notícias") : tr("B  Abrir Placar da Bola"),
-             200, 221, 240, 13, accent_fg);
+             200, 235, 240, 13, accent_fg);
   } else if (discover_loading && !discover_count) {
     centered(tr("Consultando serviço..."), 40, 200, 560, 15, muted);
   } else if (!discover_count) {
     centered(discover_error[0] ? discover_error : tr("Nenhum resultado disponível."),
              40, 184, 560, 14, textc);
-    rounded(242, 218, 156, 28, 8, accent);
+    glass_btn(242, 218, 156, 28, 8, true, false, false);
     centered(tr("Y  Atualizar"), 242, 225, 156, 12, accent_fg);
   } else {
     const int visible = 5;
     int start = discover_sel >= visible ? discover_sel - visible + 1 : 0;
+    int row_w = discover_count > visible ? 572 : 580;
     for (int r = 0; r < visible && start + r < discover_count; r++) {
       int idx = start + r;
       int y = 92 + r * 49;
       bool focused = idx == discover_sel;
-      card(30, y, 580, 44, 8, focused, panel);
-      label(discover_items[idx].title, 42, y + 6, 14, focused ? accent : textc, 420);
-      label(discover_items[idx].subtitle, 42, y + 24, 11, muted, 420);
+      card(30, y, row_w, 44, 8, focused, panel);
+      label(discover_items[idx].title, 42, y + 6, 14, focused ? accent : textc, row_w - 160);
+      label(discover_items[idx].subtitle, 42, y + 24, 11, muted, row_w - 160);
       if (discover_items[idx].badge[0]) {
-        rounded(472, y + 11, 126, 22, 6, focused ? alpha(accent, 42) : elevated);
-        centered(discover_items[idx].badge, 472, y + 16, 126, 10, focused ? accent : textc);
+        rounded_gradient(30 + row_w - 134, y + 11, 126, 22, 6,
+                         focused ? mix(elevated, accent, 0.25f) : elevated, panel);
+        rounded_outline(30 + row_w - 134, y + 11, 126, 22, 6,
+                        focused ? alpha(accent, 145) : hairline());
+        centered(discover_items[idx].badge, 30 + row_w - 134, y + 16, 126, 10, focused ? accent : textc);
       }
     }
+    draw_scrollbar(609, 94, 240, start, visible, discover_count);
   }
 
   /* Bottom detail preview card */
@@ -361,7 +378,10 @@ static void draw_discover_hub(void) {
     label(cur->title, 34, 358, 13, accent, 450);
     if (discover_source[0]) {
       bool from_cache = !strcmp(discover_source, "cache");
-      rounded(496, 356, 110, 20, 6, from_cache ? elevated : alpha(accent, 34));
+      rounded_gradient(496, 356, 110, 20, 6,
+                       from_cache ? elevated : mix(elevated, accent, 0.24f), panel);
+      rounded_outline(496, 356, 110, 20, 6,
+                      from_cache ? hairline() : alpha(accent, 140));
       centered(!strcmp(cur->badge, "Local") ? "NO CARTÃO" : from_cache ? "CACHE OFFLINE" : "ONLINE",
                496, 360, 110, 9, from_cache ? textc : accent);
     }

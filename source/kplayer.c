@@ -1209,6 +1209,7 @@ static int game_genre_idx = 0; /* 0=RPG, 1=Corrida, 2=Ação, 3=Luta */
 /* Stage 3 Connectivity state (v3.2.6+) */
 static bool auto_fetch_lrc = true;
 static bool auto_fetch_cover = true;
+static bool dynamic_cover_theme = true;
 static bool web_remote_enabled = true;
 static int r36s_peer_mode = 0; /* 0=off, 1=send, 2=receive */
 /* Stage 4 Customization state (restored & expanded in v3.3.1+) */
@@ -1456,6 +1457,24 @@ static void seek_media(long long delta);
 #include "updater.h"
 #include "weather.h"
 #include "home_discover.h"
+static void kp_sync_cover_accent(void) {
+  const KpTheme *t = &themes[THEME_CONSOLE_BLADE];
+  SDL_Color raw = {0, 0, 0, 0};
+  bool has_art = false;
+  if (active) {
+    if (playing_radio && radio_art_texture && radio_tint.a) {
+      raw = radio_tint;
+      has_art = true;
+    } else if (playing_podcast && podcast_art && podcast_tint.a) {
+      raw = podcast_tint;
+      has_art = true;
+    } else if (cover_texture && cover_tint.a) {
+      raw = cover_tint;
+      has_art = true;
+    }
+  }
+  kp_step_dynamic_accent(dynamic_cover_theme, raw, has_art, t->highlight, t->fg_on_accent);
+}
 static int home_poster_manual_offset = 0;
 static int home_poster_slide_count = 4;
 static void home_poster_next_slide(void) {
@@ -1943,47 +1962,66 @@ static void key(SDL_Keycode k, bool repeat) {
       return;
     }
     if ((k == SDLK_BACKSPACE || k == SDLK_m) && !repeat) {
-      if (opt_section == OPT_SEC_UPDATE)
-        updater_disarm_reinstall();
-      if (opt_section == opt_entry_section)
-        mode = return_mode;
-      else if (opt_section == OPT_SEC_SCREENSAVER &&
-               (opt_entry_section == OPT_SEC_MUSIC || opt_entry_section == OPT_SEC_RADIO))
-        opt_enter_section(opt_entry_section);
-      else if (opt_section == OPT_SEC_WEATHER || opt_section == OPT_SEC_UPDATE ||
-               opt_section == OPT_SEC_SCREENSAVER)
-        opt_enter_section(OPT_SEC_ROOT);
-      else
-        opt_enter_section(opt_entry_section);
-    } else if (opt_section == OPT_SEC_ROOT && (k == SDLK_q || k == SDLK_e) && !repeat) {
-      opt_root_cat = (opt_root_cat + (k == SDLK_e ? 1 : OPT_CAT_COUNT - 1)) % OPT_CAT_COUNT;
-      opt_cursor = 0;
-      opt_scroll = 0;
-      opt_sync_option_id();
+      opt_go_back();
+    } else if (opt_section == OPT_SEC_ROOT && cnt == OPT_ROOT_GRID_COUNT) {
+      /* 3x2 category grid (0..5) + bottom row of 2 tiles (6..7) */
+      if (k == SDLK_LEFT) {
+        if (opt_cursor < 6) {
+          int row = opt_cursor / 3;
+          opt_cursor = row * 3 + ((opt_cursor % 3) + 2) % 3;
+        } else {
+          opt_cursor = (opt_cursor == 6) ? 7 : 6;
+        }
+        opt_sync_option_id();
+      } else if (k == SDLK_RIGHT) {
+        if (opt_cursor < 6) {
+          int row = opt_cursor / 3;
+          opt_cursor = row * 3 + ((opt_cursor % 3) + 1) % 3;
+        } else {
+          opt_cursor = (opt_cursor == 6) ? 7 : 6;
+        }
+        opt_sync_option_id();
+      } else if (k == SDLK_UP) {
+        if (opt_cursor < 3) opt_cursor = (opt_cursor == 2) ? 7 : 6;
+        else if (opt_cursor < 6) opt_cursor -= 3;
+        else opt_cursor = (opt_cursor == 6) ? 3 : 5;
+        opt_sync_option_id();
+      } else if (k == SDLK_DOWN) {
+        if (opt_cursor < 3) opt_cursor += 3;
+        else if (opt_cursor < 6) opt_cursor = (opt_cursor >= 5) ? 7 : 6;
+        else opt_cursor = (opt_cursor == 6) ? 0 : 2;
+        opt_sync_option_id();
+      } else if (k == SDLK_RETURN && !repeat) {
+        change_option(1);
+      }
     } else if (k == SDLK_UP && cnt > 0) {
       opt_cursor = (opt_cursor + cnt - 1) % cnt;
       opt_sync_option_id();
     } else if (k == SDLK_DOWN && cnt > 0) {
       opt_cursor = (opt_cursor + 1) % cnt;
       opt_sync_option_id();
-    } else if (k == SDLK_LEFT) {
+    } else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+      int dir = (k == SDLK_LEFT) ? -1 : 1;
       if (option == 0 || option == 1 || option == 2 || option == 3 ||
           option == 4 || option == 5 || option == 11 ||
           option == 12 || option == 15 || option == 16 || option == 18 ||
           option == 26 || option == 27 || option == 28 ||
-          option == 29 || option == 52 || option == 61 || option == 70 ||
-          option == 71 || option == 72 || option == 73 || option == 80 ||
-          option == 81 || option == 88)
-        change_option(-1);
-    } else if (k == SDLK_RIGHT) {
-      if (option == 0 || option == 1 || option == 2 || option == 3 ||
-          option == 4 || option == 5 || option == 11 ||
-          option == 12 || option == 15 || option == 16 || option == 18 ||
-          option == 26 || option == 27 || option == 28 ||
+          (option == 29 && dir < 0) ||
           option == 52 || option == 61 || option == 70 ||
           option == 71 || option == 72 || option == 73 || option == 80 ||
-          option == 81 || option == 88)
-        change_option(1);
+          option == 81 || option == 88 ||
+          option == OPT_DYNAMIC_COVER || option == OPT_AUTO_COVER ||
+          option == OPT_AUTO_LRC || option == OPT_LYRIC_OFFSET ||
+          option == OPT_CROSSFADE || option == OPT_GAPLESS ||
+          option == OPT_LOUDNESS || option == OPT_SLEEP_FADE ||
+          option == OPT_SLEEP_EOT || option == OPT_GAME_DUCK ||
+          option == OPT_GAME_MIX || option == OPT_GAME_GENRE ||
+          option == OPT_HOLD_LOCK || option == OPT_HOLD_COMBO ||
+          option == OPT_BATTERY_PROFILE || option == OPT_AUTO_ECO ||
+          option == OPT_REMAP_X || option == OPT_REMAP_Y ||
+          option == OPT_REMAP_L2 || option == OPT_REMAP_R2 ||
+          option == OPT_MINI_COMBO || option == OPT_PEER_R36S)
+        change_option(dir);
     } else if (k == SDLK_RETURN && !repeat) {
       change_option(1);
     }
@@ -2642,6 +2680,7 @@ int main(int argc, char **argv) {
         audio_panel = atoi(argv[5]) % 3;
       if (argc > 6)
         preview_duration = atoll(argv[6]);
+      kp_sync_cover_accent();
       draw_music();
     } else if (!strcmp(argv[1], "--preview-video")) {
       active = true;
@@ -3042,6 +3081,7 @@ int main(int argc, char **argv) {
       SDL_Delay(120);
       continue;
     }
+    kp_sync_cover_accent();
     ui_trans_check_mode(mode);
     if (mode == 1)
       draw_video();

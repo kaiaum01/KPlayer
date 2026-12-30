@@ -438,7 +438,9 @@ static void draw_weather(void) {
 
     /* Option 0: IP Location */
     card(24, 118, 592, 92, 14, weather_setup_focus == 0, panel);
-    rounded(40, 136, 44, 44, 12, alpha(accent, 42));
+    rounded_gradient(40, 136, 44, 44, 12, mix(elevated, accent, 0.24f), panel);
+    rounded_outline(40, 136, 44, 44, 12, alpha(accent, 140));
+    top_sheen(42, 137, 40, 10, alpha(accent, 130));
     centered("IP", 40, 148, 44, 16, accent);
     label("Usar localização do meu IP", 100, 134, 18,
           weather_setup_focus == 0 ? accent : textc, 490);
@@ -448,7 +450,9 @@ static void draw_weather(void) {
 
     /* Option 1: Manual city search */
     card(24, 226, 592, 92, 14, weather_setup_focus == 1, panel);
-    rounded(40, 244, 44, 44, 12, alpha(accent, 42));
+    rounded_gradient(40, 244, 44, 44, 12, mix(elevated, accent, 0.24f), panel);
+    rounded_outline(40, 244, 44, 44, 12, alpha(accent, 140));
+    top_sheen(42, 245, 40, 10, alpha(accent, 130));
     centered("BR", 40, 256, 44, 16, accent);
     label("Pesquisar cidade manualmente", 100, 242, 18,
           weather_setup_focus == 1 ? accent : textc, 490);
@@ -510,21 +514,23 @@ static void draw_weather(void) {
       label(rcount > 0 ? "Resultados Open-Meteo (B: Selecionar)"
                        : "Cidades rápidas do Brasil (X para digitar no teclado)",
             24, 122, 11, muted, 592);
+      int row_w = total_c > 6 ? 584 : 592;
       for (int row = 0; row < 6 && off + row < total_c; row++) {
         int i = off + row;
         int y = 144 + row * 48;
         bool focus = i == weather_result_cursor;
-        card(24, y, 592, 42, 10, focus, panel);
-        label(list[i].name, 40, y + 7, 15, focus ? accent : textc, 340);
+        card(24, y, row_w, 42, 10, focus, panel);
+        label(list[i].name, 40, y + 7, 15, focus ? accent : textc, row_w - 252);
         char sub[112];
         snprintf(sub, sizeof(sub), "%.47s%s%.47s", list[i].region,
                  (list[i].region[0] && list[i].country[0]) ? " • " : "",
                  list[i].country);
-        label(sub, 40, y + 25, 10, muted, 360);
+        label(sub, 40, y + 25, 10, muted, row_w - 232);
         char coords[40];
         snprintf(coords, sizeof(coords), "%.2f, %.2f", list[i].lat, list[i].lon);
-        label(coords, 480, y + 14, 11, dim, 120);
+        label(coords, 24 + row_w - 136, y + 14, 11, dim, 120);
       }
+      draw_scrollbar(615, 146, 282, off, 6, total_c);
       if (busy) label("Consultando Open-Meteo...", 24, 440, 12, accent, 400);
       else if (err[0]) label(err, 24, 440, 12, accent, 590);
     }

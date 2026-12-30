@@ -78,11 +78,17 @@ export function modernPillStyle(theme: KpTheme, active: boolean): React.CSSPrope
   };
 }
 
-export function ModernBackdrop({ theme }: { theme: KpTheme; artUrl?: string }) {
+export function ModernBackdrop({ theme, artUrl }: { theme: KpTheme; artUrl?: string }) {
+  const glowAlpha = artUrl ? 0.22 : 0.1;
+  const edgeAlpha = artUrl ? 0.08 : 0.03;
   return (
     <div
       className="absolute inset-0 pointer-events-none overflow-hidden"
-      style={{ backgroundColor: theme.bg }}
+      style={{
+        backgroundColor: theme.bg,
+        backgroundImage: `radial-gradient(ellipse 92% 58% at 50% 0%, ${rgbToRgba(theme.accent, glowAlpha)} 0%, ${rgbToRgba(theme.accent, edgeAlpha)} 42%, ${theme.bg} 78%)`,
+        transition: 'background-color 450ms ease, background-image 450ms ease',
+      }}
     />
   );
 }

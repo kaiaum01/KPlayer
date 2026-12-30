@@ -28,6 +28,7 @@ import {
 } from './utils/media';
 import { describeWeatherCode, formatWeatherLocationShort } from './utils/weather';
 import { getWeatherHomeHero } from './utils/weatherMood';
+import { extractCoverAccent, type CoverAccentResult } from './utils/coverAccent';
 import {
   CROSSFADE_OPTIONS,
   createTrackBookmark,
@@ -458,8 +459,26 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  const [dynamicCoverTheme, setDynamicCoverTheme] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('kp_dynamic_cover');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [coverAccent, setCoverAccent] = useState<CoverAccentResult | null>(null);
+
   const effectiveThemeIndex = DEFAULT_THEME_INDEX;
-  const theme = KP_THEMES[effectiveThemeIndex];
+  const baseTheme = KP_THEMES[effectiveThemeIndex];
+  const theme = useMemo(() => {
+    if (!dynamicCoverTheme || !coverAccent) return baseTheme;
+    return {
+      ...baseTheme,
+      accent: coverAccent.accent,
+      accentFg: coverAccent.accentFg,
+    };
+  }, [baseTheme, dynamicCoverTheme, coverAccent]);
 
   // Screen navigation — always starts on animated boot splash screen every time player turns on
   const [screen, setScreen] = useState<ScreenMode>('boot');
@@ -575,6 +594,22 @@ export default function App() {
 
   const [activeTrack, setActiveTrack] = useState<MediaTrack | null>(() => tracks[0] ?? null);
   const [activeRadio, setActiveRadio] = useState<RadioStation | null>(null);
+
+  // Sync dynamic theme accent color with currently playing album cover / radio art
+  useEffect(() => {
+    const artUrl = activeRadio?.favicon || activeTrack?.coverUrl || '';
+    if (!dynamicCoverTheme || !artUrl) {
+      setCoverAccent(null);
+      return;
+    }
+    let cancelled = false;
+    extractCoverAccent(artUrl, baseTheme.accent).then((res) => {
+      if (!cancelled) setCoverAccent(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [dynamicCoverTheme, activeTrack?.coverUrl, activeRadio?.favicon, baseTheme.accent]);
   const [activeVideoSrc, setActiveVideoSrc] = useState<string>('');
   const [activeVideoFallbacks, setActiveVideoFallbacks] = useState<string[]>([]);
   const [activeVideoTitle, setActiveVideoTitle] = useState<string>('');
@@ -5735,6 +5770,19 @@ export default function App() {
                     const next = !prev.autoFetchCover;
                     notify(`Baixar capa do álbum automaticamente: ${next ? 'Ativada' : 'Desativada'}`);
                     return { ...prev, autoFetchCover: next };
+                  });
+                }}
+                dynamicCoverTheme={dynamicCoverTheme}
+                onToggleDynamicCoverTheme={() => {
+                  setDynamicCoverTheme((prev) => {
+                    const next = !prev;
+                    try {
+                      localStorage.setItem('kp_dynamic_cover', next ? '1' : '0');
+                    } catch {
+                      // ignore storage errors
+                    }
+                    notify(next ? 'Cor dinâmica da capa ativada' : 'Cor fixa verde restaurada');
+                    return next;
                   });
                 }}
                 onToggleAutoLyrics={() => {

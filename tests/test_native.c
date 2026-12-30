@@ -1165,10 +1165,11 @@ int main(void) {
   open_options();
   assert(opt_section == OPT_SEC_HOME && option == OPT_ORGANIZE_HOME);
   draw_options();
-  /* General Options opened from OPT_SEC_HOME enters OPT_SEC_ROOT */
+  /* General Options opened from OPT_SEC_HOME enters OPT_SEC_ROOT submenu grid */
   opt_enter_section(OPT_SEC_ROOT);
-  assert(opt_section == OPT_SEC_ROOT && option == 80);
-  /* Helper lookup for General Options (penultimate=19, last=8) */
+  assert(opt_section == OPT_SEC_ROOT && option == OPT_GO_CAT_CONTROLS);
+  draw_options();
+  /* Helper: verify master flat list still contains key items without clutter */
   int idx_sys_mp = -1, idx_ss = -1, idx_cmd = -1;
   for (int i = 0; i < OPT_ROOT_COUNT; i++) {
     if (opt_root_ids[i] == 27) idx_sys_mp = i;
@@ -1176,30 +1177,46 @@ int main(void) {
     if (opt_root_ids[i] == 20) idx_cmd = i;
   }
   assert(idx_sys_mp >= 0 && idx_ss >= 0 && idx_cmd >= 0);
-  for (int i = 0; i < OPT_ROOT_COUNT; i++)
-    if (opt_root_ids[i] == OPT_SWAP_AB) opt_cursor = i;
-  opt_sync_option_id();
-  assert(option == OPT_SWAP_AB && !swap_ab);
+  /* Test entering and exiting every category submenu */
+  for (int ci = 0; ci < 6; ci++) {
+    opt_enter_section(OPT_SEC_ROOT);
+    opt_cursor = ci;
+    opt_sync_option_id();
+    key(SDLK_RETURN, false);
+    assert(opt_is_cat_section(opt_section));
+    draw_options();
+    key(SDLK_BACKSPACE, false);
+    assert(opt_section == OPT_SEC_ROOT);
+  }
+  /* Enter Controles submenu and toggle OPT_SWAP_AB */
+  opt_enter_section(OPT_SEC_CAT_CONTROLS);
+  assert(opt_section == OPT_SEC_CAT_CONTROLS && option == OPT_SWAP_AB && !swap_ab);
   key(SDLK_RIGHT, false);
   assert(swap_ab);
   key(SDLK_RIGHT, true);
   assert(swap_ab);
+  /* A/Return returns to OPT_SEC_ROOT, then OPT_SEC_HOME, then Home */
+  key(SDLK_RETURN, false);
+  assert(mode == 2 && opt_section == OPT_SEC_ROOT);
   key(SDLK_RETURN, false);
   assert(mode == 2 && opt_section == OPT_SEC_HOME);
   key(SDLK_RETURN, false);
   assert(mode == 3);
   open_options();
-  opt_enter_section(OPT_SEC_ROOT);
-  for (int i = 0; i < OPT_ROOT_COUNT; i++)
-    if (opt_root_ids[i] == OPT_SWAP_AB) opt_cursor = i;
-  opt_sync_option_id();
+  opt_enter_section(OPT_SEC_CAT_CONTROLS);
+  assert(option == OPT_SWAP_AB);
   key(SDLK_BACKSPACE, false);
   assert(!swap_ab && mode == 2);
   draw_home();
-  /* Navigate to Mini-Player no Sistema Inteiro (27): opens experimental warning (27), then disable notice (28) */
+  /* Enter Áudio submenu and select Mini-Player no Sistema Inteiro (27) */
   setenv("KPLAYER_TEST_SYS_INJECT", "ok", 1);
   setenv("KPLAYER_NO_REBOOT", "1", 1);
-  opt_cursor = idx_sys_mp;
+  opt_enter_section(OPT_SEC_CAT_AUDIO);
+  int cnt_audio = 0;
+  const int *audio_list = NULL;
+  cnt_audio = opt_current_list(&audio_list);
+  for (int i = 0; i < cnt_audio; i++)
+    if (audio_list[i] == 27) opt_cursor = i;
   opt_sync_option_id();
   assert(option == 27);
   bool prev_sys_mp = system_miniplayer_installed;
@@ -1238,8 +1255,12 @@ int main(void) {
   unsetenv("KPLAYER_NO_REBOOT");
   unlink("system-audio.json");
   save_settings();
-  /* Navigate to Protetor de tela (25) -> opens OPT_SEC_SCREENSAVER */
-  opt_cursor = idx_ss;
+  /* Enter Tela e Aparência submenu -> Protetor de tela (25) -> opens OPT_SEC_SCREENSAVER */
+  opt_enter_section(OPT_SEC_CAT_DISPLAY);
+  const int *disp_list = NULL;
+  int cnt_disp = opt_current_list(&disp_list);
+  for (int i = 0; i < cnt_disp; i++)
+    if (disp_list[i] == 25) opt_cursor = i;
   opt_sync_option_id();
   assert(option == 25);
   key(SDLK_RETURN, false);
@@ -1248,6 +1269,9 @@ int main(void) {
   int prev_ss = ss_timeout_idx;
   key(SDLK_RIGHT, false);
   assert(ss_timeout_idx != prev_ss);
+  /* Back from screensaver returns to parent submenu (OPT_SEC_CAT_DISPLAY) */
+  key(SDLK_BACKSPACE, false);
+  assert(opt_section == OPT_SEC_CAT_DISPLAY);
   /* Test all 5 WMP visualizer styles + clock/weather + lyrics in mode 13 */
   ss_open(4);
   assert(mode == 13);
@@ -1264,16 +1288,19 @@ int main(void) {
   key(SDLK_BACKSPACE, false);
   assert(mode == 4);
   mode = 2;
-  opt_enter_section(OPT_SEC_ROOT);
-  /* Navigate to Rever comandos (20) -> opens mode 12 tutorial */
-  opt_cursor = idx_cmd;
+  /* Enter Controles submenu -> Rever comandos (20) -> opens mode 12 tutorial */
+  opt_enter_section(OPT_SEC_CAT_CONTROLS);
+  const int *ctrl_list = NULL;
+  int cnt_ctrl = opt_current_list(&ctrl_list);
+  for (int i = 0; i < cnt_ctrl; i++)
+    if (ctrl_list[i] == 20) opt_cursor = i;
   opt_sync_option_id();
   assert(option == 20);
   key(SDLK_RETURN, false);
   assert(mode == 12 && tutorial_from_options);
   draw_tutorial();
   key(SDLK_BACKSPACE, false);
-  assert(mode == 2 && opt_section == OPT_SEC_ROOT);
+  assert(mode == 2 && opt_section == OPT_SEC_CAT_CONTROLS);
   /* Verify Seção +18 (28) and PIN +18 (29) are NOT in General Options (opt_root_ids), ONLY in IPTV Options */
   for (int i = 0; i < OPT_ROOT_COUNT; i++) {
     assert(opt_root_ids[i] != 28 && opt_root_ids[i] != 29);
@@ -1338,11 +1365,13 @@ int main(void) {
   /* Toggling again immediately locks and hides the adult tab. */
   key(SDLK_RIGHT, false);
   assert(mode == 2 && !adult_section_unlocked && iptv_source_count() == IPTV_SOURCE_ADULT);
-  /* Return to General Options root and verify penultimate is Verificar atualizacoes (19) and last is Sair (8) */
+  /* Return to General Options root grid and verify penultimate is Verificar atualizacoes (19) and last is Sair (8) */
   opt_enter_section(OPT_SEC_ROOT);
   assert(opt_root_ids[OPT_ROOT_COUNT - 2] == 19);
   assert(opt_root_ids[OPT_ROOT_COUNT - 1] == 8);
-  opt_cursor = OPT_ROOT_COUNT - 2;
+  assert(opt_root_grid_ids[OPT_ROOT_GRID_COUNT - 2] == 19);
+  assert(opt_root_grid_ids[OPT_ROOT_GRID_COUNT - 1] == 8);
+  opt_cursor = OPT_ROOT_GRID_COUNT - 2;
   opt_sync_option_id();
   assert(option == 19);
   key(SDLK_RETURN, false);
@@ -1354,7 +1383,7 @@ int main(void) {
   kp_upd_progress = 0;
   key(SDLK_BACKSPACE, false);
   assert(opt_section == OPT_SEC_ROOT);
-  opt_cursor = OPT_ROOT_COUNT - 1;
+  opt_cursor = OPT_ROOT_GRID_COUNT - 1;
   opt_sync_option_id();
   assert(option == 8);
   running = 1;

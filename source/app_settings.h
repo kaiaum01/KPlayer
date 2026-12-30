@@ -37,8 +37,9 @@ static void save_settings(void) {
   fprintf(f, "lrc_off %d\nauto_lrc %d\nauto_cover %d\nweb_rem %d\npeer_mode %d\n",
           lyric_offset_ms, auto_fetch_lrc ? 1 : 0, auto_fetch_cover ? 1 : 0,
           web_remote_enabled ? 1 : 0, r36s_peer_mode);
-  fprintf(f, "remap_x %d\nremap_y %d\nremap_l2 %d\nremap_r2 %d\nmini_combo %d\nhome_mask %u\n",
-          remap_x, remap_y, remap_l2, remap_r2, mini_combo_mode, (unsigned)home_hidden_mask);
+  fprintf(f, "remap_x %d\nremap_y %d\nremap_l2 %d\nremap_r2 %d\nmini_combo %d\nhome_mask %u\ndyn_cover %d\n",
+          remap_x, remap_y, remap_l2, remap_r2, mini_combo_mode, (unsigned)home_hidden_mask,
+          dynamic_cover_theme ? 1 : 0);
   if (fclose(f) == 0)
     rename("settings.tmp", "settings.cfg");
 }
@@ -141,6 +142,7 @@ static void load_settings(void) {
       else if (sscanf(line, "remap_r2 %d", &iv) == 1 && iv >= 0 && iv < 5) remap_r2 = iv;
       else if (sscanf(line, "mini_combo %d", &iv) == 1 && iv >= 0 && iv < 3) mini_combo_mode = iv;
       else if (sscanf(line, "home_mask %lu", &lv) == 1) home_hidden_mask = (uint32_t)lv;
+      else if (sscanf(line, "dyn_cover %d", &iv) == 1) dynamic_cover_theme = iv != 0;
     }
     if (saved_seen[0] && strcmp(saved_seen, "-") != 0)
       snprintf(seen_version, sizeof(seen_version), "%.31s", saved_seen);

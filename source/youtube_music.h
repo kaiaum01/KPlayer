@@ -1277,7 +1277,7 @@ static void draw_youtube(void) {
   yt_white = textc;
   yt_grey = muted;
   if (yt_menu || yt_job == YT_ACTION) {
-    rect(0,0,640,480,(SDL_Color){4,5,8,255});
+    rect(0,0,640,480,bg);
     panel_card(24,22,592,414,16);
     label("Opções do YouTube",44,38,20,textc,430);
     if (yt_action_count > 0 && yt_job != YT_ACTION) {
@@ -1285,14 +1285,13 @@ static void draw_youtube(void) {
       snprintf(pos,sizeof(pos),"%d / %d",yt_choice+1,yt_action_count);
       centered(pos,506,43,92,13,muted);
     }
-    rect(44,70,552,1,elevated);
+    rect(44,70,552,1,hairline());
     if (yt_job == YT_ACTION) centered("Carregando opções...",20,218,600,17,accent);
     else for (int i = 0, first = yt_choice/8*8; i < 8 && first+i < yt_action_count; i++) {
       int y = 84+i*42;
       bool focus = first+i == yt_choice;
-      rounded(42,y,556,36,9,focus ? accent : bg);
-      if (!focus) rounded_outline(42,y,556,36,9,elevated);
-      label(yt_actions[first+i].label,58,y+9,15,focus ? accent_fg : textc,524);
+      card(42,y,556,36,9,focus,panel);
+      label(yt_actions[first+i].label,58,y+9,15,focus ? accent : textc,524);
     }
     centered(ab_hint("B Selecionar     SELECT / A Fechar"),10,448,620,13,muted);
     return;
@@ -1347,8 +1346,8 @@ static void draw_youtube(void) {
     centered("O QR Code e o código do Google aparecem aqui",40,138,560,16,textc);
     centered("assim que o acesso for ativado uma única vez.",40,162,560,15,muted);
     centered("Envie o JSON OAuth (TV) ou a URL HTTPS pelo celular:",40,202,560,14,muted);
-    rounded(76,236,488,50,12,accent);
-    centered("Y   Abrir QR Code Wi-Fi (celular)",76,250,488,17,bg);
+    glass_btn(76,236,488,50,12,true,false,false);
+    centered("Y   Abrir QR Code Wi-Fi (celular)",76,250,488,17,accent_fg);
     centered("Ou copie direto para o cartão SD:",40,312,560,13,muted);
     centered("ports/kplayer/youtube-client.json",40,336,560,16,accent);
     centered(ab_hint("Y Abrir QR Wi-Fi     B Tentar novamente     A Fechar"),20,412,600,14,muted);
@@ -1388,14 +1387,14 @@ static void draw_youtube(void) {
     yt_picture(&yt_banner, &src, "youtube-banner.png");
     yt_banner_loaded = true;
   }
-  rect(0,0,640,46,(SDL_Color){7,8,11,255});
+  rect(0,0,640,46,bg);
   if (yt_banner) {
     SDL_Rect dst = {197,0,246,46};
     SDL_RenderCopy(renderer,yt_banner,NULL,&dst);
   } else {
     centered("K Player YouTube",20,12,600,20,textc);
   }
-  rect(0,46,640,1,elevated);
+  rect(0,46,640,1,hairline());
 
   /* Clean 3-item top navigation bar (no duplicate Buscar tab) */
   rect(0,47,640,39,panel);
@@ -1403,17 +1402,23 @@ static void draw_youtube(void) {
   yt_chip(188,51,176,"Biblioteca",yt_tab==YT_LIBRARY,4,1);
   yt_chip(372,51,258,yt_job==YT_ACCOUNT ? "Conectando..." :
           yt_connected ? "Minha conta" : "Entrar no YouTube",yt_connected,4,2);
-  rect(0,85,640,1,elevated);
+  rect(0,85,640,1,hairline());
 
   if (yt_collections()) { yt_draw_collections(); return; }
 
   /* Single unified toolbar: Mode switch + ONE Search bar */
-  rounded(10,93,198,32,9,panel);
-  rounded_outline(10,93,198,32,9,elevated);
-  rounded(12,95,94,28,7,youtube_music_tab ? yt_green : panel);
+  rounded_gradient(10,93,198,32,9,mix(elevated,panel,0.35f),panel);
+  rounded_outline(10,93,198,32,9,hairline());
+  if (youtube_music_tab) {
+    rounded_gradient(12,95,94,28,7,mix(yt_green,textc,0.16f),mix(yt_green,bg,0.10f));
+    top_sheen(13,96,92,6,alpha(textc,115));
+  }
   if (yt_bar==3 && yt_button==0) rounded_outline(10,93,98,32,8,yt_white);
   centered("  Músicas",12,102,94,12,youtube_music_tab ? yt_ink : yt_grey);
-  rounded(110,95,96,28,7,!youtube_music_tab ? yt_green : panel);
+  if (!youtube_music_tab) {
+    rounded_gradient(110,95,96,28,7,mix(yt_green,textc,0.16f),mix(yt_green,bg,0.10f));
+    top_sheen(111,96,94,6,alpha(textc,115));
+  }
   if (yt_bar==3 && yt_button==1) rounded_outline(108,93,100,32,8,yt_white);
   centered("   Vídeos",110,102,96,12,!youtube_music_tab ? yt_ink : yt_grey);
   SDL_Color note=youtube_music_tab ? yt_ink : yt_grey;

@@ -131,11 +131,18 @@ enum {
   OPT_SEC_IPTV = 5,
   OPT_SEC_RADIO = 6,
   OPT_SEC_SCREENSAVER = 7,
-  OPT_SEC_HOME = 8
+  OPT_SEC_HOME = 8,
+  OPT_SEC_CAT_CONTROLS = 9,
+  OPT_SEC_CAT_AUDIO = 10,
+  OPT_SEC_CAT_DISPLAY = 11,
+  OPT_SEC_CAT_HOME = 12,
+  OPT_SEC_CAT_NETWORK = 13,
+  OPT_SEC_CAT_SYSTEM = 14
 };
 
 static int opt_section = OPT_SEC_ROOT;
 static int opt_entry_section = OPT_SEC_ROOT;
+static int opt_parent_section = OPT_SEC_ROOT;
 static int opt_cursor = 0;
 static int opt_scroll = 0;
 
@@ -178,19 +185,34 @@ enum {
   OPT_MINI_COMBO = 118,
   OPT_HOME_HIDE = 119,
   OPT_AUTO_COVER = 120,
-  OPT_BLUETOOTH = 121
+  OPT_BLUETOOTH = 121,
+  OPT_DYNAMIC_COVER = 122,
+  OPT_GO_CAT_CONTROLS = 200,
+  OPT_GO_CAT_AUDIO = 201,
+  OPT_GO_CAT_DISPLAY = 202,
+  OPT_GO_CAT_HOME = 203,
+  OPT_GO_CAT_NETWORK = 204,
+  OPT_GO_CAT_SYSTEM = 205
 };
-enum { OPT_CAT_ALL = 0, OPT_CAT_CONTROLS = 1, OPT_CAT_AUDIO = 2, OPT_CAT_SYSTEM = 3, OPT_CAT_COUNT = 4 };
-static int opt_root_cat = OPT_CAT_ALL;
 static bool kp_minimize_on_exit = false;
 static bool kp_options_has_underlay = false;
 static const int opt_home_ids[] = {OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, OPT_SWAP_AB, OPT_WEB_REMOTE, 84, -98, 19, 8};
 #define OPT_HOME_COUNT ((int)(sizeof(opt_home_ids) / sizeof(opt_home_ids[0])))
-static const int opt_root_ids[] = {80, 18, 82, 81, OPT_BLUETOOTH, 22, 83, 5, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
+/* Master flat list preserved for reference/tests (no theme/home/adult clutter, penultimate 19, last 8) */
+static const int opt_root_ids[] = {80, 18, 82, 81, OPT_BLUETOOTH, 22, 83, 5, OPT_DYNAMIC_COVER, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 27, 25, 20, 26, 6, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_STATS, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_HOLD_LOCK, OPT_HOLD_COMBO, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, 84, OPT_YOUTUBE, OPT_SWAP_AB, OPT_MINIMIZE, 19, 8};
 #define OPT_ROOT_COUNT ((int)(sizeof(opt_root_ids) / sizeof(opt_root_ids[0])))
-static const int opt_cat_controls_ids[] = {OPT_SWAP_AB, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_HOLD_LOCK, OPT_HOLD_COMBO, 20, 26, OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, 25, 5};
-static const int opt_cat_audio_ids[] = {OPT_MINIMIZE, 27, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, 80, 81, OPT_YOUTUBE};
-static const int opt_cat_system_ids[] = {OPT_WEB_REMOTE, OPT_PEER_R36S, OPT_BACKUP_NOW, OPT_BATTERY_PROFILE, OPT_AUTO_ECO, 84, 83, 82, 22, 18, 6, 19, 8};
+/* Full-screen Console Blade root grid (2x3 submenu cards + bottom Update & Exit tiles) */
+static const int opt_root_grid_ids[] = {
+    OPT_GO_CAT_CONTROLS, OPT_GO_CAT_AUDIO, OPT_GO_CAT_DISPLAY,
+    OPT_GO_CAT_HOME, OPT_GO_CAT_NETWORK, OPT_GO_CAT_SYSTEM,
+    19, 8};
+#define OPT_ROOT_GRID_COUNT ((int)(sizeof(opt_root_grid_ids) / sizeof(opt_root_grid_ids[0])))
+static const int opt_cat_controls_ids[] = {OPT_SWAP_AB, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_HOLD_LOCK, OPT_HOLD_COMBO, 20, -99};
+static const int opt_cat_audio_ids[] = {OPT_MINIMIZE, 27, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, 80, OPT_YOUTUBE, -99};
+static const int opt_cat_display_ids[] = {OPT_DYNAMIC_COVER, 81, 18, 25, 26, 5, -99};
+static const int opt_cat_home_ids[] = {OPT_ORGANIZE_HOME, OPT_RESET_HOME, OPT_HOME_HIDE, -99};
+static const int opt_cat_network_ids[] = {OPT_BLUETOOTH, 84, OPT_WEB_REMOTE, OPT_PEER_R36S, 22, 82, OPT_BACKUP_NOW, -99};
+static const int opt_cat_system_ids[] = {OPT_BATTERY_PROFILE, OPT_AUTO_ECO, 83, 6, -99};
 
 static const int opt_weather_ids[] = {30, 31, 32, 11, 33, -99};
 #define OPT_WEATHER_COUNT 6
@@ -206,7 +228,7 @@ static const int opt_video_ids[] = {0, 1, 2, 3, 81, 88, 4, 14, 15, -98};
 #define OPT_VIDEO_COUNT ((int)(sizeof(opt_video_ids) / sizeof(opt_video_ids[0])))
 
 /* Music player contextual options ONLY */
-static const int opt_music_ids[] = {12, 89, OPT_AUTO_COVER, OPT_AUTO_LRC, 16, 7, 13, 85, 86, 87, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_LYRIC_OFFSET, OPT_STATS, 81, 4, 14, 0, 25, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, -98};
+static const int opt_music_ids[] = {12, 89, OPT_DYNAMIC_COVER, OPT_AUTO_COVER, OPT_AUTO_LRC, 16, 7, 13, 85, 86, 87, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_LYRIC_OFFSET, OPT_STATS, 81, 4, 14, 0, 25, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, -98};
 #define OPT_MUSIC_COUNT ((int)(sizeof(opt_music_ids) / sizeof(opt_music_ids[0])))
 
 /* TV / IPTV contextual options ONLY (Seção +18 & PIN live strictly here) */
@@ -269,7 +291,9 @@ static void tutorial_key(SDL_Keycode k) {
     if (tutorial_from_options) {
       tutorial_from_options = false;
       mode = 2;
-      opt_enter_section(OPT_SEC_ROOT);
+      opt_enter_section((opt_section >= OPT_SEC_CAT_CONTROLS && opt_section <= OPT_SEC_CAT_SYSTEM)
+                            ? opt_section
+                            : OPT_SEC_ROOT);
     } else {
       tutorial_done = true;
       save_settings();
@@ -408,24 +432,32 @@ static int opt_current_list(const int **out_ids) {
   case OPT_SEC_HOME:
     *out_ids = opt_home_ids;
     return OPT_HOME_COUNT;
+  case OPT_SEC_CAT_CONTROLS:
+    *out_ids = opt_cat_controls_ids;
+    return (int)(sizeof(opt_cat_controls_ids) / sizeof(opt_cat_controls_ids[0]));
+  case OPT_SEC_CAT_AUDIO:
+    *out_ids = opt_cat_audio_ids;
+    return (int)(sizeof(opt_cat_audio_ids) / sizeof(opt_cat_audio_ids[0]));
+  case OPT_SEC_CAT_DISPLAY:
+    *out_ids = opt_cat_display_ids;
+    return (int)(sizeof(opt_cat_display_ids) / sizeof(opt_cat_display_ids[0]));
+  case OPT_SEC_CAT_HOME:
+    *out_ids = opt_cat_home_ids;
+    return (int)(sizeof(opt_cat_home_ids) / sizeof(opt_cat_home_ids[0]));
+  case OPT_SEC_CAT_NETWORK:
+    *out_ids = opt_cat_network_ids;
+    return (int)(sizeof(opt_cat_network_ids) / sizeof(opt_cat_network_ids[0]));
+  case OPT_SEC_CAT_SYSTEM:
+    *out_ids = opt_cat_system_ids;
+    return (int)(sizeof(opt_cat_system_ids) / sizeof(opt_cat_system_ids[0]));
   default:
-    if (opt_section == OPT_SEC_ROOT) {
-      if (opt_root_cat == OPT_CAT_CONTROLS) {
-        *out_ids = opt_cat_controls_ids;
-        return (int)(sizeof(opt_cat_controls_ids) / sizeof(opt_cat_controls_ids[0]));
-      }
-      if (opt_root_cat == OPT_CAT_AUDIO) {
-        *out_ids = opt_cat_audio_ids;
-        return (int)(sizeof(opt_cat_audio_ids) / sizeof(opt_cat_audio_ids[0]));
-      }
-      if (opt_root_cat == OPT_CAT_SYSTEM) {
-        *out_ids = opt_cat_system_ids;
-        return (int)(sizeof(opt_cat_system_ids) / sizeof(opt_cat_system_ids[0]));
-      }
-    }
-    *out_ids = opt_root_ids;
-    return OPT_ROOT_COUNT;
+    *out_ids = opt_root_grid_ids;
+    return OPT_ROOT_GRID_COUNT;
   }
+}
+
+static bool opt_is_cat_section(int sec) {
+  return sec >= OPT_SEC_CAT_CONTROLS && sec <= OPT_SEC_CAT_SYSTEM;
 }
 
 static void opt_sync_option_id(void) {
@@ -440,11 +472,39 @@ static void opt_sync_option_id(void) {
 static void opt_enter_section(int sec) {
   if (opt_section == OPT_SEC_UPDATE && sec != OPT_SEC_UPDATE)
     updater_disarm_reinstall();
+  if ((sec == OPT_SEC_WEATHER || sec == OPT_SEC_UPDATE || sec == OPT_SEC_SCREENSAVER) &&
+      (opt_is_cat_section(opt_section) || opt_section == OPT_SEC_ROOT ||
+       opt_section == OPT_SEC_MUSIC || opt_section == OPT_SEC_RADIO)) {
+    opt_parent_section = opt_section;
+  }
   opt_section = sec;
-  if (sec == OPT_SEC_ROOT) opt_root_cat = OPT_CAT_ALL;
   opt_cursor = 0;
   opt_scroll = 0;
   opt_sync_option_id();
+}
+
+static void opt_go_back(void) {
+  if (opt_section == OPT_SEC_UPDATE)
+    updater_disarm_reinstall();
+  if (opt_section == opt_entry_section) {
+    mode = return_mode;
+    return;
+  }
+  if (opt_is_cat_section(opt_section)) {
+    opt_enter_section(OPT_SEC_ROOT);
+    return;
+  }
+  if (opt_section == OPT_SEC_WEATHER || opt_section == OPT_SEC_UPDATE ||
+      opt_section == OPT_SEC_SCREENSAVER) {
+    if (opt_is_cat_section(opt_parent_section) || opt_parent_section == OPT_SEC_MUSIC ||
+        opt_parent_section == OPT_SEC_RADIO || opt_parent_section == OPT_SEC_ROOT) {
+      opt_enter_section(opt_parent_section);
+      return;
+    }
+    opt_enter_section(OPT_SEC_ROOT);
+    return;
+  }
+  opt_enter_section(opt_entry_section);
 }
 
 static const char *opt_label_for(int id) {
@@ -488,6 +548,7 @@ static const char *opt_label_for(int id) {
   case OPT_BATTERY_PROFILE: return tr("Perfil de economia de bateria");
   case OPT_AUTO_ECO: return tr("Economia automática (<20%)");
   case OPT_LYRIC_OFFSET: return tr("Ajuste de tempo da letra (.lrc)");
+  case OPT_DYNAMIC_COVER: return tr("Cor da capa no tema");
   case OPT_AUTO_COVER: return tr("Baixar capa do álbum auto");
   case OPT_AUTO_LRC: return tr("Sincronizar letras (.lrc) auto");
   case OPT_WEB_REMOTE: return tr("Controle remoto pelo celular (QR)");
@@ -542,6 +603,12 @@ static const char *opt_label_for(int id) {
   case 87: return tr("Apagar tela (modo bolso)");
   case 88: return tr("Travar controles do vídeo");
   case 89: return tr("Buscar letra e capa via Wi-Fi");
+  case OPT_GO_CAT_CONTROLS: return tr("Controles e Botões");
+  case OPT_GO_CAT_AUDIO: return tr("Áudio e Música");
+  case OPT_GO_CAT_DISPLAY: return tr("Tela e Aparência");
+  case OPT_GO_CAT_HOME: return tr("Menu Principal");
+  case OPT_GO_CAT_NETWORK: return tr("Rede e Dispositivos");
+  case OPT_GO_CAT_SYSTEM: return tr("Sistema e Bateria");
   case -98: return tr("Configurações gerais ›");
   case -99: return tr("← Voltar às Opções");
   default: return "";
@@ -711,6 +778,9 @@ static void opt_value_for(int id, char *value, size_t cap) {
     if (lyric_offset_ms == 0) snprintf(value, cap, "0.0s");
     else snprintf(value, cap, "%+.1fs", lyric_offset_ms / 1000.0);
     break;
+  case OPT_DYNAMIC_COVER:
+    snprintf(value, cap, "%s", tr(dynamic_cover_theme ? "Ativada" : "Desativada"));
+    break;
   case OPT_AUTO_COVER:
     snprintf(value, cap, "%s", tr(auto_fetch_cover ? "Ativada" : "Desativada"));
     break;
@@ -873,8 +943,26 @@ static void opt_value_for(int id, char *value, size_t cap) {
   case 74:
     snprintf(value, cap, "Testar ›");
     break;
+  case OPT_GO_CAT_CONTROLS:
+    snprintf(value, cap, "%d itens", (int)(sizeof(opt_cat_controls_ids) / sizeof(opt_cat_controls_ids[0])) - 1);
+    break;
+  case OPT_GO_CAT_AUDIO:
+    snprintf(value, cap, "%d itens", (int)(sizeof(opt_cat_audio_ids) / sizeof(opt_cat_audio_ids[0])) - 1);
+    break;
+  case OPT_GO_CAT_DISPLAY:
+    snprintf(value, cap, "%d itens", (int)(sizeof(opt_cat_display_ids) / sizeof(opt_cat_display_ids[0])) - 1);
+    break;
+  case OPT_GO_CAT_HOME:
+    snprintf(value, cap, "%d itens", (int)(sizeof(opt_cat_home_ids) / sizeof(opt_cat_home_ids[0])) - 1);
+    break;
+  case OPT_GO_CAT_NETWORK:
+    snprintf(value, cap, "%d itens", (int)(sizeof(opt_cat_network_ids) / sizeof(opt_cat_network_ids[0])) - 1);
+    break;
+  case OPT_GO_CAT_SYSTEM:
+    snprintf(value, cap, "%d itens", (int)(sizeof(opt_cat_system_ids) / sizeof(opt_cat_system_ids[0])) - 1);
+    break;
   case -98:
-    snprintf(value, cap, "Clima, Update, Idioma");
+    snprintf(value, cap, "Categorias ›");
     break;
   case -99:
     value[0] = 0;
@@ -884,83 +972,261 @@ static void opt_value_for(int id, char *value, size_t cap) {
   }
 }
 
+static void draw_opt_tile_icon(int id, int cx, int cy, SDL_Color ic) {
+  int ix = cx - 16, iy = cy - 16;
+  if (id == OPT_GO_CAT_CONTROLS) {
+    /* Gamepad / D-pad */
+    rounded_outline(ix + 2, iy + 8, 28, 16, 7, ic);
+    rect(ix + 8, iy + 15, 8, 2, ic);
+    rect(ix + 11, iy + 12, 2, 8, ic);
+    fill_circle(ix + 23, iy + 13, 2, ic);
+    fill_circle(ix + 26, iy + 16, 2, ic);
+    fill_circle(ix + 20, iy + 16, 2, ic);
+    fill_circle(ix + 23, iy + 19, 2, ic);
+  } else if (id == OPT_GO_CAT_AUDIO) {
+    /* Equalizer / Music bars */
+    rect(ix + 5, iy + 13, 4, 13, ic);
+    rect(ix + 11, iy + 6, 4, 20, ic);
+    rect(ix + 17, iy + 10, 4, 16, ic);
+    rect(ix + 23, iy + 15, 4, 11, ic);
+  } else if (id == OPT_GO_CAT_DISPLAY) {
+    /* Screen + brightness sun */
+    rounded_outline(ix + 3, iy + 6, 26, 18, 4, ic);
+    rect(ix + 11, iy + 26, 10, 2, ic);
+    rect(ix + 15, iy + 24, 2, 3, ic);
+    fill_circle(ix + 16, iy + 15, 4, ic);
+  } else if (id == OPT_GO_CAT_HOME) {
+    /* 2x2 Layout grid */
+    rounded_outline(ix + 4, iy + 4, 11, 11, 3, ic);
+    rounded_outline(ix + 17, iy + 4, 11, 11, 3, ic);
+    rounded_outline(ix + 4, iy + 17, 11, 11, 3, ic);
+    rounded(ix + 17, iy + 17, 11, 11, 3, ic);
+  } else if (id == OPT_GO_CAT_NETWORK) {
+    /* Wi-Fi arcs */
+    for (int b = 0; b < 3; b++) {
+      int rad = 18 - b * 5;
+      for (int deg = -132; deg <= -48; deg++) {
+        double ang = (double)deg * 3.14159265358979 / 180.0;
+        int px = cx + (int)lround(cos(ang) * rad);
+        int py = cy + 9 + (int)lround(sin(ang) * rad);
+        rect(px, py, 2, 2, ic);
+      }
+    }
+    fill_circle(cx, cy + 10, 2, ic);
+  } else if (id == OPT_GO_CAT_SYSTEM) {
+    /* Chip / Battery */
+    rounded_outline(ix + 7, iy + 7, 18, 18, 4, ic);
+    rect(ix + 12, iy + 12, 8, 8, ic);
+    for (int k = 0; k < 3; k++) {
+      int p = ix + 10 + k * 5;
+      rect(p, iy + 3, 2, 4, ic);
+      rect(p, iy + 25, 2, 4, ic);
+      rect(ix + 3, iy + 10 + k * 5, 4, 2, ic);
+      rect(ix + 25, iy + 10 + k * 5, 4, 2, ic);
+    }
+  } else if (id == 19) {
+    /* Update download arrow */
+    rect(ix + 15, iy + 4, 2, 16, ic);
+    for (int s = 0; s < 6; s++) {
+      rect(ix + 10 + s, iy + 14 + s, 2, 2, ic);
+      rect(ix + 20 - s, iy + 14 + s, 2, 2, ic);
+    }
+    rect(ix + 6, iy + 24, 20, 3, ic);
+  } else if (id == 8) {
+    /* Power icon */
+    ring(cx, cy + 1, 10, 7, ic);
+    rounded(cx - 4, iy + 2, 8, 10, 2, panel);
+    rect(cx - 1, iy + 3, 2, 11, ic);
+  }
+}
+
+static const char *opt_cat_sub_for(int id) {
+  switch (id) {
+  case OPT_GO_CAT_CONTROLS: return tr("A/B, remapeamento e bolso");
+  case OPT_GO_CAT_AUDIO: return tr("Crossfade, letras e mixer");
+  case OPT_GO_CAT_DISPLAY: return tr("Cor da capa, brilho e idioma");
+  case OPT_GO_CAT_HOME: return tr("Blocos e ordem da Home");
+  case OPT_GO_CAT_NETWORK: return tr("Bluetooth, Wi-Fi e clima");
+  case OPT_GO_CAT_SYSTEM: return tr("Bateria, diag. e termos");
+  case 19: return tr("Auto-update seguro");
+  case 8: return tr("Encerrar K Player");
+  default: return "";
+  }
+}
+
 static void draw_options(void) {
-  if (!kp_options_has_underlay) backdrop();
-
-  /* Dark translucent scrim so the active player remains visible around the popup */
-  rounded(0, 0, W, H, 0, (SDL_Color){0, 0, 0, 168});
-
-  const bool is_update = (opt_section == OPT_SEC_UPDATE);
   const bool is_root = (opt_section == OPT_SEC_ROOT);
-  const int px = is_update ? 44 : 64;
-  const int py = is_update ? 28 : 42;
-  const int pw = is_update ? 552 : 512;
-  const int ph = is_update ? 424 : 396;
+  const bool is_update = (opt_section == OPT_SEC_UPDATE);
 
-  /* Floating compact popup card */
-  rounded(px + 4, py + 6, pw, ph, 16, (SDL_Color){0, 0, 0, 120});
-  rounded_gradient(px, py, pw, ph, 15, alpha(panel, 248), alpha(bg, 250));
-  rounded_outline(px, py, pw, ph, 15, alpha(accent, 95));
+  /* Full-screen OLED Console Blade style matching the Main Menu */
+  backdrop();
+  (void)kp_options_has_underlay;
 
   const char *sec_title = tr("Opções");
-  const char *sec_sub = tr("Categorias com L1/R1 • B confirmar • A voltar");
+  const char *sec_sub = tr("Entre em uma categoria para ajustar");
+  const char *hdr_name = tr("Opções");
   if (opt_section == OPT_SEC_WEATHER) {
+    hdr_name = tr("Clima");
     sec_title = tr("Clima e Localização");
     sec_sub = tr("Open-Meteo • IP automático ou cidade manual");
   } else if (opt_section == OPT_SEC_UPDATE) {
+    hdr_name = tr("Atualizações");
     sec_title = tr("Verificar atualizações");
     sec_sub = tr("Auto-update seguro sem perda de dados");
   } else if (opt_section == OPT_SEC_VIDEO) {
+    hdr_name = tr("Vídeo");
     sec_title = tr("Opções do Vídeo");
     sec_sub = tr("Controles da reprodução de vídeo");
   } else if (opt_section == OPT_SEC_MUSIC) {
+    hdr_name = tr("Música");
     sec_title = tr("Opções de Música");
     sec_sub = tr("Aleatório, equalizador, favoritas e sono");
   } else if (opt_section == OPT_SEC_IPTV) {
+    hdr_name = "IPTV";
     sec_title = tr("Opções de TV / IPTV");
     sec_sub = tr("Pesquisa, abas, atualização e links M3U");
   } else if (opt_section == OPT_SEC_RADIO) {
+    hdr_name = tr("Rádio");
     sec_title = tr("Opções de Rádio");
     sec_sub = tr("Favoritas, categorias, protetor e sono");
   } else if (opt_section == OPT_SEC_SCREENSAVER) {
+    hdr_name = tr("Protetor");
     sec_title = tr("Protetor de Tela");
     sec_sub = tr("Visualizadores WMP, relógio e letras (.LRC)");
   } else if (opt_section == OPT_SEC_HOME) {
+    hdr_name = tr("Início");
     sec_title = tr("Menu Principal");
-    sec_sub = tr("Organize os blocos, atalhos ou abra todas as opções");
+    sec_sub = tr("Organize os blocos ou abra as categorias");
+  } else if (opt_section == OPT_SEC_CAT_CONTROLS) {
+    hdr_name = tr("Controles");
+    sec_title = tr("Opções › Controles e Botões");
+    sec_sub = tr("Troca A/B, remapeamento, modo bolso e guia");
+  } else if (opt_section == OPT_SEC_CAT_AUDIO) {
+    hdr_name = tr("Áudio");
+    sec_title = tr("Opções › Áudio e Música");
+    sec_sub = tr("Crossfade, capas, letras, sono e YouTube");
+  } else if (opt_section == OPT_SEC_CAT_DISPLAY) {
+    hdr_name = tr("Tela");
+    sec_title = tr("Opções › Tela e Aparência");
+    sec_sub = tr("Cor dinâmica da capa, brilho, protetor e idioma");
+  } else if (opt_section == OPT_SEC_CAT_HOME) {
+    hdr_name = tr("Início");
+    sec_title = tr("Opções › Menu Principal");
+    sec_sub = tr("Organize, oculte ou restaure os blocos da Home");
+  } else if (opt_section == OPT_SEC_CAT_NETWORK) {
+    hdr_name = tr("Rede");
+    sec_title = tr("Opções › Rede e Dispositivos");
+    sec_sub = tr("Bluetooth, Wi-Fi, controle QR, clima e backup");
+  } else if (opt_section == OPT_SEC_CAT_SYSTEM) {
+    hdr_name = tr("Sistema");
+    sec_title = tr("Opções › Sistema e Bateria");
+    sec_sub = tr("Energia, diagnóstico e termos de uso");
   }
 
-  label(sec_title, px + 18, py + 12, 19, textc, pw - 130);
-  label("v" KPLAYER_VERSION, px + pw - 96, py + 16, 11, accent, 50);
-  rounded(px + pw - 42, py + 12, 26, 22, 6, alpha(track_color(), 220));
-  centered("×", px + pw - 42, py + 11, 26, 16, muted);
-  label(sec_sub, px + 18, py + 36, 11, muted, pw - 36);
-
-  int list_top = py + 58;
-  int row_h = 34;
-  int row_step = 39;
-  int visible_rows = 7;
+  draw_header(hdr_name);
 
   if (is_root) {
-    static const char *const cat_names[OPT_CAT_COUNT] = {"Todas", "Comandos", "Áudio", "Sistema"};
-    int ty = py + 56;
-    media_ui_button_pill("L1", px + 14, ty + 3, 24);
-    media_ui_button_pill("R1", px + pw - 38, ty + 3, 24);
-    int tx = px + 44;
-    int gap = 6;
-    int tw = (pw - 88 - gap * (OPT_CAT_COUNT - 1)) / OPT_CAT_COUNT;
-    for (int i = 0; i < OPT_CAT_COUNT; i++) {
-      bool act = (i == opt_root_cat);
-      rounded(tx + i * (tw + gap), ty, tw, 24, 7,
-              act ? alpha(accent, 52) : alpha(track_color(), 185));
-      rounded_outline(tx + i * (tw + gap), ty, tw, 24, 7,
-                      act ? alpha(accent, 210) : hairline());
-      centered(tr(cat_names[i]), tx + i * (tw + gap), ty + 5, tw, 11,
-               act ? accent : muted);
+    /* Sub-header matching home blade typography */
+    label(tr("Opções e Configurações"), 22, 42, 18, textc, 420);
+    label("v" KPLAYER_VERSION, 560, 46, 11, accent, 60);
+    label(sec_sub, 22, 65, 11, muted, 596);
+
+    /* 3 x 2 OLED Category Tile Grid (Main Menu Style) */
+    const int gx = 20, gy = 90, gap = 12;
+    const int cw = (W - gx * 2 - gap * 2) / 3; /* 192 */
+    const int ch = 108;
+    for (int i = 0; i < 6; i++) {
+      int id = opt_root_grid_ids[i];
+      int col = i % 3;
+      int row = i / 3;
+      int x = gx + col * (cw + gap);
+      int y = gy + row * (ch + gap);
+      bool focus = (opt_cursor == i);
+      card(x, y, cw, ch, 12, focus, panel);
+      if (focus) {
+        top_sheen(x + 2, y + 1, cw - 4, 24, alpha(accent, 28));
+      } else {
+        top_sheen(x + 2, y + 1, cw - 4, 18, alpha(hairline_top(), 22));
+      }
+      /* Rounded icon badge matching home tiles */
+      int bx = x + 14, by = y + 14;
+      rounded(bx, by, 40, 40, 10, focus ? alpha(accent, 42) : alpha(elevated, 230));
+      rounded_outline(bx, by, 40, 40, 10, focus ? alpha(accent, 195) : hairline());
+      draw_opt_tile_icon(id, bx + 20, by + 20, focus ? accent : textc);
+
+      /* Item count badge top-right */
+      char cnt_txt[24];
+      opt_value_for(id, cnt_txt, sizeof(cnt_txt));
+      label(cnt_txt, x + cw - 66, y + 18, 10, focus ? accent : dim, 54);
+
+      /* Title & subtitle */
+      label(opt_label_for(id), x + 14, y + 62, 13, focus ? accent : textc, cw - 28);
+      label(opt_cat_sub_for(id), x + 14, y + 81, 10, muted, cw - 28);
     }
-    list_top = py + 88;
-    visible_rows = 7;
+
+    /* Bottom row of 2 action tiles: Update (6) and Exit (7) */
+    const int by_row = gy + 2 * (ch + gap) + 4;
+    const int bw = (W - gx * 2 - gap) / 2; /* 294 */
+    const int bh = 74;
+    for (int j = 0; j < 2; j++) {
+      int idx = 6 + j;
+      int id = opt_root_grid_ids[idx];
+      int x = gx + j * (bw + gap);
+      bool focus = (opt_cursor == idx);
+      bool is_exit = (id == 8);
+      if (is_exit && focus) {
+        glow_rect(x, by_row, bw, bh, 12, (SDL_Color){244, 102, 118, 110}, 4);
+        rounded_gradient(x, by_row, bw, bh, 12, (SDL_Color){68, 22, 28, 240}, (SDL_Color){30, 10, 14, 245});
+        rounded_outline(x, by_row, bw, bh, 12, (SDL_Color){244, 102, 118, 230});
+      } else {
+        card(x, by_row, bw, bh, 12, focus, panel);
+        if (focus) top_sheen(x + 2, by_row + 1, bw - 4, 20, alpha(accent, 28));
+      }
+      rounded(x + 14, by_row + 17, 40, 40, 10,
+              is_exit ? (focus ? (SDL_Color){190, 56, 72, 90} : (SDL_Color){40, 18, 22, 220})
+                      : (focus ? alpha(accent, 42) : alpha(elevated, 230)));
+      rounded_outline(x + 14, by_row + 17, 40, 40, 10,
+                      is_exit ? (SDL_Color){244, 102, 118, focus ? 210 : 85}
+                              : (focus ? alpha(accent, 195) : hairline()));
+      draw_opt_tile_icon(id, x + 34, by_row + 37,
+                         is_exit ? (SDL_Color){248, 128, 140, 255} : (focus ? accent : textc));
+      label(opt_label_for(id), x + 66, by_row + 18, 14,
+            is_exit ? (SDL_Color){250, 150, 160, 255} : (focus ? accent : textc), bw - 140);
+      label(opt_cat_sub_for(id), x + 66, by_row + 40, 10, muted, bw - 135);
+      if (id == 19) {
+        char uval[64];
+        opt_value_for(19, uval, sizeof(uval));
+        label(uval, x + bw - 92, by_row + 20, 10, focus ? accent : muted, 78);
+      }
+    }
+
+    /* Clean OLED footer command bar (no L1/R1 tabs) */
+    rounded(20, 430, W - 40, 1, 0, hairline());
+    int hx = 104, hy = 442;
+    media_ui_button_pill("DIR", hx, hy, 30);
+    label(tr("Navegar"), hx + 35, hy + 4, 10, muted, 58);
+    hx += 116;
+    media_ui_button_circle("B", hx + 9, hy + 9);
+    label(tr("Entrar"), hx + 24, hy + 4, 10, muted, 52);
+    hx += 98;
+    media_ui_button_circle("A", hx + 9, hy + 9);
+    label(tr("Voltar"), hx + 24, hy + 4, 10, muted, 52);
+    hx += 98;
+    media_ui_button_pill("SELECT", hx, hy, 44);
+    label(tr("Fechar"), hx + 49, hy + 4, 10, muted, 54);
+    return;
   }
+
+  /* Full-screen Console Blade Submenu View */
+  const int px = 20, py = 42, pw = W - 40, ph = 382;
+  label(sec_title, px + 2, py, 18, textc, pw - 96);
+  label("v" KPLAYER_VERSION, px + pw - 62, py + 4, 11, accent, 60);
+  label(sec_sub, px + 2, py + 23, 11, muted, pw - 16);
+
+  int list_top = py + 44;
+  int row_h = 39;
+  int row_step = 44;
+  int visible_rows = 7;
 
   if (is_update) {
     pthread_mutex_lock(&kp_upd_mutex);
@@ -987,8 +1253,8 @@ static void draw_options(void) {
       snprintf(notes[i], sizeof(notes[i]), "%.159s", kp_upd_notes[i]);
     pthread_mutex_unlock(&kp_upd_mutex);
 
-    int ux = px + 16, uy = py + 56, uw = pw - 32;
-    panel_card(ux, uy, uw, 182, 11);
+    int ux = px, uy = py + 44, uw = pw;
+    panel_card(ux, uy, uw, 182, 12);
     char hdr[128];
     if (avail) snprintf(hdr, sizeof(hdr), "Nova versão disponível: v%.31s", lat);
     else snprintf(hdr, sizeof(hdr), "Versão instalada: v%.31s (atualizada)", cur);
@@ -1067,8 +1333,8 @@ static void draw_options(void) {
           bx, uy + 158, 9, dim, bw);
 
     list_top = uy + 194;
-    row_h = 36;
-    row_step = 42;
+    row_h = 38;
+    row_step = 44;
     visible_rows = 3;
   }
 
@@ -1079,8 +1345,8 @@ static void draw_options(void) {
   if (opt_cursor >= opt_scroll + visible_rows) opt_scroll = opt_cursor - visible_rows + 1;
   if (opt_scroll < 0) opt_scroll = 0;
 
-  int list_x = px + 16;
-  int list_w = pw - 32 - (cnt > visible_rows ? 10 : 0);
+  int list_x = px;
+  int list_w = pw - (cnt > visible_rows ? 12 : 0);
   for (int row = 0; row < visible_rows && opt_scroll + row < cnt; row++) {
     int idx = opt_scroll + row;
     int id = ids[idx];
@@ -1088,77 +1354,56 @@ static void draw_options(void) {
     bool focus = (idx == opt_cursor);
     bool is_exit = (id == 8);
     if (is_exit && focus) {
-      rounded(list_x, y, list_w, row_h, 9, (SDL_Color){190, 56, 72, 68});
-      rounded_outline(list_x, y, list_w, row_h, 9, (SDL_Color){244, 102, 118, 220});
+      rounded(list_x, y, list_w, row_h, 10, (SDL_Color){190, 56, 72, 68});
+      rounded_outline(list_x, y, list_w, row_h, 10, (SDL_Color){244, 102, 118, 220});
     } else {
-      card(list_x, y, list_w, row_h, 9, focus, track_color());
+      card(list_x, y, list_w, row_h, 10, focus, panel);
+      if (focus) top_sheen(list_x + 2, y + 1, list_w - 4, 14, alpha(accent, 22));
     }
 
-    int text_x = list_x + 12;
+    int text_x = list_x + 14;
     if (id == 19) {
-      rounded(list_x + 10, y + 6, 22, 22, 6, focus ? accent : alpha(accent, 42));
-      centered(swap_ab ? "A" : "B", list_x + 10, y + 9, 22, 12, focus ? bg : accent);
-      text_x = list_x + 38;
+      rounded(list_x + 12, y + 8, 22, 22, 6, focus ? accent : alpha(accent, 42));
+      centered(swap_ab ? "A" : "B", list_x + 12, y + 11, 22, 12, focus ? bg : accent);
+      text_x = list_x + 42;
     }
 
     SDL_Color lbl_c = is_exit ? (focus ? (SDL_Color){255, 165, 175, 255} : (SDL_Color){236, 132, 144, 255})
                               : (focus ? accent : textc);
-    label(opt_label_for(id), text_x, y + 8, 14, lbl_c, list_w - 190);
+    label(opt_label_for(id), text_x, y + 10, 14, lbl_c, list_w - 220);
 
     char val[160];
     opt_value_for(id, val, sizeof(val));
     if (val[0]) {
-      label(val, list_x + list_w - 178, y + 9, 12, focus ? accent : muted, 166);
+      label(val, list_x + list_w - 200, y + 11, 12, focus ? accent : muted, 180);
+    }
+    if (id != -99 && !is_exit) {
+      label("›", list_x + list_w - 18, y + 9, 14, focus ? accent : dim, 14);
     }
   }
 
-  /* Compact scrollbar when list overflows */
+  /* Sleek vertical scrollbar */
   if (cnt > visible_rows) {
-    int sb_x = px + pw - 20;
-    int sb_y = list_top;
     int sb_h = visible_rows * row_step - (row_step - row_h);
-    rounded(sb_x, sb_y, 4, sb_h, 2, alpha(muted, 48));
-    int thumb_h = (sb_h * visible_rows) / cnt;
-    if (thumb_h < 22) thumb_h = 22;
-    int max_scroll = cnt - visible_rows;
-    int thumb_y = sb_y + (max_scroll > 0 ? ((sb_h - thumb_h) * opt_scroll) / max_scroll : 0);
-    rounded(sb_x, thumb_y, 4, thumb_h, 2, alpha(accent, 210));
+    draw_scrollbar(px + pw - 6, list_top, sb_h, opt_scroll, visible_rows, cnt);
   }
 
-  /* Inline bottom command bar inside the popup using R36S button icons */
-  rounded(px + 12, py + ph - 32, pw - 24, 1, 0, hairline());
-  int hy = py + ph - 25;
-  if (is_root) {
-    int hx = px + 18;
-    media_ui_button_pill("DIR", hx, hy, 28);
-    label("Nav.", hx + 32, hy + 4, 10, muted, 34);
-    hx += 74;
-    media_ui_button_pill("L1", hx, hy, 24);
-    media_ui_button_pill("R1", hx + 26, hy, 24);
-    label("Cat.", hx + 54, hy + 4, 10, muted, 32);
-    hx += 96;
-    media_ui_button_circle("B", hx + 9, hy + 9);
-    label("OK", hx + 22, hy + 4, 10, muted, 26);
-    hx += 60;
-    media_ui_button_circle("A", hx + 9, hy + 9);
-    label("Voltar", hx + 22, hy + 4, 10, muted, 46);
-    hx += 82;
-    media_ui_button_pill("SELECT", hx, hy, 42);
-    label("Fechar", hx + 46, hy + 4, 10, muted, 52);
-  } else {
-    int hx = px + 36;
-    media_ui_button_pill("DIR", hx, hy, 28);
-    label("Navegar", hx + 32, hy + 4, 10, muted, 56);
-    hx += 108;
-    media_ui_button_circle("B", hx + 9, hy + 9);
-    label("Aplicar", hx + 22, hy + 4, 10, muted, 48);
-    hx += 92;
-    media_ui_button_circle("A", hx + 9, hy + 9);
-    label("Voltar", hx + 22, hy + 4, 10, muted, 46);
-    hx += 88;
-    media_ui_button_pill("SELECT", hx, hy, 42);
-    label("Fechar", hx + 46, hy + 4, 10, muted, 52);
-  }
+  /* Clean OLED bottom command bar */
+  (void)ph;
+  rounded(20, 430, W - 40, 1, 0, hairline());
+  int hy = 442;
+  int hx = 88;
+  media_ui_button_pill("DIR", hx, hy, 30);
+  label(tr("Navegar"), hx + 35, hy + 4, 10, muted, 58);
+  hx += 118;
+  media_ui_button_circle("B", hx + 9, hy + 9);
+  label(tr("Alterar"), hx + 24, hy + 4, 10, muted, 52);
+  hx += 102;
+  media_ui_button_circle("A", hx + 9, hy + 9);
+  label(tr("Voltar"), hx + 24, hy + 4, 10, muted, 52);
+  hx += 98;
+  media_ui_button_pill("SELECT", hx, hy, 44);
+  label(tr("Fechar"), hx + 49, hy + 4, 10, muted, 54);
 }
 
 static void cycle_track(bool subtitle, int dir) {
@@ -1329,6 +1574,12 @@ static void change_option(int dir) {
       snprintf(msg, sizeof(msg), "Offset da letra: %+.1fs", lyric_offset_ms / 1000.0);
       notify(msg);
     }
+    break;
+  case OPT_DYNAMIC_COVER:
+    dynamic_cover_theme = !dynamic_cover_theme;
+    kp_sync_cover_accent();
+    save_settings();
+    notify(tr(dynamic_cover_theme ? "Cor dinâmica da capa ativada" : "Cor fixa verde restaurada"));
     break;
   case OPT_AUTO_COVER:
     auto_fetch_cover = !auto_fetch_cover;
@@ -1690,15 +1941,29 @@ static void change_option(int dir) {
   case 74:
     ss_open(return_mode);
     break;
+  case OPT_GO_CAT_CONTROLS:
+    opt_enter_section(OPT_SEC_CAT_CONTROLS);
+    break;
+  case OPT_GO_CAT_AUDIO:
+    opt_enter_section(OPT_SEC_CAT_AUDIO);
+    break;
+  case OPT_GO_CAT_DISPLAY:
+    opt_enter_section(OPT_SEC_CAT_DISPLAY);
+    break;
+  case OPT_GO_CAT_HOME:
+    opt_enter_section(OPT_SEC_CAT_HOME);
+    break;
+  case OPT_GO_CAT_NETWORK:
+    opt_enter_section(OPT_SEC_CAT_NETWORK);
+    break;
+  case OPT_GO_CAT_SYSTEM:
+    opt_enter_section(OPT_SEC_CAT_SYSTEM);
+    break;
   case -98:
     opt_enter_section(OPT_SEC_ROOT);
     break;
   case -99:
-    if (opt_section == OPT_SEC_SCREENSAVER &&
-        (opt_entry_section == OPT_SEC_MUSIC || opt_entry_section == OPT_SEC_RADIO))
-      opt_enter_section(opt_entry_section);
-    else
-      opt_enter_section(OPT_SEC_ROOT);
+    opt_go_back();
     break;
   }
   menu_dirty = true;

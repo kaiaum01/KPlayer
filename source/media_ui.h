@@ -231,6 +231,7 @@ static void load_cover(const char *media_path) {
     SDL_DestroyTexture(cover_texture);
     cover_texture = NULL;
   }
+  cover_tint = (SDL_Color){0, 0, 0, 0};
   char path[PATH_MAX];
   snprintf(path, sizeof(path), "%s", media_path);
   char *dot = strrchr(path, '.');

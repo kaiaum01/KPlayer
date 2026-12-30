@@ -219,6 +219,7 @@ static void radio_update_art(const char *raw_url) {
   if (strcmp(url, radio_art_display_url)) {
     if (radio_art_texture) SDL_DestroyTexture(radio_art_texture);
     radio_art_texture = NULL; radio_art_display_url[0] = 0;
+    radio_tint = (SDL_Color){0, 0, 0, 0};
   }
   if (!radio_art_busy && strcmp(url, radio_art_requested)) {
     size_t ulen = strlen(url);
@@ -908,13 +909,16 @@ static void draw_radio(void) {
   pulse(center_x, 128, 62, on_air);
   vinyl(center_x, 128, 62, on_air);
   if (radio_art_texture) {
-    fill_circle(center_x, 128, 30, textc);
+    fill_circle(center_x, 128, 32, mix(elevated, textc, 0.20f));
+    ring(center_x, 128, 33, 31, alpha(accent, on_air ? 210 : 120));
+    fill_circle(center_x, 128, 29, textc);
     SDL_Rect logo = {center_x - 20, 108, 40, 40};
     rounded_image(radio_art_texture, radio_src, logo, 7);
   }
-  rounded(center_x - 54, 200, 108, 20, 10, on_air ? accent : elevated);
-  centered(playing_radio ? tr("AO VIVO") : tr("RÁDIO ONLINE"), center_x - 54, 203,
-           108, 11, on_air ? bg : muted);
+  pill(center_x - 54, 199, 108, 22, on_air);
+  if (on_air) fill_circle(center_x - 41, 210, 3, accent_fg);
+  centered(playing_radio ? tr("AO VIVO") : tr("RÁDIO ONLINE"),
+           center_x - (on_air ? 42 : 54), 204, on_air ? 94 : 108, 10, on_air ? accent_fg : muted);
   if (featured.name[0]) {
     centered(featured.name, player_x + 10, 230, 204, 22, textc);
     centered(playing_radio && radio_nowplaying[0] ? radio_nowplaying :
@@ -925,7 +929,9 @@ static void draw_radio(void) {
     char technical[96];
     snprintf(technical, sizeof(technical), "%.31s  •  %d kbps",
              featured.codec[0] ? featured.codec : "STREAM", featured.bitrate);
-    rounded(player_x + 30, 304, 164, 25, 12, mix(elevated, accent, 0.15f));
+    rounded_gradient(player_x + 30, 304, 164, 25, 12, mix(elevated, accent, 0.20f), mix(panel, accent, 0.08f));
+    rounded_outline(player_x + 30, 304, 164, 25, 12, alpha(accent, 95));
+    top_sheen(player_x + 31, 305, 162, 11, alpha(accent, 130));
     centered(technical, player_x + 34, 310, 156, 12, accent);
     visualizer(player_x + 24, 340, 176, 21, 16, on_air);
   } else
@@ -936,12 +942,14 @@ static void draw_radio(void) {
   for (int i = 0; i < 3; i++) {
     int x = player_x + 12 + i * 68;
     bool primary = i == 1;
-    rounded(x, control_y - 21, 64, 42, 6, primary ? accent : elevated);
+    glass_btn(x, control_y - 21, 64, 42, 8, primary, false, false);
     transport_icon(x + 32, control_y,
                    i == 0 ? KP_PREV : i == 2 ? KP_NEXT : on_air ? KP_PAUSE : KP_PLAY,
                    primary ? accent_fg : textc);
   }
-  rounded(player_x + 28, 430, 168, 26, 12, elevated);
+  rounded_gradient(player_x + 28, 430, 168, 26, 12, mix(elevated, textc, 0.06f), panel);
+  rounded_outline(player_x + 28, 430, 168, 26, 12, playing_radio ? alpha(accent, 110) : hairline());
+  top_sheen(player_x + 29, 431, 166, 11, alpha(hairline_top(), 110));
   const char *play_status = ab_hint(tr("B  Ouvir estação"));
   if (radio_retry_waiting) play_status = tr("Reconectando...");
   if (radio_play_is_busy()) play_status = tr("Conectando...");
@@ -978,23 +986,25 @@ static void draw_radio(void) {
     for (int row = 0; row < visible_count && row < 6; row++) {
       int actual = offset_station + row, y = 112 + row * 58;
       bool focus = actual == selected_station;
-      card(list_x + 12, y, 348, 52, 10, focus, elevated);
-      rounded(list_x + 22, y + 14, 22, 22, 11,
-              (playing_radio && !strcmp(current_path, visible[row].url))
-                  ? accent
-                  : elevated);
-      label((playing_radio && !strcmp(current_path, visible[row].url)) ? ">"
-                                                                       : "~",
-            list_x + 29, y + 17, 13, focus ? accent : muted, 12);
-      label(visible[row].name, list_x + 52, y + 6, 15, textc, 198);
+      int list_w = count > 6 ? 340 : 348;
+      card(list_x + 12, y, list_w, 52, 10, focus, elevated);
+      bool is_cur = playing_radio && !strcmp(current_path, visible[row].url);
+      rounded(list_x + 22, y + 14, 22, 22, 11, is_cur ? accent : elevated);
+      if (is_cur) {
+        transport_icon(list_x + 33, y + 25, on_air ? KP_PAUSE : KP_PLAY, accent_fg);
+      } else {
+        kp_sprite_tinted(KP_SPR_CATEGORIES, 3, list_x + 25, y + 17, 16, 16, focus ? accent : muted);
+      }
+      label(visible[row].name, list_x + 52, y + 6, 15, textc, list_w - 148);
       label(visible[row].tags[0] ? visible[row].tags : visible[row].country,
-            list_x + 52, y + 29, 11, muted, 198);
-      label(visible[row].codec[0] ? visible[row].codec : "STREAM", list_x + 270, y + 8,
+            list_x + 52, y + 29, 11, muted, list_w - 148);
+      label(visible[row].codec[0] ? visible[row].codec : "STREAM", list_x + list_w - 78, y + 8,
             11, focus ? accent : muted, 80);
       char bitrate[32];
       snprintf(bitrate, sizeof(bitrate), "%d kbps", visible[row].bitrate);
-      label(bitrate, list_x + 270, y + 29, 11, muted, 80);
+      label(bitrate, list_x + list_w - 78, y + 29, 11, muted, 80);
     }
+    draw_scrollbar(list_x + 357, 114, 342, offset_station, 6, count);
   }
   const FooterHint hints[] = {
       {"B", "Ouvir"},
