@@ -1,7 +1,20 @@
 {
   "schemaVersion": 2,
-  "latest": "3.5.7",
+  "latest": "3.5.8",
   "releases": [
+    {
+      "version": "3.5.8",
+      "releaseTag": "v3.5.8",
+      "releasedAt": "2026-12-30T23:54:05Z",
+      "r36s": "updates/v3.5.8/KPlayer-v3.5.8-R36S.zip",
+      "sha256": "eb82fbdd830360e75df7fff861ceec97b8ef62e25422dfe71029866b10738817",
+      "notes": [
+        "Novo menu de Opções e Configurações no estilo do menu principal: substituídas as abas com L1/R1 por uma tela cheia Preto OLED com grade 3×2 de categorias (Controles e Botões, Áudio e Música, Tela e Aparência, Menu Principal, Rede e Dispositivos e Sistema e Bateria), além de…",
+        "Navegação por submenus como padrão: agora você entra em cada categoria com confirmar (B) e volta para a tela anterior com voltar (A), mantendo o contexto em submenus mais profundos como Clima, Protetor de tela e Atualizações — sincronizado no R36S nativo e na prévia Web.",
+        "Cor da capa no tema (Etapa 7): a cor de destaque e um brilho discreto no fundo preto OLED se adaptam suavemente à cor dominante da capa do álbum (ou da arte da rádio/podcast) tocando em segundo plano, com a opção \"Cor da capa no tema\" para ativar ou restaurar o verde fixo.",
+        "Navegação D-pad aprimorada: grade 2D no menu de Opções e ajuste direto com ←/→ em controles deslizantes e seletores de áudio, vídeo, remapeamento e economia de bateria."
+      ]
+    },
     {
       "version": "3.5.7",
       "releaseTag": "v3.5.7",
@@ -374,19 +387,6 @@
         "Versão intermediária para quem está na 3.0.9. Inclui as correções de áudio e inicialização do miniplayer da 3.1.0.",
         "Depois de instalar, abra Opções → Verificar nova versão agora para receber a 3.1.0.",
         "Se você já usa a 3.1.0, mantenha a instalação atual."
-      ]
-    },
-    {
-      "version": "3.0.9",
-      "releaseTag": "v3.0.9",
-      "releasedAt": "2026-12-13T15:54:48Z",
-      "r36s": "updates/v3.0.9/KPlayer-v3.0.9-R36S.zip",
-      "sha256": "512865aaf028286888887b995a599b70e859847be5fa2c7991a4fc152bf7f340",
-      "notes": [
-        "Em Opções → Trocar A e B, escolha qual botão confirma e qual volta. A preferência fica salva e vale também no miniplayer.",
-        "Miniplayer com ícones de reprodução, fonte Manrope e navegação pelo direcional. L2 e R2 continuam trocando de faixa.",
-        "Correção de áudio do miniplayer para o VLC que acompanha o R36S. A saída usa SDL2 quando os módulos de áudio nativos estão ausentes.",
-        "Reinicie o console após a atualização para recarregar o miniplayer do sistema, se estiver ativado."
       ]
     }
   ]
