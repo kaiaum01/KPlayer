@@ -93,11 +93,7 @@ export function ModernBackdrop({ theme, artUrl }: { theme: KpTheme; artUrl?: str
   );
 }
 
-const SHEET_META = {
-  controles: { url: '/sprites/controles.png', cols: 17, rows: 7 },
-  categorias: { url: '/sprites/categorias.png', cols: 6, rows: 7 },
-  botoes: { url: '/sprites/botoes.png', cols: 15, rows: 7 },
-} as const;
+export type KpSpriteSheet = 'controles' | 'categorias' | 'botoes';
 
 export function KpSprite({
   sheet,
@@ -106,7 +102,7 @@ export function KpSprite({
   className = '',
   color = 'currentColor',
 }: {
-  sheet: keyof typeof SHEET_META;
+  sheet: KpSpriteSheet;
   col: number;
   themeIndex?: number;
   size?: number;

@@ -10,11 +10,7 @@ static __attribute__((unused)) void media_ui_format_filesize(uint64_t bytes, boo
              (unsigned long long)(bytes ? ((bytes - 1) / 1024 + 1) : 0));
 }
 static void media_ui_circle(int cx, int cy, int radius, SDL_Color c) {
-  color(c);
-  for (int y = -radius; y <= radius; y++) {
-    int dx = (int)sqrt((double)radius * radius - y * y);
-    SDL_RenderDrawLine(renderer, cx - dx, cy + y, cx + dx, cy + y);
-  }
+  fill_circle(cx, cy, radius, c);
 }
 static __attribute__((unused)) void media_ui_skip(int cx, int cy, bool next) {
   if (kp_sprite(KP_SPR_CONTROLS, next ? KP_NEXT : KP_PREV,

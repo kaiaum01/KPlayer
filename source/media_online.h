@@ -118,14 +118,8 @@ static void draw_bluetooth(void) {
   bool busy = (online_action == ONLINE_BT_SCAN || online_action == ONLINE_BT_PAIR);
   backdrop();
   draw_header("Bluetooth");
-  color(accent);
-  SDL_RenderDrawLine(renderer, 32, 54, 32, 74);
-  SDL_RenderDrawLine(renderer, 33, 54, 33, 74);
-  SDL_RenderDrawLine(renderer, 32, 54, 39, 60);
-  SDL_RenderDrawLine(renderer, 39, 60, 26, 70);
-  SDL_RenderDrawLine(renderer, 32, 74, 39, 68);
-  SDL_RenderDrawLine(renderer, 39, 68, 26, 58);
-  label("Parear saída Bluetooth", 46, 52, 22, textc, 570);
+  kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_BLUETOOTH, 22, 53, 22, 22, accent);
+  label("Parear saída Bluetooth", 48, 52, 22, textc, 570);
 
   /* Visual action buttons matching OLED obsidian theme */
   glass_btn(24, 84, 128, 30, 8, !busy, false, busy);

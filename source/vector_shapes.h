@@ -413,6 +413,13 @@ static float sd_category(int id, float x, float y) {
       float axis = sd_seg(x, y, 0.0f, -0.58f, 0.0f, 0.58f, 0.042f);
       return minf(minf(outer, eq), minf(mer_l, axis));
     }
+    case 27: { /* News / Newspaper */
+      float frame = fabsf(sd_box(x, y, 0.0f, 0.0f, 0.58f, 0.56f, 0.11f)) - 0.056f;
+      float head = sd_box(x, y, 0.0f, -0.24f, 0.34f, 0.10f, 0.035f);
+      float l1 = sd_seg(x, y, -0.32f, 0.06f, 0.24f, 0.06f, 0.048f);
+      float l2 = sd_seg(x, y, -0.32f, 0.26f, 0.32f, 0.26f, 0.048f);
+      return minf(minf(frame, head), minf(l1, l2));
+    }
   }
   return 1e5f;
 }

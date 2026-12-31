@@ -4465,7 +4465,7 @@ export default function App() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <KpSprite sheet="categorias" col={2} themeIndex={themeIndex} size={24} />
+                        <KpSprite sheet="categorias" col={2} themeIndex={themeIndex} size={24} color={theme.accent} />
                         <span style={{ color: theme.text }} className="text-[15px] @min-[520px]:text-[16px] font-extrabold truncate">
                           {libFavoritesOnly
                             ? tr('Minhas favoritas', language)
@@ -4599,7 +4599,7 @@ export default function App() {
                             className="w-full px-4 flex items-center justify-between cursor-pointer text-left transition-all"
                           >
                             <div className="flex items-center gap-3.5 min-w-0">
-                              <KpSprite sheet="categorias" col={2} themeIndex={themeIndex} size={28} />
+                              <KpSprite sheet="categorias" col={2} themeIndex={themeIndex} size={28} color={theme.accent} />
                               <div className="min-w-0">
                                 <div style={{ color: theme.text }} className="text-[16.5px] @min-[520px]:text-[18px] font-extrabold truncate">
                                   {loc.name}
@@ -4665,6 +4665,7 @@ export default function App() {
                                 col={item.kind === 'audio' ? 0 : 1}
                                 themeIndex={themeIndex}
                                 size={26}
+                                color={theme.accent}
                               />
                               <div className="min-w-0">
                                 <div style={{ color: theme.text }} className="text-[16px] font-bold truncate">

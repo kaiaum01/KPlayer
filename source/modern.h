@@ -17,25 +17,46 @@ static SDL_Color alpha(SDL_Color c, int a) {
 static SDL_Color hairline(void) { return mix(panel, textc, 0.14f); }
 static SDL_Color hairline_top(void) { return mix(panel, textc, 0.24f); }
 static SDL_Color track_color(void) { return mix(elevated, textc, 0.16f); }
+static void hairline_h(int x, int y, int w, SDL_Color c) {
+  if (w <= 0 || c.a == 0) return;
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    rect(x, y, w, 1, c);
+    return;
+  }
+  int px = (int)lroundf((float)(ui.vp_x + x) * eff);
+  int py = (int)lroundf((float)(ui.vp_y + y) * eff);
+  int pw = SDL_max(1, (int)lroundf((float)w * eff));
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  color(c);
+  SDL_RenderFillRect(renderer, &(SDL_Rect){px, py, pw, 1});
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
+}
+static void hairline_v(int x, int y, int h, SDL_Color c) {
+  if (h <= 0 || c.a == 0) return;
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    rect(x, y, 1, h, c);
+    return;
+  }
+  int px = (int)lroundf((float)(ui.vp_x + x) * eff);
+  int py = (int)lroundf((float)(ui.vp_y + y) * eff);
+  int ph = SDL_max(1, (int)lroundf((float)h * eff));
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  color(c);
+  SDL_RenderFillRect(renderer, &(SDL_Rect){px, py, 1, ph});
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
+}
 static void top_sheen(int x, int y, int w, int r, SDL_Color c) {
   int inset = r > 2 ? r : 2;
-  if (w > inset * 2 + 2) {
-    float eff = ui_scale_f();
-    if (display_adaptive_active && eff > 1.01f) {
-      int px = (int)lroundf((float)(ui.vp_x + x + inset) * eff);
-      int py = (int)lroundf((float)(ui.vp_y + y) * eff);
-      int pw = SDL_max(1, (int)lroundf((float)(w - inset * 2) * eff));
-      SDL_RenderSetScale(renderer, 1.0f, 1.0f);
-      SDL_RenderSetViewport(renderer, NULL);
-      color(c);
-      SDL_RenderFillRect(renderer, &(SDL_Rect){px, py, pw, 1});
-      SDL_RenderSetScale(renderer, ui.scale, ui.scale);
-      SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
-      SDL_RenderSetViewport(renderer, &vpr);
-    } else {
-      rect(x + inset, y, w - inset * 2, 1, c);
-    }
-  }
+  if (w > inset * 2 + 2)
+    hairline_h(x + inset, y, w - inset * 2, c);
 }
 
 static void fill_circle_px(int cx, int cy, int radius, SDL_Color c) {
@@ -212,16 +233,57 @@ static void rounded_outline(int x, int y, int w, int h, int r, SDL_Color c) {
   SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
   SDL_RenderSetViewport(renderer, &vpr);
 }
+static void rounded_outline_inset(int x, int y, int w, int h, int r, int inset_px, SDL_Color c) {
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    int rr = r - inset_px;
+    rounded_outline_px(x + inset_px, y + inset_px, w - 2 * inset_px, h - 2 * inset_px,
+                       rr > 0 ? rr : 0, c);
+    return;
+  }
+  int px = (int)lroundf((float)(ui.vp_x + x) * eff) + inset_px;
+  int py = (int)lroundf((float)(ui.vp_y + y) * eff) + inset_px;
+  int pw = SDL_max(1, (int)lroundf((float)w * eff) - 2 * inset_px);
+  int ph = SDL_max(1, (int)lroundf((float)h * eff) - 2 * inset_px);
+  int pr = SDL_max(0, (int)lroundf((float)r * eff) - inset_px);
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  rounded_outline_px(px, py, pw, ph, pr, c);
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
+}
 /* Soft hollow halo around a rounded rectangle: stacked 1px translucent outlines.
  * Never fills the interior, preventing alpha washout or horizontal stripe overdraw. */
 static void glow_rect(int x, int y, int w, int h, int r, SDL_Color c, int size) {
   if (size <= 0 || c.a == 0) return;
-  for (int i = size; i >= 1; i--) {
-    float falloff = 1.0f - (float)(i - 1) / (float)size;
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    for (int i = size; i >= 1; i--) {
+      float falloff = 1.0f - (float)(i - 1) / (float)size;
+      int a = (int)(c.a * 0.28f * falloff * falloff);
+      if (a > 0)
+        rounded_outline_px(x - i, y - i, w + 2 * i, h + 2 * i, r + i, alpha(c, a));
+    }
+    return;
+  }
+  int psize = SDL_max(1, (int)lroundf((float)size * eff));
+  int px = (int)lroundf((float)(ui.vp_x + x) * eff);
+  int py = (int)lroundf((float)(ui.vp_y + y) * eff);
+  int pw = SDL_max(1, (int)lroundf((float)w * eff));
+  int ph = SDL_max(1, (int)lroundf((float)h * eff));
+  int pr = (int)lroundf((float)r * eff);
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  for (int i = psize; i >= 1; i--) {
+    float falloff = 1.0f - (float)(i - 1) / (float)psize;
     int a = (int)(c.a * 0.28f * falloff * falloff);
     if (a > 0)
-      rounded_outline(x - i, y - i, w + 2 * i, h + 2 * i, r + i, alpha(c, a));
+      rounded_outline_px(px - i, py - i, pw + 2 * i, ph + 2 * i, pr + i, alpha(c, a));
   }
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
 }
 /* Layers accumulate toward the center; callers draw the solid shape on top. */
 static void glow_circle(int cx, int cy, int radius, SDL_Color c, int size) {
@@ -231,10 +293,9 @@ static void glow_circle(int cx, int cy, int radius, SDL_Color c, int size) {
 /* OLED obsidian panel card with vertical depth gradient and 1px top specular bevel. */
 static void panel_card(int x, int y, int w, int h, int r) {
   int rr = r > 12 ? 12 : r;
-  int ir = rr > 1 ? rr - 1 : 0;
   SDL_Color top = mix(elevated, panel, 0.35f);
   SDL_Color bot = panel;
-  rounded_gradient(x + 1, y + 1, w - 2, h - 2, ir, top, bot);
+  rounded_gradient(x, y, w, h, rr, top, bot);
   rounded_outline(x, y, w, h, rr, hairline());
   top_sheen(x + 1, y + 1, w - 2, rr, alpha(hairline_top(), 175));
 }
@@ -298,13 +359,13 @@ static void card(int x, int y, int w, int h, int r, bool focus, SDL_Color base) 
   int ir = rr > 1 ? rr - 1 : 0;
   if (focus) {
     glow_rect(x, y, w, h, rr, alpha(accent, 145), 2);
-    rounded_gradient(x + 1, y + 1, w - 2, h - 2, ir,
+    rounded_gradient(x, y, w, h, rr,
                      mix(elevated, accent, 0.22f), mix(panel, accent, 0.08f));
     rounded_outline(x, y, w, h, rr, accent);
-    rounded_outline(x + 1, y + 1, w - 2, h - 2, ir, alpha(mix(accent, textc, 0.30f), 190));
-    top_sheen(x + 2, y + 2, w - 4, ir, alpha(mix(accent, textc, 0.55f), 160));
+    rounded_outline_inset(x, y, w, h, rr, 1, alpha(mix(accent, textc, 0.30f), 190));
+    top_sheen(x + 2, y + 1, w - 4, ir, alpha(mix(accent, textc, 0.55f), 160));
   } else {
-    rounded_gradient(x + 1, y + 1, w - 2, h - 2, ir, mix(base, elevated, 0.55f), base);
+    rounded_gradient(x, y, w, h, rr, mix(base, elevated, 0.55f), base);
     rounded_outline(x, y, w, h, rr, hairline());
     top_sheen(x + 1, y + 1, w - 2, rr, alpha(hairline_top(), 110));
   }
@@ -360,7 +421,6 @@ static void draw_progress_bar(int x, int y, int w, int h, double pct, bool focus
 /* Obsidian beveled glass button with optional primary accent fill & focus halo. */
 static void glass_btn(int x, int y, int w, int h, int r, bool primary, bool focus, bool active_state) {
   int rr = r > 12 ? 12 : r;
-  int ir = rr > 1 ? rr - 1 : 0;
   if (primary || focus) {
     glow_rect(x, y, w, h, rr, alpha(accent, focus ? 170 : 120), 2);
     rounded_gradient(x, y, w, h, rr, mix(accent, textc, 0.16f), mix(accent, bg, 0.14f));
@@ -369,7 +429,7 @@ static void glass_btn(int x, int y, int w, int h, int r, bool primary, bool focu
   } else {
     SDL_Color top = active_state ? mix(elevated, accent, 0.20f) : mix(elevated, textc, 0.08f);
     SDL_Color bot = active_state ? mix(panel, accent, 0.08f) : panel;
-    rounded_gradient(x + 1, y + 1, w - 2, h - 2, ir, top, bot);
+    rounded_gradient(x, y, w, h, rr, top, bot);
     rounded_outline(x, y, w, h, rr, active_state ? accent : hairline());
     top_sheen(x + 1, y + 1, w - 2, rr, alpha(active_state ? accent : hairline_top(), active_state ? 175 : 135));
   }

@@ -1,5 +1,31 @@
 # Changelog
 
+## KPlayer v3.6.0 — Remaster vetorial HiDPI completo (R36S & consoles HD)
+
+- **Pipeline 1:1 em pixel físico:** ícones vetoriais SDF, fontes adaptativas e logotipo dinâmico agora são gerados no tamanho físico exato da tela em **640×480 (R36S)**, **1280×720** e **1920×1080**, eliminando serrilhado e borramento.
+- **Unificação total de ícones:** todos os ícones de **Início**, **Opções**, **Cabeçalho**, **IPTV**, **YouTube Music**, **Bluetooth** e **Notícias** usam o mesmo conjunto vetorial SDF no nativo.
+- **Cards, bordas e brilho OLED em HD:** painéis, botões, halos de foco (`glow_rect`) e linhas divisórias (1 pixel físico real) agora alinham perfeitamente à grade de pixels em consoles 720p/1080p+, sem frestas internas escuras.
+- **Prévia Web HiDPI:** ícones `KpSprite` usam SVGs vetoriais inline limpos (sem URLs de planilhas PNG) e seguem a cor dinâmica do tema/capa na Biblioteca.
+- **Versão sincronizada:** atualizada para **v3.6.0** no app nativo, prévia Web, inicializador `KPlayer.sh`, metadados HTML e agentes do YouTube/Explorar.
+
+## KPlayer v3.5.13 — Polimento vetorial HiDPI e linhas de 1px real
+
+- Linhas divisórias e brilhos de borda passaram a usar exatamente 1 pixel físico em telas 720p/1080p+, preservando o caminho rápido nativo no R36S (`640×480`).
+- Ícones de **Notícias** (Descobrir) e **Bluetooth** foram convertidos para o sistema vetorial unificado (SDF) com renderização nítida em qualquer escala.
+- Círculos do controle de mídia passaram a usar o mesmo renderizador de alta definição das demais primitivas da interface.
+
+## KPlayer v3.5.12 — Primitivas HD e ícones vetoriais em IPTV e YouTube
+
+- Formas arredondadas, triângulos, círculos, anéis, gradientes e imagens com cantos arredondados passaram a ser renderizados na resolução física exata em consoles de alta densidade.
+- Ícones de **IPTV** (busca, histórico, pasta, lista, globo e play) e **YouTube Music** (música, vídeo, busca, play e aleatório) foram unificados no gerador vetorial SDF.
+
+## KPlayer v3.5.11 — Remaster de nitidez nativa e ícones vetoriais 1:1
+
+- Sprites e ícones passaram a ser rasterizados diretamente no tamanho físico final da tela com supersampling adaptativo, eliminando o serrilhado e o desfoque causados pelo redimensionamento 3× da GPU.
+- Fontes agora usam rasterização adaptativa por pixel físico com contraste calibrado para OLED e encaixe inteiro de pixels.
+- Logotipo redimensionado dinamicamente a partir da arte original, sem distorção em resoluções maiores.
+- Todos os ícones do **Início**, **Opções** e **Cabeçalho** foram unificados em vetores SDF no nativo e em SVGs embutidos na prévia Web.
+
 ## KPlayer v3.5.10 — Resolução automática no R36S
 
 - O KPlayer detecta o tamanho da tela ao iniciar e ao mudar de resolução. O menu, a biblioteca, as opções, o rádio e os controles de reprodução aproveitam a largura ou altura extra sem deformar ícones e capas.

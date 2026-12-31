@@ -72,7 +72,7 @@ static void draw_header_width(const char *section, int width) {
   (void)section;
   update_status();
   rect(0, 0, width, 38, bg);
-  rect(0, 38, width, 1, hairline());
+  hairline_h(0, 38, width, hairline());
   rect(14, 37, 26, 2, accent);
   SDL_Texture *brand_tex = kp_brand_for_size((int)ceilf(24.0f * ui_scale_f()));
   if (brand_tex) {
@@ -753,8 +753,8 @@ static void draw_music(void) {
   label(artist[0] ? artist : tr("Artista não informado"), rx, 111, 17, muted, rw);
 
   /* Center Lyrics / Queue Pane bounded by crisp hairlines */
-  rect(rx, 138, rw, 1, hairline());
-  rect(rx, 294+extra_h, rw, 1, hairline());
+  hairline_h(rx, 138, rw, hairline());
+  hairline_h(rx, 294+extra_h, rw, hairline());
   if (audio_panel == 0) {
     if (lyric_count) {
       int i = current_lyric();
@@ -1000,8 +1000,8 @@ static void draw_video(void) {
     rounded_gradient(tx, ty, tw, th, 14, (SDL_Color){16, 19, 25, 240}, (SDL_Color){4, 5, 8, 240});
     rounded_outline(tx, ty, tw, th, 14, alpha(accent, 88));
     top_sheen(tx + 2, ty + 1, tw - 4, 12, alpha(hairline_top(), 155));
-    rect(tx + left_w, ty + 14, 1, th - 28, hairline());
-    rect(tx + left_w + center_w, ty + 14, 1, th - 28, hairline());
+    hairline_v(tx + left_w, ty + 14, th - 28, hairline());
+    hairline_v(tx + left_w + center_w, ty + 14, th - 28, hairline());
 
     /* Left column: Video accent icon + Title */
     rounded_gradient(tx + 12, ty + 15, 42, 42, 11, mix(elevated, accent, 0.24f), panel);

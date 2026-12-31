@@ -27,7 +27,7 @@ static void desktop_focus_box(int x, int y, int w, int h, int id) {
 static void desktop_now_playing(DesktopHome d) {
   int y = d.footer, cx = d.width / 2;
   rect(0, y, d.width, 86, panel);
-  rect(0, y, d.width, 1, hairline());
+  hairline_h(0, y, d.width, hairline());
   if (home_top_focus == 2) rounded_outline(3, y+2, d.width-6, 81, 10, accent);
   bool video = active && !playing_audio && !playing_radio;
   int tx = video ? 124 : 84;
@@ -73,7 +73,7 @@ static void draw_desktop_home(const char **names, const char **subs) {
   SDL_Color side = {16,20,26,255};
   draw_header(tr("Início"));
   rect(0,39,d.rail,d.footer-39,side);
-  rect(d.rail,39,1,d.footer-39,hairline());
+  hairline_v(d.rail,39,d.footer-39,hairline());
   label("Menu", 16, 48, 18, textc, 100);
   char count[32];
   snprintf(count,sizeof count,"%d / %d",dash_focus+1,HOME_BLADE_COUNT);

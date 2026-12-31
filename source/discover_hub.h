@@ -327,10 +327,7 @@ static void draw_discover_hub(void) {
       rounded_gradient(298, 98, 44, 44, 12, mix(elevated, accent, 0.22f), panel);
       rounded_outline(298, 98, 44, 44, 12, alpha(accent, 140));
       top_sheen(300, 99, 40, 10, alpha(accent, 130));
-      rounded_outline(308, 108, 24, 24, 3, accent);
-      rect(312, 113, 16, 3, accent);
-      rect(312, 119, 12, 2, muted);
-      rect(312, 124, 14, 2, muted);
+      kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_NEWS, 305, 105, 30, 30, accent);
     } else {
       glow_circle(320, 120, 22, alpha(accent, 110), 4);
       kp_sprite_tinted(KP_SPR_CATEGORIES, 5, 298, 98, 44, 44, accent);

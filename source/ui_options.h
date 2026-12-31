@@ -369,7 +369,7 @@ static void draw_changelog(void) {
   for (int i = 0; i < visible; i++) {
     int idx = changelog_scroll + i;
     if (i > 0)
-      rect(bx + 18, y - 3, bw - 36, 1, hairline());
+      hairline_h(bx + 18, y - 3, bw - 36, hairline());
     fill_circle(bx + 24, y + 18, 4, accent);
     wrapped(changelog_items[idx], bx + 40, y + 8, bw - 62, 13, 17, 3, textc);
     y += row_h;
