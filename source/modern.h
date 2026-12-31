@@ -19,8 +19,23 @@ static SDL_Color hairline_top(void) { return mix(panel, textc, 0.24f); }
 static SDL_Color track_color(void) { return mix(elevated, textc, 0.16f); }
 static void top_sheen(int x, int y, int w, int r, SDL_Color c) {
   int inset = r > 2 ? r : 2;
-  if (w > inset * 2 + 2)
-    rect(x + inset, y, w - inset * 2, 1, c);
+  if (w > inset * 2 + 2) {
+    float eff = ui_scale_f();
+    if (display_adaptive_active && eff > 1.01f) {
+      int px = (int)lroundf((float)(ui.vp_x + x + inset) * eff);
+      int py = (int)lroundf((float)(ui.vp_y + y) * eff);
+      int pw = SDL_max(1, (int)lroundf((float)(w - inset * 2) * eff));
+      SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+      SDL_RenderSetViewport(renderer, NULL);
+      color(c);
+      SDL_RenderFillRect(renderer, &(SDL_Rect){px, py, pw, 1});
+      SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+      SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+      SDL_RenderSetViewport(renderer, &vpr);
+    } else {
+      rect(x + inset, y, w - inset * 2, 1, c);
+    }
+  }
 }
 
 static void fill_circle(int cx, int cy, int radius, SDL_Color c) {
@@ -70,8 +85,7 @@ static void rounded_gradient(int x, int y, int w, int h, int r, SDL_Color top,
     }
   }
 }
-/* Crisp 1px rounded outline with zero pixel overdraw (safe for translucent alpha). */
-static void rounded_outline(int x, int y, int w, int h, int r, SDL_Color c) {
+static void rounded_outline_px(int x, int y, int w, int h, int r, SDL_Color c) {
   if (w <= 0 || h <= 0 || c.a == 0) return;
   if (r < 0) r = 0;
   if (r * 2 > w) r = w / 2;
@@ -125,6 +139,25 @@ static void rounded_outline(int x, int y, int w, int h, int r, SDL_Color c) {
     SDL_RenderDrawLine(renderer, x, y_top, x, y_bot);
     SDL_RenderDrawLine(renderer, x + w - 1, y_top, x + w - 1, y_bot);
   }
+}
+/* Crisp rounded outline: 1px native on R36S, hairline physical pixels on HD/1080p+. */
+static void rounded_outline(int x, int y, int w, int h, int r, SDL_Color c) {
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    rounded_outline_px(x, y, w, h, r, c);
+    return;
+  }
+  int px = (int)lroundf((float)(ui.vp_x + x) * eff);
+  int py = (int)lroundf((float)(ui.vp_y + y) * eff);
+  int pw = SDL_max(1, (int)lroundf((float)w * eff));
+  int ph = SDL_max(1, (int)lroundf((float)h * eff));
+  int pr = (int)lroundf((float)r * eff);
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  rounded_outline_px(px, py, pw, ph, pr, c);
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
 }
 /* Soft hollow halo around a rounded rectangle: stacked 1px translucent outlines.
  * Never fills the interior, preventing alpha washout or horizontal stripe overdraw. */

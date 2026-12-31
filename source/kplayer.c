@@ -291,8 +291,10 @@ static Item items[MAX_FILES];
 typedef struct {
   char *s;
   int size;
+  int scale_key;
   SDL_Texture *texture;
   int w, h;
+  int tex_w, tex_h;
   unsigned used;
 } Text;
 static Text cache[CACHE];
@@ -375,9 +377,8 @@ static const unsigned char *decode(const unsigned char *s, int *cp) {
   *cp = value;
   return s;
 }
-/* Escala global da fonte da interface + supersampling 2x PPX para alta definição. */
+/* Escala global da fonte + rasterização adaptativa 1:1 em pixels físicos. */
 #define FONT_SCALE 1.15f
-#define KP_FONT_SS 2
 static int font_px(int size) {
   float px = (size < 17 ? (float)size + 2.0f : (float)size + 1.0f) * FONT_SCALE;
   return (int)ceilf(px);
@@ -401,12 +402,11 @@ static void kp_font_init_lut(void) {
   if (kp_font_alpha_lut_ready) return;
   for (int i = 0; i < 256; i++) {
     float v = (float)i / 255.0f;
-    /* Perceptual gamma boost + contrast lift so headlines and body text read ultra-crisp on OLED/LCD. */
-    float boosted = powf(v, 0.56f) * 1.12f;
+    /* Clean OLED optical compensation: crisp strokes without bloated halos. */
+    float boosted = powf(v, 0.70f) * 1.04f;
     if (boosted > 1.0f) boosted = 1.0f;
     kp_font_alpha_lut[i] = (unsigned char)lroundf(boosted * 255.0f);
-    /* Gentler density lift for small labels (9..16px) so strokes stay defined without bloating. */
-    float sm = powf(v, 0.72f) * 1.06f;
+    float sm = powf(v, 0.80f) * 1.02f;
     if (sm > 1.0f) sm = 1.0f;
     kp_font_sm_lut[i] = (unsigned char)lroundf(sm * 255.0f);
   }
@@ -414,10 +414,13 @@ static void kp_font_init_lut(void) {
 }
 static Text *text_texture(const char *s, int size) {
   kp_font_init_lut();
+  float eff = ui_scale_f();
+  int scale_key = SDL_max(50, SDL_min(400, (int)lroundf(eff * 100.0f)));
   cache_tick++;
   int slot = 0;
   for (int i = 0; i < CACHE; i++) {
-    if (cache[i].texture && cache[i].s && cache[i].size == size && !strcmp(cache[i].s, s)) {
+    if (cache[i].texture && cache[i].s && cache[i].size == size &&
+        cache[i].scale_key == scale_key && !strcmp(cache[i].s, s)) {
       cache[i].used = cache_tick;
       return &cache[i];
     }
@@ -431,12 +434,15 @@ static Text *text_texture(const char *s, int size) {
   memset(t, 0, sizeof(*t));
   t->s = strdup(s);
   t->size = size;
+  t->scale_key = scale_key;
   t->used = cache_tick;
   t->w = (int)ceil(measure(s, size)) + 6;
   t->h = font_px(size) + 8;
-  /* Render at 2x PPX resolution so both 640x480 and scaled HiDPI screens stay razor-sharp. */
-  int rw = t->w * KP_FONT_SS;
-  int rh = t->h * KP_FONT_SS;
+  /* Rasterize directly at exact physical display pixels (1:1 R36S, native crisp HD/1080p+). */
+  int rw = SDL_max(1, (int)lroundf((float)t->w * eff));
+  int rh = SDL_max(1, (int)lroundf((float)t->h * eff));
+  t->tex_w = rw;
+  t->tex_h = rh;
   size_t npix = (size_t)rw * (size_t)rh;
   unsigned char *alpha_buf = calloc(npix, 1);
   unsigned char *pixels = malloc(npix * 4);
@@ -446,11 +452,11 @@ static Text *text_texture(const char *s, int size) {
     return t;
   }
   const stbtt_fontinfo *face = size >= 17 ? &boldfont : &font;
-  float scale = stbtt_ScaleForPixelHeight(face, (float)font_px(size) * (float)KP_FONT_SS);
+  float scale = stbtt_ScaleForPixelHeight(face, (float)font_px(size) * eff);
   int asc, desc, gap;
   stbtt_GetFontVMetrics(face, &asc, &desc, &gap);
-  float pen = 2.0f * (float)KP_FONT_SS;
-  int baseline = (int)ceil(asc * scale) + 2 * KP_FONT_SS;
+  float pen = 2.0f * eff;
+  int baseline = (int)ceilf((float)asc * scale + 2.0f * eff);
   for (const unsigned char *p = (const unsigned char *)s; *p;) {
     int c, a, b, bw, bh, ox, oy;
     p = decode(p, &c);
@@ -472,33 +478,12 @@ static Text *text_texture(const char *s, int size) {
     stbtt_GetCodepointHMetrics(face, c, &a, &b);
     pen += a * scale;
   }
-  /* Subtle edge-sharpening + tuned perceptual LUT at 2x PPX for crisp OLED typography. */
+  /* Subtle OLED perceptual contrast without synthetic horizontal bleed. */
   const unsigned char *lut = size < 17 ? kp_font_sm_lut : kp_font_alpha_lut;
-  float spread = size < 17 ? 0.14f : 0.28f;
-  float sharp = size < 17 ? 0.22f : 0.18f;
-  for (int y = 0; y < rh; y++) {
-    for (int x = 0; x < rw; x++) {
-      size_t idx = (size_t)y * (size_t)rw + (size_t)x;
-      int base_a = alpha_buf[idx];
-      int neigh = 0;
-      int sum = base_a * 4;
-      int cnt = 4;
-      if (x > 0) { int v = alpha_buf[idx - 1]; if (v > neigh) neigh = v; sum += v; cnt++; }
-      if (x + 1 < rw) { int v = alpha_buf[idx + 1]; if (v > neigh) neigh = v; sum += v; cnt++; }
-      if (y > 0) { sum += alpha_buf[idx - (size_t)rw]; cnt++; }
-      if (y + 1 < rh) { sum += alpha_buf[idx + (size_t)rw]; cnt++; }
-      float avg = (float)sum / (float)cnt;
-      float sharpened = (float)base_a + ((float)base_a - avg) * sharp;
-      if (sharpened < 0.0f) sharpened = 0.0f;
-      if (sharpened > 255.0f) sharpened = 255.0f;
-      int combined = (int)(sharpened + (float)neigh * spread * (1.0f - sharpened / 255.0f));
-      if (combined < 0) combined = 0;
-      if (combined > 255) combined = 255;
-      unsigned char out_a = lut[combined];
-      size_t n = idx * 4;
-      pixels[n] = pixels[n + 1] = pixels[n + 2] = 255;
-      pixels[n + 3] = out_a;
-    }
+  for (size_t idx = 0; idx < npix; idx++) {
+    size_t n = idx * 4;
+    pixels[n] = pixels[n + 1] = pixels[n + 2] = 255;
+    pixels[n + 3] = lut[alpha_buf[idx]];
   }
   free(alpha_buf);
   t->texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32,
@@ -542,8 +527,25 @@ static void label(const char *s, int x, int y, int size, SDL_Color c,
     return;
   SDL_SetTextureColorMod(t->texture, c.r, c.g, c.b);
   SDL_SetTextureAlphaMod(t->texture, c.a);
-  SDL_Rect r = {x - 2, y - 2, t->w, t->h};
-  SDL_RenderCopy(renderer, t->texture, NULL, &r);
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    SDL_Rect r = {x - 2, y - 2, t->w, t->h};
+    SDL_RenderCopy(renderer, t->texture, NULL, &r);
+    return;
+  }
+  /* Exact 1:1 physical-pixel blit so text stays razor-sharp on HD/1080p+ consoles. */
+  SDL_Rect pr = {
+    (int)lroundf((float)(ui.vp_x + x - 2) * eff),
+    (int)lroundf((float)(ui.vp_y + y - 2) * eff),
+    t->tex_w,
+    t->tex_h
+  };
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  SDL_RenderCopy(renderer, t->texture, NULL, &pr);
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
 }
 static atomic_bool scan_cancelled;
 static pthread_mutex_t media_cache_mutex = PTHREAD_MUTEX_INITIALIZER;

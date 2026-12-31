@@ -25,6 +25,20 @@ static float sd_seg(float px, float py, float ax, float ay, float bx, float by, 
   return sqrtf(dx * dx + dy * dy) - r;
 }
 
+static float sd_arc(float px, float py, float cx, float cy, float r,
+                    float center_ang, float half_ang, float thick) {
+  float x = px - cx, y = py - cy;
+  float cs = cosf(-center_ang), sn = sinf(-center_ang);
+  float rx = x * cs - y * sn;
+  float ry = fabsf(x * sn + y * cs);
+  float scx = cosf(half_ang), scy = sinf(half_ang);
+  if (scy * rx > scx * ry) {
+    float dx = rx - scx * r, dy = ry - scy * r;
+    return sqrtf(dx * dx + dy * dy) - thick;
+  }
+  return fabsf(sqrtf(rx * rx + ry * ry) - r) - thick;
+}
+
 static float sd_tri(float px, float py,
                     float ax, float ay, float bx, float by, float cx, float cy) {
   float e0x = bx - ax, e0y = by - ay;
@@ -128,16 +142,8 @@ static float sd_control(int id, float x, float y) {
         int waves = id == 11 ? 1 : id == 10 ? 2 : 3;
         for (int w = 0; w < waves; w++) {
           float rad = 0.24f + w * 0.19f;
-          float ang = atan2f(y, x - 0.02f);
-          float arc = fabsf(sd_circle(x, y, 0.02f, 0.0f, rad)) - 0.048f;
           float lim = w == 0 ? 0.72f : w == 1 ? 0.68f : 0.64f;
-          float clip = fabsf(ang) - lim;
-          if (clip > 0.0f) {
-            float ex = 0.02f + cosf(lim) * rad;
-            float ey = (y >= 0.0f ? 1.0f : -1.0f) * sinf(lim) * rad;
-            arc = sd_circle(x, y, ex, ey, 0.048f);
-          }
-          d = minf(d, arc);
+          d = minf(d, sd_arc(x, y, 0.02f, 0.0f, rad, 0.0f, lim, 0.048f));
         }
       }
       return d;
@@ -213,7 +219,6 @@ static float sd_category(int id, float x, float y) {
     }
     case 5: { /* Futebol: crisp soccer ball with pentagon center + outer seams */
       float outer = fabsf(sd_circle(x, y, 0.0f, 0.0f, 0.62f)) - 0.056f;
-      /* Pentagon center approximated from 5 inward half-planes */
       float pent = -1e5f;
       for (int i = 0; i < 5; i++) {
         float ang = -0.5f * (float)M_PI + (float)i * (2.0f * (float)M_PI / 5.0f);
@@ -234,6 +239,166 @@ static float sd_category(int id, float x, float y) {
                                          cosf(aR)*0.60f, sinf(aR)*0.60f, 0.032f));
       }
       return minf(outer, minf(pent, seams));
+    }
+    case 6: { /* Casa Smart: modern lightbulb */
+      float bulb = fabsf(sd_circle(x, y, 0.0f, -0.14f, 0.44f)) - 0.056f;
+      bulb = maxf(bulb, -sd_box(x, y, 0.0f, 0.42f, 0.34f, 0.24f, 0.0f));
+      float neck_l = sd_seg(x, y, -0.24f, 0.22f, -0.20f, 0.40f, 0.054f);
+      float neck_r = sd_seg(x, y,  0.24f, 0.22f,  0.20f, 0.40f, 0.054f);
+      float b1 = sd_seg(x, y, -0.20f, 0.42f, 0.20f, 0.42f, 0.054f);
+      float b2 = sd_seg(x, y, -0.16f, 0.59f, 0.16f, 0.59f, 0.054f);
+      float glow = sd_seg(x, y, 0.0f, -0.26f, 0.0f, -0.02f, 0.044f);
+      return minf(minf(bulb, glow), minf(minf(neck_l, neck_r), minf(b1, b2)));
+    }
+    case 7: { /* Clima: sun + sleek cloud silhouette */
+      float sun = fabsf(sd_circle(x, y, 0.28f, -0.26f, 0.22f)) - 0.05f;
+      float r1 = sd_seg(x, y, 0.28f, -0.60f, 0.28f, -0.68f, 0.045f);
+      float r2 = sd_seg(x, y, 0.52f, -0.50f, 0.58f, -0.56f, 0.045f);
+      float r3 = sd_seg(x, y, 0.62f, -0.26f, 0.70f, -0.26f, 0.045f);
+      float c1 = sd_circle(x, y, -0.20f, 0.18f, 0.26f);
+      float c2 = sd_circle(x, y,  0.14f, 0.22f, 0.22f);
+      float cb = sd_box(x, y, -0.03f, 0.30f, 0.38f, 0.16f, 0.14f);
+      float cloud = minf(minf(c1, c2), cb);
+      float cloud_rim = fabsf(cloud) - 0.054f;
+      float mask_sun = minf(sun, minf(r1, minf(r2, r3)));
+      return minf(cloud_rim, maxf(mask_sun, -cloud));
+    }
+    case 8: { /* Wi-Fi: 3 concentric arcs + dot */
+      float d = sd_circle(x, y, 0.0f, 0.44f, 0.095f);
+      d = minf(d, sd_arc(x, y, 0.0f, 0.44f, 0.30f, -0.5f * (float)M_PI, 0.78f, 0.055f));
+      d = minf(d, sd_arc(x, y, 0.0f, 0.44f, 0.54f, -0.5f * (float)M_PI, 0.76f, 0.055f));
+      d = minf(d, sd_arc(x, y, 0.0f, 0.44f, 0.78f, -0.5f * (float)M_PI, 0.74f, 0.055f));
+      return d;
+    }
+    case 9: { /* Opções: 3 crisp horizontal sliders */
+      float ys[3] = {-0.40f, 0.0f, 0.40f};
+      float kx[3] = {-0.22f, 0.24f, -0.06f};
+      float d = 1e5f;
+      for (int i = 0; i < 3; i++) {
+        float bar = sd_seg(x, y, -0.62f, ys[i], 0.62f, ys[i], 0.052f);
+        float knob_in = sd_circle(x, y, kx[i], ys[i], 0.16f);
+        bar = maxf(bar, -(knob_in + 0.04f));
+        float knob = fabsf(sd_circle(x, y, kx[i], ys[i], 0.135f)) - 0.052f;
+        d = minf(d, minf(bar, knob));
+      }
+      return d;
+    }
+    case 10: { /* Podcasts: microphone capsule + cradle + broadcast arcs */
+      float mic = sd_box(x, y, 0.0f, -0.14f, 0.18f, 0.28f, 0.17f);
+      float cradle = sd_arc(x, y, 0.0f, -0.02f, 0.34f, 0.5f * (float)M_PI, 1.48f, 0.052f);
+      float stem = sd_seg(x, y, 0.0f, 0.32f, 0.0f, 0.58f, 0.052f);
+      float base = sd_seg(x, y, -0.24f, 0.58f, 0.24f, 0.58f, 0.052f);
+      float aL = sd_arc(x, y, 0.0f, -0.10f, 0.58f, (float)M_PI, 0.62f, 0.048f);
+      float aR = sd_arc(x, y, 0.0f, -0.10f, 0.58f, 0.0f, 0.62f, 0.048f);
+      return minf(minf(mic, cradle), minf(minf(stem, base), minf(aL, aR)));
+    }
+    case 11: { /* YouTube Music: rounded play emblem */
+      float outer = fabsf(sd_box(x, y, 0.0f, 0.0f, 0.68f, 0.48f, 0.18f)) - 0.058f;
+      float tri = sd_rtri(x, y, -0.14f, -0.22f, 0.26f, 0.0f, -0.14f, 0.22f, 0.042f);
+      return minf(outer, tri);
+    }
+    case 12: { /* Desinstalador / Ports: crisp trash can */
+      float lid = sd_seg(x, y, -0.52f, -0.34f, 0.52f, -0.34f, 0.056f);
+      float handle = fabsf(sd_box(x, y, 0.0f, -0.46f, 0.18f, 0.10f, 0.04f)) - 0.048f;
+      handle = maxf(handle, -sd_box(x, y, 0.0f, -0.26f, 0.30f, 0.12f, 0.0f));
+      float body = fabsf(sd_box(x, y, 0.0f, 0.14f, 0.38f, 0.44f, 0.08f)) - 0.054f;
+      body = maxf(body, -sd_box(x, y, 0.0f, -0.36f, 0.46f, 0.10f, 0.0f));
+      float s1 = sd_seg(x, y, -0.14f, -0.06f, -0.14f, 0.36f, 0.046f);
+      float s2 = sd_seg(x, y,  0.14f, -0.06f,  0.14f, 0.36f, 0.046f);
+      return minf(minf(lid, handle), minf(body, minf(s1, s2)));
+    }
+    case 13: { /* Explorar: compass ring + diamond needle */
+      float ring_d = fabsf(sd_circle(x, y, 0.0f, 0.0f, 0.62f)) - 0.058f;
+      float n1 = sd_tri(x, y, 0.32f, -0.32f, -0.08f, -0.08f, 0.08f, 0.08f);
+      float n2 = sd_tri(x, y, -0.32f, 0.32f, -0.08f, -0.08f, 0.08f, 0.08f);
+      float needle = minf(n1, n2) - 0.015f;
+      float hole = sd_circle(x, y, 0.0f, 0.0f, 0.065f);
+      return minf(ring_d, maxf(needle, -hole));
+    }
+    case 14: { /* Bluetooth: crisp geometric rune */
+      float sw = 0.060f;
+      float d = sd_seg(x, y, -0.02f, -0.62f, -0.02f, 0.62f, sw);
+      d = minf(d, sd_seg(x, y, -0.02f, -0.62f, 0.38f, -0.28f, sw));
+      d = minf(d, sd_seg(x, y, 0.38f, -0.28f, -0.38f, 0.28f, sw));
+      d = minf(d, sd_seg(x, y, -0.02f, 0.62f, 0.38f, 0.28f, sw));
+      d = minf(d, sd_seg(x, y, 0.38f, 0.28f, -0.38f, -0.28f, sw));
+      return d;
+    }
+    case 15: { /* Opt Controles: gamepad silhouette + D-pad + buttons */
+      float pad = fabsf(sd_box(x, y, 0.0f, 0.0f, 0.68f, 0.42f, 0.32f)) - 0.058f;
+      float dh = sd_seg(x, y, -0.44f, 0.0f, -0.18f, 0.0f, 0.050f);
+      float dv = sd_seg(x, y, -0.31f, -0.13f, -0.31f, 0.13f, 0.050f);
+      float b1 = sd_circle(x, y, 0.30f, -0.13f, 0.065f);
+      float b2 = sd_circle(x, y, 0.30f,  0.13f, 0.065f);
+      float b3 = sd_circle(x, y, 0.17f,  0.00f, 0.065f);
+      float b4 = sd_circle(x, y, 0.43f,  0.00f, 0.065f);
+      return minf(minf(pad, minf(dh, dv)), minf(minf(b1, b2), minf(b3, b4)));
+    }
+    case 16: { /* Opt Áudio: 4 balanced equalizer bars */
+      float b0 = sd_box(x, y, -0.45f,  0.14f, 0.08f, 0.32f, 0.07f);
+      float b1 = sd_box(x, y, -0.15f, -0.06f, 0.08f, 0.52f, 0.07f);
+      float b2 = sd_box(x, y,  0.15f,  0.04f, 0.08f, 0.42f, 0.07f);
+      float b3 = sd_box(x, y,  0.45f,  0.20f, 0.08f, 0.26f, 0.07f);
+      return minf(minf(b0, b1), minf(b2, b3));
+    }
+    case 17: { /* Opt Tela: monitor with brightness sun */
+      float scr = fabsf(sd_box(x, y, 0.0f, -0.10f, 0.64f, 0.42f, 0.10f)) - 0.056f;
+      float neck = sd_seg(x, y, 0.0f, 0.32f, 0.0f, 0.54f, 0.054f);
+      float base = sd_seg(x, y, -0.28f, 0.54f, 0.28f, 0.54f, 0.054f);
+      float sun = sd_circle(x, y, 0.0f, -0.10f, 0.15f);
+      return minf(minf(scr, sun), minf(neck, base));
+    }
+    case 18: { /* Opt Início: 2x2 tile grid (1 filled active) */
+      float t0 = fabsf(sd_box(x, y, -0.32f, -0.32f, 0.22f, 0.22f, 0.08f)) - 0.052f;
+      float t1 = fabsf(sd_box(x, y,  0.32f, -0.32f, 0.22f, 0.22f, 0.08f)) - 0.052f;
+      float t2 = fabsf(sd_box(x, y, -0.32f,  0.32f, 0.22f, 0.22f, 0.08f)) - 0.052f;
+      float t3 = sd_box(x, y, 0.32f, 0.32f, 0.24f, 0.24f, 0.08f);
+      return minf(minf(t0, t1), minf(t2, t3));
+    }
+    case 19: { /* Opt Sistema: CPU chip with pins */
+      float body = fabsf(sd_box(x, y, 0.0f, 0.0f, 0.42f, 0.42f, 0.09f)) - 0.056f;
+      float core = sd_box(x, y, 0.0f, 0.0f, 0.19f, 0.19f, 0.05f);
+      float pins = 1e5f;
+      float offs[3] = {-0.24f, 0.0f, 0.24f};
+      for (int i = 0; i < 3; i++) {
+        pins = minf(pins, sd_seg(x, y, offs[i], -0.44f, offs[i], -0.64f, 0.048f));
+        pins = minf(pins, sd_seg(x, y, offs[i],  0.44f, offs[i],  0.64f, 0.048f));
+        pins = minf(pins, sd_seg(x, y, -0.44f, offs[i], -0.64f, offs[i], 0.048f));
+        pins = minf(pins, sd_seg(x, y,  0.44f, offs[i],  0.64f, offs[i], 0.048f));
+      }
+      return minf(minf(body, core), pins);
+    }
+    case 20: { /* Opt Atualização: download arrow + tray */
+      float stem = sd_seg(x, y, 0.0f, -0.58f, 0.0f, 0.18f, 0.062f);
+      float aL = sd_seg(x, y, -0.32f, -0.10f, 0.0f, 0.22f, 0.062f);
+      float aR = sd_seg(x, y,  0.32f, -0.10f, 0.0f, 0.22f, 0.062f);
+      float tray = sd_seg(x, y, -0.54f, 0.54f, 0.54f, 0.54f, 0.062f);
+      float tL = sd_seg(x, y, -0.54f, 0.34f, -0.54f, 0.54f, 0.062f);
+      float tR = sd_seg(x, y,  0.54f, 0.34f,  0.54f, 0.54f, 0.062f);
+      return minf(minf(stem, minf(aL, aR)), minf(tray, minf(tL, tR)));
+    }
+    case 21: { /* Opt Sair: power symbol */
+      float arc = sd_arc(x, y, 0.0f, 0.06f, 0.50f, 0.5f * (float)M_PI, 2.40f, 0.068f);
+      float stem = sd_seg(x, y, 0.0f, -0.60f, 0.0f, 0.02f, 0.068f);
+      return minf(arc, stem);
+    }
+    case 22: { /* Header Fone P2: headphones */
+      float band = sd_arc(x, y, 0.0f, 0.06f, 0.52f, -0.5f * (float)M_PI, 1.56f, 0.068f);
+      float cupL = sd_box(x, y, -0.48f, 0.28f, 0.14f, 0.26f, 0.09f);
+      float cupR = sd_box(x, y,  0.48f, 0.28f, 0.14f, 0.26f, 0.09f);
+      return minf(band, minf(cupL, cupR));
+    }
+    case 23: { /* Header Relógio: clean clock face + hands */
+      float ring_d = fabsf(sd_circle(x, y, 0.0f, 0.0f, 0.62f)) - 0.068f;
+      float h1 = sd_seg(x, y, 0.0f, 0.0f, 0.0f, -0.34f, 0.062f);
+      float h2 = sd_seg(x, y, 0.0f, 0.0f, 0.28f, 0.12f, 0.062f);
+      return minf(ring_d, minf(h1, h2));
+    }
+    case 24: { /* Header Wi-Fi compact: bolder arcs for tiny 14-18px display */
+      float d = sd_circle(x, y, 0.0f, 0.44f, 0.13f);
+      d = minf(d, sd_arc(x, y, 0.0f, 0.44f, 0.36f, -0.5f * (float)M_PI, 0.78f, 0.072f));
+      d = minf(d, sd_arc(x, y, 0.0f, 0.44f, 0.68f, -0.5f * (float)M_PI, 0.76f, 0.072f));
+      return d;
     }
   }
   return 1e5f;
@@ -287,7 +452,7 @@ static void stamp_text(const stbtt_fontinfo *face, unsigned char *alpha_buf, int
    renderer and the offline sprite exporter. Caller owns the mask. */
 static unsigned char *kp_vector_mask(int kind, int id, int cell, int ss,
                                      const stbtt_fontinfo *face) {
-  float aa = 1.6f / (float)cell;
+  float aa = 1.15f / (float)cell;
   unsigned char *alpha_buf = (unsigned char *)calloc((size_t)cell * (size_t)cell, 1);
   if (!alpha_buf) return NULL;
 

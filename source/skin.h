@@ -74,9 +74,26 @@ static void draw_header_width(const char *section, int width) {
   rect(0, 0, width, 38, bg);
   rect(0, 38, width, 1, hairline());
   rect(14, 37, 26, 2, accent);
-  if (kp_brand_texture) {
+  SDL_Texture *brand_tex = kp_brand_for_size((int)ceilf(24.0f * ui_scale_f()));
+  if (brand_tex) {
     SDL_Rect brand = {13, 7, 24, 24};
-    SDL_RenderCopy(renderer, kp_brand_texture, NULL, &brand);
+    float eff = ui_scale_f();
+    if (display_adaptive_active && eff > 1.01f) {
+      SDL_Rect pb = {
+        (int)lroundf((float)(ui.vp_x + 13) * eff),
+        (int)lroundf((float)(ui.vp_y + 7) * eff),
+        SDL_max(1, (int)lroundf(24.0f * eff)),
+        SDL_max(1, (int)lroundf(24.0f * eff))
+      };
+      SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+      SDL_RenderSetViewport(renderer, NULL);
+      SDL_RenderCopy(renderer, brand_tex, NULL, &pb);
+      SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+      SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+      SDL_RenderSetViewport(renderer, &vpr);
+    } else {
+      SDL_RenderCopy(renderer, brand_tex, NULL, &brand);
+    }
     rounded_outline(13, 7, 24, 24, 5, alpha(textc, 36));
   } else {
     rounded_gradient(14, 9, 20, 20, 5, mix(accent, textc, 0.16f), mix(accent, bg, 0.12f));
@@ -85,7 +102,7 @@ static void draw_header_width(const char *section, int width) {
   }
   label("K PLAYER", 42, 11, 13, textc, 320);
   if (width > W)
-    SDL_RenderSetViewport(renderer, &(SDL_Rect){width-W,ui_slide_y,W,H});
+    ui_set_viewport_logical(width - W, ui_slide_y, W, H);
   char upd_ver[32] = "";
   if (sleep_choice > 0 && sleep_end > 0) {
     uint32_t now_t = SDL_GetTicks();
@@ -103,49 +120,15 @@ static void draw_header_width(const char *section, int width) {
     top_sheen(385, 10, 56, 4, alpha(textc, 110));
     centered(badge, 384, 12, 58, 10, accent_fg);
   }
-  /* Active audio route, grouped with Wi-Fi, battery and clock. */
-  color(textc);
+  /* Active audio route, Wi-Fi, battery and clock rendered with crisp vector SDF icons. */
   if (!strcmp(kp_output_route, "Fone P2")) {
-    SDL_RenderDrawLine(renderer, 454, 20, 454, 16);
-    SDL_RenderDrawLine(renderer, 454, 16, 457, 13);
-    SDL_RenderDrawLine(renderer, 457, 13, 463, 13);
-    SDL_RenderDrawLine(renderer, 463, 13, 466, 16);
-    SDL_RenderDrawLine(renderer, 466, 16, 466, 20);
-    SDL_RenderDrawLine(renderer, 455, 16, 458, 14);
-    SDL_RenderDrawLine(renderer, 458, 14, 462, 14);
-    SDL_RenderDrawLine(renderer, 462, 14, 465, 16);
-    rounded(452, 18, 5, 6, 2, accent);
-    rounded(464, 18, 5, 6, 2, accent);
+    kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_HDR_HEADSET, 452, 10, 17, 17, accent);
   } else if (!strcmp(kp_output_route, "Bluetooth")) {
-    color(accent);
-    SDL_RenderDrawLine(renderer, 460, 11, 460, 26);
-    SDL_RenderDrawLine(renderer, 461, 11, 461, 26);
-    SDL_RenderDrawLine(renderer, 460, 11, 465, 15);
-    SDL_RenderDrawLine(renderer, 465, 15, 455, 23);
-    SDL_RenderDrawLine(renderer, 460, 26, 465, 22);
-    SDL_RenderDrawLine(renderer, 465, 22, 455, 14);
+    kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_BLUETOOTH, 452, 10, 17, 17, accent);
   } else {
-    rect(453, 17, 4, 4, textc);
-    color(textc);
-    SDL_RenderDrawLine(renderer, 457, 17, 461, 13);
-    SDL_RenderDrawLine(renderer, 461, 13, 461, 25);
-    SDL_RenderDrawLine(renderer, 461, 25, 457, 21);
-    SDL_RenderDrawLine(renderer, 464, 16, 467, 19);
-    SDL_RenderDrawLine(renderer, 467, 19, 464, 22);
-    color(alpha(textc, 155));
-    SDL_RenderDrawLine(renderer, 466, 13, 470, 19);
-    SDL_RenderDrawLine(renderer, 470, 19, 466, 25);
+    kp_sprite_tinted(KP_SPR_CONTROLS, KP_VOLUME, 452, 10, 17, 17, textc);
   }
-  color(textc);
-  SDL_RenderDrawLine(renderer, 478, 16, 482, 13);
-  SDL_RenderDrawLine(renderer, 482, 13, 488, 13);
-  SDL_RenderDrawLine(renderer, 488, 13, 492, 16);
-  SDL_RenderDrawLine(renderer, 479, 17, 482, 14);
-  SDL_RenderDrawLine(renderer, 482, 14, 488, 14);
-  SDL_RenderDrawLine(renderer, 488, 14, 491, 17);
-  SDL_RenderDrawLine(renderer, 481, 19, 485, 17);
-  SDL_RenderDrawLine(renderer, 485, 17, 489, 19);
-  fill_circle(485, 22, 2, textc);
+  kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_HDR_WIFI, 477, 10, 17, 17, textc);
   rounded_outline(507, 14, 17, 10, 2, textc);
   rect(524, 17, 2, 4, textc);
   if (battery_percent >= 0) {
@@ -156,10 +139,7 @@ static void draw_header_width(const char *section, int width) {
     if (bw_fill > 0) rounded(509, 16, bw_fill, 6, 1, bat_col);
     label(s, 530, 12, 11, battery_percent <= 20 ? bat_col : textc, 38);
   }
-  ring(579, 19, 6, 5, textc);
-  color(textc);
-  SDL_RenderDrawLine(renderer, 579, 15, 579, 19);
-  SDL_RenderDrawLine(renderer, 579, 19, 583, 19);
+  kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_HDR_CLOCK, 571, 11, 15, 15, textc);
   label(clock_text, 590, 12, 11, textc, 48);
 }
 static void draw_header(const char *section) {
@@ -310,138 +290,29 @@ static void draw_home_poster_text(int x, int y, int w, int h, int radius) {
 }
 
 static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
-  if (i == 0 && kp_sprite_tinted(KP_SPR_CATEGORIES, 0, ix + 1, iy + 1, 34, 34, ic)) return;
-  if (i == 1 && kp_sprite_tinted(KP_SPR_CATEGORIES, 1, ix + 1, iy + 1, 34, 34, ic)) return;
-  if (i == 2 && kp_sprite_tinted(KP_SPR_CATEGORIES, 3, ix + 1, iy + 1, 34, 34, ic)) return;
-  if (i == 3 && kp_sprite_tinted(KP_SPR_CATEGORIES, 4, ix + 1, iy + 1, 34, 34, ic)) return;
-  if (i == 5 && kp_sprite_tinted(KP_SPR_CATEGORIES, 2, ix + 1, iy + 1, 34, 34, ic)) return;
-  if (i == 0) {
-    /* Music2: two note heads, vertical stems, beamed crossbar */
-    fill_circle(ix + 8, iy + 27, 5, ic);
-    fill_circle(ix + 25, iy + 24, 5, ic);
-    rect(ix + 11, iy + 7, 3, 20, ic);
-    rect(ix + 28, iy + 4, 3, 20, ic);
-    for (int k = 0; k < 4; k++) {
-      SDL_RenderDrawLine(renderer, ix + 11, iy + 7 + k, ix + 30, iy + 4 + k);
-    }
-  } else if (i == 1) {
-    /* Film: rounded filmstrip with sprocket bars */
-    rounded_outline(ix + 2, iy + 4, 32, 28, 5, ic);
-    rect(ix + 9, iy + 5, 2, 26, ic);
-    rect(ix + 25, iy + 5, 2, 26, ic);
-    rect(ix + 3, iy + 17, 30, 2, ic);
-    rect(ix + 3, iy + 11, 6, 2, ic);
-    rect(ix + 3, iy + 23, 6, 2, ic);
-    rect(ix + 27, iy + 11, 6, 2, ic);
-    rect(ix + 27, iy + 23, 6, 2, ic);
-  } else if (i == 2) {
-    /* Radio: receiver box + antenna + dial + speaker bars */
-    color(ic);
-    SDL_RenderDrawLine(renderer, ix + 7, iy + 13, ix + 27, iy + 5);
-    SDL_RenderDrawLine(renderer, ix + 7, iy + 14, ix + 27, iy + 6);
-    rounded_outline(ix + 2, iy + 13, 32, 19, 5, ic);
-    ring(ix + 12, iy + 22, 5, 3, ic);
-    rect(ix + 22, iy + 19, 8, 2, ic);
-    rect(ix + 22, iy + 24, 8, 2, ic);
-  } else if (i == 3) {
-    /* Tv: IPTV monitor with bunny-ear antennas */
-    color(ic);
-    SDL_RenderDrawLine(renderer, ix + 18, iy + 11, ix + 10, iy + 3);
-    SDL_RenderDrawLine(renderer, ix + 19, iy + 11, ix + 11, iy + 3);
-    SDL_RenderDrawLine(renderer, ix + 18, iy + 11, ix + 26, iy + 3);
-    SDL_RenderDrawLine(renderer, ix + 17, iy + 11, ix + 25, iy + 3);
-    rounded_outline(ix + 2, iy + 10, 32, 22, 5, ic);
-    rect(ix + 12, iy + 33, 12, 2, ic);
-  } else if (i == 4) {
-    /* Lightbulb */
-    ring(ix + 18, iy + 13, 10, 8, ic);
-    rect(ix + 13, iy + 23, 10, 3, ic);
-    rect(ix + 14, iy + 28, 8, 2, ic);
-    rect(ix + 15, iy + 32, 6, 2, ic);
-  } else if (i == 5) {
-    /* FolderOpen */
-    rounded(ix + 2, iy + 6, 13, 6, 2, ic);
-    rounded_outline(ix + 2, iy + 10, 32, 21, 4, ic);
-    rect(ix + 4, iy + 16, 28, 2, ic);
-  } else if (i == 6) {
-    /* CloudSun */
-    ring(ix + 24, iy + 11, 7, 5, ic);
-    color(ic);
-    SDL_RenderDrawLine(renderer, ix + 24, iy + 1, ix + 24, iy + 3);
-    SDL_RenderDrawLine(renderer, ix + 33, iy + 11, ix + 35, iy + 11);
-    SDL_RenderDrawLine(renderer, ix + 30, iy + 5, ix + 32, iy + 3);
-    rounded(ix + 3, iy + 18, 24, 12, 6, ic);
-    fill_circle(ix + 11, iy + 18, 7, ic);
-    fill_circle(ix + 19, iy + 20, 6, ic);
-  } else if (i == 7) {
-    /* Wifi: three clean upward arcs + dot */
-    for (int b = 0; b < 3; b++) {
-      int rad = 22 - b * 7;
-      int cy = iy + 27;
-      for (int deg = -132; deg <= -48; deg++) {
-        double ang = (double)deg * 3.14159265358979 / 180.0;
-        int px = ix + 18 + (int)lround(cos(ang) * rad);
-        int py = cy + (int)lround(sin(ang) * rad);
-        rect(px, py, 2, 2, ic);
-      }
-    }
-    fill_circle(ix + 18, iy + 28, 3, ic);
-  } else if (i == 8) {
-    /* Sliders */
-    for (int r_i = 0; r_i < 3; r_i++) {
-      int sy = iy + 7 + r_i * 10;
-      rect(ix + 3, sy, 30, 2, ic);
-      fill_circle(ix + (r_i == 1 ? 23 : (r_i == 0 ? 12 : 17)), sy + 1, 4, ic);
-    }
-  } else if (i == HOME_PODCAST_ITEM) {
-    /* Podcast microphone with broadcast arcs */
-    rounded(ix + 14, iy + 9, 8, 13, 4, ic);
-    rect(ix + 17, iy + 24, 2, 7, ic);
-    rect(ix + 12, iy + 30, 12, 2, ic);
-    for (int rad = 10; rad <= 16; rad += 6) {
-      for (int deg = -155; deg <= -25; deg++) {
-        double ang = (double)deg * 3.14159265358979 / 180.0;
-        int px = ix + 18 + (int)lround(cos(ang) * rad);
-        int py = iy + 16 + (int)lround(sin(ang) * rad);
-        rect(px, py, 2, 2, ic);
-      }
-    }
-  } else if (i == HOME_YOUTUBE_ITEM) {
-    /* YouTube play badge */
-    rounded_outline(ix + 3, iy + 7, 30, 22, 6, ic);
-    rounded_outline(ix + 4, iy + 8, 28, 20, 5, ic);
-    for (int row = 0; row <= 10; row++) {
-      int half = row <= 5 ? row : 10 - row;
-      rect(ix + 14 + (5 - half) / 2, iy + 13 + row, 2 + half, 1, ic);
-    }
-  } else if (i == HOME_PORTS_ITEM) {
-    /* Ports uninstaller trash/box icon */
-    rect(ix + 7, iy + 8, 22, 2, ic);
-    rounded_outline(ix + 13, iy + 4, 10, 5, 2, ic);
-    rounded_outline(ix + 10, iy + 10, 16, 20, 3, ic);
-    rect(ix + 15, iy + 15, 2, 10, ic);
-    rect(ix + 19, iy + 15, 2, 10, ic);
-  } else if (i == HOME_DISCOVER_ITEM) {
-    /* Compass icon (Explorar) */
-    rounded_outline(ix + 4, iy + 4, 28, 28, 14, ic);
-    rounded_outline(ix + 5, iy + 5, 26, 26, 13, ic);
-    fill_circle(ix + 18, iy + 18, 3, ic);
-    for (int s = 0; s < 8; s++) {
-      rect(ix + 18 + s, iy + 17 - s, 2, 2, ic);
-      rect(ix + 16 - s, iy + 17 + s, 2, 2, ic);
-    }
-  } else if (i == HOME_BLUETOOTH_ITEM) {
-    /* Crisp geometric Bluetooth rune icon */
-    rect(ix + 17, iy + 3, 2, 30, ic);
-    for (int s = 0; s < 8; s++) {
-      rect(ix + 18 + s, iy + 4 + s, 2, 2, ic);
-      rect(ix + 25 - s, iy + 11 + s, 2, 2, ic);
-      rect(ix + 18 + s, iy + 18 + s, 2, 2, ic);
-      rect(ix + 25 - s, iy + 25 + s, 2, 2, ic);
-      rect(ix + 10 + s, iy + 11 + s, 2, 2, ic);
-      rect(ix + 10 + s, iy + 24 - s, 2, 2, ic);
-    }
+  int cat = -1;
+  switch (i) {
+  case 0: cat = KP_CAT_MUSIC; break;
+  case 1: cat = KP_CAT_VIDEO; break;
+  case 2: cat = KP_CAT_RADIO; break;
+  case 3: cat = KP_CAT_IPTV; break;
+  case 4: cat = KP_CAT_SMART; break;
+  case 5: cat = KP_CAT_FOLDER; break;
+  case 6: cat = KP_CAT_WEATHER; break;
+  case 7: cat = KP_CAT_WIFI; break;
+  case 8: cat = KP_CAT_OPTIONS; break;
+  default:
+    if (i == HOME_PODCAST_ITEM) cat = KP_CAT_PODCAST;
+    else if (i == HOME_YOUTUBE_ITEM) cat = KP_CAT_YOUTUBE;
+    else if (i == HOME_PORTS_ITEM) cat = KP_CAT_PORTS;
+    else if (i == HOME_DISCOVER_ITEM) cat = KP_CAT_DISCOVER;
+    else if (i == HOME_BLUETOOTH_ITEM) cat = KP_CAT_BLUETOOTH;
+    break;
   }
+  if (cat >= 0 && kp_sprite_tinted(KP_SPR_CATEGORIES, cat, ix + 1, iy + 1, 34, 34, ic))
+    return;
+  rounded_outline(ix + 4, iy + 4, 28, 28, 8, ic);
+  fill_circle(ix + 18, iy + 18, 4, ic);
 }
 
 #include "desktop_home.h"

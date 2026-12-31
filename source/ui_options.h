@@ -970,71 +970,19 @@ static void opt_value_for(int id, char *value, size_t cap) {
 }
 
 static void draw_opt_tile_icon(int id, int cx, int cy, SDL_Color ic) {
-  int ix = cx - 16, iy = cy - 16;
-  if (id == OPT_GO_CAT_CONTROLS) {
-    /* Gamepad / D-pad */
-    rounded_outline(ix + 2, iy + 8, 28, 16, 7, ic);
-    rect(ix + 8, iy + 15, 8, 2, ic);
-    rect(ix + 11, iy + 12, 2, 8, ic);
-    fill_circle(ix + 23, iy + 13, 2, ic);
-    fill_circle(ix + 26, iy + 16, 2, ic);
-    fill_circle(ix + 20, iy + 16, 2, ic);
-    fill_circle(ix + 23, iy + 19, 2, ic);
-  } else if (id == OPT_GO_CAT_AUDIO) {
-    /* Equalizer / Music bars */
-    rect(ix + 5, iy + 13, 4, 13, ic);
-    rect(ix + 11, iy + 6, 4, 20, ic);
-    rect(ix + 17, iy + 10, 4, 16, ic);
-    rect(ix + 23, iy + 15, 4, 11, ic);
-  } else if (id == OPT_GO_CAT_DISPLAY) {
-    /* Screen + brightness sun */
-    rounded_outline(ix + 3, iy + 6, 26, 18, 4, ic);
-    rect(ix + 11, iy + 26, 10, 2, ic);
-    rect(ix + 15, iy + 24, 2, 3, ic);
-    fill_circle(ix + 16, iy + 15, 4, ic);
-  } else if (id == OPT_GO_CAT_HOME) {
-    /* 2x2 Layout grid */
-    rounded_outline(ix + 4, iy + 4, 11, 11, 3, ic);
-    rounded_outline(ix + 17, iy + 4, 11, 11, 3, ic);
-    rounded_outline(ix + 4, iy + 17, 11, 11, 3, ic);
-    rounded(ix + 17, iy + 17, 11, 11, 3, ic);
-  } else if (id == OPT_GO_CAT_NETWORK) {
-    /* Wi-Fi arcs */
-    for (int b = 0; b < 3; b++) {
-      int rad = 18 - b * 5;
-      for (int deg = -132; deg <= -48; deg++) {
-        double ang = (double)deg * 3.14159265358979 / 180.0;
-        int px = cx + (int)lround(cos(ang) * rad);
-        int py = cy + 9 + (int)lround(sin(ang) * rad);
-        rect(px, py, 2, 2, ic);
-      }
-    }
-    fill_circle(cx, cy + 10, 2, ic);
-  } else if (id == OPT_GO_CAT_SYSTEM) {
-    /* Chip / Battery */
-    rounded_outline(ix + 7, iy + 7, 18, 18, 4, ic);
-    rect(ix + 12, iy + 12, 8, 8, ic);
-    for (int k = 0; k < 3; k++) {
-      int p = ix + 10 + k * 5;
-      rect(p, iy + 3, 2, 4, ic);
-      rect(p, iy + 25, 2, 4, ic);
-      rect(ix + 3, iy + 10 + k * 5, 4, 2, ic);
-      rect(ix + 25, iy + 10 + k * 5, 4, 2, ic);
-    }
-  } else if (id == 19) {
-    /* Update download arrow */
-    rect(ix + 15, iy + 4, 2, 16, ic);
-    for (int s = 0; s < 6; s++) {
-      rect(ix + 10 + s, iy + 14 + s, 2, 2, ic);
-      rect(ix + 20 - s, iy + 14 + s, 2, 2, ic);
-    }
-    rect(ix + 6, iy + 24, 20, 3, ic);
-  } else if (id == 8) {
-    /* Power icon */
-    ring(cx, cy + 1, 10, 7, ic);
-    rounded(cx - 4, iy + 2, 8, 10, 2, panel);
-    rect(cx - 1, iy + 3, 2, 11, ic);
-  }
+  int cat = -1;
+  if (id == OPT_GO_CAT_CONTROLS) cat = KP_CAT_OPT_CONTROLS;
+  else if (id == OPT_GO_CAT_AUDIO) cat = KP_CAT_OPT_AUDIO;
+  else if (id == OPT_GO_CAT_DISPLAY) cat = KP_CAT_OPT_DISPLAY;
+  else if (id == OPT_GO_CAT_HOME) cat = KP_CAT_OPT_HOME;
+  else if (id == OPT_GO_CAT_NETWORK) cat = KP_CAT_WIFI;
+  else if (id == OPT_GO_CAT_SYSTEM) cat = KP_CAT_OPT_SYSTEM;
+  else if (id == 19) cat = KP_CAT_OPT_UPDATE;
+  else if (id == 8) cat = KP_CAT_OPT_EXIT;
+  if (cat >= 0 && kp_sprite_tinted(KP_SPR_CATEGORIES, cat, cx - 16, cy - 16, 32, 32, ic))
+    return;
+  rounded_outline(cx - 12, cy - 12, 24, 24, 6, ic);
+  fill_circle(cx, cy, 4, ic);
 }
 
 static const char *opt_cat_sub_for(int id) {

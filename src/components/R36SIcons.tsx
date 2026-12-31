@@ -104,28 +104,126 @@ export function KpSprite({
   col,
   size = 24,
   className = '',
+  color = 'currentColor',
 }: {
   sheet: keyof typeof SHEET_META;
   col: number;
   themeIndex?: number;
   size?: number;
   className?: string;
+  color?: string;
 }) {
-  const meta = SHEET_META[sheet];
-  const row = 0;
+  const sw = 1.9;
+  const common = {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: color,
+    strokeWidth: sw,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    className: `block shrink-0 select-none ${className}`,
+    'aria-hidden': true as const,
+  };
+
+  if (sheet === 'categorias') {
+    switch (col) {
+      case 0: // Música
+        return (
+          <svg {...common}>
+            <circle cx="7.5" cy="17.5" r="2.75" fill={color} stroke="none" />
+            <circle cx="17.5" cy="15.5" r="2.75" fill={color} stroke="none" />
+            <path d="M10.2 17.5V5.6l10-1.6v11.5" />
+            <path d="M10.2 9.4l10-1.6" />
+          </svg>
+        );
+      case 1: // Vídeo
+        return (
+          <svg {...common}>
+            <rect x="2.5" y="4.5" width="19" height="15" rx="3.2" />
+            <path d="M10 9.1l5.6 2.9L10 14.9V9.1Z" fill={color} stroke="none" />
+          </svg>
+        );
+      case 2: // Pasta
+        return (
+          <svg {...common}>
+            <path d="M3 7.5a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7.5Z" />
+          </svg>
+        );
+      case 3: // Rádio
+        return (
+          <svg {...common}>
+            <path d="M6 8.5L16.8 4" />
+            <rect x="2.8" y="8.5" width="18.4" height="11.5" rx="2.6" />
+            <circle cx="8.5" cy="14.2" r="2.6" />
+            <path d="M14.2 12.6h4.2M14.2 16h4.2" />
+          </svg>
+        );
+      case 4: // IPTV
+        return (
+          <svg {...common}>
+            <rect x="2.8" y="6.8" width="18.4" height="12" rx="2.6" />
+            <path d="M12 6.8L8.2 3M12 6.8L15.8 3M8 21h8" />
+            <circle cx="12" cy="12.8" r="1.8" fill={color} stroke="none" />
+          </svg>
+        );
+      case 5: // Futebol
+      default:
+        return (
+          <svg {...common}>
+            <circle cx="12" cy="12" r="9.2" />
+            <polygon points="12,8.4 15.4,10.9 14.1,14.8 9.9,14.8 8.6,10.9" fill={color} stroke="none" />
+            <path d="M12 8.4V2.8M15.4 10.9l5.1-1.6M14.1 14.8l3.2 4.4M9.9 14.8l-3.2 4.4M8.6 10.9L3.5 9.3" strokeWidth="1.5" />
+          </svg>
+        );
+    }
+  }
+
+  if (sheet === 'controles') {
+    switch (col) {
+      case 0: // Play
+        return <svg {...common}><path d="M7.5 5.2l11 6.8-11 6.8V5.2Z" fill={color} stroke="none" /></svg>;
+      case 1: // Pause
+        return <svg {...common}><rect x="6.5" y="4.8" width="4" height="14.4" rx="1.4" fill={color} stroke="none" /><rect x="13.5" y="4.8" width="4" height="14.4" rx="1.4" fill={color} stroke="none" /></svg>;
+      case 2: // Prev
+        return <svg {...common}><rect x="5" y="5.5" width="2.5" height="13" rx="1" fill={color} stroke="none" /><path d="M18 5.8L9.2 12l8.8 6.2V5.8Z" fill={color} stroke="none" /></svg>;
+      case 5: // Next
+        return <svg {...common}><rect x="16.5" y="5.5" width="2.5" height="13" rx="1" fill={color} stroke="none" /><path d="M6 5.8L14.8 12 6 18.2V5.8Z" fill={color} stroke="none" /></svg>;
+      case 6: // Shuffle
+        return <svg {...common}><path d="M3 17h3.5l8-10H21M3 7h3.5l2.2 2.8M14 14.2L16.5 17H21M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5" /></svg>;
+      case 7: // Repeat
+        return <svg {...common}><path d="M17 3.5l3 3-3 3M4 11V9a2.5 2.5 0 0 1 2.5-2.5H20M7 20.5l-3-3 3-3M20 13v2a2.5 2.5 0 0 1-2.5 2.5H4" /></svg>;
+      case 8: // Heart outline
+        return <svg {...common}><path d="M12 19.6l-1.3-1.2C6.2 14.3 3.2 11.6 3.2 8.2A4.4 4.4 0 0 1 7.6 3.8c1.7 0 3.3.8 4.4 2.1a5.8 5.8 0 0 1 4.4-2.1 4.4 4.4 0 0 1 4.4 4.4c0 3.4-3 6.1-7.5 10.2L12 19.6Z" /></svg>;
+      case 9: // Heart filled
+        return <svg {...common}><path d="M12 19.6l-1.3-1.2C6.2 14.3 3.2 11.6 3.2 8.2A4.4 4.4 0 0 1 7.6 3.8c1.7 0 3.3.8 4.4 2.1a5.8 5.8 0 0 1 4.4-2.1 4.4 4.4 0 0 1 4.4 4.4c0 3.4-3 6.1-7.5 10.2L12 19.6Z" fill={color} stroke="none" /></svg>;
+      default:
+        return <svg {...common}><path d="M4 12h16" /></svg>;
+    }
+  }
+
+  // botoes keycap fallback as crisp inline SVG badge
+  const labels = ['', 'A', 'B', 'X', 'Y', 'FN', 'SEL', 'STA', 'L3', 'R3', 'L1', 'L2', 'R1', 'R2', ''];
+  const lbl = labels[col] ?? '';
   return (
-    <span
-      aria-hidden="true"
-      className={`block shrink-0 select-none ${className}`}
-      style={{
-        width: size,
-        height: size,
-        backgroundImage: `url(${meta.url})`,
-        backgroundRepeat: 'no-repeat',
-        backgroundSize: `${meta.cols * size}px ${meta.rows * size}px`,
-        backgroundPosition: `-${col * size}px -${row * size}px`,
-      }}
-    />
+    <svg {...common}>
+      <rect x="2" y="4" width="20" height="16" rx="5" fill={color} stroke="none" />
+      {lbl && (
+        <text
+          x="12"
+          y="15.5"
+          textAnchor="middle"
+          fontSize={lbl.length > 2 ? '7' : lbl.length === 2 ? '8.5' : '11'}
+          fontWeight="800"
+          fill="#000000"
+          stroke="none"
+          fontFamily="sans-serif"
+        >
+          {lbl}
+        </text>
+      )}
+    </svg>
   );
 }
 
