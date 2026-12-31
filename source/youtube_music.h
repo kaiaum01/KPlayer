@@ -1270,7 +1270,7 @@ static void yt_draw_collections(void) {
 }
 
 static void draw_youtube(void) {
-  rect(0,0,640,480,bg);
+  backdrop();
   yt_green = accent;
   yt_ink = accent_fg;
   yt_panel = elevated;

@@ -1,35 +1,5 @@
 /* Two presentations of the same launcher. Only the home screen owns this
    viewport. Navigation and activation use the console's original tile ids. */
-enum { HOME_TABS = 4, HOME_TAB_X = 136, HOME_TAB_W = 92 };
-static bool home_tab_target;
-
-static void home_tabs(void) {
-  bool focused = home_top_focus == HOME_TABS;
-  for (int i = 0; i < 2; i++) {
-    int x = HOME_TAB_X + i * HOME_TAB_W;
-    bool selected_tab = i == desktop_home;
-    bool cursor = focused && i == home_tab_target;
-    rounded(x, 5, HOME_TAB_W - 4, 28, 8, selected_tab ? accent : elevated);
-    centered(i ? "Desktop" : "Console", x, 12, HOME_TAB_W - 4, 13,
-             selected_tab ? accent_fg : textc);
-    if (cursor) {
-      rounded_outline(x - 2, 3, HOME_TAB_W, 32, 10, textc);
-      rounded_outline(x - 1, 4, HOME_TAB_W - 2, 30, 9, textc);
-    }
-  }
-}
-static void home_choose_layout(bool desktop) {
-  home_top_focus = 0;
-  if (desktop_home != desktop) {
-    desktop_home = desktop;
-    save_settings();
-  }
-}
-static void home_focus_tabs(void) {
-  home_top_focus = HOME_TABS;
-  home_tab_target = !desktop_home;
-}
-
 typedef struct {
   int width, height, rail, first, rows, step, footer, hero;
   float scale;
@@ -98,20 +68,10 @@ static void desktop_now_playing(DesktopHome d) {
 }
 
 static void draw_desktop_home(const char **names, const char **subs) {
-  bool custom = SDL_RenderSetScale && SDL_RenderSetViewport && !display_preview_lock;
-  DesktopHome d = desktop_geometry(custom ? dev_w : W, custom ? dev_h : H, dash_focus);
-  if (custom) {
-    if (!display_adaptive_active) SDL_RenderSetLogicalSize(renderer, 0, 0);
-    SDL_RenderSetScale(renderer, d.scale, d.scale);
-    SDL_RenderSetViewport(renderer, &(SDL_Rect){0,ui_slide_y,d.width,d.height});
-  }
+  DesktopHome d = desktop_geometry(ui.width,ui.height,dash_focus);
+  ui_expand();
   SDL_Color side = {16,20,26,255};
-  rect(0,0,d.width,38,bg);
-  rect(0,38,d.width,1,hairline());
-  draw_header_width(tr("Início"), d.width);
-  if (d.width > W)
-    SDL_RenderSetViewport(renderer, &(SDL_Rect){0,ui_slide_y,d.width,d.height});
-  home_tabs();
+  draw_header(tr("Início"));
   rect(0,39,d.rail,d.footer-39,side);
   rect(d.rail,39,1,d.footer-39,hairline());
   label("Menu", 16, 48, 18, textc, 100);
@@ -152,11 +112,5 @@ static void draw_desktop_home(const char **names, const char **subs) {
   label((home_hidden_mask & (1u<<item)) ? tr("Oculto") : subs[item],
         x+82,cy+5,14,muted,w-100);
   desktop_now_playing(d);
-  if (custom) {
-    if (display_adaptive_active) begin_ui_pass();
-    else {
-      SDL_RenderSetViewport(renderer,NULL);
-      SDL_RenderSetLogicalSize(renderer,W,H);
-    }
-  }
+
 }

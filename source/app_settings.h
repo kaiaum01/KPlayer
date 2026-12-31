@@ -14,7 +14,7 @@ static void save_settings(void) {
           "swap_ab %d\n",
           fit, loop_video, rate, theme_index,
           network_location_enabled ? 1 : 0, repeat_mode,
-          shuffle_enabled ? 1 : 0, display_mode,
+          shuffle_enabled ? 1 : 0, 0,
           0, tutorial_done ? 1 : 0,
           ss_timeout_idx, ss_viz_style, ss_show_clock ? 1 : 0, ss_show_lyrics ? 1 : 0,
           seen_version[0] ? seen_version : "-", ui_sfx_enabled ? 1 : 0,
@@ -40,7 +40,7 @@ static void save_settings(void) {
   fprintf(f, "remap_x %d\nremap_y %d\nremap_l2 %d\nremap_r2 %d\nmini_combo %d\nhome_mask %u\ndyn_cover %d\n",
           remap_x, remap_y, remap_l2, remap_r2, mini_combo_mode, (unsigned)home_hidden_mask,
           dynamic_cover_theme ? 1 : 0);
-  fprintf(f, "desktop_home %d\n", desktop_home ? 1 : 0);
+  fprintf(f, "music_triggers 1\ndesktop_home %d\n", desktop_home ? 1 : 0);
   if (fclose(f) == 0)
     rename("settings.tmp", "settings.cfg");
 }
@@ -48,6 +48,8 @@ static void load_settings(void) {
   is_archr_system = kp_detect_archr();
   apply_theme(THEME_CONSOLE_BLADE);
   home_tile_order_reset();
+  remap_l2 = 5;
+  remap_r2 = 3;
   desktop_home = false;
   swap_ab = false;
   FILE *f = fopen("settings.cfg", "r");
@@ -94,12 +96,12 @@ static void load_settings(void) {
   }
   if (valid && ft >= 0 && ft <= 2 && (loop == 0 || loop == 1) && r >= .5f &&
       r <= 2) {
-    fit = ft;
+    fit = ft == 1;
     loop_video = loop;
     repeat_mode = saved_repeat >= 0 && saved_repeat <= 2 ? saved_repeat : loop;
     loop_video = repeat_mode == 1;
     shuffle_enabled = saved_shuffle == 1;
-    display_mode = saved_display >= 0 && saved_display <= 2 ? saved_display : 0;
+    /* Legacy display preference is ignored. Geometry follows the SDL output. */
     (void)saved_home_inv;
     tutorial_done = saved_tutorial == 1;
     ss_timeout_idx = (saved_ss_sec >= 0 && saved_ss_sec < SS_TIMEOUT_COUNT) ? saved_ss_sec : 1;
@@ -115,6 +117,7 @@ static void load_settings(void) {
     adult_pin_hash = (uint64_t)saved_pin_h;
     swap_ab = read_swap_ab(f);
     read_home_order(f);
+    bool saved_triggers = false;
     rewind(f);
     while (fgets(line, sizeof(line), f)) {
       int iv = 0;
@@ -140,12 +143,18 @@ static void load_settings(void) {
       else if (sscanf(line, "peer_mode %d", &iv) == 1 && iv >= 0 && iv < 3) r36s_peer_mode = iv;
       else if (sscanf(line, "remap_x %d", &iv) == 1 && iv >= 0 && iv < 5) remap_x = iv;
       else if (sscanf(line, "remap_y %d", &iv) == 1 && iv >= 0 && iv < 5) remap_y = iv;
-      else if (sscanf(line, "remap_l2 %d", &iv) == 1 && iv >= 0 && iv < 5) remap_l2 = iv;
-      else if (sscanf(line, "remap_r2 %d", &iv) == 1 && iv >= 0 && iv < 5) remap_r2 = iv;
+      else if (sscanf(line, "remap_l2 %d", &iv) == 1 && iv >= 0 && iv < 6) remap_l2 = iv;
+      else if (sscanf(line, "remap_r2 %d", &iv) == 1 && iv >= 0 && iv < 6) remap_r2 = iv;
       else if (sscanf(line, "mini_combo %d", &iv) == 1 && iv >= 0 && iv < 3) mini_combo_mode = iv;
       else if (sscanf(line, "home_mask %lu", &lv) == 1) home_hidden_mask = (uint32_t)lv;
+      else if (sscanf(line, "music_triggers %d", &iv) == 1) saved_triggers = iv == 1;
       else if (sscanf(line, "desktop_home %d", &iv) == 1) desktop_home = iv == 1;
       else if (sscanf(line, "dyn_cover %d", &iv) == 1) dynamic_cover_theme = iv != 0;
+    }
+    /* Upgrade only the old defaults. Explicit remaps survive updates. */
+    if (!saved_triggers) {
+      if (!remap_l2) remap_l2 = 5;
+      if (!remap_r2) remap_r2 = 3;
     }
     if (saved_seen[0] && strcmp(saved_seen, "-") != 0)
       snprintf(seen_version, sizeof(seen_version), "%.31s", saved_seen);

@@ -105,6 +105,7 @@ static __typeof__(libvlc_media_tracks_release) *p_libvlc_media_tracks_release;
 #define libvlc_media_tracks_release p_libvlc_media_tracks_release
 static __typeof__(libvlc_free) *p_libvlc_free;
 #define libvlc_free p_libvlc_free
+static void *kp_sdl_handle;
 static int load_sdl(void) {
   const char *override = getenv("KPLAYER_SDL_LIBRARY");
   void *handle =
@@ -174,6 +175,7 @@ static int load_sdl(void) {
     fprintf(stderr, "Símbolo ausente: SDL_Init\n");
     return 0;
   }
+  kp_sdl_handle = handle;
   *(void **)(&p_SDL_PollEvent) = dlsym(handle, "SDL_PollEvent");
   if (!p_SDL_PollEvent) {
     fprintf(stderr, "Símbolo ausente: SDL_PollEvent\n");

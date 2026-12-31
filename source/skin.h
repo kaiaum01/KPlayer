@@ -71,8 +71,8 @@ static void draw_menu_search_keyboard(void);
 static void draw_header_width(const char *section, int width) {
   (void)section;
   update_status();
-  rect(0, 0, 640, 38, bg);
-  rect(0, 38, 640, 1, hairline());
+  rect(0, 0, width, 38, bg);
+  rect(0, 38, width, 1, hairline());
   rect(14, 37, 26, 2, accent);
   if (kp_brand_texture) {
     SDL_Rect brand = {13, 7, 24, 24};
@@ -163,7 +163,8 @@ static void draw_header_width(const char *section, int width) {
   label(clock_text, 590, 12, 11, textc, 48);
 }
 static void draw_header(const char *section) {
-  draw_header_width(section, W);
+  draw_header_width(section, ui.expanded ? ui.width : W);
+  if (ui.expanded && ui.width > W) ui_expand();
 }
 /* Word wrapping also keeps translated control hints readable. Returns lines
  * used. */
@@ -206,9 +207,10 @@ static void media_ui_skip(int cx, int cy, bool next);
 static void media_ui_button_circle(const char *name, int cx, int cy);
 static void media_ui_button_pill(const char *name, int x, int y, int width);
 typedef struct { const char *key; const char *action; } FooterHint;
+static void progress(int x, int y, int w);
+#include "screen_companion.h"
 static void footer_hints(const FooterHint *hints, int count) {
-  (void)hints;
-  (void)count;
+  companion_hints(hints,count);
   uint32_t now = SDL_GetTicks();
   if (now < note_until && status_note[0]) {
     uint32_t rem = note_until - now;
@@ -217,7 +219,7 @@ static void footer_hints(const FooterHint *hints, int count) {
     float leave = rem < 320u ? ((float)rem / 320.0f) : 1.0f;
     float ease_in = 1.0f - (1.0f - enter) * (1.0f - enter);
     float vis = ease_in * leave;
-    int ty = 434 + (int)((1.0f - ease_in) * 20.0f) + (int)((1.0f - leave) * 12.0f);
+    int ty = (ui.expanded ? ui.height : H) - 46 + (int)((1.0f - ease_in) * 20.0f) + (int)((1.0f - leave) * 12.0f);
     int ta = (int)(vis * 255.0f);
     if (ta > 8) {
       glow_rect(30, ty, 580, 32, 16, alpha(accent, ta), 4);
@@ -444,6 +446,8 @@ static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
 
 #include "desktop_home.h"
 
+static int console_banner_width(void) { return 372 + (ui.width-W)*3/5; }
+static int console_banner_height(void) { return 166 + SDL_min(110,(ui.height-H)/4); }
 static void draw_home(void) {
   backdrop();
 
@@ -465,15 +469,15 @@ static void draw_home(void) {
     draw_desktop_home(hub_names, hub_subs);
     return;
   }
+  ui_expand();
   draw_header(tr("Início"));
-  if (!home_edit_mode) home_tabs();
   int count = HOME_BLADE_COUNT;
   int fi = dash_focus % count;
   const int r = 10;
   bool on = active && !paused;
 
   /* Spotlight and player above the main menu. */
-  int hx = 14, hy = 50, hw = 372, hh = 166;
+  int hx = 14, hy = 50, hw = console_banner_width(), hh = console_banner_height();
   rounded_gradient(hx, hy, hw, hh, r, mix(elevated, accent, 0.26f), mix(bg, panel, 0.90f));
   draw_home_poster_text(hx, hy, hw, hh, r);
   if (home_top_focus == 1) {
@@ -486,7 +490,7 @@ static void draw_home(void) {
   }
 
   /* Right Now Playing Card */
-  int nx = hx + hw + 10, ny = hy, nw = W - nx - 14, nh = hh;
+  int nx = hx + hw + 10, ny = hy, nw = ui.width - nx - 14, nh = hh;
   panel_card(nx, ny, nw, nh, r);
   if (home_top_focus == 2) {
     glow_rect(nx, ny, nw, nh, r, alpha(accent, 145), 2);
@@ -545,11 +549,11 @@ static void draw_home(void) {
   int tile_top = hy + hh + 10;
   if (!home_edit_mode) {
     bool chat_focus = home_top_focus == 3;
-    if (chat_focus) glow_rect(14, tile_top, 612, 42, 10, alpha(accent, 145), 2);
-    rounded_gradient(14,tile_top,612,42,10,mix(elevated,accent,0.20f),panel);
-    rounded_outline(14,tile_top,612,42,10,chat_focus ? accent : mix(panel,accent,0.38f));
-    top_sheen(16, tile_top + 1, 608, 9, alpha(chat_focus ? mix(accent, textc, 0.45f) : hairline_top(), 150));
-    if (chat_focus) rounded_outline(13,tile_top-1,614,44,11,accent);
+    if (chat_focus) glow_rect(14, tile_top, ui.width-28, 42, 10, alpha(accent, 145), 2);
+    rounded_gradient(14,tile_top,ui.width-28,42,10,mix(elevated,accent,0.20f),panel);
+    rounded_outline(14,tile_top,ui.width-28,42,10,chat_focus ? accent : mix(panel,accent,0.38f));
+    top_sheen(16, tile_top + 1, ui.width-32, 9, alpha(chat_focus ? mix(accent, textc, 0.45f) : hairline_top(), 150));
+    if (chat_focus) rounded_outline(13,tile_top-1,ui.width-26,44,11,accent);
     int cx=39, cy=tile_top+21;
     for (int d=-8;d<=8;d++) {
       int w = (8-abs(d))*(8-abs(d))/10;
@@ -558,15 +562,18 @@ static void draw_home(void) {
     fill_circle(cx+8,cy-8,2,accent);
     label("K IA",59,tile_top+12,16,textc,50);
     rect(110,tile_top+11,1,20,alpha(muted, 160));
-    label("Pergunte sobre músicas, filmes ou qualquer assunto",125,tile_top+14,13,chat_focus?textc:muted,427);
-    label("B  Abrir",558,tile_top+13,13,accent,65);
+    label("Pergunte sobre músicas, filmes ou qualquer assunto",125,tile_top+14,13,chat_focus?textc:muted,ui.width-213);
+    label("B  Abrir",ui.width-82,tile_top+13,13,accent,65);
     tile_top += 50;
   }
   int gap = 8;
-  int gw = (W - 28 - (HOME_BLADE_COLUMNS - 1) * gap) / HOME_BLADE_COLUMNS;
-  int gh = (468 - tile_top - gap) / 2;
-  int first = fi / HOME_BLADE_PAGE_SIZE * HOME_BLADE_PAGE_SIZE;
-  int end = first + HOME_BLADE_PAGE_SIZE;
+  int gw = (ui.width - 28 - (HOME_BLADE_COLUMNS - 1) * gap) / HOME_BLADE_COLUMNS;
+  int rows = SDL_min((count+HOME_BLADE_COLUMNS-1)/HOME_BLADE_COLUMNS,
+                     SDL_max(2, (ui.height-4-tile_top)/100));
+  int page_size = rows * HOME_BLADE_COLUMNS;
+  int gh = (ui.height-12-tile_top-gap*(rows-1))/rows;
+  int first = fi / page_size * page_size;
+  int end = first + page_size;
   if (end > count) end = count;
   int slide_y = 0;
   if (!preview_mode) {
@@ -624,17 +631,17 @@ static void draw_home(void) {
     } else if (is_hid) {
       label("OCULTO", tx + gw - 50, ty + 12, 9, dim, 42);
     }
-    label(i == 8 ? "Wi-Fi" : hub_names[i], tx + 12, ty + gh - 47, 15, fg, gw - 24);
+    label(hub_names[i], tx + 12, ty + gh - 47, 15, fg, gw - 24);
     label(grabbed ? tr("Use DIR para mover") : hub_subs[i], tx + 12, ty + gh - 25, 11, sfg, gw - 24);
   }
-  int pages = (count + HOME_BLADE_PAGE_SIZE - 1) / HOME_BLADE_PAGE_SIZE;
+  int pages = (count + page_size - 1) / page_size;
   if (pages > 1) {
-    int cur_page = first / HOME_BLADE_PAGE_SIZE;
+    int cur_page = first / page_size;
     int dot_w = pages * 12 + 4;
-    int dx0 = (W - dot_w) / 2;
+    int dx0 = (ui.width - dot_w) / 2;
     for (int p = 0; p < pages; p++) {
-      if (p == cur_page) rounded(dx0 + p * 12, 471, 10, 4, 2, accent);
-      else fill_circle(dx0 + p * 12 + (p > cur_page ? 6 : 3), 473, 2, alpha(muted, 130));
+      if (p == cur_page) rounded(dx0 + p * 12, ui.height-9, 10, 4, 2, accent);
+      else fill_circle(dx0 + p * 12 + (p > cur_page ? 6 : 3), ui.height-7, 2, alpha(muted, 130));
     }
   }
 
@@ -657,22 +664,24 @@ static void draw_menu(void) {
     return;
   }
   backdrop();
+  ui_expand();
+  int extra = ui.width-W, rows = 7+(ui.height-H)/47;
   draw_header(locations_view ? tr("ARQUIVOS")
               : category == 2 ? tr("VÍDEOS")
               : category == 1 ? tr("MÚSICAS")
                               : tr("MÚSICAS E VÍDEOS"));
-  panel_card(14, 38, 612, 66, 14);
+  panel_card(14, 38, ui.width-28, 66, 14);
   icon(2, 26, 48, 22, accent);
   label(favorites_view   ? tr("Minhas favoritas")
         : locations_view   ? tr("Escolha o local das suas mídias")
         : automatic_view ? (is_archr_system ? "Pastas: /storage/roms/bgmusic e videos"
                                             : tr("Pastas: /roms(2)/bgmusic e /roms(2)/videos"))
                          : folder,
-        58, 47, 16, textc, 430);
+        58, 47, 16, textc, 430+extra);
   if (!locations_view) {
     char count[80];
     snprintf(count, sizeof(count), tr("%d / %d itens"), total ? selected + 1 : 0, total);
-    label(count, 496, 50, 12, muted, 118);
+    label(count, 496+extra, 50, 12, muted, 118);
   }
   const char *tabs[] = {tr("Todos"), tr("Músicas"), tr("Vídeos")};
   for (int i = 0; i < 3; i++) {
@@ -685,18 +694,18 @@ static void draw_menu(void) {
       snprintf(sbadge, sizeof(sbadge), "Busca: %.24s  (L1 / R1 limpa)", menu_search);
     else
       snprintf(sbadge, sizeof(sbadge), "L1 • Pesquisar digitando");
-    rounded(322, 75, 290, 23, 10, menu_search[0] ? alpha(accent, 42) : elevated);
-    centered(sbadge, 326, 80, 282, 11, menu_search[0] ? accent : muted);
+    rounded(322+extra, 75, 290, 23, 10, menu_search[0] ? alpha(accent, 42) : elevated);
+    centered(sbadge, 326+extra, 80, 282, 11, menu_search[0] ? accent : muted);
   }
   if (locations_view) {
     for (int i = 0; i < LOCATION_COUNT; i++) {
       int y = 112 + i * 59;
       bool focus = i == location_selected;
-      card(14, y, 612, 53, 11, focus, panel);
+      card(14, y, ui.width-28, 53, 11, focus, panel);
       icon(2, 28, y + 14, 26, focus ? accent : muted);
-      label(tr(location_names[i]), 68, y + 7, 19, textc, 410);
-      label(location_paths[i], 68, y + 32, 12, muted, 410);
-      label(location_available[i] ? tr("Abrir") : tr("Indisponível"), 494,
+      label(tr(location_names[i]), 68, y + 7, 19, textc, 410+extra);
+      label(location_paths[i], 68, y + 32, 12, muted, 410+extra);
+      label(location_available[i] ? tr("Abrir") : tr("Indisponível"), 494+extra,
             y + 18, 13, location_available[i] ? accent : dim, 118);
     }
     const FooterHint hints[] = {{"DIR", "Mover"}, {"B", "Abrir"}, {"A", "Voltar"}, {"Y", "Atualizar"}};
@@ -705,13 +714,14 @@ static void draw_menu(void) {
   }
   if (selected < offset)
     offset = selected;
-  if (selected >= offset + 7)
-    offset = selected - 6;
-  for (int row = 0; row < 7 && offset + row < total; row++) {
+  if (selected >= offset + rows)
+    offset = selected - rows + 1;
+  offset = SDL_max(0,SDL_min(offset,total-rows));
+  for (int row = 0; row < rows && offset + row < total; row++) {
     int i = offset + row, y = 112 + row * 47;
     Item *it = &items[i];
     bool focus = i == selected;
-    card(14, y, 612, 43, 10, focus, panel);
+    card(14, y, ui.width-28, 43, 10, focus, panel);
     icon(it->dir                ? 2
          : audio_file(it->name) ? 0
                                 : 1,
@@ -719,13 +729,13 @@ static void draw_menu(void) {
          it->dir ? accent
          : focus ? accent
                  : muted);
-    label(it->name, 64, y + 5, 17, textc, 444);
+    label(it->name, 64, y + 5, 17, textc, 444+extra);
     char s[48];
     if (it->dir)
       snprintf(s, sizeof(s), "%s", tr("Pasta"));
     else
       size_string(it->size, s, sizeof(s));
-    label(s, 520, y + 13, 13, muted, 94);
+    label(s, 520+extra, y + 13, 13, muted, 94);
     if (!it->dir && !audio_file(it->name)) {
       char full_vp[PATH_MAX];
       if (it->path && it->path[0]) snprintf(full_vp, sizeof(full_vp), "%s", it->path);
@@ -749,10 +759,10 @@ static void draw_menu(void) {
   if (!total) {
     centered(menu_search[0] ? "Nenhum item encontrado para a pesquisa"
              : folder_error[0] ? folder_error : tr("Nenhuma mídia neste filtro"),
-             14, 224, 612, 22, textc);
+             14, ui.height/2-16, ui.width-28, 22, textc);
     centered(menu_search[0] ? "Pressione R1 para limpar a busca ou L1 para editar."
                             : ab_hint(tr("A volta. Esquerda/direita muda o filtro. Y atualiza.")),
-             14, 264, 612, 14, muted);
+             14, ui.height/2+24, ui.width-28, 14, muted);
   }
   if (category == 2 && !locations_view) {
     const FooterHint video_hints[] = {{"B", "Abrir"}, {"L1", "Buscar"}, {"L2", "Trakt"}, {"R2", "Cinema"}, {"A", "Voltar"}};
@@ -804,15 +814,20 @@ static void music_lines(const char *text, int x, int y, int width, int size,
 static int queue_offset = 0;
 static void draw_music(void) {
   player_backdrop(cover_texture, cover_tint);
+  ui_expand();
+  int extra_h = ui.height-H, extra_w = ui.width-W;
+  int grow = SDL_min(100,SDL_min(extra_h+36,extra_h/3+extra_w/5));
+  int cover = 236 + grow;
+  int rows = 4 + extra_h/34;
   draw_header(tr("Músicas"));
   const int r = 10;
   bool on = active && !paused;
 
   /* Artwork and track details share the width of the next-track card. */
-  panel_card(14, 52, 236, 236, r);
+  panel_card(14, 52, cover, cover, r);
   SDL_Color art_rim = (cover_texture && cover_tint.a) ? cover_tint : accent;
-  rounded_outline(14, 52, 236, 236, r, alpha(art_rim, 125));
-  art(19, 57, 226);
+  rounded_outline(14, 52, cover, cover, r, alpha(art_rim, 125));
+  art(19, 57, cover-10);
   char spec_l[48], spec_r[32];
   int display_qcount = playing_youtube ? yt_queue_size() : queue_count;
   int display_qsel = playing_youtube ? yt_queue_index() : queue_selected;
@@ -821,11 +836,12 @@ static void draw_music(void) {
     snprintf(spec_r, sizeof(spec_r), "%u kbps", media_bitrate_kbps);
   else
     snprintf(spec_r, sizeof(spec_r), "%.16s", media_format[0] ? media_format : "AUDIO");
-  label(spec_l, 20, 312, 13, muted, 130);
-  label(spec_r, 158, 312, 13, muted, 90);
-  const int controls_top = 361, controls_bottom = 468;
-  panel_card(14, controls_top, 236, controls_bottom - controls_top, r);
-  label(tr("Próxima música"), 30, controls_top + 11, 13, accent, 204);
+  int spec_y = (288+grow+361+extra_h)/2-7;
+  label(spec_l, 20, spec_y, 13, muted, 130);
+  label(spec_r, 158+grow, spec_y, 13, muted, 90);
+  const int controls_top = 361+extra_h, controls_bottom = 468+extra_h;
+  panel_card(14, controls_top, cover, controls_bottom - controls_top, r);
+  label(tr("Próxima música"), 30, controls_top + 11, 13, accent, cover-32);
   const char *next_song = tr("Fim da fila");
   if (active && repeat_mode == 1) {
     next_song = title[0] ? title : media_name;
@@ -840,23 +856,23 @@ static void draw_music(void) {
       next_song = name ? name + 1 : path;
     }
   }
-  label(next_song, 30, controls_top + 34, 17, textc, 204);
-  visualizer(30, controls_bottom - 40, 204, 26, 16, on);
+  label(next_song, 30, controls_top + 34, 17, textc, cover-32);
+  visualizer(30, controls_bottom - 40, cover-32, 26, 16, on);
 
   /* Right Info + Lyrics/Queue + Progress + Transport */
-  int rx = 258, rw = 360;
+  int rx = 258+grow, rw = ui.width-rx-22;
   char kicker[96];
   if (media_bitrate_kbps)
     snprintf(kicker, sizeof(kicker), "%s • %u kbps • %.36s", media_format, media_bitrate_kbps,
              album[0] ? album : tr("Áudio local"));
   else
     snprintf(kicker, sizeof(kicker), "%s • %.40s", media_format, album[0] ? album : tr("Áudio local"));
-  label(kicker, rx, 62, 10, accent, 210);
+  label(kicker, rx, 62, 10, accent, rw-150);
 
   /* Compact top-right tabs (Letras / Fila / Pasta) */
   const char *tabs[] = {tr("Letras"), tr("Fila"), tr("Pasta")};
   for (int i = 0; i < 3; i++) {
-    int tx = rx + 216 + i * 48;
+    int tx = rx + rw-144 + i * 48;
     bool at = (i == audio_panel);
     pill(tx, 58, 44, 20, at);
     centered(tabs[i], tx, 62, 44, 9, at ? accent_fg : muted);
@@ -867,23 +883,23 @@ static void draw_music(void) {
 
   /* Center Lyrics / Queue Pane bounded by crisp hairlines */
   rect(rx, 138, rw, 1, hairline());
-  rect(rx, 294, rw, 1, hairline());
+  rect(rx, 294+extra_h, rw, 1, hairline());
   if (audio_panel == 0) {
     if (lyric_count) {
       int i = current_lyric();
       if (i < 0) {
-        label(tr("Aguardando a letra..."), rx, 206, 15, textc, rw);
+        label(tr("Aguardando a letra..."), rx, 206+extra_h/2, 15, textc, rw);
       } else {
-        if (i > 0) label(lyrics[i - 1].text, rx, 160, 12, muted, rw);
-        music_lines(lyrics[i].text, rx, 196, rw, 19, 23, 2, textc, false);
-        if (i + 1 < lyric_count) label(lyrics[i + 1].text, rx, 254, 12, muted, rw);
+        if (i > 0) label(lyrics[i - 1].text, rx, 160+extra_h/2, 12, muted, rw);
+        music_lines(lyrics[i].text, rx, 196+extra_h/2, rw, 19, 23, 2, textc, false);
+        if (i + 1 < lyric_count) label(lyrics[i + 1].text, rx, 254+extra_h/2, 12, muted, rw);
       }
     } else if (plain_count) {
-      for (int row = 0; row < 4 && plain_scroll + row < plain_count; row++)
+      for (int row = 0; row < rows && plain_scroll + row < plain_count; row++)
         label(plain_lyrics[plain_scroll + row], rx, 152 + row * 34, 13, textc, rw);
     } else {
-      label(tr("Letras sincronizadas (.lrc) prontas"), rx, 196, 15, textc, rw);
-      label(tr("Use um .lrc com o mesmo nome do áudio."), rx, 224, 11, muted, rw);
+      label(tr("Letras sincronizadas (.lrc) prontas"), rx, 196+extra_h/2, 15, textc, rw);
+      label(tr("Use um .lrc com o mesmo nome do áudio."), rx, 224+extra_h/2, 11, muted, rw);
     }
   } else {
     bool yt_q = (audio_panel == 1 && playing_youtube && yt_queue_size() > 0);
@@ -891,9 +907,10 @@ static void draw_music(void) {
     int *cursor = (audio_panel == 2) ? &music_selected : &queue_selected;
     int *scroll = (audio_panel == 2) ? &music_offset : &queue_offset;
     if (count && *cursor >= count) *cursor = count - 1;
+    *scroll = SDL_max(0,SDL_min(*scroll,count-rows));
     if (*cursor < *scroll) *scroll = *cursor;
-    if (*cursor >= *scroll + 4) *scroll = *cursor - 3;
-    for (int row = 0; row < 4 && *scroll + row < count; row++) {
+    if (*cursor >= *scroll + rows) *scroll = *cursor - rows + 1;
+    for (int row = 0; row < rows && *scroll + row < count; row++) {
       int idx = *scroll + row;
       int ry = 148 + row * 34;
       bool foc = (idx == *cursor);
@@ -905,7 +922,7 @@ static void draw_music(void) {
         base = strrchr(p, '/');
         base = base ? base + 1 : p;
       }
-      int list_w = count > 4 ? rw - 8 : rw;
+      int list_w = count > rows ? rw - 8 : rw;
       if (foc) {
         glow_rect(rx, ry, list_w, 28, 6, alpha(accent, 110), 1);
         rounded_gradient(rx, ry, list_w, 28, 6, mix(accent, textc, 0.14f), mix(accent, bg, 0.10f));
@@ -916,18 +933,18 @@ static void draw_music(void) {
       snprintf(rowbuf, sizeof(rowbuf), "%02d • %.80s", idx + 1, base);
       label(rowbuf, rx + 10, ry + 7, 12, foc ? accent_fg : textc, list_w - 20);
     }
-    draw_scrollbar(rx + rw - 4, 148, 136, *scroll, 4, count);
+    draw_scrollbar(rx + rw - 4, 148, 34*rows, *scroll, rows, count);
   }
 
   /* Progress bar + times */
   long long len = duration_ms(), cur = now_ms();
   double pct = (len > 0) ? fmax(0.0, fmin(1.0, (double)cur / (double)len)) : 0.0;
-  draw_progress_bar(rx, 317, rw, 5, pct, false);
+  draw_progress_bar(rx, 317+extra_h, rw, 5, pct, false);
   char tc[20], td[20];
   time_string(cur, tc, sizeof(tc));
   time_string(len, td, sizeof(td));
-  label(tc, rx, 330, 12, muted, 64);
-  label(td, rx + rw - 44, 330, 12, muted, 44);
+  label(tc, rx, 330+extra_h, 12, muted, 64);
+  label(td, rx + rw - 44, 330+extra_h, 12, muted, 44);
 
   int transport_w = (rw - 12) / 3;
   for (int i = 0; i < 3; i++) {
@@ -945,14 +962,15 @@ static void draw_music(void) {
   const int ctrl_spr[5] = {KP_REWIND, KP_FORWARD, KP_SHUFFLE, KP_REPEAT,
                            (active && is_favorite_path(current_path)) ? KP_HEART_ON : KP_HEART};
   for (int i = 0; i < 5; i++) {
-    int x = rx + i * 73;
+    int btn_w = (rw-20)/5;
+    int x = rx + i * (btn_w+5);
     bool focus = audio_panel == 0 && music_control_focus == i;
     bool selected = (i == 2 && shuffle_enabled) || (i == 3 && repeat_mode) ||
                     (i == 4 && active && is_favorite_path(current_path));
-    glass_btn(x, controls_bottom - 45, 68, 45, 8, false, focus, selected);
+    glass_btn(x, controls_bottom - 45, btn_w, 45, 8, false, focus, selected);
     SDL_Color fg_c = focus ? accent_fg : selected ? accent : textc;
-    kp_sprite_tinted(KP_SPR_CONTROLS, ctrl_spr[i], x + 26, controls_bottom - 38, 16, 16, fg_c);
-    centered(controls[i], x + 2, controls_bottom - 19, 64, 10, fg_c);
+    kp_sprite_tinted(KP_SPR_CONTROLS, ctrl_spr[i], x + btn_w/2-10, controls_bottom - 41, 20, 20, fg_c);
+    centered(controls[i], x + 2, controls_bottom - 19, btn_w-4, 10, fg_c);
   }
   if (audio_panel == 0 && music_control_focus >= 0) {
     const FooterHint music_hints[] = {
@@ -960,7 +978,7 @@ static void draw_music(void) {
     footer_hints(music_hints, 3);
   } else {
     const FooterHint music_hints[] = {
-        {"B", "Tocar"}, {"X", "Aba"}, {"L2", "Loop A-B"}, {"FN", "Visualiz."}, {"Y", "Controles"}};
+        {"B", "Tocar"}, {"X", "Aba"}, {"L2", remap_l2==5 ? "Repetir" : "Atalho"}, {"R2", remap_r2==3 ? "Favorito" : "Atalho"}, {"Y", "Controles"}};
     footer_hints(music_hints, 5);
   }
 }
@@ -994,25 +1012,19 @@ static void draw_video(void) {
   int vw = display_adaptive_active ? dev_w : W;
   int vh = display_adaptive_active ? dev_h : H;
   if (video_texture) {
-    double scale = fit == 1
-                       ? fmax((double)vw / texture_w, (double)vh / texture_h)
-                       : fmin((double)vw / texture_w, (double)vh / texture_h);
-    SDL_Rect r = {(vw - (int)(texture_w * scale)) / 2,
-                  (vh - (int)(texture_h * scale)) / 2, (int)(texture_w * scale),
-                  (int)(texture_h * scale)};
-    if (fit == 2)
-      r = (SDL_Rect){0, 0, vw, vh};
+    SDL_Rect r = video_bounds(vw,vh,texture_w,texture_h,fit == 1);
     SDL_RenderCopy(renderer, video_texture, NULL, &r);
   }
-  begin_ui_pass();
+  ui_expand();
+  int dx_screen = ui.width-W, dy_screen = ui.height-H;
   uint32_t now_t = SDL_GetTicks();
   if (!video_texture) {
     centered(preview_mode ? tr("PRÉVIA DA INTERFACE")
                           : (playing_youtube_video ? "Conectando ao YouTube..." :
                              playing_iptv ? "Conectando transmissão..." : tr("Carregando vídeo...")),
-             16, 210, 608, 22, (SDL_Color){225, 230, 240, 255});
+             16, 210+dy_screen/2, ui.width-32, 22, (SDL_Color){225, 230, 240, 255});
     if (!preview_mode) {
-      centered(media_name, 40, 246, 560, 14, muted);
+      centered(media_name, 40, 246+dy_screen/2, ui.width-80, 14, muted);
     }
   }
 
@@ -1021,20 +1033,20 @@ static void draw_video(void) {
     uint32_t rem = video_hud_toast_until - now_t;
     int a_val = rem < 300u ? (int)((rem * 235u) / 300u) : 235;
     if (a_val > 12) {
-      rounded(180, 184, 280, 48, 16, (SDL_Color){10, 14, 22, (Uint8)a_val});
-      rounded_outline(180, 184, 280, 48, 16, alpha(accent, a_val));
-      centered(video_hud_toast, 192, 198, 264, 17, alpha(textc, a_val));
+      rounded(180+dx_screen/2, 184+dy_screen/2, 280, 48, 16, (SDL_Color){10, 14, 22, (Uint8)a_val});
+      rounded_outline(180+dx_screen/2, 184+dy_screen/2, 280, 48, 16, alpha(accent, a_val));
+      centered(video_hud_toast, 192+dx_screen/2, 198+dy_screen/2, 264, 17, alpha(textc, a_val));
     }
   }
 
   /* Control Lock minimal banner */
   if (video_locked) {
     if (now_t < osd_until) {
-      glow_rect(152, 22, 336, 34, 14, alpha(accent, 130), 2);
-      rounded_gradient(152, 22, 336, 34, 14, (SDL_Color){14, 17, 23, 235}, (SDL_Color){4, 5, 8, 235});
-      rounded_outline(152, 22, 336, 34, 14, accent);
-      top_sheen(156, 23, 328, 10, alpha(hairline_top(), 120));
-      centered("CONTROLES TRAVADOS  •  X ou SELECT destrava", 160, 31, 320, 12, accent);
+      glow_rect(152+dx_screen/2, 22, 336, 34, 14, alpha(accent, 130), 2);
+      rounded_gradient(152+dx_screen/2, 22, 336, 34, 14, (SDL_Color){14, 17, 23, 235}, (SDL_Color){4, 5, 8, 235});
+      rounded_outline(152+dx_screen/2, 22, 336, 34, 14, accent);
+      top_sheen(156+dx_screen/2, 23, 328, 10, alpha(hairline_top(), 120));
+      centered("CONTROLES TRAVADOS  •  X ou SELECT destrava", 160+dx_screen/2, 31, 320, 12, accent);
     }
     return;
   }
@@ -1045,7 +1057,7 @@ static void draw_video(void) {
     for (int s = 0; s < 14; s++) {
       int sa = 228 - s * 16;
       if (sa < 0) sa = 0;
-      rect(0, s * 6, 640, 6, (SDL_Color){0, 0, 0, (Uint8)sa});
+      rect(0, s * 6, ui.width, 6, (SDL_Color){0, 0, 0, (Uint8)sa});
     }
     /* Source badge + Title + Resolution + Clock/Battery/Sleep */
     const char *src_tag = playing_news_video ? "NOTÍCIAS"
@@ -1053,7 +1065,7 @@ static void draw_video(void) {
                                              : "VÍDEO";
     pill(16, 12, 74, 22, true);
     centered(src_tag, 16, 16, 74, 10, accent_fg);
-    label(media_name[0] ? media_name : tr("Vídeo"), 100, 12, 17, textc, 332);
+    label(media_name[0] ? media_name : tr("Vídeo"), 100, 12, 17, textc, 332+dx_screen);
 
     char meta_right[96];
     if (texture_w > 0 && texture_h > 0) {
@@ -1067,21 +1079,21 @@ static void draw_video(void) {
       uint32_t srem = (int32_t)(sleep_end - now_t) > 0 ? (sleep_end - now_t) : 0;
       char sbuf[24];
       snprintf(sbuf, sizeof(sbuf), "ZZZ %um", (srem + 59999u) / 60000u);
-      rounded_gradient(446, 12, 68, 22, 9, mix(elevated, accent, 0.22f), panel);
-      rounded_outline(446, 12, 68, 22, 9, alpha(accent, 110));
-      centered(sbuf, 446, 16, 68, 10, accent);
+      rounded_gradient(446+dx_screen, 12, 68, 22, 9, mix(elevated, accent, 0.22f), panel);
+      rounded_outline(446+dx_screen, 12, 68, 22, 9, alpha(accent, 110));
+      centered(sbuf, 446+dx_screen, 16, 68, 10, accent);
     }
-    label(clock_text, 524, 15, 13, textc, 50);
+    label(clock_text, 524+dx_screen, 15, 13, textc, 50);
     if (battery_percent >= 0) {
       char bat_s[16];
       snprintf(bat_s, sizeof(bat_s), "%d%%", battery_percent);
-      label(bat_s, 580, 15, 13, battery_percent <= 20 ? (SDL_Color){248, 113, 113, 255} : accent, 48);
+      label(bat_s, 580+dx_screen, 15, 13, battery_percent <= 20 ? (SDL_Color){248, 113, 113, 255} : accent, 48);
     }
 
     /* Bottom pure OLED cinematic gradient scrim */
     for (int s = 0; s < 30; s++) {
       int sa = (s * 245) / 29;
-      rect(0, 300 + s * 6, 640, 6, (SDL_Color){0, 0, 0, (Uint8)sa});
+      rect(0, ui.height-180 + s * 6, ui.width, 6, (SDL_Color){0, 0, 0, (Uint8)sa});
     }
 
     /* Slim Quick-Action strip above the Music-Player-style transport card */
@@ -1091,7 +1103,7 @@ static void draw_video(void) {
     char dock_sub[8][20];
     snprintf(dock_sub[0], sizeof(dock_sub[0]), "%s", paused ? "PAUSA" : "PLAY");
     snprintf(dock_sub[1], sizeof(dock_sub[1]), "%.2fx", rate);
-    snprintf(dock_sub[2], sizeof(dock_sub[2]), "%s", fit == 0 ? "Orig." : fit == 1 ? "Cheia" : "Estic.");
+    snprintf(dock_sub[2], sizeof(dock_sub[2]), "%s", fit ? "Cheia" : "Orig.");
     snprintf(dock_sub[3], sizeof(dock_sub[3]), "Faixa");
     snprintf(dock_sub[4], sizeof(dock_sub[4]), "Sub");
     snprintf(dock_sub[5], sizeof(dock_sub[5]), "%d%%", kp_hw_brightness_pct);
@@ -1099,7 +1111,7 @@ static void draw_video(void) {
              video_ab_b > video_ab_a ? "ON" : (video_ab_a >= 0 ? "A ✓" : "Off"));
     snprintf(dock_sub[7], sizeof(dock_sub[7]), "Lock");
     /* Modern Console Blade quick-action dock above transport deck */
-    const int dock_w = 71, dock_gap = 4, dock_x0 = 22, dock_y = 350;
+    const int dock_w = (ui.width-72)/8, dock_gap = 4, dock_x0 = (ui.width-8*dock_w-28)/2, dock_y = ui.height-130;
     for (int i = 0; i < 8; i++) {
       int dx = dock_x0 + i * (dock_w + dock_gap);
       bool focus = (video_osd_row == 1 && video_dock_idx == i);
@@ -1113,7 +1125,7 @@ static void draw_video(void) {
     }
 
     /* Modern Console Blade 3-column Transport Card (no bottom shortcut bar) */
-    const int tx = 16, ty = 394, tw = 608, th = 72, left_w = 186, center_w = 236;
+    const int tx = 16, ty = ui.height-86, tw = ui.width-32, th = 72, left_w = 186+dx_screen/3, center_w = tw-2*left_w;
     rounded_gradient(tx, ty, tw, th, 14, (SDL_Color){16, 19, 25, 240}, (SDL_Color){4, 5, 8, 240});
     rounded_outline(tx, ty, tw, th, 14, alpha(accent, 88));
     top_sheen(tx + 2, ty + 1, tw - 4, 12, alpha(hairline_top(), 155));
@@ -1141,7 +1153,7 @@ static void draw_video(void) {
 
     long long len = duration_ms(), cur = now_ms();
     double amount = len > 0 ? fmax(0.0, fmin(1.0, (double)cur / (double)len)) : (playing_iptv ? 1.0 : 0.0);
-    const int barw = 140, barx = cx - barw / 2, bary = ty + 54;
+    const int barw = center_w-96, barx = cx - barw / 2, bary = ty + 54;
     if (video_osd_row == 0)
       rounded_outline(barx - 3, bary - 4, barw + 6, 12, 6, alpha(accent, 115));
     rounded(barx, bary, barw, 4, 2, track_color());

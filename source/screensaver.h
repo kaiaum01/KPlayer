@@ -145,13 +145,13 @@ static void ss_clear_deep_bg(Uint8 r, Uint8 g, Uint8 b) {
   begin_full_screen_pass();
   color((SDL_Color){r, g, b, 255});
   SDL_RenderClear(renderer);
-  begin_ui_pass();
+  ui_expand();
 }
 
 /* 1. "MilkDrop Plasma" — Lissajous chromatic ribbon + 3 interlaced breathing harmonic rings */
 static void ss_viz_milkdrop_plasma(float t, float bass, float mid, float high) {
   ss_clear_deep_bg(4, 3, 12);
-  int cx = W / 2, cy = H / 2;
+  int cx = ui.width / 2, cy = ui.height / 2;
   float hue0 = fmodf(t * 24.0f, 360.0f);
 
   glow_circle(cx, cy, 62 + (int)(bass * 90.0f),
@@ -200,7 +200,7 @@ static void ss_viz_milkdrop_plasma(float t, float bass, float mid, float high) {
 /* 2. "Alquimia Fractal" — 12-fold kaleidoscope mirrored petal arcs + inner breathing lotus */
 static void ss_viz_alchemy_fractal(float t, float bass, float mid, float high) {
   ss_clear_deep_bg(6, 3, 14);
-  int cx = W / 2, cy = H / 2;
+  int cx = ui.width / 2, cy = ui.height / 2;
   float hue0 = fmodf(t * 28.0f, 360.0f);
   glow_circle(cx, cy, 42 + (int)(bass * 58.0f), ss_hsv_color(hue0, 0.95f, 1.0f, 92), 18);
 
@@ -239,7 +239,7 @@ static void ss_viz_alchemy_fractal(float t, float bass, float mid, float high) {
 /* 3. "Túnel Hiperespaço" — curved twisting wormhole + volumetric neon ribs + warp star streaks */
 static void ss_viz_hyperspace(float t, float bass, float mid, float high) {
   ss_clear_deep_bg(4, 3, 12);
-  int cx = W / 2, cy = H / 2;
+  int cx = ui.width / 2, cy = ui.height / 2;
   float hue0 = fmodf(t * 32.0f, 360.0f);
   const int rings_n = 18;
   const int sides = 10;
@@ -283,7 +283,7 @@ static void ss_viz_hyperspace(float t, float bass, float mid, float high) {
 /* 4. "Nebulosa Líquida" — orbiting plasma wells + flowing liquid aurora curtains */
 static void ss_viz_liquid_nebula(float t, float bass, float mid, float high) {
   ss_clear_deep_bg(4, 5, 16);
-  int cx = W / 2, cy = H / 2;
+  int cx = ui.width / 2, cy = ui.height / 2;
   float hue0 = fmodf(t * 20.0f + 160.0f, 360.0f);
 
   for (int i = 0; i < 6; i++) {
@@ -297,8 +297,8 @@ static void ss_viz_liquid_nebula(float t, float bass, float mid, float high) {
   for (int s = 0; s < 5; s++) {
     SDL_Color sc = ss_hsv_color(hue0 + 110.0f + s * 38.0f, 0.96f, 1.0f, (Uint8)(165 + high * 65));
     int px = 0, py = cy;
-    for (int x = 0; x <= W; x += 10) {
-      float nx = (float)x / (float)W;
+    for (int x = 0; x <= ui.width; x += 10) {
+      float nx = (float)x / (float)ui.width;
       int bi = (int)(nx * 31.0f) % 32;
       int y = cy + (s - 2) * 26
             + (int)(sinf(nx * (4.5f + s * 1.1f) + t * (1.4f + s * 0.35f)) * (56.0f + mid * 42.0f))
@@ -313,7 +313,7 @@ static void ss_viz_liquid_nebula(float t, float bass, float mid, float high) {
 /* 5. "Espirógrafo Áureo" — morphing dual hypotrochoid harmonic rose curves */
 static void ss_viz_spirograph(float t, float bass, float mid, float high) {
   ss_clear_deep_bg(5, 3, 12);
-  int cx = W / 2, cy = H / 2;
+  int cx = ui.width / 2, cy = ui.height / 2;
   float hue0 = fmodf(t * 22.0f + 40.0f, 360.0f);
   float R = 148.0f + bass * 40.0f;
   float r = R * (0.27f + 0.14f * sinf(t * 0.31f));
@@ -341,7 +341,7 @@ static void ss_viz_spirograph(float t, float bass, float mid, float high) {
 /* 6. "Vórtice Caleid." — 8-sector symmetrical exploding fractal starburst */
 static void ss_viz_kaleidoscope(float t, float bass, float mid, float high) {
   ss_clear_deep_bg(5, 4, 14);
-  int cx = W / 2, cy = H / 2;
+  int cx = ui.width / 2, cy = ui.height / 2;
   float hue0 = fmodf(t * 30.0f, 360.0f);
   const int sectors = 8;
 
@@ -373,7 +373,7 @@ static void ss_viz_kaleidoscope(float t, float bass, float mid, float high) {
 /* 7. "Supernova 3D" — rotating 3D geodesic sphere + latitude/longitude aurora arcs */
 static void ss_viz_supernova3d(float t, float bass, float mid, float high) {
   ss_clear_deep_bg(4, 5, 16);
-  int cx = W / 2, cy = H / 2;
+  int cx = ui.width / 2, cy = ui.height / 2;
   float hue0 = fmodf(t * 24.0f + 190.0f, 360.0f);
   float ax = t * 0.52f, ay = t * 0.78f;
   float ca = cosf(ax), sa = sinf(ax), cb = cosf(ay), sb = sinf(ay);
@@ -430,7 +430,7 @@ static void ss_viz_supernova3d(float t, float bass, float mid, float high) {
 /* 8. "Ondas de Seda" — 3D perspective undulating silk terrain grid + glowing horizon sun */
 static void ss_viz_silk_waves(float t, float bass, float mid, float high) {
   ss_clear_deep_bg(5, 4, 18);
-  int cx = W / 2;
+  int cx = ui.width / 2;
   float hue0 = fmodf(t * 20.0f + 260.0f, 360.0f);
 
   glow_circle(cx, 172, 74 + (int)(bass * 26.0f + high * 12.0f),
@@ -443,8 +443,8 @@ static void ss_viz_silk_waves(float t, float bass, float mid, float high) {
   for (int r = rows - 1; r >= 0; r--) {
     float z = (float)(r + 1) / (float)rows;
     float persp = powf(z, 1.5f);
-    float row_y = horizon + persp * 305.0f;
-    float spread = (float)W * (0.28f + persp * 1.15f);
+    float row_y = horizon + persp * (ui.height-175.0f);
+    float spread = (float)ui.width * (0.28f + persp * 1.15f);
     SDL_Color rc = ss_hsv_color(hue0 + (float)r * 13.0f, 0.95f, 0.68f + persp * 0.32f,
                                 (Uint8)(70 + persp * 180.0f));
     int px = 0, py = (int)row_y;
@@ -474,8 +474,8 @@ static void ss_viz_synaptic(float t, float bass, float mid, float high) {
     float fi = (float)i;
     float fx = fmodf(0.1f + fi * 0.371f + sinf(t * (0.35f + (i % 5) * 0.08f) + fi) * 0.24f + 2.0f, 1.0f);
     float fy = fmodf(0.1f + fi * 0.619f + cosf(t * (0.29f + (i % 4) * 0.09f) + fi * 1.4f) * 0.24f + 2.0f, 1.0f);
-    nx[i] = (int)(fx * (float)W);
-    ny[i] = (int)(fy * (float)H);
+    nx[i] = (int)(fx * (float)ui.width);
+    ny[i] = (int)(fy * (float)ui.height);
   }
   float max_d = 126.0f + bass * 58.0f;
   for (int i = 0; i < n; i++) {
@@ -506,7 +506,7 @@ static void ss_viz_synaptic(float t, float bass, float mid, float high) {
 /* 10. "Corona Solar" — blazing star sphere + magnetic plasma loops + swirling dust */
 static void ss_viz_solar_corona(float t, float bass, float mid, float high) {
   ss_clear_deep_bg(10, 4, 4);
-  int cx = W / 2, cy = H / 2;
+  int cx = ui.width / 2, cy = ui.height / 2;
   float sun_r = 68.0f + bass * 24.0f;
 
   /* Magnetic plasma coronal loops */
@@ -583,7 +583,7 @@ static void ss_draw_clock_and_weather(float t) {
   w = weather_data;
   pthread_mutex_unlock(&weather_mutex);
 
-  int bx = 24 + dx, by = 18 + dy, bw = 592, bh = 96;
+  int bx = (ui.width-592)/2 + dx, by = 18 + dy, bw = 592, bh = 96;
   glow_rect(bx, by, bw, bh, 16, alpha(accent, 115), 3);
   rounded_gradient(bx, by, bw, bh, 16,
                    alpha(mix(elevated, accent, 0.10f), 198),
@@ -615,34 +615,34 @@ static void ss_draw_lyrics_overlay(void) {
   if (!playing_audio) return;
   if (lyric_count <= 0 && plain_count <= 0) return;
 
-  int ly = ss_show_clock ? 156 : 108;
+  int ly = (ss_show_clock ? 156 : 108) + (ui.height-H)/2;
   int lh = ss_show_clock ? 210 : 258;
-  glow_rect(28, ly, W - 56, lh, 18, alpha(accent, 65), 2);
-  rounded_gradient(28, ly, W - 56, lh, 18,
+  glow_rect(28, ly, ui.width - 56, lh, 18, alpha(accent, 65), 2);
+  rounded_gradient(28, ly, ui.width - 56, lh, 18,
                    alpha(mix(panel, accent, 0.07f), 174),
                    alpha(bg, 158));
-  rounded_outline(28, ly, W - 56, lh, 18, alpha(textc, 48));
+  rounded_outline(28, ly, ui.width - 56, lh, 18, alpha(textc, 48));
 
   if (lyric_count > 0) {
     int cur = current_lyric();
     int mid_y = ly + lh / 2 - 22;
     if (cur < 0) {
-      centered(tr("Aguardando a letra..."), 44, mid_y + 4, W - 88, 18, muted);
+      centered(tr("Aguardando a letra..."), 44, mid_y + 4, ui.width - 88, 18, muted);
     } else {
       if (cur > 0) {
-        centered(lyrics[cur - 1].text, 44, mid_y - 46, W - 88, 15, alpha(muted, 210));
+        centered(lyrics[cur - 1].text, 44, mid_y - 46, ui.width - 88, 15, alpha(muted, 210));
       }
-      rounded(40, mid_y - 8, W - 80, 44, 12, alpha(accent, 42));
-      centered(lyrics[cur].text, 44, mid_y + 2, W - 88, 21, textc);
+      rounded(40, mid_y - 8, ui.width - 80, 44, 12, alpha(accent, 42));
+      centered(lyrics[cur].text, 44, mid_y + 2, ui.width - 88, 21, textc);
       if (cur + 1 < lyric_count) {
-        centered(lyrics[cur + 1].text, 44, mid_y + 52, W - 88, 15, alpha(muted, 210));
+        centered(lyrics[cur + 1].text, 44, mid_y + 52, ui.width - 88, 15, alpha(muted, 210));
       }
     }
   } else if (plain_count > 0) {
     int start = plain_scroll;
     if (start < 0) start = 0;
     for (int row = 0; row < 4 && start + row < plain_count; row++) {
-      centered(plain_lyrics[start + row], 44, ly + 28 + row * 42, W - 88,
+      centered(plain_lyrics[start + row], 44, ly + 28 + row * 42, ui.width - 88,
                row == 1 ? 19 : 14, row == 1 ? textc : muted);
     }
   }
@@ -680,12 +680,12 @@ static void draw_screensaver(void) {
     ss_draw_lyrics_overlay();
 
   /* Bottom Now-Playing & Visualizer Badge Strip */
-  int ny = 408;
-  glow_rect(24, ny, 592, 54, 14, alpha(accent, 105), 3);
-  rounded_gradient(24, ny, 592, 54, 14,
+  int ny = ui.height-72;
+  glow_rect(24, ny, ui.width-48, 54, 14, alpha(accent, 105), 3);
+  rounded_gradient(24, ny, ui.width-48, 54, 14,
                    alpha(mix(elevated, accent, 0.10f), 208),
                    alpha(mix(bg, panel, 0.76f), 194));
-  rounded_outline(24, ny, 592, 54, 14, alpha(mix(accent, textc, 0.25f), 108));
+  rounded_outline(24, ny, ui.width-48, 54, 14, alpha(mix(accent, textc, 0.25f), 108));
 
   for (int i = 0; i < 4; i++) {
     int bh = 6 + (int)(ss_bands[i * 5] * 22.0f);
@@ -696,20 +696,20 @@ static void draw_screensaver(void) {
   const char *sub_t = playing_radio
                           ? "Rádio Online • Ao vivo"
                           : (artist[0] ? artist : (active ? "Tocando música" : "Modo visualização WMP"));
-  label(main_t, 76, ny + 9, 16, textc, 360);
-  label(sub_t, 76, ny + 30, 12, muted, 360);
+  label(main_t, 76, ny + 9, 16, textc, ui.width-280);
+  label(sub_t, 76, ny + 30, 12, muted, ui.width-280);
 
   char vtag[56];
   snprintf(vtag, sizeof(vtag), "%d/10 • %.24s", active_viz, ss_viz_labels[active_viz]);
-  rounded_gradient(440, ny + 14, 164, 26, 10, alpha(accent, 52), alpha(accent, 22));
-  rounded_outline(440, ny + 14, 164, 26, 10, alpha(accent, 118));
-  centered(vtag, 440, ny + 20, 164, 11, accent);
+  rounded_gradient(ui.width-200, ny + 14, 164, 26, 10, alpha(accent, 52), alpha(accent, 22));
+  rounded_outline(ui.width-200, ny + 14, 164, 26, 10, alpha(accent, 118));
+  centered(vtag, ui.width-200, ny + 20, 164, 11, accent);
 
   if (ticks < ss_hint_until) {
-    rounded_gradient(50, 376, 540, 24, 10, alpha(elevated, 220), alpha(panel, 206));
-    rounded_outline(50, 376, 540, 24, 10, alpha(textc, 42));
+    rounded_gradient(50, ny-32, ui.width-100, 24, 10, alpha(elevated, 220), alpha(panel, 206));
+    rounded_outline(50, ny-32, ui.width-100, 24, 10, alpha(textc, 42));
     centered("L1/R1 Trocar efeito (10+)  •  X Letras  •  Y Relógio/Clima  •  Qualquer botão: Sair",
-             50, 382, 540, 11, muted);
+             50, ny-26, ui.width-100, 11, muted);
   }
 }
 

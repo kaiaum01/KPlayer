@@ -139,7 +139,7 @@ static void chat_key(SDL_Keycode k, bool repeat) {
 }
 
 static void draw_chat(void) {
-  rect(0,0,640,480,bg);
+  backdrop();
   label("K IA",16,12,21,accent,75);
   label(chat_trial ? "Pesquisa online · Teste" : "Nemotron · Pesquisa online",90,17,14,muted,300);
   media_ui_button_pill("SELECT",510,13,44);

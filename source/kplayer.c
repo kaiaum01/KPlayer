@@ -53,8 +53,6 @@
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static int dev_w = W, dev_h = H;
-/* 0 = Auto (Adaptativo sem barras), 1 = Preencher tela, 2 = Clássico 4:3. */
-static int display_mode = 0;
 static bool display_adaptive_active = false;
 static bool display_preview_lock = false;
 static int ui_slide_y;
@@ -66,34 +64,7 @@ static void begin_full_screen_pass(void) {
     SDL_RenderSetViewport(renderer, &full);
   }
 }
-static void begin_ui_pass(void) {
-  if (!renderer || !display_adaptive_active) return;
-  if (display_mode == 1) {
-    if (SDL_RenderSetViewport) {
-      SDL_Rect full = {0, (int)lroundf(ui_slide_y * (float)dev_h / H), dev_w, dev_h};
-      SDL_RenderSetViewport(renderer, &full);
-    }
-    if (SDL_RenderSetScale)
-      SDL_RenderSetScale(renderer, (float)dev_w / (float)W,
-                         (float)dev_h / (float)H);
-    return;
-  }
-  float sx = (float)dev_w / (float)W;
-  float sy = (float)dev_h / (float)H;
-  float sc = sx < sy ? sx : sy;
-  if (sc < 0.25f) sc = 0.25f;
-  int uw = (int)lroundf((float)W * sc);
-  int uh = (int)lroundf((float)H * sc);
-  if (uw > dev_w) uw = dev_w;
-  if (uh > dev_h) uh = dev_h;
-  if (SDL_RenderSetScale) SDL_RenderSetScale(renderer, sc, sc);
-  if (SDL_RenderSetViewport) {
-    /* SDL_RenderSetViewport expects logical/scaled units when scale is active. */
-    SDL_Rect vp = {(int)lroundf((float)(dev_w - uw) / (2.0f * sc)),
-                   (int)lroundf((float)(dev_h - uh) / (2.0f * sc)) + ui_slide_y, W, H};
-    SDL_RenderSetViewport(renderer, &vp);
-  }
-}
+#include "display_layout.h"
 static void refresh_device_display(void) {
   if (!renderer) return;
   int out_w = 0, out_h = 0;
@@ -119,8 +90,9 @@ static void refresh_device_display(void) {
       }
     }
   }
-  if (display_preview_lock || display_mode == 2 ||
+  if (display_preview_lock ||
       !SDL_RenderSetScale || !SDL_RenderSetViewport) {
+    ui = ui_geometry(W,H);
     display_adaptive_active = false;
     if (SDL_RenderSetViewport) SDL_RenderSetViewport(renderer, NULL);
     if (SDL_RenderSetScale) SDL_RenderSetScale(renderer, 1.0f, 1.0f);
@@ -128,6 +100,7 @@ static void refresh_device_display(void) {
     return;
   }
   SDL_RenderSetLogicalSize(renderer, 0, 0);
+  ui = ui_geometry(dev_w,dev_h);
   display_adaptive_active = true;
   begin_ui_pass();
 }
@@ -1215,8 +1188,8 @@ static int r36s_peer_mode = 0; /* 0=off, 1=send, 2=receive */
 /* Stage 4 Customization state (restored & expanded in v3.3.1+) */
 static int remap_x = 0;  /* 0=Padrão, 1=Loop A-B, 2=Visualizador, 3=Favorito, 4=Sem som */
 static int remap_y = 0;
-static int remap_l2 = 0; /* 0=Padrão (Loop A-B), 1=Vol -10%, 2=Visualizador, 3=Retrospectiva, 4=Brilho -10% */
-static int remap_r2 = 0; /* 0=Padrão, 1=Vol +10%, 2=Visualizador, 3=Favorito, 4=Brilho +10% */
+static int remap_l2 = 5; /* 5=Repetir, 0=Loop A-B, 1=Vol -10%, 2=Visualizador, 3=Retrospectiva, 4=Brilho -10% */
+static int remap_r2 = 3; /* 5=Repetir, 0=+30s, 1=Vol +10%, 2=Visualizador, 3=Favorito, 4=Brilho +10% */
 static int mini_combo_mode = 0; /* 0=L2+R2, 1=FN+START, 2=SELECT+START */
 static uint32_t home_hidden_mask = 0;
 static bool auto_eco_triggered = false;
@@ -1328,7 +1301,6 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_HUB_COLUMNS 4
 #define HOME_HUB_COUNT 9
 #define HOME_BLADE_COLUMNS 4
-#define HOME_BLADE_PAGE_SIZE (2 * HOME_BLADE_COLUMNS)
 #define HOME_PODCAST_ITEM HOME_HUB_COUNT
 #define HOME_YOUTUBE_ITEM (HOME_HUB_COUNT + 1)
 #define HOME_PORTS_ITEM (HOME_HUB_COUNT + 2)
@@ -1336,7 +1308,7 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_BLUETOOTH_ITEM (HOME_HUB_COUNT + 4)
 #define HOME_BLADE_COUNT (HOME_BLUETOOTH_ITEM + 1)
 static bool desktop_home;
-static int home_top_focus = 0; /* 0 apps, 1 banner, 2 player, 3 chat, 4 layout */
+static int home_top_focus = 0; /* 0 apps, 1 banner, 2 player, 3 chat */
 static bool home_edit_mode = false;
 static bool home_edit_grabbed = false;
 static int home_tile_order[HOME_BLADE_COUNT];
@@ -1716,10 +1688,10 @@ static void video_exec_dock_action(void) {
     break;
   }
   case 2: /* Aspect / Fit */
-    fit = (fit + 1) % 3;
+    fit = !fit;
     save_settings();
     snprintf(msg, sizeof(msg), "Tela: %s",
-             fit == 0 ? "Proporção original" : fit == 1 ? "Preencher (corte)" : "Esticar");
+             fit ? "Preencher (corte)" : "Proporção original");
     video_show_toast(msg);
     break;
   case 3: /* Audio track */
@@ -1782,6 +1754,17 @@ static void video_exec_dock_action(void) {
   }
 }
 
+static void music_toggle_favorite(void) {
+  if (!active || !current_path[0]) return;
+  toggle_favorite();
+  notify(is_favorite() ? "Adicionada às favoritas" : "Removida das favoritas");
+}
+static void music_cycle_repeat(void) {
+  repeat_mode = (repeat_mode + 1) % 3;
+  loop_video = repeat_mode == 1;
+  save_settings();
+  notify(tr(repeat_mode == 1 ? "Repetir faixa" : repeat_mode == 2 ? "Repetir fila" : "Repetição desligada"));
+}
 static void key(SDL_Keycode k, bool repeat) {
   k = map_ab_key(k);
   if (kp_hw_screen_off) {
@@ -2018,7 +2001,7 @@ static void key(SDL_Keycode k, bool repeat) {
           option == 52 || option == 61 || option == 70 ||
           option == 71 || option == 72 || option == 73 || option == 80 ||
           option == 81 || option == 88 ||
-          option == OPT_DYNAMIC_COVER || option == OPT_AUTO_COVER ||
+          option == OPT_HOME_STYLE || option == OPT_DYNAMIC_COVER || option == OPT_AUTO_COVER ||
           option == OPT_AUTO_LRC || option == OPT_LYRIC_OFFSET ||
           option == OPT_CROSSFADE || option == OPT_GAPLESS ||
           option == OPT_LOUDNESS || option == OPT_SLEEP_FADE ||
@@ -2084,13 +2067,6 @@ static void key(SDL_Keycode k, bool repeat) {
       }
       return;
     }
-    if (home_top_focus == HOME_TABS) {
-      if (k == SDLK_LEFT || k == SDLK_RIGHT) home_tab_target = k == SDLK_RIGHT;
-      else if (k == SDLK_RETURN && !repeat) home_choose_layout(home_tab_target);
-      else if (k == SDLK_DOWN || k == SDLK_BACKSPACE) home_top_focus = 0;
-      else if (k == SDLK_m && !repeat) open_options();
-      return;
-    }
     if (desktop_home) {
       if (home_top_focus && (k == SDLK_LEFT || k == SDLK_BACKSPACE)) {
         home_top_focus = 0;
@@ -2098,16 +2074,15 @@ static void key(SDL_Keycode k, bool repeat) {
       }
       if (k == SDLK_UP || k == SDLK_DOWN) {
         if (!home_top_focus) {
-          if (k == SDLK_UP && !dash_focus) home_focus_tabs();
-          else dash_focus = (dash_focus + (k == SDLK_UP ? -1 : 1)) % HOME_BLADE_COUNT;
+          dash_focus = (dash_focus + (k == SDLK_UP ? HOME_BLADE_COUNT-1 : 1)) % HOME_BLADE_COUNT;
         } else if (k == SDLK_UP) {
-          if (home_top_focus == 1) home_focus_tabs();
+          if (home_top_focus == 1) home_top_focus = 0;
           else home_top_focus = home_top_focus == 2 ? 3 : 1;
         } else home_top_focus = home_top_focus == 1 ? 3 : home_top_focus == 3 ? 2 : 0;
         return;
       }
       if (k == SDLK_RIGHT || k == SDLK_LEFT) {
-        if (k == SDLK_LEFT) home_focus_tabs();
+        if (k == SDLK_LEFT) home_top_focus = 2;
         else home_top_focus = home_top_focus == 1 ? 3 : home_top_focus == 3 ? 2 : 1;
         return;
       }
@@ -2119,8 +2094,7 @@ static void key(SDL_Keycode k, bool repeat) {
       return;
     }
     if (home_top_focus == 1 || home_top_focus == 2) {
-      if (k == SDLK_UP) home_focus_tabs();
-      else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+      if (k == SDLK_LEFT || k == SDLK_RIGHT) {
         home_top_focus = (home_top_focus == 1) ? 2 : 1;
       } else if (k == SDLK_DOWN) {
         home_top_focus = 3;
@@ -2356,12 +2330,8 @@ static void key(SDL_Keycode k, bool repeat) {
           shuffle_seen_count = 0;
           save_settings();
           break;
-        case 3:
-          repeat_mode = (repeat_mode + 1) % 3;
-          loop_video = repeat_mode == 1;
-          save_settings();
-          break;
-        case 4: if (active) toggle_favorite(); break;
+        case 3: music_cycle_repeat(); break;
+        case 4: music_toggle_favorite(); break;
         }
         return;
       }
@@ -2421,7 +2391,8 @@ static void key(SDL_Keycode k, bool repeat) {
           notify("Ordem da fila atualizada");
       } else if (k == SDLK_PAGEUP) {
         /* Quick L2 action in Music: custom remap or A-B Loop mark/clear */
-        if (remap_l2 == 2) {
+        if (remap_l2 == 5) music_cycle_repeat();
+        else if (remap_l2 == 2) {
           ss_open(4);
         } else if (remap_l2 == 3) {
           char smsg[96];
@@ -2453,11 +2424,11 @@ static void key(SDL_Keycode k, bool repeat) {
           }
         }
       } else if (k == SDLK_PAGEDOWN) {
-        if (remap_r2 == 2) {
+        if (remap_r2 == 5) music_cycle_repeat();
+        else if (remap_r2 == 2) {
           ss_open(4);
-        } else if (remap_r2 == 3 && active) {
-          toggle_favorite();
-          notify(is_favorite() ? "Adicionada às favoritas" : "Removida das favoritas");
+        } else if (remap_r2 == 3) {
+          music_toggle_favorite();
         } else if (remap_r2 == 4) {
           int pct = kp_hw_step_brightness(10);
           save_settings();
@@ -2564,6 +2535,7 @@ static bool load_font(void) {
   return read_font("fonts/Interface.ttf", &fontdata, &font) &&
          read_font("fonts/Bold.ttf", &bolddata, &boldfont);
 }
+#include "sticks.h"
 #include "app_settings.h"
 
 #include "system_handoff.h"
@@ -2883,6 +2855,7 @@ int main(int argc, char **argv) {
   int64_t route_check_ms = 0;
   bool first_frame = true;
   ss_touch_activity();
+  sticks_init();
   while (running) {
     int64_t route_now = kp_ov_now_ms();
     if (!preview_mode && route_now >= route_check_ms) {
@@ -2968,9 +2941,12 @@ int main(int argc, char **argv) {
     while (SDL_PollEvent(&e)) {
       if (e.type == SDL_QUIT) {
         if (!radio_play_is_busy()) running = 0;
+      } else if (e.type == SDL_JOYDEVICEADDED) {
+        sticks.scan=true;
       } else if (e.type == SDL_WINDOWEVENT &&
                  (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
-                  e.window.event == SDL_WINDOWEVENT_RESIZED)) {
+                  e.window.event == SDL_WINDOWEVENT_RESIZED ||
+                  e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED)) {
         refresh_device_display();
       } else if (e.type == SDL_KEYDOWN) {
         if (hold_locked && !e.key.repeat) {
@@ -2986,6 +2962,12 @@ int main(int argc, char **argv) {
         key(e.key.keysym.sym, e.key.repeat != 0);
       } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
         int mx = e.button.x, my = e.button.y;
+        if (display_adaptive_active) {
+          bool full = mode == 3 && !chat_open;
+          mx = (int)(mx/ui.scale) - (full ? 0 : ui.x);
+          my = (int)(my/ui.scale) - (full ? 0 : ui.y) - ui_slide_y;
+          if (!full && (mx<0 || my<0 || mx>=W || my>=H)) continue;
+        }
         if (mode == 3 && !home_edit_mode) {
           if (chat_open) {
             if (my>=306 && my<450 && mx>=16 && mx<626) {
@@ -2994,13 +2976,8 @@ int main(int argc, char **argv) {
             } else if (my>=232 && my<277 && mx>=500) chat_key(SDLK_m,false);
             else if (my<46 && mx>=490) chat_key(SDLK_F1,false);
           } else if (desktop_home) {
-            DesktopHome d = desktop_geometry(display_adaptive_active ? dev_w : W,
-                                             display_adaptive_active ? dev_h : H, dash_focus);
-            mx = (int)(mx / d.scale);
-            my = (int)(my / d.scale) - ui_slide_y;
-            if (my >= 4 && my < 34 && mx >= HOME_TAB_X && mx < HOME_TAB_X+2*HOME_TAB_W)
-              home_choose_layout(mx >= HOME_TAB_X+HOME_TAB_W);
-            else if (my >= d.footer) {
+            DesktopHome d = desktop_geometry(ui.width,ui.height,dash_focus);
+            if (my >= d.footer) {
               home_top_focus = 2;
               int dx = mx-d.width/2;
               if (abs(dx) < 22 && active) toggle_pause();
@@ -3021,15 +2998,13 @@ int main(int argc, char **argv) {
               home_top_focus = 0;
               key(map_ab_key(SDLK_RETURN),false);
             }
-          } else if (my >= 4 && my < 34 && mx >= HOME_TAB_X && mx < HOME_TAB_X+2*HOME_TAB_W) {
-            home_choose_layout(mx >= HOME_TAB_X+HOME_TAB_W);
-          } else if (mx>=14 && mx<=626 && my>=226 && my<268) {
+          } else if (mx>=14 && mx<=ui.width-14 && my>=60+console_banner_height() && my<102+console_banner_height()) {
             home_top_focus = 3;
             chat_enter();
-          } else if (mx >= 14 && mx <= 386 && my >= 50 && my <= 216) {
+          } else if (mx >= 14 && mx <= 14+console_banner_width() && my >= 50 && my <= 50+console_banner_height()) {
             home_top_focus = 1;
             home_poster_next_slide();
-          } else if (mx >= 396 && mx <= 626 && my >= 50 && my <= 216) {
+          } else if (mx >= 24+console_banner_width() && mx <= ui.width-14 && my >= 50 && my <= 50+console_banner_height()) {
             home_top_focus = 2;
             home_open_active_player();
           }
@@ -3042,6 +3017,7 @@ int main(int argc, char **argv) {
         }
       }
     }
+    if (running) sticks_poll(SDL_GetTicks());
     radio_poll_play();
     online_poll();
     banner_poll();
@@ -3152,6 +3128,8 @@ int main(int argc, char **argv) {
     }
     kp_sync_cover_accent();
     ui_trans_check_mode(mode);
+    companion.count = 0;
+    begin_ui_pass();
     if (mode == 1)
       draw_video();
     else if (mode == 2) {
@@ -3236,6 +3214,7 @@ int main(int argc, char **argv) {
       draw_discover_hub();
     else
       draw_menu();
+    if (mode != 13) draw_companion();
     kp_pin_draw_modal();
     ui_trans_overlay();
     SDL_RenderPresent(renderer);
@@ -3311,6 +3290,7 @@ int main(int argc, char **argv) {
   free(bolddata);
   clear_queue();
   clear_music_entries();
+  sticks_close();
   media_library_join();
   clear_cached_media();
   if (cover_texture)

@@ -210,6 +210,18 @@ int main(void) {
     assert(!unlink(PODCAST_DATA "pos-0123456789abcdef01234567"));
     assert(!rmdir(PODCAST_DATA) && !rmdir("midias"));
   }
+  {
+    StickMotion motion = {0};
+    assert(!stick_step(&motion,4000,-500,0,false));
+    assert(stick_step(&motion,-22000,200,1,false)==-1);
+    assert(!stick_step(&motion,-21000,800,200,false));
+    assert(stick_step(&motion,-18000,200,330,false)==-1);
+    assert(!stick_step(&motion,0,0,340,false));
+    assert(stick_step(&motion,0,23000,350,true)==2);
+    assert(stick_step(&motion,0,-23000,360,true)==-2);
+    assert(stick_step(&motion,30000,0,370,true)==1);
+    assert(remap_l2==5 && remap_r2==3);
+  }
   /* Home presentation is independent of the global Console Blade palette. */
   desktop_home = true;
   save_settings();
@@ -359,6 +371,12 @@ int main(void) {
   renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);
   assert(renderer);
   assert(load_font());
+  {
+    for (int kind=0;kind<3;kind++)
+      for (int id=0;id<kp_sprite_cols[kind];id++)
+        assert(kp_sprite(kind,id,0,0,24,24));
+    kp_sprites_free();
+  }
   if (getenv("KP_TEST_DECODE")) {
     const char *input = getenv("KP_TEST_DECODE");
     for (int music = 0; music <= 1; music++) {
@@ -811,14 +829,28 @@ int main(void) {
     assert(home_top_focus == 1);
     key(SDLK_RIGHT, false);
     assert(home_top_focus == 2);
-    key(SDLK_UP, false);
-    assert(home_top_focus == HOME_TABS && home_tab_target);
-    key(SDLK_RETURN, false);
+    {
+    int prev_mode=mode, prev_repeat=repeat_mode, prev_loop=loop_video;
+    mode=4;
+    key(SDLK_PAGEUP,false);
+    assert(repeat_mode==(prev_repeat+1)%3);
+    repeat_mode=prev_repeat; loop_video=prev_loop; mode=prev_mode;
+    }
+    option = OPT_HOME_STYLE;
+    change_option(1);
     assert(desktop_home && !home_top_focus && mode == 3);
     int sizes[][2]={{640,480},{720,720},{1280,720},{320,240},{480,800},{1920,1080}};
     for (unsigned j=0; j<sizeof sizes/sizeof *sizes; j++) {
       for (int i=0;i<HOME_BLADE_COUNT;i++) {
-        DesktopHome d=desktop_geometry(sizes[j][0],sizes[j][1],i);
+        int width=sizes[j][0], height=sizes[j][1];
+        UiLayout layout=ui_geometry(width,height);
+        assert(fabs(layout.width*layout.scale-width)<=layout.scale);
+        assert(fabs(layout.height*layout.scale-height)<=layout.scale);
+        SDL_Rect frame=video_bounds(width,height,1920,1080,false);
+        assert(frame.w<=width && frame.h<=height && abs(frame.w*9-frame.h*16)<=8);
+        frame=video_bounds(width,height,1920,1080,true);
+        assert(frame.w>=width && frame.h>=height && abs(frame.w*9-frame.h*16)<=8);
+        DesktopHome d=desktop_geometry(width,height,i);
         assert(fabs(d.width*d.scale-sizes[j][0])<=d.scale);
         assert(fabs(d.height*d.scale-sizes[j][1])<=d.scale);
         assert(i>=d.first && i<d.first+d.rows);
@@ -839,8 +871,9 @@ int main(void) {
     assert(home_top_focus==2);
     key(SDLK_LEFT,false);
     key(SDLK_LEFT,false);
-    assert(home_top_focus==HOME_TABS && !home_tab_target);
-    key(SDLK_RETURN,false);
+    assert(home_top_focus==2);
+    option = OPT_HOME_STYLE;
+    change_option(-1);
     assert(!desktop_home && !home_top_focus && mode==3);
     home_top_focus=2;
     key(SDLK_DOWN, false);
