@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.5.12",
-  "nextVersion": "3.5.13",
+  "version": "3.6.0",
+  "nextVersion": "3.6.1",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.5.12",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.12",
-  "releasedAt": "2026-12-31T18:43:26Z",
+  "releaseTag": "v3.6.0",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.6.0",
+  "releasedAt": "2026-12-31T18:50:20Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,19 +27,24 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "Nova versão KPlayer R36S v3.5.12 disponível."
+    "Mantém o R36S (640×480) como resolução principal com caminho rápido nativo e escala limpa em consoles 720p, 1080p e telas maiores sem aspecto pixelado ou borrado.",
+    "Ícones de Início, Opções, Cabeçalho, IPTV, YouTube Music, Bluetooth e Notícias agora são desenhados por vetores SDF diretamente na resolução física exata da tela.",
+    "Fontes adaptativas e logotipo redimensionado dinamicamente preservam a nitidez em qualquer densidade de pixels, com encaixe inteiro na grade física.",
+    "Cards, botões, halos de foco, círculos, gradientes, imagens recortadas e linhas divisórias de 1 pixel físico real se ajustam perfeitamente sem frestas internas em telas HD.",
+    "Na prévia Web, os ícones usam SVGs vetoriais inline (sem planilhas PNG) e acompanham automaticamente a cor dinâmica do tema ou da capa tocando.",
+    "Versão sincronizada em v3.6.0 no aplicativo nativo, interface Web, inicializador e utilitários."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.5.12-R36S.zip",
-    "path": "updates/v3.5.12/KPlayer-v3.5.12-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.12/KPlayer-v3.5.12-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.12/KPlayer-v3.5.12-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.12/KPlayer-v3.5.12-R36S.zip.sha256",
-    "sha256": "03d3728a31516fd172b51a61a4348ebc92b8f01262796b8279e2b6ca57185380",
-    "sizeBytes": 70765586
+    "filename": "KPlayer-v3.6.0-R36S.zip",
+    "path": "updates/v3.6.0/KPlayer-v3.6.0-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.0/KPlayer-v3.6.0-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.0/KPlayer-v3.6.0-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.0/KPlayer-v3.6.0-R36S.zip.sha256",
+    "sha256": "cc3c8637c88b8cd264e994b67c6de22078207c3f52c93eb2e8ac2a7d85bcdbbd",
+    "sizeBytes": 70764882
   },
   "web": {
-    "version": "3.5.12",
+    "version": "3.6.0",
     "reloadRequired": true
   }
 }

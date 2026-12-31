@@ -1,7 +1,22 @@
 {
   "schemaVersion": 2,
-  "latest": "3.5.12",
+  "latest": "3.6.0",
   "releases": [
+    {
+      "version": "3.6.0",
+      "releaseTag": "v3.6.0",
+      "releasedAt": "2026-12-31T18:50:20Z",
+      "r36s": "updates/v3.6.0/KPlayer-v3.6.0-R36S.zip",
+      "sha256": "cc3c8637c88b8cd264e994b67c6de22078207c3f52c93eb2e8ac2a7d85bcdbbd",
+      "notes": [
+        "Mantém o R36S (640×480) como resolução principal com caminho rápido nativo e escala limpa em consoles 720p, 1080p e telas maiores sem aspecto pixelado ou borrado.",
+        "Ícones de Início, Opções, Cabeçalho, IPTV, YouTube Music, Bluetooth e Notícias agora são desenhados por vetores SDF diretamente na resolução física exata da tela.",
+        "Fontes adaptativas e logotipo redimensionado dinamicamente preservam a nitidez em qualquer densidade de pixels, com encaixe inteiro na grade física.",
+        "Cards, botões, halos de foco, círculos, gradientes, imagens recortadas e linhas divisórias de 1 pixel físico real se ajustam perfeitamente sem frestas internas em telas HD.",
+        "Na prévia Web, os ícones usam SVGs vetoriais inline (sem planilhas PNG) e acompanham automaticamente a cor dinâmica do tema ou da capa tocando.",
+        "Versão sincronizada em v3.6.0 no aplicativo nativo, interface Web, inicializador e utilitários."
+      ]
+    },
     {
       "version": "3.5.12",
       "releaseTag": "v3.5.12",
@@ -376,18 +391,6 @@
         "Use ← e → para trocar de aba, X para alternar música e vídeo e Y para buscar. O histórico de reprodução fica no console.",
         "O pacote inclui yt-dlp, QuickJS e decodificadores H.264 e AAC. Não requer PilasTube.",
         "Para usar QR, curtidas, playlists e inscrições, configure o endereço HTTPS do seu servidor K Player Web em ports/kplayer/youtube-server.txt. A busca pública funciona sem conta."
-      ]
-    },
-    {
-      "version": "3.1.2",
-      "releaseTag": "v3.1.2",
-      "releasedAt": "2026-12-13T22:25:58Z",
-      "r36s": "updates/v3.1.2/KPlayer-v3.1.2-R36S.zip",
-      "sha256": "6809a463fd7f281457a726f4cf1d2bc848c597c7b8550df979ec658c65654bbf",
-      "notes": [
-        "Versão intermediária para quem está na 3.0.9. Inclui as correções de áudio e inicialização do miniplayer da 3.1.0.",
-        "Depois de instalar, abra Opções → Verificar nova versão agora para receber a 3.1.0.",
-        "Se você já usa a 3.1.0, mantenha a instalação atual."
       ]
     }
   ]
