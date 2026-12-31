@@ -1692,7 +1692,7 @@ static void open_options(void) {
   if (return_mode == 1)
     opt_entry_section = OPT_SEC_VIDEO;
   else if (return_mode == 3)
-    opt_entry_section = OPT_SEC_HOME;
+    opt_entry_section = OPT_SEC_ROOT;
   else if (return_mode == 4)
     opt_entry_section = OPT_SEC_MUSIC;
   else if (return_mode == 8)

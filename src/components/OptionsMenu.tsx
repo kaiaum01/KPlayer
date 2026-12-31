@@ -541,7 +541,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
       cat_controls: 'Opções › Controles e Botões',
       cat_audio: 'Opções › Áudio e Música',
       cat_display: 'Opções › Tela e Aparência',
-      cat_home: 'Opções › Menu Principal',
+      cat_home: 'Opções › Configurações de Temas',
       cat_network: 'Opções › Rede e Dispositivos',
       cat_system: 'Opções › Sistema e Bateria',
       video_opts: 'Opções do Player de Vídeo',
@@ -570,7 +570,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
     if (section === 'cat_controls') return 'Troca A/B, modo bolso e guia de comandos';
     if (section === 'cat_audio') return 'Crossfade, capas, letras, sono e mixer de jogos';
     if (section === 'cat_display') return 'Cor dinâmica da capa, brilho, protetor e idioma';
-    if (section === 'cat_home') return 'Organize ou restaure os blocos da tela inicial';
+    if (section === 'cat_home') return 'Cor da capa, estilo do início e blocos';
     if (section === 'cat_network') return 'Wi-Fi, controle QR, clima e backup';
     if (section === 'cat_system') return 'Economia de bateria, diagnóstico e termos';
     if (section === 'video_opts') return 'Controles da reprodução de vídeo';
@@ -629,7 +629,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         },
         {
           id: 'vid-general',
-          label: 'Configurações gerais',
+          label: 'Todas as Opções',
           value: 'Clima, Idioma, Atualizações',
           onSelect: () => goSection('root', 'video_opts'),
         },
@@ -841,7 +841,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           : []),
         {
           id: 'mus-general',
-          label: 'Configurações gerais',
+          label: 'Todas as Opções',
           value: 'Clima, Idioma, Atualizações',
           onSelect: () => goSection('root', 'music_opts'),
         },
@@ -911,7 +911,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         },
         {
           id: 'iptv-general',
-          label: 'Configurações gerais',
+          label: 'Todas as Opções',
           value: 'Clima, Idioma, Atualizações',
           onSelect: () => goSection('root', 'iptv_opts'),
         },
@@ -981,7 +981,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         },
         {
           id: 'rad-general',
-          label: 'Configurações gerais',
+          label: 'Todas as Opções',
           value: 'Clima, Idioma, Atualizações',
           onSelect: () => goSection('root', 'radio_opts'),
         },
@@ -995,7 +995,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         : undefined;
       const updValue = updateStatus?.updateAvailable
         ? `Nova v${updateStatus.latestVersion}`
-        : `v${updateStatus?.currentVersion ?? '3.6.0'}`;
+        : `v${updateStatus?.currentVersion ?? '3.6.1'}`;
 
       const controlsItems: MenuEntry[] = [
         ...(onToggleSwapAb
@@ -1369,8 +1369,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
           {
             id: 'go-home',
             group: 'home',
-            label: 'Menu Principal',
-            subtitle: 'Organizar blocos da Home',
+            label: 'Configurações de Temas',
+            subtitle: 'Temas, estilo e blocos',
             value: `${homeItems.length} itens`,
             onSelect: () => goSection('cat_home', 'root'),
           },
@@ -2053,7 +2053,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 style={{ color: theme.accent }}
                 className="text-[10.5px] font-bold tabular-nums shrink-0"
               >
-                v{updateStatus?.currentVersion ?? '3.6.0'}
+                v{updateStatus?.currentVersion ?? '3.6.1'}
               </span>
             </div>
             <p style={{ color: theme.muted }} className="text-[10.5px] truncate">
@@ -2238,12 +2238,12 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                     <div style={{ color: theme.accent }} className="text-[12px] font-extrabold">
                       {updateStatus?.updateAvailable
                         ? `Nova versão disponível: v${updateStatus.latestVersion}`
-                        : `Versão instalada: v${updateStatus?.currentVersion ?? '3.6.0'} (atualizada)`}
+                        : `Versão instalada: v${updateStatus?.currentVersion ?? '3.6.1'} (atualizada)`}
                     </div>
                     <div style={{ color: theme.muted }} className="text-[10.5px] mt-0.5">
                       {updateStatus?.updateAvailable
                         ? 'Pronta para baixar da pasta updates/ do GitHub e reiniciar automaticamente.'
-                        : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.6.1'} e próximas versões.`}
+                        : `Monitorando automaticamente v${updateStatus?.nextExpectedVersion ?? '3.6.2'} e próximas versões.`}
                     </div>
                   </div>
                   <span
@@ -2274,8 +2274,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                     className="px-2 py-1.5 rounded-lg text-[10.5px] leading-snug font-semibold"
                   >
                     {reinstallArmed
-                      ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.6.0'}. Pressione B novamente para reinstalar preservando dados.`
-                      : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.6.0'}). Atualizar reinstala preservando seus dados.`}
+                      ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.6.1'}. Pressione B novamente para reinstalar preservando dados.`
+                      : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.6.1'}). Atualizar reinstala preservando seus dados.`}
                   </div>
                 )}
 

@@ -149,10 +149,10 @@ static void draw_chat(void) {
     label("Parear este R36S",30,65,20,textc,550);
     wrapped("No computador, abra Codigo-K-IA e digite abaixo o código privado de 20 caracteres. Confirme com Y.",30,102,16,575,23,4,muted);
   } else if (chat_turns) {
-    label(chat_prompt[chat_turns-1],28,56,15,accent,475);
+    label(chat_prompt[chat_turns-1],28,56,15,accent,440);
     char page[32];
-    media_ui_button_pill("L1",492,53,24);
-    media_ui_button_pill("R1",519,53,24);
+    media_ui_button_pill("L1",474,53,32);
+    media_ui_button_pill("R1",510,53,32);
     snprintf(page,sizeof(page),"%d/%d",chat_page+1,chat_pages());
     label(page,548,56,13,muted,68);
     char copy[10000], *save=NULL;

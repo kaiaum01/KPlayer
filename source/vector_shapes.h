@@ -506,17 +506,17 @@ static unsigned char *kp_vector_mask(int kind, int id, int cell, int ss,
                 d = sd_circle(x, y, 0.0f, 0.0f, 0.72f);
                 break;
               case 5: /* FN compact rounded keycap */
-                d = sd_box(x, y, 0.0f, 0.0f, 0.74f, 0.50f, 0.22f);
+                d = sd_box(x, y, 0.0f, 0.0f, 0.78f, 0.56f, 0.22f);
                 break;
-              case 6: case 7: /* SELECT / START pill keycap */
-                d = sd_box(x, y, 0.0f, 0.0f, 0.86f, 0.34f, 0.30f);
+              case 6: case 7: /* SELECT / START pill keycap (taller for legibility in footer strips) */
+                d = sd_box(x, y, 0.0f, 0.0f, 0.90f, 0.45f, 0.34f);
                 break;
               case 8: case 9: /* L3 / R3 analog click badge */
                 d = minf(fabsf(sd_circle(x, y, 0.0f, 0.0f, 0.76f)) - 0.075f,
                          sd_circle(x, y, 0.0f, 0.0f, 0.59f));
                 break;
               case 10: case 11: case 12: case 13: /* L1, L2, R1, R2 bumper keycaps */
-                d = sd_box(x, y, 0.0f, 0.0f, 0.80f, 0.50f, 0.18f);
+                d = sd_box(x, y, 0.0f, 0.0f, 0.84f, 0.56f, 0.20f);
                 break;
               case 14: { /* Analog thumbstick */
                 float outer = fabsf(sd_circle(x, y, 0.0f, 0.0f, 0.74f)) - 0.08f;
@@ -541,11 +541,11 @@ static unsigned char *kp_vector_mask(int kind, int id, int cell, int ss,
         "L3", "R3", "L1", "L2", "R1", "R2", NULL
     };
     if (labels[id]) {
-      float cap = (id >= 1 && id <= 4) ? (cell * 0.52f)
-                : (id == 5)            ? (cell * 0.34f)
-                : (id == 6 || id == 7) ? (cell * 0.21f)
-                : (id == 8 || id == 9) ? (cell * 0.33f)
-                                       : (cell * 0.36f);
+      float cap = (id >= 1 && id <= 4) ? (cell * 0.56f)
+                : (id == 5)            ? (cell * 0.40f)
+                : (id == 6 || id == 7) ? (cell * 0.28f)
+                : (id == 8 || id == 9) ? (cell * 0.36f)
+                                       : (cell * 0.42f);
       stamp_text(face, alpha_buf, cell, cell, labels[id], cap, 1);
     }
   }

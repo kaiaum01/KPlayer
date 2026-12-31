@@ -1,5 +1,12 @@
 # Changelog
 
+## KPlayer v3.6.1 — Correção de Opções, Temas, botões de legenda e barra superior
+
+- **Opções no R36S corrigido:** abrir **Opções** a partir da tela inicial agora entra direto na grade principal de categorias em vez da antiga lista plana de Menu Principal.
+- **Configurações de Temas e menos ambiguidade:** a categoria **Menu Principal** foi renomeada para **Configurações de Temas** (reunindo cor dinâmica da capa, estilo do início e organização de blocos), e os títulos ambíguos **Opções e Configurações** / **Configurações gerais** foram simplificados para **Opções** e **Todas as Opções**.
+- **Botões de legenda vetoriais e maiores:** a tela de comandos em **Controles e Botões › Rever comandos** e os rodapés agora usam ícones vetoriais SDF na proporção correta (sem esmagar `SELECT`, `START`, `L1`, `R1`, `L2`, `R2`, `FN` ou `DIR`).
+- **Barra superior ampliada e mais nítida:** logotipo (`28×28`), título `K PLAYER`, ícones de áudio/Wi-Fi/bateria/relógio e fonte do cabeçalho foram ampliados para melhor leitura no R36S e na prévia Web.
+
 ## KPlayer v3.6.0 — Remaster vetorial HiDPI completo (R36S & consoles HD)
 
 - **Pipeline 1:1 em pixel físico:** ícones vetoriais SDF, fontes adaptativas e logotipo dinâmico agora são gerados no tamanho físico exato da tela em **640×480 (R36S)**, **1280×720** e **1920×1080**, eliminando serrilhado e borramento.

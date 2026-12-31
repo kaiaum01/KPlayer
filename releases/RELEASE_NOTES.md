@@ -1,8 +1,6 @@
-## KPlayer v3.6.0 — Remaster vetorial HiDPI completo (R36S & consoles HD)
+## KPlayer v3.6.1 — Correção de Opções, Temas, botões de legenda e barra superior
 
-- Mantém o **R36S (640×480)** como resolução principal com caminho rápido nativo e escala limpa em consoles **720p, 1080p e telas maiores** sem aspecto pixelado ou borrado.
-- Ícones de **Início**, **Opções**, **Cabeçalho**, **IPTV**, **YouTube Music**, **Bluetooth** e **Notícias** agora são desenhados por vetores SDF diretamente na resolução física exata da tela.
-- Fontes adaptativas e logotipo redimensionado dinamicamente preservam a nitidez em qualquer densidade de pixels, com encaixe inteiro na grade física.
-- Cards, botões, halos de foco, círculos, gradientes, imagens recortadas e linhas divisórias de 1 pixel físico real se ajustam perfeitamente sem frestas internas em telas HD.
-- Na prévia Web, os ícones usam SVGs vetoriais inline (sem planilhas PNG) e acompanham automaticamente a cor dinâmica do tema ou da capa tocando.
-- Versão sincronizada em **v3.6.0** no aplicativo nativo, interface Web, inicializador e utilitários.
+- Abrir **Opções** no R36S a partir da tela inicial agora entra direto na grade principal de categorias (sem cair na lista antiga de Menu Principal).
+- A categoria **Menu Principal** virou **Configurações de Temas** (com cor dinâmica da capa, estilo do início e blocos), eliminando a ambiguidade entre **Opções** e **Configurações**.
+- Os botões de legenda (**Controles e Botões › Rever comandos**, rodapés e painel lateral) agora usam ícones vetoriais SDF com proporção correta e leitura muito mais clara para `SELECT`, `START`, `L1`/`R1`, `L2`/`R2`, `FN` e `DIR`.
+- A barra superior recebeu logotipo, ícones de áudio, Wi-Fi, bateria e relógio maiores e fonte mais nítida tanto no R36S quanto na prévia Web.

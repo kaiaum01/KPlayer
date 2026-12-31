@@ -55,10 +55,18 @@ static void draw_companion(void) {
   int hy=stacked ? y+h-rows*30-8 : y+(h-rows*25)/2;
   for (int i=0;i<rows;i++) {
     int yy=hy+i*(stacked ? 30 : 25);
-    int key_w=SDL_min(58,SDL_max(28,measure(companion.keys[i],11)+12));
-    rounded(hx,yy,key_w,21,6,elevated);
-    centered(companion.keys[i],hx,yy+4,key_w,11,accent);
-    label(companion.actions[i],hx+key_w+8,yy+4,12,textc,x+w-hx-key_w-16);
+    int bid = media_ui_button_id(companion.keys[i]);
+    if (bid >= 0) {
+      int bh = 22;
+      int bw = media_ui_button_natural_w(bid, bh);
+      kp_sprite_tinted(KP_SPR_BUTTONS, bid, hx, yy, bw, bh, accent);
+      label(companion.actions[i], hx + bw + 8, yy + 3, 12, textc, x + w - hx - bw - 16);
+    } else {
+      int key_w=SDL_min(58,SDL_max(28,measure(companion.keys[i],11)+12));
+      rounded(hx,yy,key_w,21,6,elevated);
+      centered(companion.keys[i],hx,yy+4,key_w,11,accent);
+      label(companion.actions[i],hx+key_w+8,yy+4,12,textc,x+w-hx-key_w-16);
+    }
   }
   begin_ui_pass();
 }

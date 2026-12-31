@@ -211,7 +211,7 @@ static const int opt_root_grid_ids[] = {
 static const int opt_cat_controls_ids[] = {OPT_SWAP_AB, OPT_REMAP_X, OPT_REMAP_Y, OPT_REMAP_L2, OPT_REMAP_R2, OPT_MINI_COMBO, OPT_HOLD_LOCK, OPT_HOLD_COMBO, 20, -99};
 static const int opt_cat_audio_ids[] = {OPT_MINIMIZE, 27, OPT_GAME_DUCK, OPT_GAME_MIX, OPT_GAME_GENRE, OPT_CROSSFADE, OPT_GAPLESS, OPT_LOUDNESS, OPT_AB_LOOP, OPT_AUTO_COVER, OPT_AUTO_LRC, OPT_LYRIC_OFFSET, OPT_STATS, 15, OPT_SLEEP_FADE, OPT_SLEEP_EOT, 80, OPT_YOUTUBE, -99};
 static const int opt_cat_display_ids[] = {OPT_DYNAMIC_COVER, 81, 18, 25, 26, 5, -99};
-static const int opt_cat_home_ids[] = {OPT_ORGANIZE_HOME, OPT_HOME_STYLE, OPT_RESET_HOME, OPT_HOME_HIDE, -99};
+static const int opt_cat_home_ids[] = {OPT_DYNAMIC_COVER, OPT_ORGANIZE_HOME, OPT_HOME_STYLE, OPT_RESET_HOME, OPT_HOME_HIDE, -99};
 static const int opt_cat_network_ids[] = {OPT_BLUETOOTH, 84, OPT_WEB_REMOTE, OPT_PEER_R36S, 22, 82, OPT_BACKUP_NOW, -99};
 static const int opt_cat_system_ids[] = {OPT_BATTERY_PROFILE, OPT_AUTO_ECO, 83, 6, -99};
 
@@ -258,6 +258,50 @@ static const CommandRow opt_commands[] = {
 };
 #define OPT_COMMANDS_COUNT ((int)(sizeof(opt_commands) / sizeof(opt_commands[0])))
 
+static void draw_command_badges(const char *raw_btn, int x, int y, int w, int h) {
+  char buf[64];
+  snprintf(buf, sizeof(buf), "%s", raw_btn ? raw_btn : "");
+  char *parts[2] = {NULL, NULL};
+  int np = 0;
+  char *slash = strstr(buf, " / ");
+  if (slash) {
+    *slash = 0;
+    parts[0] = buf;
+    parts[1] = slash + 3;
+    np = 2;
+  } else {
+    parts[0] = buf;
+    np = 1;
+  }
+  const int bh = h >= 26 ? 26 : 24;
+  int ids[2] = {-1, -1};
+  int ws[2] = {0, 0};
+  bool all_vec = true;
+  for (int k = 0; k < np; k++) {
+    const char *lbl = ab_hint(parts[k]);
+    ids[k] = media_ui_button_id(lbl);
+    if (ids[k] < 0) all_vec = false;
+    else ws[k] = media_ui_button_natural_w(ids[k], bh);
+  }
+  if (all_vec && np > 0) {
+    int sep_w = np == 2 ? 12 : 0;
+    int total_w = ws[0] + (np == 2 ? ws[1] + sep_w : 0);
+    int cx = x + (w - total_w) / 2;
+    int cy = y + (h - bh) / 2;
+    for (int k = 0; k < np; k++) {
+      kp_sprite_tinted(KP_SPR_BUTTONS, ids[k], cx, cy, ws[k], bh, accent);
+      cx += ws[k];
+      if (k == 0 && np == 2) {
+        centered("/", cx, y + (h - 14) / 2 - 1, sep_w, 12, muted);
+        cx += sep_w;
+      }
+    }
+    return;
+  }
+  rounded(x, y + 4, w, h - 8, 8, alpha(accent, 40));
+  centered(ab_hint(raw_btn), x, y + (h - 14) / 2 - 1, w, 12, accent);
+}
+
 static void draw_tutorial(void) {
   backdrop();
   draw_header("COMANDOS");
@@ -271,8 +315,7 @@ static void draw_tutorial(void) {
   for (int i = 0; i < OPT_COMMANDS_COUNT; i++) {
     int y = 98 + i * 38;
     panel_card(20, y, 600, 34, 10);
-    rounded(30, y + 5, 96, 24, 8, alpha(accent, 40));
-    centered(ab_hint(opt_commands[i].btn), 30, y + 10, 96, 12, accent);
+    draw_command_badges(opt_commands[i].btn, 28, y, 100, 34);
     label(opt_commands[i].action, 138, y + 9, 14, textc, 470);
   }
 
@@ -608,10 +651,10 @@ static const char *opt_label_for(int id) {
   case OPT_GO_CAT_CONTROLS: return tr("Controles e Botões");
   case OPT_GO_CAT_AUDIO: return tr("Áudio e Música");
   case OPT_GO_CAT_DISPLAY: return tr("Tela e Aparência");
-  case OPT_GO_CAT_HOME: return tr("Menu Principal");
+  case OPT_GO_CAT_HOME: return tr("Configurações de Temas");
   case OPT_GO_CAT_NETWORK: return tr("Rede e Dispositivos");
   case OPT_GO_CAT_SYSTEM: return tr("Sistema e Bateria");
-  case -98: return tr("Configurações gerais ›");
+  case -98: return tr("Todas as Opções ›");
   case -99: return tr("← Voltar às Opções");
   default: return "";
   }
@@ -990,7 +1033,7 @@ static const char *opt_cat_sub_for(int id) {
   case OPT_GO_CAT_CONTROLS: return tr("A/B, remapeamento e bolso");
   case OPT_GO_CAT_AUDIO: return tr("Crossfade, letras e mixer");
   case OPT_GO_CAT_DISPLAY: return tr("Cor da capa, brilho e idioma");
-  case OPT_GO_CAT_HOME: return tr("Blocos e ordem da Home");
+  case OPT_GO_CAT_HOME: return tr("Temas, estilo e blocos");
   case OPT_GO_CAT_NETWORK: return tr("Bluetooth, Wi-Fi e clima");
   case OPT_GO_CAT_SYSTEM: return tr("Bateria, diag. e termos");
   case 19: return tr("Auto-update seguro");
@@ -1039,9 +1082,9 @@ static void draw_options(void) {
     sec_title = tr("Protetor de Tela");
     sec_sub = tr("Visualizadores WMP, relógio e letras (.LRC)");
   } else if (opt_section == OPT_SEC_HOME) {
-    hdr_name = tr("Início");
-    sec_title = tr("Menu Principal");
-    sec_sub = tr("Organize os blocos ou abra as categorias");
+    hdr_name = tr("Temas");
+    sec_title = tr("Configurações de Temas");
+    sec_sub = tr("Cor da capa, estilo do início e blocos");
   } else if (opt_section == OPT_SEC_CAT_CONTROLS) {
     hdr_name = tr("Controles");
     sec_title = tr("Opções › Controles e Botões");
@@ -1055,9 +1098,9 @@ static void draw_options(void) {
     sec_title = tr("Opções › Tela e Aparência");
     sec_sub = tr("Cor dinâmica da capa, brilho, protetor e idioma");
   } else if (opt_section == OPT_SEC_CAT_HOME) {
-    hdr_name = tr("Início");
-    sec_title = tr("Opções › Menu Principal");
-    sec_sub = tr("Organize, oculte ou restaure os blocos da Home");
+    hdr_name = tr("Temas");
+    sec_title = tr("Opções › Configurações de Temas");
+    sec_sub = tr("Cor da capa, estilo do início e blocos");
   } else if (opt_section == OPT_SEC_CAT_NETWORK) {
     hdr_name = tr("Rede");
     sec_title = tr("Opções › Rede e Dispositivos");
@@ -1073,7 +1116,7 @@ static void draw_options(void) {
 
   if (is_root) {
     /* Sub-header matching home blade typography */
-    label(tr("Opções e Configurações"), 22, 42, 18, textc, 420);
+    label(tr("Opções"), 22, 42, 18, textc, 420);
     label("v" KPLAYER_VERSION, ui.width-80, 46, 11, accent, 60);
     label(sec_sub, 22, 65, 11, muted, 596);
 
@@ -1147,19 +1190,19 @@ static void draw_options(void) {
     }
 
     /* Clean OLED footer command bar (no L1/R1 tabs) */
-    rounded(20, ui.height-50, ui.width - 40, 1, 0, hairline());
-    int hx = 104+(ui.width-W)/2, hy = ui.height-38;
-    media_ui_button_pill("DIR", hx, hy, 30);
-    label(tr("Navegar"), hx + 35, hy + 4, 10, muted, 58);
-    hx += 116;
-    media_ui_button_circle("B", hx + 9, hy + 9);
-    label(tr("Entrar"), hx + 24, hy + 4, 10, muted, 52);
-    hx += 98;
-    media_ui_button_circle("A", hx + 9, hy + 9);
-    label(tr("Voltar"), hx + 24, hy + 4, 10, muted, 52);
-    hx += 98;
-    media_ui_button_pill("SELECT", hx, hy, 44);
-    label(tr("Fechar"), hx + 49, hy + 4, 10, muted, 54);
+    hairline_h(20, ui.height-50, ui.width - 40, hairline());
+    int hx = 82+(ui.width-W)/2, hy = ui.height-37;
+    media_ui_button_pill("DIR", hx, hy, 26);
+    label(tr("Navegar"), hx + 33, hy + 2, 11, muted, 64);
+    hx += 118;
+    media_ui_button_circle("B", hx + 12, hy + 9);
+    label(tr("Entrar"), hx + 30, hy + 2, 11, muted, 58);
+    hx += 108;
+    media_ui_button_circle("A", hx + 12, hy + 9);
+    label(tr("Voltar"), hx + 30, hy + 2, 11, muted, 58);
+    hx += 106;
+    media_ui_button_pill("SELECT", hx, hy, 48);
+    label(tr("Fechar"), hx + 55, hy + 2, 11, muted, 58);
     return;
   }
 
@@ -1336,20 +1379,20 @@ static void draw_options(void) {
 
   /* Clean OLED bottom command bar */
   (void)ph;
-  rounded(20, ui.height-50, ui.width - 40, 1, 0, hairline());
-  int hy = ui.height-38;
-  int hx = 88+(ui.width-W)/2;
-  media_ui_button_pill("DIR", hx, hy, 30);
-  label(tr("Navegar"), hx + 35, hy + 4, 10, muted, 58);
+  hairline_h(20, ui.height-50, ui.width - 40, hairline());
+  int hy = ui.height-37;
+  int hx = 82+(ui.width-W)/2;
+  media_ui_button_pill("DIR", hx, hy, 26);
+  label(tr("Navegar"), hx + 33, hy + 2, 11, muted, 64);
   hx += 118;
-  media_ui_button_circle("B", hx + 9, hy + 9);
-  label(tr("Alterar"), hx + 24, hy + 4, 10, muted, 52);
-  hx += 102;
-  media_ui_button_circle("A", hx + 9, hy + 9);
-  label(tr("Voltar"), hx + 24, hy + 4, 10, muted, 52);
-  hx += 98;
-  media_ui_button_pill("SELECT", hx, hy, 44);
-  label(tr("Fechar"), hx + 49, hy + 4, 10, muted, 54);
+  media_ui_button_circle("B", hx + 12, hy + 9);
+  label(tr("Alterar"), hx + 30, hy + 2, 11, muted, 58);
+  hx += 108;
+  media_ui_button_circle("A", hx + 12, hy + 9);
+  label(tr("Voltar"), hx + 30, hy + 2, 11, muted, 58);
+  hx += 106;
+  media_ui_button_pill("SELECT", hx, hy, 48);
+  label(tr("Fechar"), hx + 55, hy + 2, 11, muted, 58);
 }
 
 static void cycle_track(bool subtitle, int dir) {

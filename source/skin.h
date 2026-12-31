@@ -74,16 +74,16 @@ static void draw_header_width(const char *section, int width) {
   rect(0, 0, width, 38, bg);
   hairline_h(0, 38, width, hairline());
   rect(14, 37, 26, 2, accent);
-  SDL_Texture *brand_tex = kp_brand_for_size((int)ceilf(24.0f * ui_scale_f()));
+  SDL_Texture *brand_tex = kp_brand_for_size((int)ceilf(28.0f * ui_scale_f()));
   if (brand_tex) {
-    SDL_Rect brand = {13, 7, 24, 24};
+    SDL_Rect brand = {12, 5, 28, 28};
     float eff = ui_scale_f();
     if (display_adaptive_active && eff > 1.01f) {
       SDL_Rect pb = {
-        (int)lroundf((float)(ui.vp_x + 13) * eff),
-        (int)lroundf((float)(ui.vp_y + 7) * eff),
-        SDL_max(1, (int)lroundf(24.0f * eff)),
-        SDL_max(1, (int)lroundf(24.0f * eff))
+        (int)lroundf((float)(ui.vp_x + 12) * eff),
+        (int)lroundf((float)(ui.vp_y + 5) * eff),
+        SDL_max(1, (int)lroundf(28.0f * eff)),
+        SDL_max(1, (int)lroundf(28.0f * eff))
       };
       SDL_RenderSetScale(renderer, 1.0f, 1.0f);
       SDL_RenderSetViewport(renderer, NULL);
@@ -94,13 +94,13 @@ static void draw_header_width(const char *section, int width) {
     } else {
       SDL_RenderCopy(renderer, brand_tex, NULL, &brand);
     }
-    rounded_outline(13, 7, 24, 24, 5, alpha(textc, 36));
+    rounded_outline(12, 5, 28, 28, 6, alpha(textc, 42));
   } else {
-    rounded_gradient(14, 9, 20, 20, 5, mix(accent, textc, 0.16f), mix(accent, bg, 0.12f));
-    ring(24, 19, 7, 5, accent_fg);
-    fill_circle(24, 19, 2, accent_fg);
+    rounded_gradient(13, 7, 24, 24, 6, mix(accent, textc, 0.16f), mix(accent, bg, 0.12f));
+    ring(25, 19, 8, 5, accent_fg);
+    fill_circle(25, 19, 2, accent_fg);
   }
-  label("K PLAYER", 42, 11, 13, textc, 320);
+  label("K PLAYER", 47, 8, 16, textc, 296);
   if (width > W)
     ui_set_viewport_logical(width - W, ui_slide_y, W, H);
   char upd_ver[32] = "";
@@ -110,37 +110,37 @@ static void draw_header_width(const char *section, int width) {
     unsigned rem_min = (rem_ms + 59999u) / 60000u;
     char sbuf[24];
     snprintf(sbuf, sizeof(sbuf), "ZZZ %um", rem_min);
-    rounded_gradient(366, 9, 76, 20, 6, mix(elevated, accent, 0.22f), panel);
-    rounded_outline(366, 9, 76, 20, 6, alpha(accent, 110));
-    centered(sbuf, 366, 12, 76, 10, accent);
+    rounded_gradient(350, 8, 76, 22, 6, mix(elevated, accent, 0.22f), panel);
+    rounded_outline(350, 8, 76, 22, 6, alpha(accent, 110));
+    centered(sbuf, 350, 11, 76, 11, accent);
   } else if (updater_is_available(upd_ver, sizeof(upd_ver))) {
     char badge[40];
     snprintf(badge, sizeof(badge), "v%.24s", upd_ver);
-    rounded_gradient(384, 9, 58, 20, 5, mix(accent, textc, 0.14f), mix(accent, bg, 0.10f));
-    top_sheen(385, 10, 56, 4, alpha(textc, 110));
-    centered(badge, 384, 12, 58, 10, accent_fg);
+    rounded_gradient(366, 8, 60, 22, 5, mix(accent, textc, 0.14f), mix(accent, bg, 0.10f));
+    top_sheen(367, 9, 58, 4, alpha(textc, 110));
+    centered(badge, 366, 11, 60, 11, accent_fg);
   }
-  /* Active audio route, Wi-Fi, battery and clock rendered with crisp vector SDF icons. */
+  /* Active audio route, Wi-Fi, battery and clock rendered with crisp larger vector SDF icons. */
   if (!strcmp(kp_output_route, "Fone P2")) {
-    kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_HDR_HEADSET, 452, 10, 17, 17, accent);
+    kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_HDR_HEADSET, 434, 8, 21, 21, accent);
   } else if (!strcmp(kp_output_route, "Bluetooth")) {
-    kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_BLUETOOTH, 452, 10, 17, 17, accent);
+    kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_BLUETOOTH, 434, 8, 21, 21, accent);
   } else {
-    kp_sprite_tinted(KP_SPR_CONTROLS, KP_VOLUME, 452, 10, 17, 17, textc);
+    kp_sprite_tinted(KP_SPR_CONTROLS, KP_VOLUME, 434, 8, 21, 21, textc);
   }
-  kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_HDR_WIFI, 477, 10, 17, 17, textc);
-  rounded_outline(507, 14, 17, 10, 2, textc);
-  rect(524, 17, 2, 4, textc);
+  kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_HDR_WIFI, 462, 8, 21, 21, textc);
+  rounded_outline(490, 12, 22, 13, 3, textc);
+  rect(512, 15, 2, 7, textc);
   if (battery_percent >= 0) {
     char s[16];
     snprintf(s, sizeof(s), "%d%%", battery_percent);
     SDL_Color bat_col = battery_percent <= 20 ? (SDL_Color){248, 113, 113, 255} : accent;
-    int bw_fill = battery_percent * 13 / 100;
-    if (bw_fill > 0) rounded(509, 16, bw_fill, 6, 1, bat_col);
-    label(s, 530, 12, 11, battery_percent <= 20 ? bat_col : textc, 38);
+    int bw_fill = battery_percent * 18 / 100;
+    if (bw_fill > 0) rounded(492, 14, bw_fill, 9, 1, bat_col);
+    label(s, 519, 10, 13, battery_percent <= 20 ? bat_col : textc, 42);
   }
-  kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_HDR_CLOCK, 571, 11, 15, 15, textc);
-  label(clock_text, 590, 12, 11, textc, 48);
+  kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_HDR_CLOCK, 562, 9, 19, 19, textc);
+  label(clock_text, 585, 10, 13, textc, 50);
 }
 static void draw_header(const char *section) {
   draw_header_width(section, ui.expanded ? ui.width : W);
@@ -184,6 +184,8 @@ static int wrapped(const char *text, int x, int y, int width, int size,
 }
 /* Same controller badges as the music transport, arranged in equal cells. */
 static void media_ui_skip(int cx, int cy, bool next);
+static int media_ui_button_id(const char *name);
+static int media_ui_button_natural_w(int id, int h);
 static void media_ui_button_circle(const char *name, int cx, int cy);
 static void media_ui_button_pill(const char *name, int x, int y, int width);
 typedef struct { const char *key; const char *action; } FooterHint;

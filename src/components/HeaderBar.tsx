@@ -13,9 +13,9 @@ export interface UpdateBannerContextValue {
 }
 
 export const UpdateBannerContext = createContext<UpdateBannerContextValue>({
-  currentVersion: '3.6.0',
+  currentVersion: '3.6.1',
   updateAvailable: false,
-  latestVersion: '3.6.0',
+  latestVersion: '3.6.1',
   sleepRemainingMin: 0,
 });
 
@@ -71,15 +71,15 @@ export function HeaderBar({
   const sleepMin = updateCtx.sleepRemainingMin ?? 0;
   const NetworkIcon = online ? Wifi : WifiOff;
   const status = (
-    <div className="flex items-center gap-2.5 shrink-0 font-semibold tabular-nums text-[11px]" style={{ color: theme.text }}>
+    <div className="flex items-center gap-3 shrink-0 font-semibold tabular-nums text-[12.5px]" style={{ color: theme.text }}>
       <span title={online ? 'Wi-Fi' : 'Offline'} aria-label={online ? 'Wi-Fi' : 'Offline'}>
-        <NetworkIcon aria-hidden size={14} />
+        <NetworkIcon aria-hidden size={17} />
       </span>
       <span className="flex items-center gap-1" aria-label={battery == null ? 'Bateria' : `Bateria ${battery}%`}>
-        <Battery aria-hidden size={16} />{battery == null ? '—' : `${battery}%`}
+        <Battery aria-hidden size={19} />{battery == null ? '—' : `${battery}%`}
       </span>
       <span className="flex items-center gap-1">
-        <Clock3 aria-hidden size={13} />{clock}
+        <Clock3 aria-hidden size={16} />{clock}
       </span>
     </div>
   );
@@ -94,16 +94,16 @@ export function HeaderBar({
       className="w-full flex items-center justify-between gap-2 px-3.5 relative shrink-0 z-10"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <img src={playerIcon} alt="" className="w-6 h-6 rounded shrink-0 object-contain" />
+        <img src={playerIcon} alt="" className="w-7 h-7 rounded shrink-0 object-contain" />
         <span
           style={{ color: theme.text }}
-          className="text-[12.5px] font-bold tracking-tight truncate"
+          className="text-[14px] font-extrabold tracking-tight truncate"
         >
           K PLAYER
         </span>
       </div>
 
-      <div className="flex items-center justify-end gap-3 text-[11px] tabular-nums shrink-0">
+      <div className="flex items-center justify-end gap-3 text-[12.5px] tabular-nums shrink-0">
         {sleepMin > 0 && (
           <span style={{ color: theme.accent }} className="font-bold whitespace-nowrap">
             ZZZ {sleepMin}m
