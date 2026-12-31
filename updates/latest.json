@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.6.0",
-  "nextVersion": "3.6.1",
+  "version": "3.6.1",
+  "nextVersion": "3.6.2",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.6.0",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.6.0",
-  "releasedAt": "2026-12-31T18:50:20Z",
+  "releaseTag": "v3.6.1",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.6.1",
+  "releasedAt": "2026-12-31T19:55:02Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,24 +27,22 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "Mantém o R36S (640×480) como resolução principal com caminho rápido nativo e escala limpa em consoles 720p, 1080p e telas maiores sem aspecto pixelado ou borrado.",
-    "Ícones de Início, Opções, Cabeçalho, IPTV, YouTube Music, Bluetooth e Notícias agora são desenhados por vetores SDF diretamente na resolução física exata da tela.",
-    "Fontes adaptativas e logotipo redimensionado dinamicamente preservam a nitidez em qualquer densidade de pixels, com encaixe inteiro na grade física.",
-    "Cards, botões, halos de foco, círculos, gradientes, imagens recortadas e linhas divisórias de 1 pixel físico real se ajustam perfeitamente sem frestas internas em telas HD.",
-    "Na prévia Web, os ícones usam SVGs vetoriais inline (sem planilhas PNG) e acompanham automaticamente a cor dinâmica do tema ou da capa tocando.",
-    "Versão sincronizada em v3.6.0 no aplicativo nativo, interface Web, inicializador e utilitários."
+    "Abrir Opções no R36S a partir da tela inicial agora entra direto na grade principal de categorias (sem cair na lista antiga de Menu Principal).",
+    "A categoria Menu Principal virou Configurações de Temas (com cor dinâmica da capa, estilo do início e blocos), eliminando a ambiguidade entre Opções e Configurações.",
+    "Os botões de legenda (Controles e Botões › Rever comandos, rodapés e painel lateral) agora usam ícones vetoriais SDF com proporção correta e leitura muito mais clara para SELECT, START, L1/R1, L2/R2, FN e DIR.",
+    "A barra superior recebeu logotipo, ícones de áudio, Wi-Fi, bateria e relógio maiores e fonte mais nítida tanto no R36S quanto na prévia Web."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.6.0-R36S.zip",
-    "path": "updates/v3.6.0/KPlayer-v3.6.0-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.0/KPlayer-v3.6.0-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.0/KPlayer-v3.6.0-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.0/KPlayer-v3.6.0-R36S.zip.sha256",
-    "sha256": "cc3c8637c88b8cd264e994b67c6de22078207c3f52c93eb2e8ac2a7d85bcdbbd",
-    "sizeBytes": 70764882
+    "filename": "KPlayer-v3.6.1-R36S.zip",
+    "path": "updates/v3.6.1/KPlayer-v3.6.1-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.1/KPlayer-v3.6.1-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.1/KPlayer-v3.6.1-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.1/KPlayer-v3.6.1-R36S.zip.sha256",
+    "sha256": "e0530c9c260589bb9e961a4b5f53192b73585756aae7f5758fc59d838fc5f5dc",
+    "sizeBytes": 70765163
   },
   "web": {
-    "version": "3.6.0",
+    "version": "3.6.1",
     "reloadRequired": true
   }
 }
