@@ -1,7 +1,22 @@
 {
   "schemaVersion": 2,
-  "latest": "3.5.9",
+  "latest": "3.5.10",
   "releases": [
+    {
+      "version": "3.5.10",
+      "releaseTag": "v3.5.10",
+      "releasedAt": "2026-12-31T13:28:43Z",
+      "r36s": "updates/v3.5.10/KPlayer-v3.5.10-R36S.zip",
+      "sha256": "7ea100be6427e9c2e589d5d1fafc78d9bf4a10bed859d9bfd8762a7bd2a4a210",
+      "notes": [
+        "O KPlayer detecta o tamanho da tela ao iniciar e ao mudar de resolução. O menu, a biblioteca, as opções, o rádio e os controles de reprodução aproveitam a largura ou altura extra sem deformar ícones e capas.",
+        "Nas telas de formato fixo, o espaço disponível pode mostrar informações da reprodução ou da biblioteca e atalhos do controle.",
+        "As abas saíram do topo. Para trocar entre Console e Desktop, abra Opções no início e selecione Estilo do menu inicial. Sua preferência anterior continua salva.",
+        "Vídeos mantêm a proporção original. Preencher (corte) ocupa a tela recortando as bordas. A antiga opção de esticar foi desativada.",
+        "Na música, R2 adiciona ou remove a faixa dos favoritos. L2 alterna entre repetir faixa, repetir fila e desligar. Na fila com várias músicas, os gatilhos continuam movendo a seleção. Remapeamentos personalizados são preservados.",
+        "O analógico esquerdo navega. O direito percorre as listas mais rápido e, na música e no vídeo, avança ou volta 10 segundos na horizontal."
+      ]
+    },
     {
       "version": "3.5.9",
       "releaseTag": "v3.5.9",
@@ -375,18 +390,6 @@
         "Versão intermediária para quem está na 3.0.9. Inclui as correções de áudio e inicialização do miniplayer da 3.1.0.",
         "Depois de instalar, abra Opções → Verificar nova versão agora para receber a 3.1.0.",
         "Se você já usa a 3.1.0, mantenha a instalação atual."
-      ]
-    },
-    {
-      "version": "3.1.0",
-      "releaseTag": "v3.1.0",
-      "releasedAt": "2026-12-13T16:19:51Z",
-      "r36s": "updates/v3.1.0/KPlayer-v3.1.0-R36S.zip",
-      "sha256": "e69bf4d656faefe684080a04ff85b7e63eeed90524c0a9a69047fc4f330aa4d5",
-      "notes": [
-        "O miniplayer decodifica MP3, FLAC e WAV locais e envia o áudio ao SDL2 quando o VLC do pacote não tem saída nativa. A rádio continua usando VLC.",
-        "Na inicialização, o miniplayer procura o áudio imediatamente no ALSA. Com PulseAudio ou PipeWire, a espera pelos sockets caiu de até 20 segundos para até 1 segundo.",
-        "Se o miniplayer já estiver ativo, reinicie o R36S após atualizar. O serviço padrão da 3.0.9 recebe os novos tempos quando sincroniza ou inicia com permissão de escrita. A primeira "
       ]
     }
   ]
