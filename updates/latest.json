@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.5.10",
-  "nextVersion": "3.6.0",
+  "version": "3.5.12",
+  "nextVersion": "3.5.13",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.5.10",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.10",
-  "releasedAt": "2026-12-31T13:28:43Z",
+  "releaseTag": "v3.5.12",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.5.12",
+  "releasedAt": "2026-12-31T18:43:26Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,24 +27,19 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "O KPlayer detecta o tamanho da tela ao iniciar e ao mudar de resolução. O menu, a biblioteca, as opções, o rádio e os controles de reprodução aproveitam a largura ou altura extra sem deformar ícones e capas.",
-    "Nas telas de formato fixo, o espaço disponível pode mostrar informações da reprodução ou da biblioteca e atalhos do controle.",
-    "As abas saíram do topo. Para trocar entre Console e Desktop, abra Opções no início e selecione Estilo do menu inicial. Sua preferência anterior continua salva.",
-    "Vídeos mantêm a proporção original. Preencher (corte) ocupa a tela recortando as bordas. A antiga opção de esticar foi desativada.",
-    "Na música, R2 adiciona ou remove a faixa dos favoritos. L2 alterna entre repetir faixa, repetir fila e desligar. Na fila com várias músicas, os gatilhos continuam movendo a seleção. Remapeamentos personalizados são preservados.",
-    "O analógico esquerdo navega. O direito percorre as listas mais rápido e, na música e no vídeo, avança ou volta 10 segundos na horizontal."
+    "Nova versão KPlayer R36S v3.5.12 disponível."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.5.10-R36S.zip",
-    "path": "updates/v3.5.10/KPlayer-v3.5.10-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.10/KPlayer-v3.5.10-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.10/KPlayer-v3.5.10-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.10/KPlayer-v3.5.10-R36S.zip.sha256",
-    "sha256": "7ea100be6427e9c2e589d5d1fafc78d9bf4a10bed859d9bfd8762a7bd2a4a210",
-    "sizeBytes": 70759754
+    "filename": "KPlayer-v3.5.12-R36S.zip",
+    "path": "updates/v3.5.12/KPlayer-v3.5.12-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.12/KPlayer-v3.5.12-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.12/KPlayer-v3.5.12-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.5.12/KPlayer-v3.5.12-R36S.zip.sha256",
+    "sha256": "03d3728a31516fd172b51a61a4348ebc92b8f01262796b8279e2b6ca57185380",
+    "sizeBytes": 70765586
   },
   "web": {
-    "version": "3.5.10",
+    "version": "3.5.12",
     "reloadRequired": true
   }
 }

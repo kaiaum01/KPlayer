@@ -1,7 +1,17 @@
 {
   "schemaVersion": 2,
-  "latest": "3.5.10",
+  "latest": "3.5.12",
   "releases": [
+    {
+      "version": "3.5.12",
+      "releaseTag": "v3.5.12",
+      "releasedAt": "2026-12-31T18:43:26Z",
+      "r36s": "updates/v3.5.12/KPlayer-v3.5.12-R36S.zip",
+      "sha256": "03d3728a31516fd172b51a61a4348ebc92b8f01262796b8279e2b6ca57185380",
+      "notes": [
+        "Nova versão KPlayer R36S v3.5.12 disponível."
+      ]
+    },
     {
       "version": "3.5.10",
       "releaseTag": "v3.5.10",
@@ -374,18 +384,6 @@
       "releasedAt": "2026-12-13T22:25:58Z",
       "r36s": "updates/v3.1.2/KPlayer-v3.1.2-R36S.zip",
       "sha256": "6809a463fd7f281457a726f4cf1d2bc848c597c7b8550df979ec658c65654bbf",
-      "notes": [
-        "Versão intermediária para quem está na 3.0.9. Inclui as correções de áudio e inicialização do miniplayer da 3.1.0.",
-        "Depois de instalar, abra Opções → Verificar nova versão agora para receber a 3.1.0.",
-        "Se você já usa a 3.1.0, mantenha a instalação atual."
-      ]
-    },
-    {
-      "version": "3.1.1",
-      "releaseTag": "v3.1.1",
-      "releasedAt": "2026-12-13T21:43:30Z",
-      "r36s": "updates/v3.1.1/KPlayer-v3.1.1-R36S.zip",
-      "sha256": "4923048f70c472b9ec7ada5589ed10388202b19ecae8de14c374d4b4bbf2290c",
       "notes": [
         "Versão intermediária para quem está na 3.0.9. Inclui as correções de áudio e inicialização do miniplayer da 3.1.0.",
         "Depois de instalar, abra Opções → Verificar nova versão agora para receber a 3.1.0.",
