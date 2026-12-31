@@ -524,12 +524,14 @@ int main(void) {
   load_preferences();
   assert(language == 1 && onboarding_done);
   open_options();
+  opt_enter_section(OPT_SEC_CAT_DISPLAY);
   option = 5;
   key(SDLK_RIGHT, false);
   assert(language == 2);
   language = 0;
   load_preferences();
   assert(language == 2 && onboarding_done);
+  opt_enter_section(OPT_SEC_CAT_SYSTEM);
   option = 6;
   key(SDLK_RETURN, false);
   assert(mode == 6 && terms_return == 2);
@@ -1231,13 +1233,9 @@ int main(void) {
   assert(opt_section == OPT_SEC_RADIO && option == 60);
   key(SDLK_BACKSPACE, false);
   assert(mode == 7);
-  /* Contextual Options: Home (mode 3) opens OPT_SEC_HOME with Organizar blocos first */
+  /* Home (mode 3) opens OPT_SEC_ROOT submenu grid directly */
   mode = 3;
   open_options();
-  assert(opt_section == OPT_SEC_HOME && option == OPT_ORGANIZE_HOME);
-  draw_options();
-  /* General Options opened from OPT_SEC_HOME enters OPT_SEC_ROOT submenu grid */
-  opt_enter_section(OPT_SEC_ROOT);
   assert(opt_section == OPT_SEC_ROOT && option == OPT_GO_CAT_CONTROLS);
   draw_options();
   /* Helper: verify master flat list still contains key items without clutter */
@@ -1266,11 +1264,9 @@ int main(void) {
   assert(swap_ab);
   key(SDLK_RIGHT, true);
   assert(swap_ab);
-  /* A/Return returns to OPT_SEC_ROOT, then OPT_SEC_HOME, then Home */
+  /* A/Return returns to OPT_SEC_ROOT, then directly to Home (mode 3) */
   key(SDLK_RETURN, false);
   assert(mode == 2 && opt_section == OPT_SEC_ROOT);
-  key(SDLK_RETURN, false);
-  assert(mode == 2 && opt_section == OPT_SEC_HOME);
   key(SDLK_RETURN, false);
   assert(mode == 3);
   open_options();
