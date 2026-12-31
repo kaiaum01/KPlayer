@@ -92,3 +92,13 @@ static int64_t kp_ov_now_ms(void){return (int64_t)GetTickCount64();}
 #define BG_MP_MAX_TRACKS 4096
 #define bg_ctl_send_cmd(...) (-1)
 #define waitpid(...) (errno=ECHILD,-1)
+
+/* MSVCRT rename does not replace an existing preference file. */
+static int desktop_rename(const char *a, const char *b){
+    size_t n=strlen(a);
+    if(n>=4 && !strcmp(a+n-4,".tmp") && !strchr(a,'/') && !strchr(a,'\\')
+       && !strchr(b,'/') && !strchr(b,'\\') && !strchr(b,':'))
+        return MoveFileExA(a,b,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)?0:-1;
+    return rename(a,b);
+}
+#define rename desktop_rename

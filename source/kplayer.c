@@ -58,11 +58,16 @@ static int display_mode = 0;
 static bool display_adaptive_active = false;
 static bool display_preview_lock = false;
 static int ui_slide_y;
+#ifdef _WIN32
+static int win_bar;
+#else
+enum {win_bar=0};
+#endif
 static void begin_full_screen_pass(void) {
   if (!renderer || !display_adaptive_active) return;
   if (SDL_RenderSetScale) SDL_RenderSetScale(renderer, 1.0f, 1.0f);
   if (SDL_RenderSetViewport) {
-    SDL_Rect full = {0, 0, dev_w, dev_h};
+    SDL_Rect full = {0, win_bar, dev_w, dev_h};
     SDL_RenderSetViewport(renderer, &full);
   }
 }
@@ -70,7 +75,7 @@ static void begin_ui_pass(void) {
   if (!renderer || !display_adaptive_active) return;
   if (display_mode == 1) {
     if (SDL_RenderSetViewport) {
-      SDL_Rect full = {0, (int)lroundf(ui_slide_y * (float)dev_h / H), dev_w, dev_h};
+      SDL_Rect full = {0, win_bar+(int)lroundf(ui_slide_y * (float)dev_h / H), dev_w, dev_h};
       SDL_RenderSetViewport(renderer, &full);
     }
     if (SDL_RenderSetScale)
@@ -90,7 +95,7 @@ static void begin_ui_pass(void) {
   if (SDL_RenderSetViewport) {
     /* SDL_RenderSetViewport expects logical/scaled units when scale is active. */
     SDL_Rect vp = {(int)lroundf((float)(dev_w - uw) / (2.0f * sc)),
-                   (int)lroundf((float)(dev_h - uh) / (2.0f * sc)) + ui_slide_y, W, H};
+                   (int)lroundf((float)(dev_h - uh + 2*win_bar) / (2.0f * sc)) + ui_slide_y, W, H};
     SDL_RenderSetViewport(renderer, &vp);
   }
 }
@@ -119,7 +124,12 @@ static void refresh_device_display(void) {
       }
     }
   }
-  if (display_preview_lock || display_mode == 2 ||
+#ifdef _WIN32
+  Uint32 (*flags)(SDL_Window*)=(void*)GetProcAddress(playerSDL,"SDL_GetWindowFlags");
+  win_bar=(!display_preview_lock&&flags&&!(flags(window)&SDL_WINDOW_FULLSCREEN))?38:0;
+  dev_h-=win_bar;
+#endif
+  if (display_preview_lock || (display_mode == 2 && !win_bar) ||
       !SDL_RenderSetScale || !SDL_RenderSetViewport) {
     display_adaptive_active = false;
     if (SDL_RenderSetViewport) SDL_RenderSetViewport(renderer, NULL);
@@ -579,6 +589,11 @@ static bool media_scan_thread_valid = false;
 static bool media_scan_running = false;
 static bool media_scan_pending_refresh = false;
 static int media_scan_found_count = 0;
+#ifdef _WIN32
+static unsigned pc_generation;
+static char drop_roots[16][PATH_MAX];
+static int drop_count;
+#endif
 static Item *cached_media;
 static int cached_media_total = 0;
 static bool media_preloaded = false;
@@ -870,6 +885,9 @@ static void boot_scan_tree_into(Item *dst, int *dst_total, uint16_t *index, cons
     *capped = true;
   closedir(d);
 }
+#ifdef _WIN32
+#include "../windows/library.h"
+#endif
 static void *media_scan_worker(void *arg) {
   (void)arg;
   Item *stage = (Item *)calloc(MAX_FILES, sizeof(Item));
@@ -886,6 +904,15 @@ static void *media_scan_worker(void *arg) {
         boot_scan_tree_into(stage, &stage_total, index, resolved, 0,
                             automatic_roots[i].kind, &capped);
     }
+#ifdef _WIN32
+    char roots[sizeof drop_roots/sizeof *drop_roots][PATH_MAX];
+    pthread_mutex_lock(&media_cache_mutex);
+    int root_count=drop_count;
+    memcpy(roots,drop_roots,root_count*sizeof roots[0]);
+    pthread_mutex_unlock(&media_cache_mutex);
+    for(int i=0;i<root_count&&!capped&&!scan_cancelled&&running;i++)
+      boot_scan_tree_into(stage,&stage_total,index,roots[i],0,0,&capped);
+#endif
     if (stage_total > 1)
       qsort(stage, (size_t)stage_total, sizeof(*stage), sort_items);
   }
@@ -899,11 +926,20 @@ static void *media_scan_worker(void *arg) {
     Item *compact = realloc(stage, sizeof(*stage) * (size_t)stage_total);
     if (compact) stage = compact;
   }
+#ifdef _WIN32
+  LibraryTags *fresh=complete?library_index(stage,stage_total):NULL;
+#endif
   pthread_mutex_lock(&media_cache_mutex);
   if (complete && !scan_cancelled && running) {
     Item *old_items = cached_media;
     int old_total = cached_media_total;
     cached_media = stage;
+#ifdef _WIN32
+    LibraryTags *previous=library_tags;
+    library_tags=fresh;
+    fresh=previous;
+    pc_generation++;
+#endif
     cached_media_total = stage_total;
     media_cache_capped = capped;
     media_preloaded = true;
@@ -914,6 +950,9 @@ static void *media_scan_worker(void *arg) {
   }
   media_scan_running = false;
   pthread_mutex_unlock(&media_cache_mutex);
+#ifdef _WIN32
+  free(fresh);
+#endif
   for (int i = 0; i < stage_total; i++) {
     free(stage[i].name);
     free(stage[i].path);
@@ -960,6 +999,9 @@ static void media_library_start_async(bool force) {
     pthread_mutex_unlock(&media_cache_mutex);
   }
 }
+#ifdef _WIN32
+#include "../windows/folders.h"
+#endif
 static void media_library_join(void) {
   scan_cancelled = 1;
   pthread_mutex_lock(&media_cache_mutex);
@@ -1068,8 +1110,13 @@ static unsigned format_video(void **opaque, char *chroma, unsigned *width,
   unsigned w = *width, h = *height;
   unsigned max_w = (unsigned)(dev_w > W ? dev_w : W);
   unsigned max_h = (unsigned)(dev_h > H ? dev_h : H);
+#ifdef _WIN32
+  /* Keep the source resolution across window and PiP resizes. */
+  max_w = 3840; max_h = 2160;
+#else
   if (max_w > 1920) max_w = 1920;
   if (max_h > 1080) max_h = 1080;
+#endif
   if (!w || !h) {
     w = max_w;
     h = max_h;
@@ -1125,6 +1172,9 @@ static void unlock_video(void *opaque, void *picture, void *const *planes) {
 extern char **environ;
 #include "yt_decoder.h"
 #include "media_ui.h"
+#ifdef _WIN32
+#include "../windows/history.h"
+#endif
 // Browser uses the media state above.
 #include "music_browser.h"
 
@@ -1154,6 +1204,9 @@ static void crossfade_cancel(void) {
 static void yt_stop_relay(void);
 static void youtube_save_position_now(void);
 static void stop_media(void) {
+#ifdef _WIN32
+  history_pending=0;
+#endif
   crossfade_cancel();
   crossfade_attempted = false;
   radio_record_stop();
@@ -1240,6 +1293,9 @@ static void video_show_toast(const char *msg) {
 #include "r36s_hw.h"
 #include "playlists.h"
 
+#ifdef _WIN32
+#include "../windows/audio.h"
+#endif
 #include "playback_engine.h"
 
 #include "playback_resume.h"
@@ -2552,6 +2608,12 @@ static bool screenshot(const char *path) {
   SDL_FreeSurface(s);
   return ok;
 }
+#ifdef _WIN32
+#include "../windows/home.h"
+#ifdef KP_PC_VERIFY
+#include "../windows/verify.h"
+#endif
+#endif
 int main(int argc, char **argv) {
   int64_t start_ms = kp_ov_now_ms();
   srand((unsigned)time(NULL));
@@ -2561,6 +2623,11 @@ int main(int argc, char **argv) {
   signal(SIGTERM, stop_signal);
 #ifdef _WIN32
   char opened[MAX_PATH]={0};
+#ifdef KP_PC_VERIFY
+  char verify_dir[PATH_MAX];
+  if(!realpath(".",verify_dir))return 28;
+  int verify_stage=argc>1?atoi(argv[1]):1;
+#endif
   int smoke=argc>1 && !strcmp(argv[1],"--desktop-test");
   if(argc>1 && argv[1][0]!='-' && supported(argv[1]))realpath(argv[1],opened);
   if (!win_paths()) {
@@ -2574,6 +2641,10 @@ int main(int argc, char **argv) {
 #endif
   }
 #ifdef _WIN32
+#ifdef KP_PC_VERIFY
+  if(!SetCurrentDirectoryA(verify_dir))return 29;
+  strcpy(win_music,verify_dir);strcpy(win_videos,verify_dir);strcpy(win_portable,verify_dir);
+#endif
   if(argc>1 && !strcmp(argv[1],"--check-folders")) {
     printf("Music=%s\nVideos=%s\nDownloads=%s\nDocuments=%s\nPictures=%s\nData=%s\n",
            win_music,win_videos,win_downloads,win_documents,win_pictures,win_data);
@@ -2589,7 +2660,7 @@ int main(int argc, char **argv) {
   setenv("KPLAYER_NO_REBOOT","1",1);
   setenv("KPLAYER_NO_POWEROFF","1",1);
   setenv("KPLAYER_CFW","Windows",1);
-  setenv("KPLAYER_DISPLAY_W","960",0);
+  setenv("KPLAYER_DISPLAY_W","1120",0);
   setenv("KPLAYER_DISPLAY_H","720",0);
 #endif
   if (!load_sdl())
@@ -2626,6 +2697,9 @@ int main(int argc, char **argv) {
   Uint32 win_flags = preview ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP;
   if (!preview && getenv("KPLAYER_WINDOWED")) {
     win_flags = SDL_WINDOW_RESIZABLE;
+#ifdef _WIN32
+    win_flags |= SDL_WINDOW_BORDERLESS;
+#endif
     const char *ew = getenv("KPLAYER_DISPLAY_W");
     const char *eh = getenv("KPLAYER_DISPLAY_H");
     if (ew && eh) {
@@ -2640,14 +2714,14 @@ int main(int argc, char **argv) {
     }
   }
 #ifdef _WIN32
-  window = SDL_CreateWindow("K PLAYER 3.5.8 | Windows Alpha 2", SDL_WINDOWPOS_CENTERED,
+  window = SDL_CreateWindow("K PLAYER 3.5.8 | Windows Beta 1", SDL_WINDOWPOS_CENTERED,
 #else
   window = SDL_CreateWindow("K PLAYER", SDL_WINDOWPOS_CENTERED,
 #endif
                             SDL_WINDOWPOS_CENTERED, win_w, win_h, win_flags);
   if (!window && !preview && (win_flags & SDL_WINDOW_FULLSCREEN_DESKTOP)) {
 #ifdef _WIN32
-    window = SDL_CreateWindow("K PLAYER 3.5.8 | Windows Alpha 2", SDL_WINDOWPOS_CENTERED,
+    window = SDL_CreateWindow("K PLAYER 3.5.8 | Windows Beta 1", SDL_WINDOWPOS_CENTERED,
 #else
     window = SDL_CreateWindow("K PLAYER", SDL_WINDOWPOS_CENTERED,
 #endif
@@ -2827,6 +2901,9 @@ int main(int argc, char **argv) {
 #ifdef _WIN32
     bool use_amem=false;
     const char *args[]={"--no-video-title-show","--quiet","--ignore-config","--no-media-library","--no-plugins-cache"};
+#ifdef KP_PC_VERIFY
+    args[3]="--aout=dummy";args[1]="--verbose=2";
+#endif
     engine=libvlc_new(5,args);
 #else
     const char *env_aout = getenv("KPLAYER_AOUT");
@@ -2884,6 +2961,13 @@ int main(int argc, char **argv) {
   load_settings();
 #ifdef _WIN32
   mode = 3;
+  pc_init(smoke);
+  frame_install();
+  if(!smoke)pc_host_init();
+  sound_load();
+  library_init();
+  history_load();
+  if(!smoke&&!queue_count&&!active)pc_queue_read("desktop-queue.m3u8",true);
 #else
   kp_sys_inject_detect();
   mode = !onboarding_done ? 5
@@ -2908,7 +2992,7 @@ int main(int argc, char **argv) {
 #endif
   bool first_frame = true;
 #ifdef _WIN32
-  if(opened[0])play_path(opened);
+  if(opened[0]){clear_queue();play_path(opened);}
   unsigned smoke_frames=0;
   WORD previous=0;
   uint32_t pad_next=0;
@@ -2930,6 +3014,10 @@ int main(int argc, char **argv) {
     uint32_t frame = SDL_GetTicks();
     sfx_poll(frame, active || radio_play_is_busy());
     media_library_poll();
+#ifdef _WIN32
+    library_tick();
+    pc_host_poll(frame);
+#endif
     fm_poll_main_thread();
     updater_poll_main_thread();
     if (!running) break;
@@ -2964,6 +3052,9 @@ int main(int argc, char **argv) {
         auto_eco_triggered = false;
       }
     }
+#ifdef _WIN32
+    pc_timer_tick(frame);
+#else
     if (sleep_choice && sleep_fade_out && active && player && p_libvlc_audio_set_volume) {
       int32_t left_ms = (int32_t)(sleep_end - frame);
       if (left_ms > 0 && left_ms <= 30000) {
@@ -3000,13 +3091,17 @@ int main(int argc, char **argv) {
         }
       }
     }
+#endif
 #ifdef _WIN32
     if(pollpad && SDL_GetTicks()>=pad_next){
       XINPUT_STATE pad={0};
       if(!pollpad(0,&pad)){
         WORD buttons=pad.Gamepad.wButtons;
         SDL_Keycode keys[16]={SDLK_UP,SDLK_DOWN,SDLK_LEFT,SDLK_RIGHT,SDLK_TAB,SDLK_F1,0,0,SDLK_q,SDLK_e,0,0,SDLK_RETURN,SDLK_BACKSPACE,SDLK_SPACE,SDLK_m};
-        for(int i=0;i<16;i++)if(keys[i] && ((buttons&~previous)&(1<<i)))key(keys[i],false);
+        for(int i=0;i<16;i++)if(keys[i] && ((buttons&~previous)&(1<<i))){
+          SDL_Event press={0};press.type=SDL_KEYDOWN;press.key.keysym.sym=keys[i];
+          if(!pc_event(&press))key(keys[i],false);
+        }
         previous=buttons;
       }else{previous=0;pad_next=SDL_GetTicks()+1200;}
     }
@@ -3014,9 +3109,15 @@ int main(int argc, char **argv) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
 #ifdef _WIN32
+      if(frame_event(&e)||pc_event(&e))continue;
       if(e.type==SDL_DROPFILE && e.drop.file){
-        char path[MAX_PATH];
-        if(supported(e.drop.file) && realpath(e.drop.file,path))play_path(path);
+        char path[PATH_MAX];
+        if(desktop_drop(e.drop.file)) { /* folder or subtitle */ }
+        else if(supported(e.drop.file) && realpath(e.drop.file,path)){
+          bool home=pc_visible();
+          clear_queue();play_path(path);
+          if(home&&active&&playing_audio)mode=3;
+        }
         else notify("Arquivo incompatível");
         ((void (*)(void*))GetProcAddress(playerSDL,"SDL_free"))(e.drop.file);
         continue;
@@ -3042,10 +3143,7 @@ int main(int argc, char **argv) {
 #ifdef _WIN32
         SDL_Keycode sym=e.key.keysym.sym;
         if(sym==SDLK_F11){
-          static int fullscreen;
-          int (*toggle)(SDL_Window*,Uint32)=(void*)GetProcAddress(playerSDL,"SDL_SetWindowFullscreen");
-          if(toggle && toggle(window,fullscreen?0:SDL_WINDOW_FULLSCREEN_DESKTOP)==0)fullscreen=!fullscreen;
-          refresh_device_display(); continue;
+          video_action(PC_FULL); continue;
         }
         if(sym==SDLK_z || sym==SDLK_ESCAPE) sym=SDLK_BACKSPACE;
         else if(sym==SDLK_x) sym=SDLK_RETURN;
@@ -3100,6 +3198,11 @@ int main(int argc, char **argv) {
     if (active && (player || yd.active)) {
       if (playing_radio) radio_update_nowplaying();
       playback_resume_tick(frame);
+#ifdef _WIN32
+      if(subtitle_pause && resume_pending_ms<0 && player && libvlc_media_player_get_state(player)==libvlc_Playing){
+          libvlc_media_player_set_pause(player,1);subtitle_pause=false;
+      }
+#endif
       if (playing_podcast) pc_clock_update(frame, now_ms(), !paused && resume_pending_ms < 0);
       if (mode == 1 && !paused && video_ab_a >= 0 && video_ab_b > video_ab_a) {
         long long cpos = now_ms();
@@ -3111,6 +3214,9 @@ int main(int argc, char **argv) {
       if (playing_youtube) youtube_playback_tick(frame);
       if (!yd.active) update_metadata();
       libvlc_state_t state = yd.active ? yd_state() : libvlc_media_player_get_state(player);
+#ifdef _WIN32
+      if(history_pending && !yd.active && state==libvlc_Playing)history_confirm();
+#endif
       if (state == libvlc_Error && !yd.active && !playing_audio && !playing_iptv &&
           !playing_news_video && !playing_radio && !playing_podcast && !playing_youtube &&
           current_path[0] && access(current_path, R_OK) == 0) {
@@ -3174,24 +3280,53 @@ int main(int argc, char **argv) {
           mode = 8;
         } else if (repeat_mode == 1) {
           play_path(current_path);
+#ifdef _WIN32
+        } else if (!playing_audio && queue_index>=0 && queue_index<queue_count &&
+                   !strcmp(current_path,queue_paths[queue_index]) && queue_advance(1,true))
+          play_path(queue_paths[queue_index]);
+        else if (playing_audio && queue_advance(1, true))
+#else
         } else if (playing_audio && queue_advance(1, true))
+#endif
           play_path(queue_paths[queue_index]);
         else {
           stop_media();
           mode = 3;
         }
       }
+#ifdef _WIN32
+      if(playing_in_home && playing_audio)mode=3;
+#else
       if (playing_in_home) mode = 3;
+#endif
     }
+#ifdef _WIN32
+    if(tray.hidden){
+#ifdef KP_PC_VERIFY
+      if(verify_stage==5&&SDL_GetTicks()>90000)return 122;
+#endif
+      SDL_Delay(40);continue;
+    }
+#endif
     if (kp_hw_screen_off) {
       begin_full_screen_pass();
       color((SDL_Color){0, 0, 0, 255});
       SDL_RenderClear(renderer);
+#ifdef _WIN32
+      frame_draw();
+#endif
       SDL_RenderPresent(renderer);
       SDL_Delay(120);
       continue;
     }
     kp_sync_cover_accent();
+#ifdef _WIN32
+    if(pip.active && (!active||mode!=1||playing_audio))pip_toggle();
+    if(pc.enabled && mode==1 && active && !playing_audio && !kp_pin_modal_mode)
+      desktop_video();
+    else
+#endif
+    {
     ui_trans_check_mode(mode);
     if (mode == 1)
       draw_video();
@@ -3224,6 +3359,10 @@ int main(int argc, char **argv) {
       kp_options_has_underlay = false;
     }
     else if (mode == 3) {
+#ifdef _WIN32
+      if (pc_visible()) desktop_draw();
+      else
+#endif
       if (chat_open) draw_chat();
       else draw_home();
     }
@@ -3279,15 +3418,27 @@ int main(int argc, char **argv) {
       draw_menu();
     kp_pin_draw_modal();
     ui_trans_overlay();
+    }
 #ifdef _WIN32
+#ifdef KP_PC_VERIFY
+    int finished=0;
+    int code=verify_media(verify_stage,&finished);
+    if(code)return code;
+    if(finished)running=0;
+#endif
+    frame_draw();
     if(smoke){
-      if(smoke_frames==5) key(SDLK_RIGHT,false);
-      if(smoke_frames==10) key(SDLK_m,false);
-      if(smoke_frames==25){if(mode!=2)return 5;key(SDLK_BACKSPACE,false);}
-      if(smoke_frames==45){
-        if(mode!=3 || !player)return 6;
-        running=0;
+      if(smoke_frames==14 && getenv("KPLAYER_PC_CAPTURE")){
+        int ww=0,hh=0;
+        SDL_GetRendererOutputSize(renderer,&ww,&hh);
+        SDL_RenderSetScale(renderer,1,1);SDL_RenderSetViewport(renderer,NULL);
+        SDL_Surface *snap=SDL_CreateRGBSurfaceWithFormat(0,ww,hh,32,SDL_PIXELFORMAT_ARGB8888);
+        if(snap && !SDL_RenderReadPixels(renderer,NULL,snap->format->format,snap->pixels,snap->pitch))
+          SDL_SaveBMP(snap,getenv("KPLAYER_PC_CAPTURE"));
+        if(snap)SDL_FreeSurface(snap);
+        refresh_device_display();
       }
+      if(!desktop_check(smoke_frames))return 6;
       smoke_frames++;
     }
 #endif
@@ -3310,7 +3461,11 @@ int main(int argc, char **argv) {
                       (mode == 16 && fm_is_job_busy()) ||
                       (mode == 2 && opt_section == OPT_SEC_UPDATE &&
                        (kp_upd_checking || kp_upd_applying)));
+#ifdef _WIN32
+    uint32_t frame_ms = mode==1 && !paused ? 15 : fast_anim ? 24 : 60;
+#else
     uint32_t frame_ms = fast_anim ? 33 : (battery_profile == 2 ? 100 : 80);
+#endif
     if (elapsed < frame_ms)
       SDL_Delay(frame_ms - elapsed);
   }
@@ -3331,6 +3486,14 @@ int main(int argc, char **argv) {
   ports_shutdown();
   artist_shutdown();
   kp_hw_set_screen_off(false);
+#ifdef _WIN32
+  if(!smoke){
+    pc_host_close();
+    sound_store();
+    if(!pc_session_save())fprintf(stderr,"Erro ao salvar a fila local\n");
+  }
+  spectrum_close();
+#endif
   save_settings();
   save_resume();
 #ifndef _WIN32
@@ -3371,6 +3534,10 @@ int main(int argc, char **argv) {
   clear_queue();
   clear_music_entries();
   media_library_join();
+#ifdef _WIN32
+  library_unwatch();
+  free(library_tags);
+#endif
   clear_cached_media();
   if (cover_texture)
     SDL_DestroyTexture(cover_texture);

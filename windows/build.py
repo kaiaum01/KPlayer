@@ -1,4 +1,4 @@
-"""Build the standalone Windows alpha from the same source as the R36S."""
+"""Build the standalone Windows beta from the same source as the R36S."""
 from argparse import ArgumentParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,7 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = ROOT / 'windows'
 ART = ROOT / 'ports/kplayer'
-NAME = 'KPlayer-3.5.8-Windows-x64-Alpha2'
+NAME = 'KPlayer-3.5.8-Windows-x64-Beta1'
 SDL = 'b37740a72a7a9706216df9f0134894bb7a850b356fd149398c67d874cbcfacb4'
 VLC = '992d19dbd0b8a7cde9167d2f7780b1ef6f92acc8a71acfa736101a21f35181e1'
 
@@ -27,12 +27,15 @@ def compile_app(zig, build, exe):
         target = build / 'include' / header
         target.parent.mkdir(exist_ok=True, parents=True)
         target.touch()
+    spectrum = build / 'spectrum.o'
+    subprocess.run([zig, 'cc', '-target', 'x86_64-windows-gnu', '-O2', '-g0', '-c',
+                    WINDOWS / 'spectrum.c', '-o', spectrum], check=True)
     subprocess.run([
         zig, 'cc', '-target', 'x86_64-windows-gnu', '-std=gnu11', '-DSDL_MAIN_HANDLED',
         '-I', build / 'include', '-I', ROOT / 'source/include',
         '-include', WINDOWS / 'desktop.h', ROOT / 'source/kplayer.c',
-        WINDOWS / 'app.manifest', '-O1', '-g0', '-Wl,--stack,33554432', '-Wl,--subsystem,windows',
-        '-lws2_32', '-lshell32', '-lole32', '-luuid', '-o', exe
+        WINDOWS / 'app.manifest', spectrum, '-O1', '-g0', '-Wl,--stack,33554432', '-Wl,--subsystem,windows',
+        '-lws2_32', '-lshell32', '-lcomdlg32', '-lole32', '-luuid', '-o', exe
     ], check=True)
 
 

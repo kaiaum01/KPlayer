@@ -27,7 +27,7 @@ static void resume_last(void) {
   if (end == position || *end != '\n' || ms < 0 || ms > 604800000LL) { notify(tr("Nenhuma mídia para retomar")); return; }
   line[strcspn(line, "\r\n")] = 0;
   struct stat st;
-  if (line[0] != '/' || !supported(line) || stat(line, &st) || !S_ISREG(st.st_mode)) {
+  if (!kp_absolute_path(line) || !supported(line) || stat(line, &st) || !S_ISREG(st.st_mode)) {
     notify(tr("Nenhuma mídia para retomar")); return;
   }
   char *path = strdup(line);

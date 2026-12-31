@@ -43,6 +43,15 @@ static void play_path_using(const char *path, libvlc_media_player_t *prepared) {
     if (audio_loudness_norm && p_libvlc_media_add_option) {
       p_libvlc_media_add_option(m, ":audio-replay-gain-mode=track");
     }
+#ifdef _WIN32
+    subtitle_cpu=!dsp.hw;subtitle_pause=false;
+    if(!playing_audio && p_libvlc_media_add_option)
+      p_libvlc_media_add_option(m,dsp.hw?":avcodec-hw=any":":avcodec-hw=none");
+    if(playing_audio && p_libvlc_media_add_option)p_libvlc_media_add_option(m,":no-video");
+    sound_eq(player);
+    if(dsp.selected[0])sound_output(player);
+    if(p_libvlc_audio_set_volume)libvlc_audio_set_volume(player,crossfade_volume);
+#endif
     libvlc_media_player_set_media(player, m);
     libvlc_media_release(m);
     if (libvlc_media_player_play(player) < 0) {
@@ -51,6 +60,9 @@ static void play_path_using(const char *path, libvlc_media_player_t *prepared) {
     }
   }
   active = true;
+#ifdef _WIN32
+  history_pending=media_hash_path(saved);
+#endif
   meta_pending = true;
   meta_deadline = SDL_GetTicks() + 8000;
   meta_next = 0;
@@ -158,7 +170,12 @@ static bool crossfade_poll(libvlc_state_t state) {
   libvlc_video_set_format_callbacks(crossfade_player, format_video, cleanup_video);
   libvlc_media_player_set_media(crossfade_player, media);
   libvlc_media_release(media);
+#ifdef _WIN32
+  sound_eq(crossfade_player);
+  if(dsp.selected[0])sound_output(crossfade_player);
+#else
   apply_equalizer_to(crossfade_player);
+#endif
   if (libvlc_audio_set_volume(crossfade_player, 0) < 0 ||
       libvlc_media_player_play(crossfade_player) < 0) {
     crossfade_cancel();

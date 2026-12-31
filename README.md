@@ -1,8 +1,22 @@
-# KPlayer para Windows • Alpha 2
+# KPlayer para Windows • Beta 1
 
-[Baixar para Windows x64](https://github.com/kaiaum01/KPlayer/releases/download/windows-v3.5.8-alpha.2/KPlayer-3.5.8-Windows-x64-Alpha2.zip) · [Como usar e compilar](windows/README.md)
+[Baixar para Windows x64](https://github.com/kaiaum01/KPlayer/releases/download/windows-v3.5.8-beta.1/KPlayer-3.5.8-Windows-x64-Beta1.zip) · [Como usar e compilar](windows/README.md)
 
-Esta branch inclui a edição nativa para Windows. Extraia o ZIP e abra **KPlayer.exe**. A biblioteca usa as pastas Música e Vídeos da sua conta. Para o console, use o [canal do R36S](https://github.com/kaiaum01/KPlayer/tree/main).
+Edição portátil para **Windows 10 (1903+) e 11 x64**. Feche a versão anterior, extraia o ZIP em uma pasta nova e abra **KPlayer.exe**. A biblioteca usa as pastas Música e Vídeos da sua conta.
+
+| Atalho | Recurso |
+| --- | --- |
+| Ctrl + L | Adicionar pastas à biblioteca |
+| Ctrl + J | Editar a fila e abrir ou salvar playlists locais |
+| F4 | Ajustar equalizador, transições e saída de áudio |
+| F6 | Configurar teclas multimídia e temporizador |
+| Ctrl + B | Reproduzir na bandeja do Windows |
+
+A Beta 1 é voltada a arquivos locais. O controle XInput é experimental. Serviços que dependem de Linux e o atualizador do console ficam fora desta edição.
+
+## Documentação do console
+
+O restante desta página descreve o console. Consulte a [versão atual do R36S](https://github.com/kaiaum01/KPlayer/tree/main).
 
 ---
 

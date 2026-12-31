@@ -167,6 +167,12 @@ static KpWatchEntry kp_wh_entries[KP_WH_MAX];
 static int kp_wh_count = 0;
 static bool kp_wh_loaded = false;
 
+static bool kp_absolute_path(const char *path) {
+#ifdef _WIN32
+  if (path && isalpha((unsigned char)path[0]) && path[1]==':' && (path[2]=='/' || path[2]=='\\')) return true;
+#endif
+  return path && path[0]=='/';
+}
 static void kp_wh_load(void) {
   if (kp_wh_loaded) return;
   kp_wh_loaded = true;
@@ -189,7 +195,7 @@ static void kp_wh_load(void) {
     pos = strtoll(line, NULL, 10);
     dur = strtoll(t1, NULL, 10);
     ts = strtoll(t2, NULL, 10);
-    if (t3[0] != '/' || pos < 0 || dur < 0) continue;
+    if (!kp_absolute_path(t3) || pos < 0 || dur < 0) continue;
     KpWatchEntry *e = &kp_wh_entries[kp_wh_count++];
     snprintf(e->path, sizeof(e->path), "%s", t3);
     e->pos_ms = pos;
@@ -214,7 +220,7 @@ static void kp_wh_save(void) {
 }
 
 static void kp_wh_record(const char *path, long long pos_ms, long long dur_ms) {
-  if (!path || path[0] != '/' || strpbrk(path, "\r\n\t")) return;
+  if (!kp_absolute_path(path) || strpbrk(path, "\r\n\t")) return;
   kp_wh_load();
   char full[PATH_MAX];
   const char *key = realpath(path, full) ? full : path;
