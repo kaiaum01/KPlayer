@@ -995,7 +995,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
         : undefined;
       const updValue = updateStatus?.updateAvailable
         ? `Nova v${updateStatus.latestVersion}`
-        : `v${updateStatus?.currentVersion ?? '3.5.8'}`;
+        : `v${updateStatus?.currentVersion ?? '3.5.9'}`;
 
       const controlsItems: MenuEntry[] = [
         ...(onToggleSwapAb
@@ -2053,7 +2053,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                 style={{ color: theme.accent }}
                 className="text-[10.5px] font-bold tabular-nums shrink-0"
               >
-                v{updateStatus?.currentVersion ?? '3.5.8'}
+                v{updateStatus?.currentVersion ?? '3.5.9'}
               </span>
             </div>
             <p style={{ color: theme.muted }} className="text-[10.5px] truncate">
@@ -2238,7 +2238,7 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                     <div style={{ color: theme.accent }} className="text-[12px] font-extrabold">
                       {updateStatus?.updateAvailable
                         ? `Nova versão disponível: v${updateStatus.latestVersion}`
-                        : `Versão instalada: v${updateStatus?.currentVersion ?? '3.5.8'} (atualizada)`}
+                        : `Versão instalada: v${updateStatus?.currentVersion ?? '3.5.9'} (atualizada)`}
                     </div>
                     <div style={{ color: theme.muted }} className="text-[10.5px] mt-0.5">
                       {updateStatus?.updateAvailable
@@ -2274,8 +2274,8 @@ export const OptionsMenu = forwardRef<OptionsMenuHandle, OptionsMenuProps>(funct
                     className="px-2 py-1.5 rounded-lg text-[10.5px] leading-snug font-semibold"
                   >
                     {reinstallArmed
-                      ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.5.8'}. Pressione B novamente para reinstalar preservando dados.`
-                      : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.5.8'}). Atualizar reinstala preservando seus dados.`}
+                      ? `AVISO: Você já está na v${updateStatus?.currentVersion ?? '3.5.9'}. Pressione B novamente para reinstalar preservando dados.`
+                      : `Aviso: você já está na versão mais recente (v${updateStatus?.currentVersion ?? '3.5.9'}). Atualizar reinstala preservando seus dados.`}
                   </div>
                 )}
 

@@ -68,7 +68,7 @@ static int home_top_focus;
 static char menu_search[64];
 static bool menu_search_kb;
 static void draw_menu_search_keyboard(void);
-static void draw_header(const char *section) {
+static void draw_header_width(const char *section, int width) {
   (void)section;
   update_status();
   rect(0, 0, 640, 38, bg);
@@ -84,6 +84,8 @@ static void draw_header(const char *section) {
     fill_circle(24, 19, 2, accent_fg);
   }
   label("K PLAYER", 42, 11, 13, textc, 320);
+  if (width > W)
+    SDL_RenderSetViewport(renderer, &(SDL_Rect){width-W,ui_slide_y,W,H});
   char upd_ver[32] = "";
   if (sleep_choice > 0 && sleep_end > 0) {
     uint32_t now_t = SDL_GetTicks();
@@ -159,6 +161,9 @@ static void draw_header(const char *section) {
   SDL_RenderDrawLine(renderer, 579, 15, 579, 19);
   SDL_RenderDrawLine(renderer, 579, 19, 583, 19);
   label(clock_text, 590, 12, 11, textc, 48);
+}
+static void draw_header(const char *section) {
+  draw_header_width(section, W);
 }
 /* Word wrapping also keeps translated control hints readable. Returns lines
  * used. */
@@ -437,9 +442,10 @@ static void home_app_icon(int i, int ix, int iy, SDL_Color ic) {
   }
 }
 
+#include "desktop_home.h"
+
 static void draw_home(void) {
   backdrop();
-  draw_header(tr("Início"));
 
   const char *hub_names[HOME_BLADE_COUNT] = {
       tr("Músicas"),     tr("Vídeos"),   tr("Rádio Online"), "IPTV",
@@ -455,6 +461,12 @@ static void draw_home(void) {
       tr("Músicas • Vídeos"),      "gamelist.xml • .sh • pasta",
       tr("Notícias • Placar • APIs"), tr("Parear fones • Saída")};
 
+  if (desktop_home && !home_edit_mode) {
+    draw_desktop_home(hub_names, hub_subs);
+    return;
+  }
+  draw_header(tr("Início"));
+  if (!home_edit_mode) home_tabs();
   int count = HOME_BLADE_COUNT;
   int fi = dash_focus % count;
   const int r = 10;

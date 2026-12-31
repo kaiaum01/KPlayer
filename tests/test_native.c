@@ -210,7 +210,13 @@ int main(void) {
     assert(!unlink(PODCAST_DATA "pos-0123456789abcdef01234567"));
     assert(!rmdir(PODCAST_DATA) && !rmdir("midias"));
   }
-  /* Single Console Blade theme */
+  /* Home presentation is independent of the global Console Blade palette. */
+  desktop_home = true;
+  save_settings();
+  desktop_home = false;
+  load_settings();
+  assert(desktop_home);
+  desktop_home = false;
   apply_theme(2);
   assert(theme_index == THEME_CONSOLE_BLADE);
   save_settings();
@@ -805,6 +811,38 @@ int main(void) {
     assert(home_top_focus == 1);
     key(SDLK_RIGHT, false);
     assert(home_top_focus == 2);
+    key(SDLK_UP, false);
+    assert(home_top_focus == HOME_TABS && home_tab_target);
+    key(SDLK_RETURN, false);
+    assert(desktop_home && !home_top_focus && mode == 3);
+    int sizes[][2]={{640,480},{720,720},{1280,720},{320,240},{480,800},{1920,1080}};
+    for (unsigned j=0; j<sizeof sizes/sizeof *sizes; j++) {
+      for (int i=0;i<HOME_BLADE_COUNT;i++) {
+        DesktopHome d=desktop_geometry(sizes[j][0],sizes[j][1],i);
+        assert(fabs(d.width*d.scale-sizes[j][0])<=d.scale);
+        assert(fabs(d.height*d.scale-sizes[j][1])<=d.scale);
+        assert(i>=d.first && i<d.first+d.rows);
+        assert(76+d.rows*d.step<=d.footer && d.footer-d.hero-137>=80);
+      }
+    }
+    for (int i=0;i<HOME_BLADE_COUNT;i++) {
+      assert(dash_focus==i);
+      draw_home();
+      key(SDLK_DOWN,false);
+    }
+    assert(!dash_focus);
+    key(SDLK_RIGHT,false);
+    assert(home_top_focus==1);
+    key(SDLK_DOWN,false);
+    assert(home_top_focus==3);
+    key(SDLK_DOWN,false);
+    assert(home_top_focus==2);
+    key(SDLK_LEFT,false);
+    key(SDLK_LEFT,false);
+    assert(home_top_focus==HOME_TABS && !home_tab_target);
+    key(SDLK_RETURN,false);
+    assert(!desktop_home && !home_top_focus && mode==3);
+    home_top_focus=2;
     key(SDLK_DOWN, false);
     assert(home_top_focus == 3);
     key(SDLK_DOWN, false);

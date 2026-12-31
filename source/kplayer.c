@@ -1335,7 +1335,8 @@ static void size_string(long long bytes, char *out, size_t n) {
 #define HOME_DISCOVER_ITEM (HOME_HUB_COUNT + 3)
 #define HOME_BLUETOOTH_ITEM (HOME_HUB_COUNT + 4)
 #define HOME_BLADE_COUNT (HOME_BLUETOOTH_ITEM + 1)
-static int home_top_focus = 0; /* 0 = tiles, 1 = banner, 2 = mini-player, 3 = chat */
+static bool desktop_home;
+static int home_top_focus = 0; /* 0 apps, 1 banner, 2 player, 3 chat, 4 layout */
 static bool home_edit_mode = false;
 static bool home_edit_grabbed = false;
 static int home_tile_order[HOME_BLADE_COUNT];
@@ -1483,6 +1484,13 @@ static void home_poster_next_slide(void) {
   if (ui_sfx_enabled) sfx_play(SFX_MOVE);
   ui_anim_kick(360);
 }
+static void desktop_skip(int direction) {
+  if (!active || playing_radio || playing_podcast) return;
+  if (playing_iptv) iptv_step_channel(direction);
+  else if (playing_youtube) youtube_step(direction);
+  else if (queue_count > 1) next_media(direction);
+}
+
 static void home_open_active_player(void) {
   if (active) {
     if (playing_podcast) {
@@ -2076,6 +2084,34 @@ static void key(SDL_Keycode k, bool repeat) {
       }
       return;
     }
+    if (home_top_focus == HOME_TABS) {
+      if (k == SDLK_LEFT || k == SDLK_RIGHT) home_tab_target = k == SDLK_RIGHT;
+      else if (k == SDLK_RETURN && !repeat) home_choose_layout(home_tab_target);
+      else if (k == SDLK_DOWN || k == SDLK_BACKSPACE) home_top_focus = 0;
+      else if (k == SDLK_m && !repeat) open_options();
+      return;
+    }
+    if (desktop_home) {
+      if (home_top_focus && (k == SDLK_LEFT || k == SDLK_BACKSPACE)) {
+        home_top_focus = 0;
+        return;
+      }
+      if (k == SDLK_UP || k == SDLK_DOWN) {
+        if (!home_top_focus) {
+          if (k == SDLK_UP && !dash_focus) home_focus_tabs();
+          else dash_focus = (dash_focus + (k == SDLK_UP ? -1 : 1)) % HOME_BLADE_COUNT;
+        } else if (k == SDLK_UP) {
+          if (home_top_focus == 1) home_focus_tabs();
+          else home_top_focus = home_top_focus == 2 ? 3 : 1;
+        } else home_top_focus = home_top_focus == 1 ? 3 : home_top_focus == 3 ? 2 : 0;
+        return;
+      }
+      if (k == SDLK_RIGHT || k == SDLK_LEFT) {
+        if (k == SDLK_LEFT) home_focus_tabs();
+        else home_top_focus = home_top_focus == 1 ? 3 : home_top_focus == 3 ? 2 : 1;
+        return;
+      }
+    }
     if (home_top_focus == 3) {
       if (k == SDLK_UP) home_top_focus = dash_focus % HOME_BLADE_COLUMNS < 2 ? 1 : 2;
       else if (k == SDLK_DOWN || k == SDLK_BACKSPACE) home_top_focus = 0;
@@ -2083,7 +2119,8 @@ static void key(SDL_Keycode k, bool repeat) {
       return;
     }
     if (home_top_focus == 1 || home_top_focus == 2) {
-      if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+      if (k == SDLK_UP) home_focus_tabs();
+      else if (k == SDLK_LEFT || k == SDLK_RIGHT) {
         home_top_focus = (home_top_focus == 1) ? 2 : 1;
       } else if (k == SDLK_DOWN) {
         home_top_focus = 3;
@@ -2096,7 +2133,9 @@ static void key(SDL_Keycode k, bool repeat) {
       } else if (k == SDLK_TAB && !repeat && active) {
         toggle_pause();
       } else if ((k == SDLK_q || k == SDLK_e) && !repeat && active) {
-        home_open_active_player();
+        if (desktop_home && home_top_focus == 2 && !playing_radio && !playing_podcast)
+          desktop_skip(k == SDLK_q ? -1 : 1);
+        else home_open_active_player();
       } else if (k == SDLK_m && !repeat) {
         open_options();
       }
@@ -2954,6 +2993,36 @@ int main(int argc, char **argv) {
               chat_key(SDLK_RETURN,false);
             } else if (my>=232 && my<277 && mx>=500) chat_key(SDLK_m,false);
             else if (my<46 && mx>=490) chat_key(SDLK_F1,false);
+          } else if (desktop_home) {
+            DesktopHome d = desktop_geometry(display_adaptive_active ? dev_w : W,
+                                             display_adaptive_active ? dev_h : H, dash_focus);
+            mx = (int)(mx / d.scale);
+            my = (int)(my / d.scale) - ui_slide_y;
+            if (my >= 4 && my < 34 && mx >= HOME_TAB_X && mx < HOME_TAB_X+2*HOME_TAB_W)
+              home_choose_layout(mx >= HOME_TAB_X+HOME_TAB_W);
+            else if (my >= d.footer) {
+              home_top_focus = 2;
+              int dx = mx-d.width/2;
+              if (abs(dx) < 22 && active) toggle_pause();
+              else if (abs(abs(dx)-46)<20 && active && !playing_radio && !playing_podcast)
+                desktop_skip(dx<0 ? -1 : 1);
+              else home_open_active_player();
+            } else if (mx < d.rail && my >= 76 && my < 76+d.rows*d.step) {
+              dash_focus = d.first + (my-76)/d.step;
+              home_top_focus = 0;
+              key(map_ab_key(SDLK_RETURN),false);
+            } else if (mx >= d.rail+14 && my >= 51 && my < 51+d.hero) {
+              home_top_focus = 1;
+              home_poster_next_slide();
+            } else if (mx >= d.rail+14 && my >= 63+d.hero && my < 113+d.hero) {
+              home_top_focus = 3;
+              chat_enter();
+            } else if (mx >= d.rail+14 && my >= 125+d.hero) {
+              home_top_focus = 0;
+              key(map_ab_key(SDLK_RETURN),false);
+            }
+          } else if (my >= 4 && my < 34 && mx >= HOME_TAB_X && mx < HOME_TAB_X+2*HOME_TAB_W) {
+            home_choose_layout(mx >= HOME_TAB_X+HOME_TAB_W);
           } else if (mx>=14 && mx<=626 && my>=226 && my<268) {
             home_top_focus = 3;
             chat_enter();

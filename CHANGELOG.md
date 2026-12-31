@@ -1,5 +1,11 @@
 # Changelog
 
+## KPlayer v3.5.9 — Dois menus iniciais no R36S
+
+- **Console e Desktop** ficam no topo do início. No modo Console, suba pelo direcional até as abas. Escolha com esquerda ou direita e confirme. No Desktop, pressione esquerda na lista para voltar às abas. A escolha fica salva.
+- **Desktop** traz a lista lateral dos 14 aplicativos, o banner, a K IA e o miniplayer inferior. Use cima e baixo na lista, direita para o banner e baixo para a K IA e o player. Esquerda retorna à lista.
+- **Tela adaptável** mantém as proporções das imagens e dos ícones e ajusta a área útil à resolução. As telas internas continuam com os controles do console. A edição da ordem dos atalhos usa a grade compartilhada.
+
 ## K Player v3.5.8 — Menu de Opções em submenus e cor dinâmica da capa
 
 - **Novo menu de Opções e Configurações no estilo do menu principal:** substituídas as abas com `L1`/`R1` por uma tela cheia Preto OLED com grade `3×2` de categorias (**Controles e Botões**, **Áudio e Música**, **Tela e Aparência**, **Menu Principal**, **Rede e Dispositivos** e **Sistema e Bateria**), além de atalhos diretos para **Verificar atualizações** e **Sair**.

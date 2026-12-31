@@ -42,7 +42,7 @@ from news_fetch import detect_image_ext, is_safe_http_url
 
 CACHE_DIR = Path("midias/.discover")
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-USER_AGENT = "KPlayer/3.5.8 (kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.5.9 (kaiaum01/KPlayer)"
 
 _LANG_MAP = {
     "0": ("pt", "pt-BR"),
