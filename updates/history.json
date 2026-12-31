@@ -1,7 +1,19 @@
 {
   "schemaVersion": 2,
-  "latest": "3.5.8",
+  "latest": "3.5.9",
   "releases": [
+    {
+      "version": "3.5.9",
+      "releaseTag": "v3.5.9",
+      "releasedAt": "2026-12-31T03:55:33Z",
+      "r36s": "updates/v3.5.9/KPlayer-v3.5.9-R36S.zip",
+      "sha256": "76db39f2cfb7cd9da2d056b09f6e408948e38e6a608efaf3ec2fc524a31123b4",
+      "notes": [
+        "Console e Desktop ficam no topo do início. No modo Console, suba pelo direcional até as abas. Escolha com esquerda ou direita e confirme. No Desktop, pressione esquerda na lista para voltar às abas. A escolha fica salva.",
+        "Desktop traz a lista lateral dos 14 aplicativos, o banner, a K IA e o miniplayer inferior. Use cima e baixo na lista, direita para o banner e baixo para a K IA e o player. Esquerda retorna à lista.",
+        "Tela adaptável mantém as proporções das imagens e dos ícones e ajusta a área útil à resolução. As telas internas continuam com os controles do console. A edição da ordem dos atalhos usa a grade compartilhada."
+      ]
+    },
     {
       "version": "3.5.8",
       "releaseTag": "v3.5.8",
@@ -375,18 +387,6 @@
         "O miniplayer decodifica MP3, FLAC e WAV locais e envia o áudio ao SDL2 quando o VLC do pacote não tem saída nativa. A rádio continua usando VLC.",
         "Na inicialização, o miniplayer procura o áudio imediatamente no ALSA. Com PulseAudio ou PipeWire, a espera pelos sockets caiu de até 20 segundos para até 1 segundo.",
         "Se o miniplayer já estiver ativo, reinicie o R36S após atualizar. O serviço padrão da 3.0.9 recebe os novos tempos quando sincroniza ou inicia com permissão de escrita. A primeira "
-      ]
-    },
-    {
-      "version": "3.0.10",
-      "releaseTag": "v3.0.10",
-      "releasedAt": "2026-12-13T16:33:35Z",
-      "r36s": "updates/v3.0.10/KPlayer-v3.0.10-R36S.zip",
-      "sha256": "0b4f3505dce89777bb0af97a24163c0c5fb2c10a761b5c3cc49564991ae97138",
-      "notes": [
-        "Versão intermediária para quem está na 3.0.9. Inclui as correções de áudio e inicialização do miniplayer da 3.1.0.",
-        "Depois de instalar, abra Opções → Verificar nova versão agora para receber a 3.1.0.",
-        "Se você já usa a 3.1.0, mantenha a instalação atual."
       ]
     }
   ]
