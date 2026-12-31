@@ -38,7 +38,7 @@ static void top_sheen(int x, int y, int w, int r, SDL_Color c) {
   }
 }
 
-static void fill_circle(int cx, int cy, int radius, SDL_Color c) {
+static void fill_circle_px(int cx, int cy, int radius, SDL_Color c) {
   if (radius <= 0) return;
   color(c);
   for (int y = -radius; y <= radius; y++) {
@@ -46,8 +46,24 @@ static void fill_circle(int cx, int cy, int radius, SDL_Color c) {
     SDL_RenderDrawLine(renderer, cx - dx, cy + y, cx + dx, cy + y);
   }
 }
+static void fill_circle(int cx, int cy, int radius, SDL_Color c) {
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    fill_circle_px(cx, cy, radius, c);
+    return;
+  }
+  int pcx = (int)lroundf((float)(ui.vp_x + cx) * eff);
+  int pcy = (int)lroundf((float)(ui.vp_y + cy) * eff);
+  int pr = SDL_max(1, (int)lroundf((float)radius * eff));
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  fill_circle_px(pcx, pcy, pr, c);
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
+}
 /* Annulus between inner and outer radius, row by row (no overdraw). */
-static void ring(int cx, int cy, int outer, int inner, SDL_Color c) {
+static void ring_px(int cx, int cy, int outer, int inner, SDL_Color c) {
   if (outer <= 0) return;
   if (inner < 0) inner = 0;
   color(c);
@@ -62,14 +78,32 @@ static void ring(int cx, int cy, int outer, int inner, SDL_Color c) {
     SDL_RenderDrawLine(renderer, cx + xi, cy + y, cx + xo, cy + y);
   }
 }
+static void ring(int cx, int cy, int outer, int inner, SDL_Color c) {
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    ring_px(cx, cy, outer, inner, c);
+    return;
+  }
+  int pcx = (int)lroundf((float)(ui.vp_x + cx) * eff);
+  int pcy = (int)lroundf((float)(ui.vp_y + cy) * eff);
+  int po = SDL_max(1, (int)lroundf((float)outer * eff));
+  int pi = SDL_max(0, (int)lroundf((float)inner * eff));
+  if (pi >= po) pi = po - 1;
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  ring_px(pcx, pcy, po, pi, c);
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
+}
 /* Corner inset of a rounded rectangle at row d (0 = top edge). */
 static int corner_inset(int r, int d) {
   if (d >= r) return 0;
   return r - (int)sqrt((double)r * r - (r - d - .5) * (r - d - .5));
 }
 /* Rounded rectangle with a smooth vertical gradient (zero pixel overdraw). */
-static void rounded_gradient(int x, int y, int w, int h, int r, SDL_Color top,
-                             SDL_Color bottom) {
+static void rounded_gradient_px(int x, int y, int w, int h, int r, SDL_Color top,
+                                SDL_Color bottom) {
   if (w <= 0 || h <= 0) return;
   if (r < 0) r = 0;
   if (r * 2 > w) r = w / 2;
@@ -84,6 +118,25 @@ static void rounded_gradient(int x, int y, int w, int h, int r, SDL_Color top,
       SDL_RenderDrawLine(renderer, x0, y + row, x1, y + row);
     }
   }
+}
+static void rounded_gradient(int x, int y, int w, int h, int r, SDL_Color top,
+                             SDL_Color bottom) {
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    rounded_gradient_px(x, y, w, h, r, top, bottom);
+    return;
+  }
+  int px = (int)lroundf((float)(ui.vp_x + x) * eff);
+  int py = (int)lroundf((float)(ui.vp_y + y) * eff);
+  int pw = SDL_max(1, (int)lroundf((float)w * eff));
+  int ph = SDL_max(1, (int)lroundf((float)h * eff));
+  int pr = (int)lroundf((float)r * eff);
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  rounded_gradient_px(px, py, pw, ph, pr, top, bottom);
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
 }
 static void rounded_outline_px(int x, int y, int w, int h, int r, SDL_Color c) {
   if (w <= 0 || h <= 0 || c.a == 0) return;
@@ -471,19 +524,39 @@ static void player_backdrop(SDL_Texture *artwork, SDL_Color tint) {
   begin_ui_pass();
 }
 
-/* Keep the middle in one blit. Only the rounded ends need individual rows. */
+/* Keep the middle in one blit. Only the rounded ends need individual physical-pixel rows. */
 static void rounded_image(SDL_Texture *tex, SDL_Rect src, SDL_Rect dst, int r) {
   if (src.w <= 0 || src.h <= 0 || dst.w <= 0 || dst.h <= 0) return;
-  if (2*r >= dst.w || 2*r >= dst.h) r = 0;
-  for (int y = 0; y < dst.h;) {
-    int rows = y == r ? dst.h - 2*r : 1;
-    int inset = corner_inset(r, y < r ? y : dst.h - y - 1);
-    int sx = inset * src.w / dst.w, sy = y * src.h / dst.h;
-    int sh = (y + rows) * src.h / dst.h - sy;
-    SDL_Rect from = {src.x + sx, src.y + sy, src.w - 2*sx, sh ? sh : 1};
-    SDL_Rect to = {dst.x + inset, dst.y + y, dst.w - 2*inset, rows};
+  float eff = ui_scale_f();
+  bool hi = display_adaptive_active && eff > 1.01f;
+  SDL_Rect pdst = dst;
+  int pr = r;
+  if (hi) {
+    pdst = (SDL_Rect){
+      (int)lroundf((float)(ui.vp_x + dst.x) * eff),
+      (int)lroundf((float)(ui.vp_y + dst.y) * eff),
+      SDL_max(1, (int)lroundf((float)dst.w * eff)),
+      SDL_max(1, (int)lroundf((float)dst.h * eff))
+    };
+    pr = (int)lroundf((float)r * eff);
+    SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+    SDL_RenderSetViewport(renderer, NULL);
+  }
+  if (2 * pr >= pdst.w || 2 * pr >= pdst.h) pr = 0;
+  for (int y = 0; y < pdst.h;) {
+    int rows = y == pr ? pdst.h - 2 * pr : 1;
+    int inset = corner_inset(pr, y < pr ? y : pdst.h - y - 1);
+    int sx = inset * src.w / pdst.w, sy = y * src.h / pdst.h;
+    int sh = (y + rows) * src.h / pdst.h - sy;
+    SDL_Rect from = {src.x + sx, src.y + sy, src.w - 2 * sx, sh ? sh : 1};
+    SDL_Rect to = {pdst.x + inset, pdst.y + y, pdst.w - 2 * inset, rows};
     SDL_RenderCopy(renderer, tex, &from, &to);
     y += rows;
+  }
+  if (hi) {
+    SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+    SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+    SDL_RenderSetViewport(renderer, &vpr);
   }
 }
 

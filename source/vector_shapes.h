@@ -400,6 +400,19 @@ static float sd_category(int id, float x, float y) {
       d = minf(d, sd_arc(x, y, 0.0f, 0.44f, 0.68f, -0.5f * (float)M_PI, 0.76f, 0.072f));
       return d;
     }
+    case 25: { /* Search magnifying glass */
+      float lens = fabsf(sd_circle(x, y, -0.14f, -0.14f, 0.42f)) - 0.068f;
+      float handle = sd_seg(x, y, 0.18f, 0.18f, 0.56f, 0.56f, 0.072f);
+      return minf(lens, handle);
+    }
+    case 26: { /* Globe / world channels */
+      float outer = fabsf(sd_circle(x, y, 0.0f, 0.0f, 0.60f)) - 0.056f;
+      float eq = sd_seg(x, y, -0.58f, 0.0f, 0.58f, 0.0f, 0.048f);
+      float mer_l = fabsf(sd_circle(x * 1.85f, y, 0.0f, 0.0f, 0.58f)) - 0.048f;
+      mer_l = maxf(mer_l, sd_circle(x, y, 0.0f, 0.0f, 0.60f));
+      float axis = sd_seg(x, y, 0.0f, -0.58f, 0.0f, 0.58f, 0.042f);
+      return minf(minf(outer, eq), minf(mer_l, axis));
+    }
   }
   return 1e5f;
 }

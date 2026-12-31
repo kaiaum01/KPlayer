@@ -311,7 +311,7 @@ static void rect(int x, int y, int w, int h, SDL_Color c) {
   color(c);
   SDL_RenderFillRect(renderer, &r);
 }
-static void rounded(int x, int y, int w, int h, int r, SDL_Color c) {
+static void rounded_px(int x, int y, int w, int h, int r, SDL_Color c) {
   if (w <= 0 || h <= 0 || c.a == 0)
     return;
   if (r < 0)
@@ -342,13 +342,47 @@ static void rounded(int x, int y, int w, int h, int r, SDL_Color c) {
     }
   }
 }
-static void triangle(int x, int y, int size, SDL_Color c) {
+static void rounded(int x, int y, int w, int h, int r, SDL_Color c) {
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    rounded_px(x, y, w, h, r, c);
+    return;
+  }
+  int px = (int)lroundf((float)(ui.vp_x + x) * eff);
+  int py = (int)lroundf((float)(ui.vp_y + y) * eff);
+  int pw = SDL_max(1, (int)lroundf((float)w * eff));
+  int ph = SDL_max(1, (int)lroundf((float)h * eff));
+  int pr = (int)lroundf((float)r * eff);
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  rounded_px(px, py, pw, ph, pr, c);
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
+}
+static void triangle_px(int x, int y, int size, SDL_Color c) {
   color(c);
   for (int i = 0; i < size; i++) {
     int half = (size - i) / 2;
     SDL_RenderDrawLine(renderer, x + i, y + size / 2 - half, x + i,
                        y + size / 2 + half);
   }
+}
+static void triangle(int x, int y, int size, SDL_Color c) {
+  float eff = ui_scale_f();
+  if (!display_adaptive_active || eff <= 1.01f) {
+    triangle_px(x, y, size, c);
+    return;
+  }
+  int px = (int)lroundf((float)(ui.vp_x + x) * eff);
+  int py = (int)lroundf((float)(ui.vp_y + y) * eff);
+  int ps = SDL_max(2, (int)lroundf((float)size * eff));
+  SDL_RenderSetScale(renderer, 1.0f, 1.0f);
+  SDL_RenderSetViewport(renderer, NULL);
+  triangle_px(px, py, ps, c);
+  SDL_RenderSetScale(renderer, ui.scale, ui.scale);
+  SDL_Rect vpr = {ui.vp_x, ui.vp_y, ui.vp_w, ui.vp_h};
+  SDL_RenderSetViewport(renderer, &vpr);
 }
 static bool preview_mode;
 #include "modern.h"

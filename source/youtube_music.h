@@ -1422,15 +1422,13 @@ static void draw_youtube(void) {
   if (yt_bar==3 && yt_button==1) rounded_outline(108,93,100,32,8,yt_white);
   centered("   Vídeos",110,102,96,12,!youtube_music_tab ? yt_ink : yt_grey);
   SDL_Color note=youtube_music_tab ? yt_ink : yt_grey;
-  fill_circle(25,112,2,note); rect(27,104,2,9,note); rect(27,104,5,2,note);
-  rounded_outline(122,105,12,8,2,youtube_music_tab ? yt_grey : yt_ink);
+  kp_sprite_tinted(KP_SPR_CATEGORIES,KP_CAT_MUSIC,20,101,15,15,note);
+  kp_sprite_tinted(KP_SPR_CATEGORIES,KP_CAT_VIDEO,121,101,15,15,youtube_music_tab ? yt_grey : yt_ink);
 
   rounded(216,93,414,32,9,panel);
   rounded_outline(216,93,414,32,9,yt_bar==2 ? yt_green : elevated);
   if (yt_bar==2) rounded_outline(215,92,416,34,10,yt_white);
-  ring(233,108,5,3,yt_bar==2 ? yt_green : yt_grey);
-  color(yt_bar==2 ? yt_green : yt_grey);
-  SDL_RenderDrawLine(renderer,236,111,241,116);
+  kp_sprite_tinted(KP_SPR_CATEGORIES,KP_CAT_SEARCH,226,101,15,15,yt_bar==2 ? yt_green : yt_grey);
   label(yt_query[0] ? yt_query : "Buscar música, artista ou vídeo...  (Y)",248,101,13,
         yt_query[0] ? yt_white : yt_grey,370);
 
@@ -1453,16 +1451,9 @@ static void draw_youtube(void) {
     label("SELECT  Opções do YouTube",12,156,11,yt_grey,428);
   }
   yt_chip(456,138,126,"   Tocar tudo",false,1,0);
-  triangle(470,147,11,yt_green);
+  kp_sprite_tinted(KP_SPR_CONTROLS,KP_PLAY,468,146,13,13,yt_green);
   yt_chip(588,138,42,"",false,1,1);
-  color(yt_green);
-  for (int d=-1;d<=1;d+=2) {
-    int y=153+4*d;
-    SDL_RenderDrawLine(renderer,600,153-4*d,614,y);
-    SDL_RenderDrawLine(renderer,614,y,618,y);
-    SDL_RenderDrawLine(renderer,615,y-3,618,y);
-    SDL_RenderDrawLine(renderer,615,y+3,618,y);
-  }
+  kp_sprite_tinted(KP_SPR_CONTROLS,KP_SHUFFLE,600,144,18,18,yt_green);
 
   int first=youtube_selection/3*3;
   if (!youtube_count) {

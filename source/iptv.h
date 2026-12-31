@@ -1404,26 +1404,12 @@ static void draw_iptv_home(void) {
     bool selected = i == focus;
     card(x, y, 147, 116, 12, selected, panel);
     int cx = x + 30, cy = y + 29;
-    if (i == 3 || i == 6) {
-      ring(cx, cy, 13, 10, accent);
-      color(accent);
-      if (i == 3) {
-        for (int d = 0; d < 3; d++) SDL_RenderDrawLine(renderer, cx + 8, cy + 9 + d, cx + 16, cy + 17 + d);
-      } else {
-        rect(cx - 1, cy - 8, 2, 9, accent);
-        SDL_RenderDrawLine(renderer, cx, cy, cx + 6, cy + 4);
-      }
-    } else if (i == 7) icon(2, cx - 14, cy - 14, 28, accent);
-    else if (i == 2) {
-      for (int j = -1; j <= 1; j++) {
-        fill_circle(cx - 12, cy + j * 10, 2, accent);
-        rect(cx - 5, cy + j * 10 - 1, 20, 3, accent);
-      }
-    } else if (i == 4) {
-      ring(cx, cy, 15, 13, accent);
-      rounded_outline(cx - 7, cy - 14, 14, 28, 7, accent);
-      rect(cx - 14, cy, 28, 2, accent);
-    } else if (i == 5) transport_icon(cx, cy, KP_PLAY, accent);
+    if (i == 3) kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_SEARCH, cx - 15, cy - 15, 30, 30, accent);
+    else if (i == 6) kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_HDR_CLOCK, cx - 15, cy - 15, 30, 30, accent);
+    else if (i == 7) kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_FOLDER, cx - 15, cy - 15, 30, 30, accent);
+    else if (i == 2) kp_sprite_tinted(KP_SPR_CONTROLS, KP_LIST, cx - 15, cy - 15, 30, 30, accent);
+    else if (i == 4) kp_sprite_tinted(KP_SPR_CATEGORIES, KP_CAT_GLOBE, cx - 15, cy - 15, 30, 30, accent);
+    else if (i == 5) kp_sprite_tinted(KP_SPR_CONTROLS, KP_PLAY, cx - 14, cy - 14, 28, 28, accent);
     else home_app_icon(i == 1 ? 1 : 3, cx - 18, cy - 18, accent);
     label(tr(titles[i]), x + 12, y + 57, 15, selected ? accent : textc, 125);
     label(tr(details[i]), x + 12, y + 84, 12, muted, 125);
