@@ -82,9 +82,9 @@ static void frame_draw(void){
     label("K PLAYER",40,cy-10,18,pc_white,93);
     if(dev_w>510){
         rect(137,cy-8,1,16,pc_border);
-        label("Beta 1",151,cy-8,14,pc_sub,76);
+        label("Global " KPLAYER_VERSION,151,cy-8,14,pc_sub,96);
     }
-    if(active&&dev_w>680)centered(media_name,218,cy-9,dev_w-436,15,pc_sub);
+    if(active&&dev_w>680)centered(media_name,246,cy-9,dev_w-492,15,pc_sub);
     bool maximized=(PC_SDL(SDL_GetWindowFlags)(window)&SDL_WINDOW_MAXIMIZED)!=0;
     for(int i=0;i<3;i++){
         int left=dev_w-144+i*48,x=left+24;

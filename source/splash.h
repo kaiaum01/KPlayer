@@ -69,7 +69,11 @@ static void draw_boot_splash_frame(float target_progress, const char *step_label
   label(brand, (W - bw) / 2, 230 + slide_y, 34, alpha(textc, (int)(255 * ease)), 420);
 
   char ver_badge[48];
+#ifdef _WIN32
+  snprintf(ver_badge, sizeof(ver_badge), "Global %s", KPLAYER_VERSION);
+#else
   snprintf(ver_badge, sizeof(ver_badge), "v%s  •  R36S", KPLAYER_VERSION);
+#endif
   int vw = (int)measure(ver_badge, 11) + 22;
   int vx = (W - vw) / 2;
   rounded(vx, 270 + slide_y, vw, 20, 10, mix(elevated, accent, 0.16f));

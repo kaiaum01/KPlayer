@@ -1,4 +1,4 @@
-"""Build the standalone Windows beta from the same source as the R36S."""
+"""Build the standalone Windows edition from the same source as the R36S."""
 from argparse import ArgumentParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,7 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = ROOT / 'windows'
 ART = ROOT / 'ports/kplayer'
-NAME = 'KPlayer-3.5.8-Windows-x64-Beta1'
+NAME = 'KPlayer-Global-1.0.0-Windows-x64'
 SDL = 'b37740a72a7a9706216df9f0134894bb7a850b356fd149398c67d874cbcfacb4'
 VLC = '992d19dbd0b8a7cde9167d2f7780b1ef6f92acc8a71acfa736101a21f35181e1'
 

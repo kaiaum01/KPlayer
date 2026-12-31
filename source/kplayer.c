@@ -2714,14 +2714,14 @@ int main(int argc, char **argv) {
     }
   }
 #ifdef _WIN32
-  window = SDL_CreateWindow("K PLAYER 3.5.8 | Windows Beta 1", SDL_WINDOWPOS_CENTERED,
+  window = SDL_CreateWindow("K PLAYER | Windows Global " KPLAYER_VERSION, SDL_WINDOWPOS_CENTERED,
 #else
   window = SDL_CreateWindow("K PLAYER", SDL_WINDOWPOS_CENTERED,
 #endif
                             SDL_WINDOWPOS_CENTERED, win_w, win_h, win_flags);
   if (!window && !preview && (win_flags & SDL_WINDOW_FULLSCREEN_DESKTOP)) {
 #ifdef _WIN32
-    window = SDL_CreateWindow("K PLAYER 3.5.8 | Windows Beta 1", SDL_WINDOWPOS_CENTERED,
+    window = SDL_CreateWindow("K PLAYER | Windows Global " KPLAYER_VERSION, SDL_WINDOWPOS_CENTERED,
 #else
     window = SDL_CreateWindow("K PLAYER", SDL_WINDOWPOS_CENTERED,
 #endif

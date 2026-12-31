@@ -1,4 +1,4 @@
-# KPlayer Windows x64 • Beta 1
+# KPlayer Windows x64 • Global 1.0.0
 
 Extraia o ZIP inteiro em uma pasta nova antes de executar KPlayer.exe. Se estiver atualizando, feche a versão anterior e copie sua pasta portátil de mídias, se houver. As preferências da conta são compartilhadas com versões anteriores. A barra superior própria do KPlayer permite arrastar, minimizar, maximizar, restaurar e fechar a janela. Arraste as bordas para ajustar o tamanho. F11 oculta a barra e alterna a tela cheia. O menu **Som e vídeo** está na barra lateral e em Configurações. Abra também com F4 no início.
 
@@ -110,7 +110,7 @@ Em Arquivos, abra os atalhos para Música, Vídeos, Downloads, Documentos, Image
 | F11 | Tela cheia |
 | Alt + F4 | Fechar |
 
-Esta beta prioriza a interface e o player local. Controle XInput é experimental. Alguns menus do console permanecem visíveis. Serviços que exigem scripts Linux, controle de hardware, operações avançadas de arquivos e atualização automática do R36S não estão disponíveis. As versões Windows são distribuídas separadamente.
+Esta edição estável prioriza a interface e o player local. Controle XInput é experimental. Alguns menus do console permanecem visíveis. Serviços que exigem scripts Linux, controle de hardware, operações avançadas de arquivos e atualização automática do R36S não estão disponíveis. As versões Windows são distribuídas separadamente.
 
 ## Compilação
 
