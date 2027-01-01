@@ -1,3 +1,11 @@
+# KPlayer para Windows • Alpha 2
+
+[Baixar para Windows x64](https://github.com/kaiaum01/KPlayer/releases/download/windows-v3.5.8-alpha.2/KPlayer-3.5.8-Windows-x64-Alpha2.zip) · [Como usar e compilar](windows/README.md)
+
+Esta branch inclui a edição nativa para Windows. Extraia o ZIP e abra **KPlayer.exe**. A biblioteca usa as pastas Música e Vídeos da sua conta. Para o console, use o [canal do R36S](https://github.com/kaiaum01/KPlayer/tree/main).
+
+---
+
 <div align="center">
 
 ![K Player para R36S — Central de Mídia Portátil](docs/images/banner.svg)
