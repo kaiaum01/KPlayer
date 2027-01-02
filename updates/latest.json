@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "version": "3.6.1",
-  "nextVersion": "3.6.2",
+  "version": "3.6.2",
+  "nextVersion": "3.6.3",
   "channel": "stable",
   "platform": "r36s",
-  "releaseTag": "v3.6.1",
-  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.6.1",
-  "releasedAt": "2026-12-31T19:55:02Z",
+  "releaseTag": "v3.6.2",
+  "releasePageUrl": "https://github.com/kaiaum01/KPlayer/releases/tag/v3.6.2",
+  "releasedAt": "2027-01-02T16:44:58Z",
   "repository": "kaiaum01/KPlayer",
   "branch": "main",
   "updatesDir": "updates",
@@ -27,22 +27,22 @@
     "bg_audio.cfg"
   ],
   "notes": [
-    "Abrir Opções no R36S a partir da tela inicial agora entra direto na grade principal de categorias (sem cair na lista antiga de Menu Principal).",
-    "A categoria Menu Principal virou Configurações de Temas (com cor dinâmica da capa, estilo do início e blocos), eliminando a ambiguidade entre Opções e Configurações.",
-    "Os botões de legenda (Controles e Botões › Rever comandos, rodapés e painel lateral) agora usam ícones vetoriais SDF com proporção correta e leitura muito mais clara para SELECT, START, L1/R1, L2/R2, FN e DIR.",
-    "A barra superior recebeu logotipo, ícones de áudio, Wi-Fi, bateria e relógio maiores e fonte mais nítida tanto no R36S quanto na prévia Web."
+    "Abertura muito mais rápida no YouTube: resolução direta via InnerTube (ANDROID/IOS) antes de acionar yt-dlp + QuickJS, reduzindo o tempo até iniciar vídeos e músicas no R36S.",
+    "Fallback yt-dlp otimizado: tenta android,tv sem inicializar o qjs primeiro, usando o cliente web completo apenas como último recurso (com timeout de socket de 10 s).",
+    "Arranque do kp-ffmpeg reduzido: -probesize baixado para 256 KB (vídeo) / 128 KB (música) e -analyzeduration para 1,5 s / 1 s.",
+    "Áudio mais estável no Wi-Fi: buffer antecipado elevado para ~1,5 s com blocos de 16 KB, mantendo sincronia de vídeo exata."
   ],
   "r36s": {
-    "filename": "KPlayer-v3.6.1-R36S.zip",
-    "path": "updates/v3.6.1/KPlayer-v3.6.1-R36S.zip",
-    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.1/KPlayer-v3.6.1-R36S.zip",
-    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.1/KPlayer-v3.6.1-R36S.zip",
-    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.1/KPlayer-v3.6.1-R36S.zip.sha256",
-    "sha256": "e0530c9c260589bb9e961a4b5f53192b73585756aae7f5758fc59d838fc5f5dc",
-    "sizeBytes": 70765163
+    "filename": "KPlayer-v3.6.2-R36S.zip",
+    "path": "updates/v3.6.2/KPlayer-v3.6.2-R36S.zip",
+    "url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.2/KPlayer-v3.6.2-R36S.zip",
+    "releaseUrl": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.2/KPlayer-v3.6.2-R36S.zip",
+    "sha256Url": "https://github.com/kaiaum01/KPlayer/releases/download/v3.6.2/KPlayer-v3.6.2-R36S.zip.sha256",
+    "sha256": "ed8aa80540dfea8ee63b356fcb3577dd15d62451badd73a184a6eefeb3c82774",
+    "sizeBytes": 70766562
   },
   "web": {
-    "version": "3.6.1",
+    "version": "3.6.2",
     "reloadRequired": true
   }
 }
