@@ -48,11 +48,12 @@ static int yd_read(int fd, unsigned char *buf, int size) {
 
 static void *yd_audio(void *unused) {
   (void)unused;
-  unsigned char pcm[8192];
+  unsigned char pcm[16384];
   while (!yd.stop) {
     int bytes = yd_read(yd.audio, pcm, sizeof(pcm));
     if (bytes < 4) break;
-    while (!yd.stop && (yd.hold || SDL_GetQueuedAudioSize(kp_amem_dev) > 88200u))
+    /* Keep ~1.5s of PCM queued for Wi-Fi hiccup resilience; yd_clock() compensates dynamically. */
+    while (!yd.stop && (yd.hold || SDL_GetQueuedAudioSize(kp_amem_dev) > 264600u))
       SDL_Delay(5);
     if (yd.stop) break;
     if (SDL_QueueAudio(kp_amem_dev, pcm, (Uint32)bytes) != 0) { yd.error = true; break; }
@@ -171,9 +172,9 @@ static bool yd_start_pair(const char *input, const char *audio_input, bool music
       args[n++] = "-reconnect_delay_max";
       args[n++] = "2";
       args[n++] = "-probesize";
-      args[n++] = music ? "1048576" : "2097152";
+      args[n++] = music ? "131072" : "262144";
       args[n++] = "-analyzeduration";
-      args[n++] = music ? "3000000" : "5000000";
+      args[n++] = music ? "1000000" : "1500000";
       args[n++] = "-fflags";
       args[n++] = "+discardcorrupt";
     }

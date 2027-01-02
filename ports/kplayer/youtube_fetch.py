@@ -30,7 +30,7 @@ if _SELF_DIR not in sys.path:
 import yt_extras  # noqa: E402
 import yt_account  # noqa: E402
 
-USER_AGENT = "KPlayer/3.6.1 (+https://github.com/kaiaum01/KPlayer)"
+USER_AGENT = "KPlayer/3.6.2 (+https://github.com/kaiaum01/KPlayer)"
 TIMEOUT_SEC = None
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -228,13 +228,18 @@ def ytdlp(*options):
     for index, (name, launcher) in enumerate(launchers):
         diagnostic(name)
         js_args = ["--js-runtimes", "quickjs:" + str(js)] if os.access(js, os.X_OK) else []
-        attempts = [()]
+        attempts = [((), True)]
         if is_stream_probe:
-            attempts.append(("--extractor-args", "youtube:player_client=android,tv"))
-        for attempt_idx, extra_args in enumerate(attempts):
+            # Try lightweight mobile/TV clients first without QuickJS startup overhead.
+            attempts = [
+                (("--extractor-args", "youtube:player_client=android,tv"), False),
+                ((), True),
+            ]
+        for attempt_idx, (extra_args, use_js) in enumerate(attempts):
             command = launcher + ["--ignore-config", "--no-plugin-dirs", "--no-warnings",
                                    "--no-progress", "--no-check-formats", "--no-call-home",
-                                   *js_args, "--retries", "2", *extra_args, *options]
+                                   *(js_args if use_js else ()),
+                                   "--socket-timeout", "10", "--retries", "1", *extra_args, *options]
             try:
                 proc = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
                                       errors="replace", timeout=None, check=True, env=env)
@@ -255,7 +260,7 @@ def ytdlp(*options):
                            ("unavailable", "UNAVAILABLE"))
                 category = next((event for key, event in reasons if key in message), "RESOLVER")
                 diagnostic(category, exc.returncode)
-                if attempt_idx + 1 < len(attempts) and category in ("FORMAT", "JS", "HTTP", "LOGIN"):
+                if attempt_idx + 1 < len(attempts) and category in ("FORMAT", "JS", "HTTP", "LOGIN", "TIMEOUT", "RESOLVER"):
                     diagnostic("CLIENT_FALLBACK")
                     continue
                 if index + 1 == len(launchers) or category not in ("RESOLVER", "JS", "TLS", "PERMISSION", "FORMAT", "TIMEOUT", "HTTP", "LOGIN"):
@@ -964,6 +969,115 @@ def serve_media(url, headers, out_path, duration=0, audio=None, resume=0, autopl
     return 0
 
 
+_INNERTUBE_CLIENTS = (
+    (
+        "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip",
+        {"clientName": "ANDROID", "clientVersion": "20.10.38", "androidSdkVersion": 30,
+         "hl": "pt", "gl": "BR", "osName": "Android", "osVersion": "11"},
+    ),
+    (
+        "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+        {"clientName": "IOS", "clientVersion": "20.10.4", "deviceMake": "Apple",
+         "deviceModel": "iPhone16,2", "hl": "pt", "gl": "BR", "osName": "iPhone",
+         "osVersion": "18.3.2.22D82"},
+    ),
+)
+
+
+def _parse_innertube_formats(streaming_data, client_ua):
+    raw_formats = list(streaming_data.get("formats") or []) + list(streaming_data.get("adaptiveFormats") or [])
+    parsed = []
+    for f in raw_formats:
+        if not isinstance(f, dict):
+            continue
+        if f.get("drmFamilies") or f.get("signatureCipher") or f.get("cipher"):
+            continue
+        url = str(f.get("url") or "")
+        if not _is_cacheable_stream_url(url):
+            continue
+        mime_full = str(f.get("mimeType") or "")
+        mime_base = mime_full.split(";", 1)[0].strip().lower()
+        codec_match = re.search(r'codecs="([^"]+)"', mime_full)
+        codecs = [c.strip().lower() for c in codec_match.group(1).split(",")] if codec_match else []
+        if mime_base.startswith("video/"):
+            vcodec = codecs[0] if codecs else "none"
+            acodec = codecs[1] if len(codecs) >= 2 else "none"
+        elif mime_base.startswith("audio/"):
+            vcodec = "none"
+            acodec = codecs[0] if codecs else "none"
+        else:
+            continue
+        bitrate = float(f.get("bitrate") or f.get("averageBitrate") or 0)
+        audio_track = f.get("audioTrack") if isinstance(f.get("audioTrack"), dict) else {}
+        parsed.append({
+            "url": url,
+            "protocol": "https",
+            "vcodec": vcodec,
+            "acodec": acodec,
+            "height": int(f.get("height") or 0),
+            "fps": int(f.get("fps") or 0),
+            "tbr": bitrate / 1000.0 if bitrate > 0 else 0,
+            "abr": bitrate / 1000.0 if (bitrate > 0 and vcodec == "none") else 0,
+            "language_preference": 1 if audio_track.get("audioIsDefault") else 0,
+            "http_headers": {"User-Agent": client_ua},
+        })
+    return parsed
+
+
+def resolve_innertube_stream(video_id, kind, quality, timeout=5):
+    """Fast direct InnerTube player lookup without spawning yt-dlp or QuickJS."""
+    if os.environ.get("KPLAYER_YT_INNERTUBE", "1") == "0":
+        return None
+    if not VIDEO_ID_RE.fullmatch(video_id):
+        return None
+    endpoint = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
+    for client_ua, client_ctx in _INNERTUBE_CLIENTS:
+        payload = json.dumps({
+            "videoId": video_id,
+            "context": {"client": client_ctx},
+            "contentCheckOk": True,
+            "racyCheckOk": True,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            endpoint,
+            data=payload,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": client_ua,
+                "Origin": "https://www.youtube.com",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read(2 * 1024 * 1024).decode("utf-8", errors="replace"))
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        status = (data.get("playabilityStatus") or {}).get("status")
+        if status != "OK":
+            continue
+        streaming = data.get("streamingData")
+        if not isinstance(streaming, dict):
+            continue
+        formats = _parse_innertube_formats(streaming, client_ua)
+        parts = yt_extras.select_streams(formats, kind, quality)
+        if not parts or len(parts) not in (1, 2):
+            continue
+        if any(not isinstance(p, dict) or not _is_cacheable_stream_url(p.get("url")) for p in parts):
+            continue
+        if len(parts) == 2 and (kind != "video" or parts[0].get("vcodec") == "none" or parts[1].get("acodec") == "none"):
+            continue
+        details = data.get("videoDetails") if isinstance(data.get("videoDetails"), dict) else {}
+        try:
+            duration = float(details.get("lengthSeconds") or 0)
+        except (ValueError, TypeError):
+            duration = 0.0
+        return parts, duration
+    return None
+
+
 def resolve_stream(video_id, kind, out_path):
     if not VIDEO_ID_RE.fullmatch(video_id):
         return 1
@@ -981,6 +1095,21 @@ def resolve_stream(video_id, kind, out_path):
         diagnostic("CACHE", 0)
         return serve_media(parts[0]["url"], parts[0].get("http_headers", {}), out_path,
                            cached_dur, parts[1] if len(parts) == 2 else None, resume, autoplay, sponsorblock)
+
+    fast = resolve_innertube_stream(video_id, kind, quality)
+    if fast is not None:
+        parts, duration = fast
+        diagnostic("INNERTUBE_MS", int((time.monotonic() - start) * 1000))
+        if kind == "video":
+            diagnostic("HEIGHT", int(parts[0].get("height") or 0))
+        _save_stream_cache(video_id, kind, cache_quality, parts, duration)
+        diagnostic("SEPARATE" if len(parts) == 2 else "SINGLE", int(time.monotonic() - start))
+        for part in parts:
+            for key, code in (("avc1", "H264"), ("vp9", "VP9"), ("mp4a", "AAC"), ("opus", "OPUS")):
+                if any(str(part.get(k, "")).startswith(key) for k in ("acodec", "vcodec")):
+                    diagnostic(code)
+        return serve_media(parts[0]["url"], parts[0].get("http_headers", {}), out_path,
+                           duration, parts[1] if len(parts) == 2 else None, resume, autoplay, sponsorblock)
 
     target = "https://www.youtube.com/watch?v=" + video_id
     items = ytdlp("--no-playlist", "--dump-single-json", "--", target)

@@ -1,4 +1,15 @@
+English Premier League	Arsenal	1 - 0	Ipswich	79'	Emirates Stadium	401879185	eng.1	in|EU	Gols: 54' M. Ødegaard • Posse 69.3% x 30.7% • No gol 7 x 5 • Escanteios 7 x 5
+English Premier League	Brentford	3 - 2	C Palace	78'	Gtech Community Stadium	401879184	eng.1	in|EU	Gols: 7' D. Osorio, 31' I. Thiago • Posse 60.4% x 39.6% • No gol 7 x 5 • Escanteios 8 x 5
+English Premier League	Liverpool	1 - 1	Coventry	80'	Anfield	401879181	eng.1	in|EU	Gols: 42' V. Torp, 69' T. Nyoni • Posse 77.3% x 22.7% • No gol 8 x 3 • Escanteios 10 x 5
+English Premier League	Nottm Forest	1 - 0	Fulham	78'	The City Ground	401879179	eng.1	in|EU	Gols: 73' N. Williams • Posse 41.1% x 58.9% • No gol 4 x 1 • Escanteios 3 x 2
+English Premier League	Sunderland	0 - 1	Hull	76'	Stadium of Light	401879178	eng.1	in|EU	Gols: 50' S. Ajayi • Posse 62.2% x 37.8% • No gol 3 x 3 • Escanteios 1 x 1
+Spanish LALIGA	Levante	0 - 0	Valencia	61'	Estadi Ciutat de València	401882753	esp.1	in|EU	Posse 51.8% x 48.2% • No gol 2 x 2 • Escanteios 2 x 1
 Brazilian Serie B	Fortaleza	2 - 0	Criciúma	FIM	Arena Castelão	401912709	bra.2	post|BR	Gols: 27' M. dos Santos, 45'+4' L. Gazal • Posse 42.7% x 57.3% • No gol 5 x 1 • Escanteios 2 x 8
+English Premier League	Brighton	4 - 2	Man Utd	FIM	American Express Stadium	401878728	eng.1	post|EU	Gols: 9' M. De Cuyper, 47' P. Struijk • Posse 52.3% x 47.7% • No gol 7 x 4 • Escanteios 7 x 3
+Spanish LALIGA	Rayo	1 - 2	Atlético	FIM	Estadio de Vallecas	401882750	esp.1	post|EU	Gols: 21' J. Álvarez, 45' Á. García • Posse 41.9% x 58.1% • No gol 4 x 4 • Escanteios 7 x 4
+Italian Serie A	Cagliari	2 - 1	Genoa	FIM	Unipol Domus	401875057	ita.1	post|EU	Gols: 24' D. Sow, 28' A. Sugamele • Posse 45.9% x 54.1% • No gol 4 x 4 • Escanteios 3 x 3
+Italian Serie A	Fiorentina	5 - 2	Lazio	FIM	Stadio Artemio Franchi	401875014	ita.1	post|EU	Gols: 5' M. Pellegrino, 12' W. Gnonto • Posse 42% x 58% • No gol 8 x 5 • Escanteios 11 x 4
+Italian Serie A	Torino	2 - 1	Venezia	FIM	Stadio Olimpico Grande Torino	401875042	ita.1	post|EU	Gols: 7' C. Casadei, 29' E. Perez • Posse 60.7% x 39.3% • No gol 4 x 7 • Escanteios 4 x 3
 Brazilian Serie A	Athletico-PR	- : -	Santos	TBD	Arena da Baixada	401946977	bra.1	pre|BR	B para estatísticas, eventos e escalações
 Brazilian Serie A	Atlético-MG	- : -	Juventude	TBD	Arena MRV	401946979	bra.1	pre|BR	B para estatísticas, eventos e escalações
 Brazilian Serie A	Fluminense	- : -	Mirassol	TBD	Estadio do Maracana	401946984	bra.1	pre|BR	B para estatísticas, eventos e escalações
@@ -15,15 +26,10 @@ CONMEBOL Sudamericana	Ñublense	- : -	Limache	Agendado	Estadio Municipal Oyarzú
 CONMEBOL Sudamericana	Ind. Medellín	- : -	Once Caldas	Agendado	Atanasio Girardot	401945547	conmebol.sudamericana	pre|BR	B para estatísticas, eventos e escalações
 CONMEBOL Sudamericana	Ameliano	- : -	Trinidense	Agendado	Defensores del Chaco	401945529	conmebol.sudamericana	pre|BR	B para estatísticas, eventos e escalações
 CONMEBOL Sudamericana	Libertad	- : -	LDU	Agendado	Banco del Austro Alejandro Serrano Aguil	401945543	conmebol.sudamericana	pre|BR	B para estatísticas, eventos e escalações
-English Premier League	Leeds	- : -	Everton	Agendado	Elland Road	401879182	eng.1	pre|EU	B para estatísticas, eventos e escalações
-Spanish LALIGA	Rayo	- : -	Atlético	Agendado	Estadio de Vallecas	401882750	esp.1	pre|EU	B para estatísticas, eventos e escalações
-Spanish LALIGA	Levante	- : -	Valencia	Agendado	Estadi Ciutat de València	401882753	esp.1	pre|EU	B para estatísticas, eventos e escalações
-Spanish LALIGA	Real Sociedad	- : -	Osasuna	Agendado	Reale Arena	401882748	esp.1	pre|EU	B para estatísticas, eventos e escalações
+English Premier League	Bournemouth	- : -	Aston Villa	Agendado	Vitality Stadium	401878729	eng.1	pre|EU	Posse 0% x 0% • No gol 0 x 0 • Escanteios 0 x 0
+Spanish LALIGA	Real Sociedad	- : -	Osasuna	Agendado	Reale Arena	401882748	esp.1	pre|EU	Posse 0% x 0% • No gol 0 x 0 • Escanteios 0 x 0
 Spanish LALIGA	Espanyol	- : -	Barcelona	Agendado	RCDE Stadium	401882754	esp.1	pre|EU	B para estatísticas, eventos e escalações
-Italian Serie A	Cagliari	- : -	Genoa	Agendado	Unipol Domus	401875057	ita.1	pre|EU	B para estatísticas, eventos e escalações
-Italian Serie A	Fiorentina	- : -	Lazio	Agendado	Stadio Artemio Franchi	401875014	ita.1	pre|EU	B para estatísticas, eventos e escalações
-Italian Serie A	Torino	- : -	Venezia	Agendado	Stadio Olimpico Grande Torino	401875042	ita.1	pre|EU	B para estatísticas, eventos e escalações
-Italian Serie A	AS Roma	- : -	Frosinone	Agendado	Olimpico	401875076	ita.1	pre|EU	B para estatísticas, eventos e escalações
+Italian Serie A	AS Roma	- : -	Frosinone	Agendado	Olimpico	401875076	ita.1	pre|EU	Posse 0% x 0% • No gol 0 x 0 • Escanteios 0 x 0
 Italian Serie A	Monza	- : -	Milan	Agendado	U-Power Stadium	401874986	ita.1	pre|EU	B para estatísticas, eventos e escalações
 German Bundesliga	Dortmund	- : -	Mainz	Agendado	Signal Iduna Park	401884691	ger.1	pre|EU	B para estatísticas, eventos e escalações
 UEFA Champions League	Bodo/Glimt	- : -	Atlético	Agendado	Aspmyra Stadion	401915364	uefa.champions	pre|EU	B para estatísticas, eventos e escalações

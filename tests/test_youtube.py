@@ -45,7 +45,8 @@ class YouTubeTest(unittest.TestCase):
         audio = dict(url="https://example.org/a", acodec="mp4a.40.2", vcodec="none")
         video = dict(url="https://example.org/v", vcodec="avc1.42", acodec="none", height=360)
         item = dict(requested_formats=[video, audio], duration=180)
-        with patch.object(yt, "ytdlp", return_value=[item]) as helper, \
+        with patch.object(yt, "resolve_innertube_stream", return_value=None), \
+                patch.object(yt, "ytdlp", return_value=[item]) as helper, \
                 patch.object(yt, "_load_stream_cache", return_value=None), \
                 patch.object(yt, "_save_stream_cache"), patch.object(yt, "diagnostic"), \
                 patch.object(yt, "serve_media", return_value=0) as relay, \
@@ -229,13 +230,81 @@ class YouTubeTest(unittest.TestCase):
         self.assertEqual(yt_extras.select_streams(formats + [low], "video", "480"), [video, audio])
         self.assertEqual(yt_extras.select_streams([low, mux], "video", "auto"), [mux])
         self.assertEqual(yt_extras.select_streams(formats, "video", "auto"), [mux])
-        with patch.object(yt, "ytdlp", return_value=[dict(formats=formats, duration=180)]) as helper, \
+        with patch.object(yt, "resolve_innertube_stream", return_value=None), \
+                patch.object(yt, "_load_stream_cache", return_value=None), \
+                patch.object(yt, "_save_stream_cache"), \
+                patch.object(yt, "ytdlp", return_value=[dict(formats=formats, duration=180)]) as helper, \
                 patch.object(yt, "serve_media", return_value=0) as relay, patch.object(yt, "diagnostic"), \
                 patch.object(yt_extras, "get_resume_ms", return_value=21000), \
                 patch.object(yt_extras, "load_prefs", return_value=dict(yt_extras.DEFAULT_PREFS, autoplay="false")):
             self.assertEqual(yt.resolve_stream("Abcdefg-123", "video", "out"), 0)
             self.assertIn("--dump-single-json", helper.call_args.args)
             relay.assert_called_once_with(mux["url"], {}, "out", 180, None, 21000, 0, False)
+
+    def test_innertube_fast_resolver_and_fallback(self):
+        payload = {
+            "playabilityStatus": {"status": "OK"},
+            "videoDetails": {"lengthSeconds": "215"},
+            "streamingData": {
+                "formats": [
+                    {
+                        "url": "https://rr1---sn.googlevideo.com/videoplayback?itag=18",
+                        "mimeType": 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                        "height": 360,
+                        "fps": 30,
+                        "bitrate": 500000,
+                    },
+                    {
+                        "signatureCipher": "s=abc&url=https://rr1---sn.googlevideo.com/videoplayback",
+                        "mimeType": 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                        "height": 360,
+                    },
+                    {
+                        "url": "https://rr1---sn.googlevideo.com/drm",
+                        "mimeType": 'video/mp4; codecs="avc1.42001E, mp4a.40.2"',
+                        "height": 360,
+                        "drmFamilies": ["WIDEVINE"],
+                    },
+                ],
+                "adaptiveFormats": [
+                    {
+                        "url": "https://rr1---sn.googlevideo.com/audioplayback?itag=140",
+                        "mimeType": 'audio/mp4; codecs="mp4a.40.2"',
+                        "bitrate": 128000,
+                        "audioTrack": {"audioIsDefault": True},
+                    }
+                ],
+            },
+        }
+
+        class FakeResp:
+            def __init__(self, body):
+                self._body = body
+            def __enter__(self): return self
+            def __exit__(self, *args): pass
+            def read(self, _n): return self._body
+
+        with patch.object(yt.urllib.request, "urlopen", return_value=FakeResp(json.dumps(payload).encode("utf-8"))), \
+                patch.object(yt, "_load_stream_cache", return_value=None), \
+                patch.object(yt, "_save_stream_cache") as save_cache, \
+                patch.object(yt, "ytdlp") as helper, \
+                patch.object(yt, "diagnostic") as log, \
+                patch.object(yt, "serve_media", return_value=0) as relay, \
+                patch.object(yt_extras, "get_resume_ms", return_value=0), \
+                patch.object(yt_extras, "load_prefs", return_value=dict(yt_extras.DEFAULT_PREFS)):
+            self.assertEqual(yt.resolve_stream("Abcdefg-123", "video", "out"), 0)
+            helper.assert_not_called()
+            save_cache.assert_called_once()
+            self.assertIn("itag=18", relay.call_args.args[0])
+            self.assertIsNone(relay.call_args.args[4])
+            self.assertTrue(any(c.args[0] == "INNERTUBE_MS" for c in log.call_args_list))
+
+        unplayable = json.dumps({"playabilityStatus": {"status": "LOGIN_REQUIRED"}}).encode("utf-8")
+        with patch.object(yt.urllib.request, "urlopen", return_value=FakeResp(unplayable)):
+            self.assertIsNone(yt.resolve_innertube_stream("Abcdefg-123", "video", "auto"))
+
+        with patch.object(yt.urllib.request, "urlopen", side_effect=OSError("offline")):
+            self.assertIsNone(yt.resolve_innertube_stream("Abcdefg-123", "video", "auto"))
 
     def test_console_menu(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -262,7 +331,8 @@ class YouTubeTest(unittest.TestCase):
             os.chdir(tmp)
             try:
                 yt_extras.save_prefs({"quality": "360"})
-                with patch.object(yt, "ytdlp") as helper, patch.object(yt, "serve_media", return_value=0):
+                with patch.object(yt, "resolve_innertube_stream", return_value=None), \
+                        patch.object(yt, "ytdlp") as helper, patch.object(yt, "serve_media", return_value=0):
                     helper.return_value = [json.loads('{"url":"https://example.test/audio"}')]
                     self.assertEqual(yt.resolve_stream("bad", "music", "out"), 1)
                     helper.assert_not_called()

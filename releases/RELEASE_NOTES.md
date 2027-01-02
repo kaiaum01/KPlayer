@@ -1,6 +1,6 @@
-## KPlayer v3.6.1 — Correção de Opções, Temas, botões de legenda e barra superior
+## KPlayer v3.6.2 — Reprodução rápida de vídeos do YouTube no R36S
 
-- Abrir **Opções** no R36S a partir da tela inicial agora entra direto na grade principal de categorias (sem cair na lista antiga de Menu Principal).
-- A categoria **Menu Principal** virou **Configurações de Temas** (com cor dinâmica da capa, estilo do início e blocos), eliminando a ambiguidade entre **Opções** e **Configurações**.
-- Os botões de legenda (**Controles e Botões › Rever comandos**, rodapés e painel lateral) agora usam ícones vetoriais SDF com proporção correta e leitura muito mais clara para `SELECT`, `START`, `L1`/`R1`, `L2`/`R2`, `FN` e `DIR`.
-- A barra superior recebeu logotipo, ícones de áudio, Wi-Fi, bateria e relógio maiores e fonte mais nítida tanto no R36S quanto na prévia Web.
+- **Abertura muito mais rápida no YouTube:** resolução direta via InnerTube (`ANDROID`/`IOS`) antes de acionar `yt-dlp` + `QuickJS`, reduzindo o tempo até iniciar vídeos e músicas no R36S.
+- **Fallback `yt-dlp` otimizado:** tenta `android,tv` sem inicializar o `qjs` primeiro, usando o cliente web completo apenas como último recurso (com timeout de socket de 10 s).
+- **Arranque do `kp-ffmpeg` reduzido:** `-probesize` baixado para `256 KB` (vídeo) / `128 KB` (música) e `-analyzeduration` para `1,5 s` / `1 s`.
+- **Áudio mais estável no Wi-Fi:** buffer antecipado elevado para `~1,5 s` com blocos de `16 KB`, mantendo sincronia de vídeo exata.

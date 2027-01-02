@@ -1,5 +1,12 @@
 # Changelog
 
+## KPlayer v3.6.2 — Reprodução rápida de vídeos do YouTube no R36S
+
+- **Resolução direta via InnerTube:** vídeos e músicas do YouTube agora tentam primeiro uma chamada HTTP direta à API `youtubei/v1/player` (clientes `ANDROID`/`IOS`), evitando abrir `yt-dlp` e `QuickJS` na maioria dos casos e reduzindo drasticamente o tempo até o play.
+- **Fallback `yt-dlp` mais rápido:** quando necessário cair para o `yt-dlp`, o KPlayer agora tenta `android,tv` **sem** iniciar o QuickJS primeiro, e só aciona o cliente web completo + `qjs` se falhar (com `--socket-timeout 10` e `--retries 1`).
+- **Arranque enxuto no `kp-ffmpeg`:** `-probesize` reduzido de `2 MB / 1 MB` para `256 KB / 128 KB` (vídeo/música) e `-analyzeduration` reduzido de `5 s / 3 s` para `1,5 s / 1 s`, acelerando a abertura do primeiro frame no R36S.
+- **Buffer de áudio reforçado:** a leitura de PCM passou para blocos de `16 KB` com fila SDL de até `~1,5 s` (`264600` bytes) para resistir melhor a oscilações de Wi-Fi, mantendo sincronia A/V exata via `yd_clock()`.
+
 ## KPlayer v3.6.1 — Correção de Opções, Temas, botões de legenda e barra superior
 
 - **Opções no R36S corrigido:** abrir **Opções** a partir da tela inicial agora entra direto na grade principal de categorias em vez da antiga lista plana de Menu Principal.
